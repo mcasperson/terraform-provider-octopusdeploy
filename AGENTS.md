@@ -1,4 +1,90 @@
-# List-attribute ordering audit
+# Agents.md
+
+This file provides guidance to agents when working with code in this repository.
+
+## Build and Development Commands
+
+```bash
+# Build and install to local Terraform plugins folder
+make
+
+# Build only (without install)
+make build
+
+# Generate documentation
+make docs
+
+# Run unit tests
+go test -i $(go list ./... | grep -v 'vendor') || exit 1
+
+# Run acceptance tests (requires running Octopus Deploy instance)
+TF_ACC=1 go test ./... -v -timeout 120m
+
+# Run specific test(s) with BYO Octopus instance
+TF_ACC_LOCAL=1 OCTOPUS_URL='http://localhost:<port>' OCTOPUS_APIKEY='<key>' \
+  go test -run "^(?:TestAccOctopusDeployNuGetFeedBasic|TestAccResourceBuiltInTrigger)$" -timeout 0 ./...
+
+# Run test with auto-created container
+LICENSE=<base64-license> OCTOTESTIMAGEURL='docker.packages.octopushq.com/octopusdeploy/octopusdeploy' \
+  go test -run "^(?:TestName)$" -timeout 0 ./... -createSharedContainer=true
+```
+
+## Architecture
+
+This is a Terraform provider for Octopus Deploy that uses a **muxed provider architecture** combining:
+- **Terraform Plugin Framework** (`octopusdeploy_framework/`) - New resources go here
+- **Terraform Plugin SDK v2** (`octopusdeploy/`) - Legacy resources, no new additions allowed
+
+The `main.go` combines both providers using `tf6muxserver`, allowing gradual migration from SDK to Framework.
+
+### Key Directories
+
+- `octopusdeploy_framework/` - Framework-based resources and data sources (preferred for new code)
+  - `schemas/` - Reusable schema definitions
+  - `util/` - Helper utilities
+- `octopusdeploy/` - SDK-based resources (legacy, do not add new resources here)
+- `internal/` - Shared utilities (errors, test helpers, deprecation)
+- `docs/` - Auto-generated documentation (run `make docs`)
+- `examples/` - Terraform example configurations
+- `templates/` - Documentation templates for tfplugindocs
+
+### Creating New Resources
+
+New resources MUST use Terraform Plugin Framework in `octopusdeploy_framework/`. A GitHub action blocks SDK additions.
+
+Resource pattern:
+1. Create resource file: `resource_<name>.go`
+2. Create schema in `schemas/<name>.go`
+3. Add to `framework_provider.go` Resources() list
+4. Create acceptance test: `resource_<name>_test.go`
+
+Use nested attributes instead of blocks (blocks are only for SDK migration compatibility).
+
+### Server Compatibility
+
+Enforce version/feature requirements in resource's Configure method:
+```go
+f.Config.EnsureResourceCompatibilityByVersion(resourceName, "2025.1")
+f.Config.EnsureResourceCompatibilityByFeature(resourceName, "FeatureToggleName")
+```
+
+## Conventions
+
+- Use [conventional commits](https://www.conventionalcommits.org/) for commit messages
+- Squash and merge PRs for clean git history
+- Provider configured via `OCTOPUS_URL`, `OCTOPUS_APIKEY`/`OCTOPUS_API_KEY`, or `OCTOPUS_ACCESS_TOKEN` env vars
+- Local debug provider source: `octopus.com/com/octopusdeploy`
+- Registry provider source: `OctopusDeploy/octopusdeploy`
+
+## Debugging
+
+1. Use GoLand run configuration "Run provider" or `dlv debug . -- --debug`
+2. Export the `TF_REATTACH_PROVIDERS` env var from provider output
+3. Run terraform commands in the same terminal session
+
+# Detailed knowledge
+
+## List-attribute ordering audit
 
 Audit of every collection attribute the Plugin Framework half of this provider declares as an ordered
 list, looking for the defect that made `octopusdeploy_argocd_gateway.environment_ids` fail:
@@ -11,7 +97,7 @@ Error: Provider produced inconsistent result after apply
                        but now cty.StringVal("Environments-9")
 ```
 
-## 1. The defect
+### 1. The defect
 
 Octopus persists some list-shaped collections in **relational tables or `HashSet` domain types**, which
 carry no ordering guarantee. The provider writes the configuration order into those collections and
@@ -28,7 +114,7 @@ Two fixes that look plausible and do **not** work, both measured while fixing th
 So the only sound model for a collection whose backend order is unspecified is a **set**
 (`types.Set` + `util.ResourceSet`, or `SetAttribute`/`SetNestedAttribute`).
 
-## 2. How this audit was produced
+### 2. How this audit was produced
 
 1. **Enumerated** the collection attributes of every Framework resource schema:
 
@@ -66,7 +152,7 @@ So the only sound model for a collection whose backend order is unspecified is a
    throwaway space (`Spaces-244`), which was emptied and deleted afterwards. Script in
    [Appendix A](#appendix-a-order-probe-script), output in [Appendix B](#appendix-b-probe-output).
 
-## 3. The inventory
+### 3. The inventory
 
 | schema (resource) | list / list-nested attributes | verdict |
 |---|---|---|
@@ -101,7 +187,7 @@ session), `process_step`/`process_child_step` and their templated variants (`env
 `listening_tentacle_worker`/`ssh_connection_worker.worker_pool_ids`, the `platform_hub_*` OIDC
 accounts' `*_subject_keys`.
 
-## 4. Same defect class as the gateway
+### 4. Same defect class as the gateway
 
 The gateway's own mapping is the reference point:
 `Octopus.Core/Model/Kubernetes/ArgoCD/ArgoCDGatewayEntityTypeConfiguration.cs:23,29` —
@@ -137,7 +223,7 @@ phases run in sequence, and the provider already carries stable phase IDs throug
 * `environments` is keyed `(FeatureToggleId, DeploymentEnvironmentId)`, so its order is not guaranteed
   either; it is also the key the phase-ID matcher uses, so converting it to a set is the clean fix.
 
-### What the probes do and do not prove
+#### What the probes do and do not prove
 
 The controls in Appendix B (dashboard configuration, accounts — both JSON documents) come back exactly
 as written, so the probe can see an order. The at-risk collections also came back as written **on this
@@ -146,7 +232,7 @@ reordered inside the acceptance test — the answer depends on whether the read 
 request's change-tracker or reloaded from the tables. That is precisely the non-determinism a `list`
 cannot survive, so section 4 is classified from the storage shape, not from a passing probe.
 
-## 5. Recommended remediation
+### 5. Recommended remediation
 
 Apply the pattern already used for the gateway (`octopusdeploy_framework/schemas/argocd_gateway.go`,
 `octopusdeploy_framework/resource_argocd_gateway.go`):
@@ -208,7 +294,7 @@ such as `x.environment_ids[0]` break, because set elements are addressed by valu
 are Framework-only (no counterpart in `octopusdeploy/`), so each change stays in one schema file, one
 resource file, one docs page.
 
-## 6. Verification status
+### 6. Verification status
 
 **Converted since the audit was written:** `octopusdeploy_argocd_gateway` (the original fix),
 `octopusdeploy_tenant_project.environment_ids`, `octopusdeploy_approval_rule` (`approving_team_ids`,
@@ -257,7 +343,7 @@ flag flatten chain takes a `featureFlagObjectTypes` describing which shape it is
 * Probe data fully removed: fixtures deleted individually, then `Spaces-244` emptied and deleted -
   `GET /api/spaces/Spaces-244` now returns 404.
 
-## 7. The gateway registered in two spaces
+### 7. The gateway registered in two spaces
 
 `TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken` registers one gateway installation in two
 spaces, the second with `preserve_authentication_token = true`, and asserts that the second
@@ -307,7 +393,7 @@ lock or an upsert on `GrpcClient_ClientId`, and deleting a gateway should cancel
 queued. A stuck task can be released with `POST /api/{spaceId}/tasks/{taskId}/cancel`, which is how
 `Spaces-261`, left behind by the failing run, was removed.
 
-## 8. Feature flag publish attempts blocking project deletion
+### 8. Feature flag publish attempts blocking project deletion
 
 Feature-flag acceptance tests failed intermittently in destroy:
 
@@ -365,7 +451,7 @@ Worth reporting upstream: the recorder should not insert for a project mid-delet
 delete should hold something the recorder waits for. As things stand a stray publish attempt can also
 leave the project undeleted and undeletable by the client that just tried.
 
-## Appendix A: order probe script
+### Appendix A: order probe script
 
 Creates its own space (or takes one as an argument), writes each collection reversed, reads it back,
 then deletes everything it created.
@@ -449,7 +535,7 @@ curl -sS -X PUT -H "$H" -H 'Content-Type: application/json' -d @/tmp/space.json 
 curl -sS -X DELETE -H "$H" "$API/spaces/$S" -o /dev/null -w 'delete space -> %{http_code}\n'
 ```
 
-## Appendix B: probe output
+### Appendix B: probe output
 
 Octopus `2027.1.1061` (source build, `http://localhost:8081/api`), space `Spaces-244`:
 
