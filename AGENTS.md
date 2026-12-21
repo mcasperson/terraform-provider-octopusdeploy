@@ -82,6 +82,10 @@ f.Config.EnsureResourceCompatibilityByFeature(resourceName, "FeatureToggleName")
 2. Export the `TF_REATTACH_PROVIDERS` env var from provider output
 3. Run terraform commands in the same terminal session
 
+## Contributing knowledge
+
+As agents work on the provider, they should document any information that will be useful to future maintainers in this file under the "Detailed knowledge" section.
+
 # Detailed knowledge
 
 ## List-attribute ordering audit
