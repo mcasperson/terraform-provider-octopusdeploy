@@ -247,15 +247,65 @@ flag flatten chain takes a `featureFlagObjectTypes` describing which shape it is
 * Not green here, and unrelated to the conversion:
   `TestTenantProjectResource_UpgradeFromSDK_ToPluginFramework` cannot download the published
   `0.22.0` provider (`registry.terraform.io` is unreachable from this machine),
-  `TestAccTenantProjectVariableWithScope` fails with `Scope block is not supported` on this server, and
-  `TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken` fails while deleting a space that still has
-  an active task queue.
+  `TestAccTenantProjectVariableWithScope` fails with `Scope block is not supported` on this server.
+  `TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken` was failing here as well and is green now;
+  section 7 covers what was wrong with it.
 * Measured through the API (Appendix B): approval-rule team ids and scope environment ids, tenant
   project environments, feature-flag condition tenant ids, dashboard configuration `included_*`,
   account `EnvironmentIds`/`TenantIds`.
 * Classified from the EF mapping only: `subscription.slack_channel_*`.
 * Probe data fully removed: fixtures deleted individually, then `Spaces-244` emptied and deleted -
   `GET /api/spaces/Spaces-244` now returns 404.
+
+## 7. The gateway registered in two spaces
+
+`TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken` registers one gateway installation in two
+spaces, the second with `preserve_authentication_token = true`, and asserts that the second
+registration is answered without a token. It failed twice over, both times in Octopus rather than in
+the provider, and both were reproduced through the API before anything was changed.
+
+**The two registrations raced each other.** Terraform sees no edge between the two
+`octopusdeploy_argocd_gateway` blocks and applies them concurrently. Octopus keeps one credential per
+client ID in the system-level `GrpcClient` table (`GrpcClient.cs`), shared by every space, and
+`RegisterArgoCDGatewayCommandHandler.CreateOrUpdateGrpcClient` reads it before deciding whether to
+mint a token. Two registrations that overlap both read nothing and both insert, so the loser hits the
+`GrpcClient_ClientId` unique constraint, whose message is `"An error occurred when generating an
+authentication token."` - the text the test was failing on. Measured on the local server:
+
+```
+=== concurrent, same client id, two spaces
+A: OK token=True id=ArgoCDGateways-191
+B: ERR There was a problem with your request. ['An error occurred when generating an authentication token.']
+=== sequential, same client id, two spaces
+A: OK token=True id=ArgoCDGateways-192
+B: OK token=False id=ArgoCDGateways-193
+```
+
+The test now states the ordering it actually depends on, with
+`depends_on = [octopusdeploy_argocd_gateway.<id>_first]` on the `_second` gateway.
+
+**The space could not be deleted afterwards.** Registering a gateway queues an
+`ArgoCDGatewayHealthCheck` server task for its space (`QueueAnInitialHealthCheckTask`), and that check
+runs against a gateway that never connects; after the gateway is destroyed the task stays `Executing`
+for minutes - 6 minutes and counting in one observation. `SpaceDeleter` refuses a space holding a task
+in `ServerTaskStates.Running`, which is `{ Executing, Cancelling }`, so the destroy failed with
+`Cannot delete a space which contains running tasks`. A queued task is not a running one, so the test
+space is now created with `is_task_queue_stopped = true` and its health check stays `Queued`:
+
+```
+space=Spaces-262 env=Environments-1233
+tasks:
+  ServerTasks-2944 ArgoCDGatewayHealthCheck Queued
+delete env: 200
+delete space:            <- empty body, i.e. deleted
+```
+
+Neither hazard is fixed in the provider, and neither should be papered over there: a provider that
+retried a registration on that error string, or cancelled server tasks it did not queue, would be
+hiding two Octopus defects. They are worth reporting upstream - the registration should take a
+lock or an upsert on `GrpcClient_ClientId`, and deleting a gateway should cancel the health check it
+queued. A stuck task can be released with `POST /api/{spaceId}/tasks/{taskId}/cancel`, which is how
+`Spaces-261`, left behind by the failing run, was removed.
 
 ## Appendix A: order probe script
 

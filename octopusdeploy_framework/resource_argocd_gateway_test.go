@@ -602,11 +602,24 @@ resource "octopusdeploy_argocd_gateway" "%[1]s_copy" {
 // testAccArgoCDGatewayTwoSpaceConfig registers one gateway installation in two
 // spaces, which is what the second registration asks Octopus to preserve its
 // token for. A space holds one gateway per name, so both gateways may share one.
+//
+// The second registration waits for the first because Octopus keeps one
+// system-level credential per client ID, shared by every space, and reads it
+// before deciding whether to mint a token for it. Two registrations that arrive
+// together both find nothing and both insert, and the loser is answered with the
+// unique-constraint message of that table - "An error occurred when generating an
+// authentication token." - rather than with the second registration.
+//
+// The space starts with its task queue stopped because registering a gateway
+// queues an initial health check for it, and Octopus refuses to delete a space
+// holding a task that is still running. A stopped queue leaves that check queued
+// rather than running, so the space goes away with the gateway.
 func testAccArgoCDGatewayTwoSpaceConfig(resourceID string, clientID string) string {
 	return testAccArgoCDGatewayFixtures(resourceID) + fmt.Sprintf(`
 resource "octopusdeploy_space" "%[1]s" {
-  name                 = "%[1]s"
-  space_managers_teams = ["teams-everyone"]
+  name                  = "%[1]s"
+  space_managers_teams  = ["teams-everyone"]
+  is_task_queue_stopped = true
 }
 
 resource "octopusdeploy_environment" "%[1]s_other" {
@@ -626,6 +639,8 @@ resource "octopusdeploy_argocd_gateway" "%[1]s_second" {
   client_id                     = "%[2]s"
   environment_ids               = [octopusdeploy_environment.%[1]s_other.id]
   preserve_authentication_token = true
+
+  depends_on = [octopusdeploy_argocd_gateway.%[1]s_first]
 }
 `, resourceID, clientID)
 }
