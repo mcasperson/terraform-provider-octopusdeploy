@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_azure_subscription_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_azure_subscription_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages Azure subscription accounts in Octopus Deploy.

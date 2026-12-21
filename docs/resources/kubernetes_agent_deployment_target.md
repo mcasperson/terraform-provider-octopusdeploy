@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_kubernetes_agent_deployment_target Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_kubernetes_agent_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages Kubernetes agent deployment targets in Octopus Deploy.

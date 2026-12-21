@@ -23,7 +23,7 @@ type TenantProjectResourceModel struct {
 	SpaceID        types.String `tfsdk:"space_id"`
 	TenantID       types.String `tfsdk:"tenant_id"`
 	ProjectID      types.String `tfsdk:"project_id"`
-	EnvironmentIDs types.List   `tfsdk:"environment_ids"`
+	EnvironmentIDs types.Set    `tfsdk:"environment_ids"`
 
 	ResourceModel
 }
@@ -85,11 +85,10 @@ func (t TenantProjectsSchema) GetResourceSchema() resourceSchema.Schema {
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"environment_ids": resourceSchema.ListAttribute{
-				Description: "The environment IDs associated with this tenant.",
-				ElementType: types.StringType,
-				Optional:    true,
-			},
+			"environment_ids": util.ResourceSet(types.StringType).
+				Description("The IDs of the environments this tenant is connected to for this project. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.").
+				Optional().
+				Build(),
 			"space_id": GetSpaceIdResourceSchema("project tenant"),
 		}}
 }

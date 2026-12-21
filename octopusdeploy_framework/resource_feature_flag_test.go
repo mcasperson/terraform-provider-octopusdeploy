@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 )
@@ -48,7 +49,7 @@ func TestAccFeatureFlagPhasesAndRules(t *testing.T) {
 					resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.rules.0.name", "named tenants on a new enough release"),
 					resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.rules.0.conditions.#", "2"),
 					resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.rules.0.conditions.0.type", "tenant-is-one-of"),
-					resource.TestCheckResourceAttrPair(flagPrefix, "environments.0.phases.0.rules.0.conditions.0.tenant_ids.0", "octopusdeploy_tenant."+resourceID, "id"),
+					resource.TestCheckTypeSetElemAttrPair(flagPrefix, "environments.0.phases.0.rules.0.conditions.0.tenant_ids.*", "octopusdeploy_tenant."+resourceID, "id"),
 					resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.rules.0.conditions.1.type", "version-is-at-least"),
 					resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.rules.0.conditions.1.version", "2.1.0"),
 					resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.triggers.#", "0"),
@@ -78,7 +79,7 @@ func TestAccFeatureFlagPhasesAndRules(t *testing.T) {
 					resource.TestCheckResourceAttr(flagPrefix, "environments.1.phases.#", "1"),
 					resource.TestCheckResourceAttr(flagPrefix, "environments.1.phases.0.name", "Preview"),
 					resource.TestCheckResourceAttr(flagPrefix, "environments.1.phases.0.rules.0.conditions.0.type", "tenant-is-one-of"),
-					resource.TestCheckResourceAttrPair(flagPrefix, "environments.1.phases.0.rules.0.conditions.0.tenant_ids.0", "octopusdeploy_tenant."+resourceID, "id"),
+					resource.TestCheckTypeSetElemAttrPair(flagPrefix, "environments.1.phases.0.rules.0.conditions.0.tenant_ids.*", "octopusdeploy_tenant."+resourceID, "id"),
 				),
 			},
 		},
@@ -191,6 +192,65 @@ func TestAccFeatureFlagEnvironmentsFollowConfigurationOrder(t *testing.T) {
 					testAccFeatureFlagEnvironmentIsHighest(flagPrefix, "environments.0.environment_id", resourceID),
 					testAccFeatureFlagEnvironmentIsLowest(flagPrefix, "environments.1.environment_id", resourceID),
 				),
+			},
+		},
+	})
+}
+
+// TestAccFeatureFlagConditionMembersAreNotOrdered covers the collections a
+// condition holds. Octopus keeps the tenants, tags and values of a condition in
+// tables of its own and answers them in an order of its own, so writing the same
+// members the other way round must not plan a change, and the order they come
+// back in must not leak into the plan that follows.
+func TestAccFeatureFlagConditionMembersAreNotOrdered(t *testing.T) {
+	resourceID := testAccFeatureFlagResourceID()
+	flagPrefix := "octopusdeploy_feature_flag." + resourceID
+
+	checkBothTenants := resource.ComposeTestCheckFunc(
+		resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.rules.0.conditions.#", "1"),
+		resource.TestCheckTypeSetElemAttrPair(flagPrefix, "environments.0.phases.0.rules.0.conditions.0.tenant_ids.*", "octopusdeploy_tenant."+resourceID+"_one", "id"),
+		resource.TestCheckTypeSetElemAttrPair(flagPrefix, "environments.0.phases.0.rules.0.conditions.0.tenant_ids.*", "octopusdeploy_tenant."+resourceID+"_two", "id"),
+	)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccFeatureFlagTenantConditionConfig(resourceID, "two", "one"),
+				Check:  checkBothTenants,
+			},
+			{
+				// The same two tenants, written the other way round.
+				Config: testAccFeatureFlagTenantConditionConfig(resourceID, "one", "two"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(flagPrefix, plancheck.ResourceActionNoop),
+					},
+				},
+				Check: checkBothTenants,
+			},
+			{
+				// Dropping one of them is a real change.
+				Config: testAccFeatureFlagSingleTenantConditionConfig(resourceID),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(flagPrefix, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(flagPrefix, "environments.0.phases.0.rules.0.conditions.0.tenant_ids.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(flagPrefix, "environments.0.phases.0.rules.0.conditions.0.tenant_ids.*", "octopusdeploy_tenant."+resourceID+"_two", "id"),
+				),
+			},
+			{
+				// Nothing is left to settle.
+				Config: testAccFeatureFlagSingleTenantConditionConfig(resourceID),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(flagPrefix, plancheck.ResourceActionNoop),
+					},
+				},
 			},
 		},
 	})
@@ -381,7 +441,7 @@ func TestExpandFeatureFlagForModifySendsPhaseIdentifiers(t *testing.T) {
 				testFeatureFlagRule("tagged tenants",
 					testFeatureFlagCondition(map[string]attr.Value{
 						"type": types.StringValue("tenant-has-tag"),
-						"tags": util.FlattenStringList([]string{"Feature Flags/beta"}),
+						"tags": util.BuildStringSetOrEmpty([]string{"Feature Flags/beta"}),
 					}),
 				),
 			}),
@@ -503,7 +563,7 @@ func TestFlattenFeatureFlag(t *testing.T) {
 	conditions := phase.Attributes()["rules"].(types.List).Elements()[0].(types.Object).Attributes()["conditions"].(types.List).Elements()
 	require.Equal(t, "percentage-by-tenant", conditions[0].(types.Object).Attributes()["type"].(types.String).ValueString())
 	require.Equal(t, int64(50), conditions[0].(types.Object).Attributes()["percentage"].(types.Int64).ValueInt64())
-	require.True(t, conditions[0].(types.Object).Attributes()["tenant_ids"].(types.List).IsNull())
+	require.True(t, conditions[0].(types.Object).Attributes()["tenant_ids"].(types.Set).IsNull())
 
 	triggers := phase.Attributes()["triggers"].(types.List).Elements()
 	require.Equal(t, "relative-to-previous-phase", triggers[0].(types.Object).Attributes()["type"].(types.String).ValueString())
@@ -1352,6 +1412,96 @@ resource "octopusdeploy_feature_flag" "%[1]s" {
 `, resourceID, slug)
 }
 
+func testAccFeatureFlagTenantConditionConfig(resourceID, first, second string) string {
+	return testAccFeatureFlagFixtures(resourceID) + fmt.Sprintf(`
+resource "octopusdeploy_tenant" "%[1]s_one" {
+  name = "%[1]s-one"
+}
+
+resource "octopusdeploy_tenant" "%[1]s_two" {
+  name = "%[1]s-two"
+}
+
+resource "octopusdeploy_feature_flag" "%[1]s" {
+  project_id = octopusdeploy_project.%[1]s.id
+  name       = "%[1]s flag"
+  slug       = "%[1]s-flag"
+
+  environments = [
+    {
+      environment_id = octopusdeploy_environment.%[1]s_beta.id
+      is_enabled     = true
+
+      phases = [
+        {
+          name       = "Named tenants"
+          is_enabled = true
+
+          rules = [
+            {
+              name = "the named tenants"
+
+              conditions = [
+                {
+                  type       = "tenant-is-one-of"
+                  tenant_ids = [octopusdeploy_tenant.%[1]s_%[2]s.id, octopusdeploy_tenant.%[1]s_%[3]s.id]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+`, resourceID, first, second)
+}
+
+func testAccFeatureFlagSingleTenantConditionConfig(resourceID string) string {
+	return testAccFeatureFlagFixtures(resourceID) + `
+resource "octopusdeploy_tenant" "` + resourceID + `_one" {
+  name = "` + resourceID + `-one"
+}
+
+resource "octopusdeploy_tenant" "` + resourceID + `_two" {
+  name = "` + resourceID + `-two"
+}
+
+resource "octopusdeploy_feature_flag" "` + resourceID + `" {
+  project_id = octopusdeploy_project.` + resourceID + `.id
+  name       = "` + resourceID + ` flag"
+  slug       = "` + resourceID + `-flag"
+
+  environments = [
+    {
+      environment_id = octopusdeploy_environment.` + resourceID + `_beta.id
+      is_enabled     = true
+
+      phases = [
+        {
+          name       = "Named tenants"
+          is_enabled = true
+
+          rules = [
+            {
+              name = "the named tenants"
+
+              conditions = [
+                {
+                  type       = "tenant-is-one-of"
+                  tenant_ids = [octopusdeploy_tenant.` + resourceID + `_two.id]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+`
+}
+
 func testAccFeatureFlagConditionConfig(resourceID string, condition string) string {
 	return testAccFeatureFlagFixtures(resourceID) + fmt.Sprintf(`
 resource "octopusdeploy_feature_flag" "%[1]s" {
@@ -1521,7 +1671,7 @@ func testFeatureFlagResourceModel(name string) schemas.FeatureFlagResourceModel 
 		Description:      types.StringValue("Roll out tenant by tenant"),
 		ProjectID:        types.StringValue("Projects-1"),
 		DefaultIsEnabled: types.BoolValue(false),
-		Tags:             util.FlattenStringList([]string{"Feature Flags/beta"}),
+		Tags:             util.BuildStringSetOrEmpty([]string{"Feature Flags/beta"}),
 		RolloutGroupID:   types.StringNull(),
 		Environments: testFeatureFlagEnvironments(
 			testFeatureFlagEnvironment("Environments-1", true,
@@ -1529,7 +1679,7 @@ func testFeatureFlagResourceModel(name string) schemas.FeatureFlagResourceModel 
 					testFeatureFlagRule("tagged tenants",
 						testFeatureFlagCondition(map[string]attr.Value{
 							"type": types.StringValue("tenant-has-tag"),
-							"tags": util.FlattenStringList([]string{"Feature Flags/beta"}),
+							"tags": util.BuildStringSetOrEmpty([]string{"Feature Flags/beta"}),
 						}),
 						testFeatureFlagCondition(map[string]attr.Value{
 							"type":    types.StringValue("version-is-at-least"),
@@ -1557,14 +1707,14 @@ func testFeatureFlagResourceModel(name string) schemas.FeatureFlagResourceModel 
 }
 
 func testFeatureFlagEnvironments(environments ...attr.Value) types.List {
-	return types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagEnvironmentObjectType()}, environments)
+	return types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagResourceEnvironmentObjectType()}, environments)
 }
 
 func testFeatureFlagEnvironment(environmentID string, isEnabled bool, phases ...attr.Value) attr.Value {
-	return types.ObjectValueMust(schemas.FeatureFlagEnvironmentObjectType(), map[string]attr.Value{
+	return types.ObjectValueMust(schemas.FeatureFlagResourceEnvironmentObjectType(), map[string]attr.Value{
 		"environment_id": types.StringValue(environmentID),
 		"is_enabled":     types.BoolValue(isEnabled),
-		"phases":         types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagPhaseObjectType()}, phases),
+		"phases":         types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagResourcePhaseObjectType()}, phases),
 	})
 }
 
@@ -1574,21 +1724,21 @@ func testFeatureFlagPhase(id string, name string, isEnabled bool, rules []attr.V
 		phaseID = types.StringValue(id)
 	}
 
-	return types.ObjectValueMust(schemas.FeatureFlagPhaseObjectType(), map[string]attr.Value{
+	return types.ObjectValueMust(schemas.FeatureFlagResourcePhaseObjectType(), map[string]attr.Value{
 		"id":         phaseID,
 		"name":       types.StringValue(name),
 		"is_enabled": types.BoolValue(isEnabled),
 		"enabled_at": types.StringNull(),
 		"due_at":     types.StringNull(),
-		"rules":      types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagRuleObjectType()}, rules),
+		"rules":      types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagResourceRuleObjectType()}, rules),
 		"triggers":   types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagTriggerObjectType()}, triggers),
 	})
 }
 
 func testFeatureFlagRule(name string, conditions ...attr.Value) attr.Value {
-	return types.ObjectValueMust(schemas.FeatureFlagRuleObjectType(), map[string]attr.Value{
+	return types.ObjectValueMust(schemas.FeatureFlagResourceRuleObjectType(), map[string]attr.Value{
 		"name":       types.StringValue(name),
-		"conditions": types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagConditionObjectType()}, conditions),
+		"conditions": types.ListValueMust(types.ObjectType{AttrTypes: schemas.FeatureFlagResourceConditionObjectType()}, conditions),
 	})
 }
 
@@ -1597,10 +1747,10 @@ func testFeatureFlagRule(name string, conditions ...attr.Value) attr.Value {
 func testFeatureFlagCondition(values map[string]attr.Value) attr.Value {
 	attributes := map[string]attr.Value{
 		"type":       types.StringNull(),
-		"tenant_ids": types.ListNull(types.StringType),
-		"tags":       types.ListNull(types.StringType),
+		"tenant_ids": types.SetNull(types.StringType),
+		"tags":       types.SetNull(types.StringType),
 		"key":        types.StringNull(),
-		"values":     types.ListNull(types.StringType),
+		"values":     types.SetNull(types.StringType),
 		"version":    types.StringNull(),
 		"percentage": types.Int64Null(),
 	}
@@ -1608,7 +1758,7 @@ func testFeatureFlagCondition(values map[string]attr.Value) attr.Value {
 		attributes[name] = value
 	}
 
-	return types.ObjectValueMust(schemas.FeatureFlagConditionObjectType(), attributes)
+	return types.ObjectValueMust(schemas.FeatureFlagResourceConditionObjectType(), attributes)
 }
 
 func testFeatureFlagTrigger(values map[string]attr.Value) attr.Value {

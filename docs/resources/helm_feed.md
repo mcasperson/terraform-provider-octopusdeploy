@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_helm_feed Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_helm_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages a Helm Feed in Octopus Deploy.

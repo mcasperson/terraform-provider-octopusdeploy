@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_process_child_steps_order Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_process_child_steps_order Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages order of Child Steps in a Runbook or Deployment Process in Octopus Deploy.

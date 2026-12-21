@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_ssh_key_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_ssh_key_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages SSH key accounts in Octopus Deploy.

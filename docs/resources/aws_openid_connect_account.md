@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_aws_openid_connect_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_aws_openid_connect_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages AWS OIDC accounts in Octopus Deploy.

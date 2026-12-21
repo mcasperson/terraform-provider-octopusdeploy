@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_username_password_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_username_password_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages username-password accounts in Octopus Deploy.

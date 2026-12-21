@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_gcp_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_gcp_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages GCP accounts in Octopus Deploy.

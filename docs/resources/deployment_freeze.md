@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_deployment_freeze Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_deployment_freeze Resource - octopusdeploy"
 subcategory: ""
 description: |-
   

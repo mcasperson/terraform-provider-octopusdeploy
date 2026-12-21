@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_nuget_feed Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_nuget_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages a Nuget feed in Octopus Deploy.

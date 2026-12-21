@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_github_repository_feed Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_github_repository_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages a GitHub repository feed in Octopus Deploy.

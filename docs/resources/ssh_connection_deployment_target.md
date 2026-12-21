@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_ssh_connection_deployment_target Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_ssh_connection_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages SSH connection deployment targets in Octopus Deploy.

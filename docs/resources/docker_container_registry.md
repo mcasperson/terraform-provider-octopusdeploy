@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_docker_container_registry Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_docker_container_registry Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages a Docker Container Registry in Octopus Deploy.

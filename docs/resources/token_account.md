@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_token_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_token_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   

@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_process_child_step Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_process_child_step Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages a child step of a Runbook or Deployment Process in Octopus Deploy.

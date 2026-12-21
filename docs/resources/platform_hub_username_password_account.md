@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_platform_hub_username_password_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_platform_hub_username_password_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   Manages a Platform Hub Username-Password account in Octopus Deploy.

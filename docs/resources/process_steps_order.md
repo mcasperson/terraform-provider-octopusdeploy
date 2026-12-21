@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_process_steps_order Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_process_steps_order Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages order of Steps of a Runbook or Deployment Process in Octopus Deploy.

@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_lifecycle Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_lifecycle Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages lifecycles in Octopus Deploy.

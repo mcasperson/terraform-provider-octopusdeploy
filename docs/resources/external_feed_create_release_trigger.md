@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_external_feed_create_release_trigger Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_external_feed_create_release_trigger Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages External feed triggers (release creation type) in Octopus Deploy.

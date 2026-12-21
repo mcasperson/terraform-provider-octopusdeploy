@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_tentacle_certificate Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_tentacle_certificate Resource - octopusdeploy"
 subcategory: ""
 description: |-
   Generates a X.509 self-signed certificate for use with a Octopus Deploy Tentacle.

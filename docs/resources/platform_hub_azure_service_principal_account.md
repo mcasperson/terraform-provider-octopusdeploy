@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_platform_hub_azure_service_principal_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_platform_hub_azure_service_principal_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   Manages a Platform Hub Azure Service Principal account in Octopus Deploy.

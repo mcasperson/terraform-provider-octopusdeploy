@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_process_templated_step Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_process_templated_step Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages a single step of a Runbook or Deployment Process which based on existing custom step template

@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_runbook Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_runbook Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages runbooks in Octopus Deploy.

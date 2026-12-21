@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_platform_hub_version_control_username_password_settings Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_platform_hub_version_control_username_password_settings Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages Platform Hub version control settings with username and password authentication in Octopus Deploy.

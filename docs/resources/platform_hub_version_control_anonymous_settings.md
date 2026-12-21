@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_platform_hub_version_control_anonymous_settings Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_platform_hub_version_control_anonymous_settings Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages Platform Hub version control settings with anonymous authentication in Octopus Deploy.

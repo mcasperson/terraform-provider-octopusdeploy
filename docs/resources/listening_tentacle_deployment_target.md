@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_listening_tentacle_deployment_target Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_listening_tentacle_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages listening tentacle deployment targets in Octopus Deploy.

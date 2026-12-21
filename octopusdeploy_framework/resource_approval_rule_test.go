@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 )
@@ -35,8 +36,8 @@ func TestAccApprovalRuleScopedById(t *testing.T) {
 					resource.TestCheckResourceAttr(rulePrefix, "description", "Approvals before production"),
 					resource.TestCheckResourceAttr(rulePrefix, "scoping_strategy", "Id"),
 					resource.TestCheckResourceAttr(rulePrefix, "id_scopes.#", "1"),
-					resource.TestCheckResourceAttrPair(rulePrefix, "id_scopes.0.project_id", "octopusdeploy_project."+resourceID, "id"),
-					resource.TestCheckResourceAttrPair(rulePrefix, "id_scopes.0.environment_ids.0", "octopusdeploy_environment."+resourceID, "id"),
+					resource.TestCheckTypeSetElemAttrPair(rulePrefix, "id_scopes.*.project_id", "octopusdeploy_project."+resourceID, "id"),
+					resource.TestCheckTypeSetElemAttrPair(rulePrefix, "id_scopes.*.environment_ids.*", "octopusdeploy_environment."+resourceID, "id"),
 					resource.TestCheckResourceAttr(rulePrefix, "tag_scopes.#", "0"),
 					resource.TestCheckResourceAttr(rulePrefix, "tenant_approval_strategy", "PerRelease"),
 					resource.TestCheckResourceAttr(rulePrefix, "deployment_approval_strategy", "PerRelease"),
@@ -44,7 +45,7 @@ func TestAccApprovalRuleScopedById(t *testing.T) {
 					resource.TestCheckResourceAttr(rulePrefix, "allow_self_approval", "false"),
 					resource.TestCheckResourceAttr(rulePrefix, "is_disabled", "false"),
 					resource.TestCheckResourceAttr(rulePrefix, "approving_team_ids.#", "1"),
-					resource.TestCheckResourceAttrPair(rulePrefix, "approving_team_ids.0", "octopusdeploy_team."+resourceID+"_a", "id"),
+					resource.TestCheckTypeSetElemAttrPair(rulePrefix, "approving_team_ids.*", "octopusdeploy_team."+resourceID+"_a", "id"),
 					resource.TestCheckResourceAttrSet(rulePrefix, "id"),
 					resource.TestCheckResourceAttrSet(rulePrefix, "space_id"),
 				),
@@ -88,8 +89,8 @@ func TestAccApprovalRuleScopedByTag(t *testing.T) {
 					// Octopus stores tags as TagSets-{id}/Tags-{id}, which is the ID
 					// of the octopusdeploy_tag resource rather than its canonical
 					// name, so the state must hold the ID form.
-					resource.TestCheckResourceAttrPair(rulePrefix, "tag_scopes.0.project_tags.0", "octopusdeploy_tag."+resourceID+"_project", "id"),
-					resource.TestCheckResourceAttrPair(rulePrefix, "tag_scopes.0.environment_tags.0", "octopusdeploy_tag."+resourceID+"_environment", "id"),
+					resource.TestCheckTypeSetElemAttrPair(rulePrefix, "tag_scopes.*.project_tags.*", "octopusdeploy_tag."+resourceID+"_project", "id"),
+					resource.TestCheckTypeSetElemAttrPair(rulePrefix, "tag_scopes.*.environment_tags.*", "octopusdeploy_tag."+resourceID+"_environment", "id"),
 					resource.TestCheckResourceAttr(rulePrefix, "id_scopes.#", "0"),
 					resource.TestCheckResourceAttr(rulePrefix, "minimum_approvers_required", "1"),
 				),
@@ -151,6 +152,68 @@ func TestAccApprovalRuleDisabledWithoutScopes(t *testing.T) {
 					resource.TestCheckResourceAttr(rulePrefix, "tag_scopes.#", "0"),
 					resource.TestCheckResourceAttr(rulePrefix, "id_scopes.#", "0"),
 				),
+			},
+		},
+	})
+}
+
+// TestAccApprovalRuleScopeOrderIsNotSignificant covers the collections Octopus
+// keeps in tables of its own: the scopes of a rule, the environments inside a
+// scope and the teams that may approve. Writing the same members in another
+// order must not plan a change, and the order Octopus answers them in must not
+// leak into the next plan.
+func TestAccApprovalRuleScopeOrderIsNotSignificant(t *testing.T) {
+	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	rulePrefix := "octopusdeploy_approval_rule." + resourceID
+
+	checkBothEnvironments := resource.ComposeTestCheckFunc(
+		resource.TestCheckResourceAttr(rulePrefix, "id_scopes.#", "1"),
+		resource.TestCheckTypeSetElemAttrPair(rulePrefix, "id_scopes.*.environment_ids.*", "octopusdeploy_environment."+resourceID+"_first", "id"),
+		resource.TestCheckTypeSetElemAttrPair(rulePrefix, "id_scopes.*.environment_ids.*", "octopusdeploy_environment."+resourceID+"_second", "id"),
+		resource.TestCheckResourceAttr(rulePrefix, "approving_team_ids.#", "2"),
+		resource.TestCheckTypeSetElemAttrPair(rulePrefix, "approving_team_ids.*", "octopusdeploy_team."+resourceID+"_a", "id"),
+		resource.TestCheckTypeSetElemAttrPair(rulePrefix, "approving_team_ids.*", "octopusdeploy_team."+resourceID+"_b", "id"),
+	)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccApprovalRuleScopeOrderConfig(resourceID, "second", "first", "b", "a"),
+				Check:  checkBothEnvironments,
+			},
+			{
+				// The same environments and teams, written the other way round.
+				Config: testAccApprovalRuleScopeOrderConfig(resourceID, "first", "second", "a", "b"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(rulePrefix, plancheck.ResourceActionNoop),
+					},
+				},
+				Check: checkBothEnvironments,
+			},
+			{
+				// Dropping one of the environments is a real change.
+				Config: testAccApprovalRuleSingleEnvironmentScopeConfig(resourceID),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(rulePrefix, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(rulePrefix, "id_scopes.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(rulePrefix, "id_scopes.*.environment_ids.*", "octopusdeploy_environment."+resourceID+"_second", "id"),
+				),
+			},
+			{
+				// Nothing is left to settle.
+				Config: testAccApprovalRuleSingleEnvironmentScopeConfig(resourceID),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(rulePrefix, plancheck.ResourceActionNoop),
+					},
+				},
 			},
 		},
 	})
@@ -242,11 +305,11 @@ func TestExpandApprovalRule(t *testing.T) {
 		MinimumApproversRequired:   types.Int64Value(3),
 		AllowSelfApproval:          types.BoolValue(true),
 		IsDisabled:                 types.BoolValue(true),
-		ApprovingUserIDs:           util.FlattenStringList([]string{"Users-1"}),
-		ApprovingTeamIDs:           util.FlattenStringList([]string{"Teams-1"}),
+		ApprovingUserIDs:           util.BuildStringSetOrEmpty([]string{"Users-1"}),
+		ApprovingTeamIDs:           util.BuildStringSetOrEmpty([]string{"Teams-1"}),
 		ScopingStrategy:            types.StringValue("Id"),
 		IdScopes:                   testApprovalRuleIdScopes("Projects-1", "Environments-1"),
-		TagScopes:                  types.ListNull(types.ObjectType{AttrTypes: schemas.ApprovalRuleTagScopeObjectType()}),
+		TagScopes:                  types.SetNull(types.ObjectType{AttrTypes: schemas.ApprovalRuleResourceTagScopeObjectType()}),
 	}
 
 	request, diags := expandApprovalRule(context.Background(), &model)
@@ -271,12 +334,12 @@ func TestExpandApprovalRule(t *testing.T) {
 func TestExpandApprovalRuleTagScopes(t *testing.T) {
 	model := schemas.ApprovalRuleResourceModel{
 		Name: types.StringValue("Production gate"),
-		TagScopes: types.ListValueMust(
-			types.ObjectType{AttrTypes: schemas.ApprovalRuleTagScopeObjectType()},
+		TagScopes: types.SetValueMust(
+			types.ObjectType{AttrTypes: schemas.ApprovalRuleResourceTagScopeObjectType()},
 			[]attr.Value{
-				types.ObjectValueMust(schemas.ApprovalRuleTagScopeObjectType(), map[string]attr.Value{
-					"project_tags":     util.FlattenStringList([]string{"TagSets-1/Tags-1"}),
-					"environment_tags": util.FlattenStringList([]string{"TagSets-2/Tags-2", "TagSets-2/Tags-3"}),
+				types.ObjectValueMust(schemas.ApprovalRuleResourceTagScopeObjectType(), map[string]attr.Value{
+					"project_tags":     util.BuildStringSetOrEmpty([]string{"TagSets-1/Tags-1"}),
+					"environment_tags": util.BuildStringSetOrEmpty([]string{"TagSets-2/Tags-2", "TagSets-2/Tags-3"}),
 				}),
 			},
 		),
@@ -287,7 +350,7 @@ func TestExpandApprovalRuleTagScopes(t *testing.T) {
 
 	require.Len(t, request.TagScopes, 1)
 	require.Equal(t, []string{"TagSets-1/Tags-1"}, request.TagScopes[0].ProjectTags)
-	require.Equal(t, []string{"TagSets-2/Tags-2", "TagSets-2/Tags-3"}, request.TagScopes[0].EnvironmentTags)
+	require.ElementsMatch(t, []string{"TagSets-2/Tags-2", "TagSets-2/Tags-3"}, request.TagScopes[0].EnvironmentTags)
 	require.Empty(t, request.IdScopes)
 
 	// The strategy follows the populated scope list when the configuration
@@ -354,15 +417,15 @@ func TestFlattenApprovalRule(t *testing.T) {
 	require.Equal(t, int64(3), model.MinimumApproversRequired.ValueInt64())
 	require.True(t, model.AllowSelfApproval.ValueBool())
 	require.True(t, model.IsDisabled.ValueBool())
-	require.Equal(t, []string{"Users-1"}, util.ExpandStringList(model.ApprovingUserIDs))
-	require.Equal(t, []string{"Teams-1"}, util.ExpandStringList(model.ApprovingTeamIDs))
+	require.Equal(t, []string{"Users-1"}, util.ExpandStringSet(model.ApprovingUserIDs))
+	require.Equal(t, []string{"Teams-1"}, util.ExpandStringSet(model.ApprovingTeamIDs))
 
 	require.Len(t, model.TagScopes.Elements(), 1)
 
 	tagScope, ok := model.TagScopes.Elements()[0].(types.Object)
 	require.True(t, ok)
-	require.Equal(t, []string{"TagSets-1/Tags-1"}, util.ExpandStringList(tagScope.Attributes()["project_tags"].(types.List)))
-	require.Equal(t, []string{"TagSets-2/Tags-2"}, util.ExpandStringList(tagScope.Attributes()["environment_tags"].(types.List)))
+	require.Equal(t, []string{"TagSets-1/Tags-1"}, expandApprovalRuleStrings(tagScope.Attributes()["project_tags"].(types.Set)))
+	require.Equal(t, []string{"TagSets-2/Tags-2"}, expandApprovalRuleStrings(tagScope.Attributes()["environment_tags"].(types.Set)))
 
 	require.Empty(t, model.IdScopes.Elements())
 }
@@ -447,13 +510,13 @@ func TestPageApprovalRules(t *testing.T) {
 
 // testApprovalRuleIdScopes builds the id_scopes attribute of a resource model
 // with a single project and environment.
-func testApprovalRuleIdScopes(projectID string, environmentID string) types.List {
-	return types.ListValueMust(
-		types.ObjectType{AttrTypes: schemas.ApprovalRuleIdScopeObjectType()},
+func testApprovalRuleIdScopes(projectID string, environmentID string) types.Set {
+	return types.SetValueMust(
+		types.ObjectType{AttrTypes: schemas.ApprovalRuleResourceIdScopeObjectType()},
 		[]attr.Value{
-			types.ObjectValueMust(schemas.ApprovalRuleIdScopeObjectType(), map[string]attr.Value{
+			types.ObjectValueMust(schemas.ApprovalRuleResourceIdScopeObjectType(), map[string]attr.Value{
 				"project_id":      types.StringValue(projectID),
-				"environment_ids": util.FlattenStringList([]string{environmentID}),
+				"environment_ids": util.BuildStringSetOrEmpty([]string{environmentID}),
 			}),
 		},
 	)
@@ -545,6 +608,82 @@ resource "octopusdeploy_team" "%[1]s_a" {
 
 resource "octopusdeploy_team" "%[1]s_b" {
   name = "%[1]s-b"
+}
+`, resourceID)
+}
+
+// testAccApprovalRuleTwoEnvironmentFixtures provides a project with two
+// environments and two teams, so the order of the members of each of the rule's
+// collections can be varied without changing what the rule holds.
+func testAccApprovalRuleTwoEnvironmentFixtures(resourceID string) string {
+	return fmt.Sprintf(`
+data "octopusdeploy_lifecycles" "default" {
+  ids          = null
+  partial_name = "Default Lifecycle"
+  skip         = 0
+  take         = 1
+}
+
+resource "octopusdeploy_project_group" "%[1]s" {
+  name = "%[1]s"
+}
+
+resource "octopusdeploy_project" "%[1]s" {
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  name             = "%[1]s"
+  project_group_id = octopusdeploy_project_group.%[1]s.id
+}
+
+resource "octopusdeploy_environment" "%[1]s_first" {
+  name = "%[1]s first"
+}
+
+resource "octopusdeploy_environment" "%[1]s_second" {
+  name = "%[1]s second"
+}
+
+resource "octopusdeploy_team" "%[1]s_a" {
+  name = "%[1]s-a"
+}
+
+resource "octopusdeploy_team" "%[1]s_b" {
+  name = "%[1]s-b"
+}
+`, resourceID)
+}
+
+func testAccApprovalRuleScopeOrderConfig(resourceID, firstEnvironment, secondEnvironment, firstTeam, secondTeam string) string {
+	return testAccApprovalRuleTwoEnvironmentFixtures(resourceID) + fmt.Sprintf(`
+resource "octopusdeploy_approval_rule" "%[1]s" {
+  name                       = "%[1]s"
+  minimum_approvers_required = 1
+
+  approving_team_ids = [octopusdeploy_team.%[1]s_%[4]s.id, octopusdeploy_team.%[1]s_%[5]s.id]
+
+  id_scopes = [
+    {
+      project_id      = octopusdeploy_project.%[1]s.id
+      environment_ids = [octopusdeploy_environment.%[1]s_%[2]s.id, octopusdeploy_environment.%[1]s_%[3]s.id]
+    }
+  ]
+}
+`, resourceID, firstEnvironment, secondEnvironment, firstTeam, secondTeam)
+}
+
+func testAccApprovalRuleSingleEnvironmentScopeConfig(resourceID string) string {
+	return testAccApprovalRuleTwoEnvironmentFixtures(resourceID) + fmt.Sprintf(`
+resource "octopusdeploy_approval_rule" "%[1]s" {
+  name                       = "%[1]s"
+  minimum_approvers_required = 1
+
+  approving_team_ids = [octopusdeploy_team.%[1]s_a.id, octopusdeploy_team.%[1]s_b.id]
+
+  id_scopes = [
+    {
+      project_id      = octopusdeploy_project.%[1]s.id
+      environment_ids = [octopusdeploy_environment.%[1]s_second.id]
+    }
+  ]
 }
 `, resourceID)
 }

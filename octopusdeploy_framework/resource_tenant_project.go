@@ -12,6 +12,7 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -62,7 +63,7 @@ func (t *tenantProjectResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	tenant.ProjectEnvironments[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
+	tenant.ProjectEnvironments[plan.ProjectID.ValueString()] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
 
 	_, err = tenants.Update(t.Client, tenant)
 	if err != nil {
@@ -72,7 +73,7 @@ func (t *tenantProjectResource) Create(ctx context.Context, req resource.CreateR
 
 	plan.ID = types.StringValue(util.BuildCompositeId(spaceId, plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
 	plan.SpaceID = types.StringValue(spaceId)
-	plan.EnvironmentIDs = util.FlattenStringList(tenant.ProjectEnvironments[plan.ProjectID.ValueString()])
+	plan.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[plan.ProjectID.ValueString()], plan.EnvironmentIDs)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	tflog.Info(ctx, fmt.Sprintf("tenant (%s) connected to project (%#v)", plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
@@ -98,7 +99,7 @@ func (t *tenantProjectResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	data.EnvironmentIDs = util.FlattenStringList(tenant.ProjectEnvironments[projectID])
+	data.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[projectID], data.EnvironmentIDs)
 	data.SpaceID = types.StringValue(spaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -126,7 +127,7 @@ func (t *tenantProjectResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	tenant.ProjectEnvironments[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
+	tenant.ProjectEnvironments[plan.ProjectID.ValueString()] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
 
 	_, err = tenants.Update(t.Client, tenant)
 	if err != nil {
@@ -146,6 +147,38 @@ func (t *tenantProjectResource) getSpaceId(plan schemas.TenantProjectResourceMod
 		spaceId = t.Client.GetSpaceID()
 	}
 	return spaceId
+}
+
+// expandTenantProjectEnvironmentIDs flattens the configured set into the list of
+// IDs the tenant endpoint expects. An unset attribute clears the project's
+// environments rather than leaving them untouched.
+func expandTenantProjectEnvironmentIDs(environmentIDs types.Set) []string {
+	if environmentIDs.IsNull() || environmentIDs.IsUnknown() {
+		return []string{}
+	}
+
+	if values := util.ExpandStringSet(environmentIDs); values != nil {
+		return values
+	}
+
+	return []string{}
+}
+
+// flattenTenantProjectEnvironmentIDs answers with the environments Octopus holds
+// for the project. Octopus keeps them in a relational collection and answers them
+// in an order of its own, which is why the attribute is a set; the value stays
+// null only when the author left the attribute out.
+func flattenTenantProjectEnvironmentIDs(environmentIDs []string, prior types.Set) types.Set {
+	if environmentIDs == nil && prior.IsNull() {
+		return types.SetNull(types.StringType)
+	}
+
+	elements := make([]attr.Value, 0, len(environmentIDs))
+	for _, environmentID := range environmentIDs {
+		elements = append(elements, types.StringValue(environmentID))
+	}
+
+	return types.SetValueMust(types.StringType, elements)
 }
 
 func (t *tenantProjectResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

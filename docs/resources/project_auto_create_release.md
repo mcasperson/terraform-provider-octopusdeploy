@@ -1,5 +1,5 @@
 ﻿---
-page_title: "octopusdeploy_project_auto_create_release Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_project_auto_create_release Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages automatic release creation for a project. When enabled, new releases will be automatically created when new versions of the specified packages are available. The referenced packages must use built-in package repository feeds.

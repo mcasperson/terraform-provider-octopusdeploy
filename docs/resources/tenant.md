@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_tenant Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_tenant Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages tenants in Octopus Deploy.

@@ -163,9 +163,8 @@ func testTenantUpdated(t *testing.T, name string) resource.TestCheckFunc {
 
 		assert.NotEmpty(t, tenant.ID, "Tenant ID did not match expected value")
 		assert.Equal(t, tenant.Description, fmt.Sprintf("description %s", name))
-		assert.Equal(t, len(tenant.ProjectEnvironments[projectId]), 2, "environments collection should only have 1 entry")
-		assert.Equal(t, tenant.ProjectEnvironments[projectId][0], environmentId, "environments collection should contain id for environment1")
-		assert.Equal(t, tenant.ProjectEnvironments[projectId][1], environment2Id, "environments collection should contain id for environment2")
+		assert.Len(t, tenant.ProjectEnvironments[projectId], 2, "environments collection should hold two environments")
+		assert.ElementsMatch(t, tenant.ProjectEnvironments[projectId], []string{environmentId, environment2Id}, "Octopus answers the environments of a tenant project in an order of its own, so only membership matters")
 
 		return nil
 	}
@@ -182,8 +181,7 @@ func testTenantProjectUpdated(t *testing.T) resource.TestCheckFunc {
 		}
 
 		assert.NotEmpty(t, tenant.ID, "Tenant ID did not match expected value")
-		assert.Equal(t, len(tenant.ProjectEnvironments[projectId]), 1, "environments collection should only have 1 entry")
-		assert.Equal(t, tenant.ProjectEnvironments[projectId][0], environmentId, "environments collection should contain id for environment1")
+		assert.ElementsMatch(t, tenant.ProjectEnvironments[projectId], []string{environmentId}, "environments collection should hold that one environment")
 
 		return nil
 	}

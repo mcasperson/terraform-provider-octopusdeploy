@@ -295,7 +295,25 @@ func validateApprovalRuleScopes(strategy string, tagScopeCount int, idScopeCount
 	return nil
 }
 
-func expandApprovalRuleTagScopes(ctx context.Context, scopes types.List, diags *diag.Diagnostics) []approvalRuleTagScope {
+// expandApprovalRuleStrings unwraps one of the collections the rule holds. An
+// unset or still unknown collection expands to an empty slice rather than nil so
+// the request body always carries an array the server can bind.
+func expandApprovalRuleStrings(values types.Set) []string {
+	if values.IsNull() || values.IsUnknown() {
+		return []string{}
+	}
+
+	expanded := make([]string, 0, len(values.Elements()))
+	for _, value := range values.Elements() {
+		if str, ok := value.(types.String); ok {
+			expanded = append(expanded, str.ValueString())
+		}
+	}
+
+	return expanded
+}
+
+func expandApprovalRuleTagScopes(ctx context.Context, scopes types.Set, diags *diag.Diagnostics) []approvalRuleTagScope {
 	if scopes.IsNull() || scopes.IsUnknown() {
 		return []approvalRuleTagScope{}
 	}
@@ -309,15 +327,15 @@ func expandApprovalRuleTagScopes(ctx context.Context, scopes types.List, diags *
 	expanded := make([]approvalRuleTagScope, 0, len(elements))
 	for _, element := range elements {
 		expanded = append(expanded, approvalRuleTagScope{
-			ProjectTags:     util.ExpandStringList(element.ProjectTags),
-			EnvironmentTags: util.ExpandStringList(element.EnvironmentTags),
+			ProjectTags:     expandApprovalRuleStrings(element.ProjectTags),
+			EnvironmentTags: expandApprovalRuleStrings(element.EnvironmentTags),
 		})
 	}
 
 	return expanded
 }
 
-func expandApprovalRuleIdScopes(ctx context.Context, scopes types.List, diags *diag.Diagnostics) []approvalRuleIdScope {
+func expandApprovalRuleIdScopes(ctx context.Context, scopes types.Set, diags *diag.Diagnostics) []approvalRuleIdScope {
 	if scopes.IsNull() || scopes.IsUnknown() {
 		return []approvalRuleIdScope{}
 	}
@@ -332,7 +350,7 @@ func expandApprovalRuleIdScopes(ctx context.Context, scopes types.List, diags *d
 	for _, element := range elements {
 		expanded = append(expanded, approvalRuleIdScope{
 			ProjectID:      element.ProjectID.ValueString(),
-			EnvironmentIDs: util.ExpandStringList(element.EnvironmentIDs),
+			EnvironmentIDs: expandApprovalRuleStrings(element.EnvironmentIDs),
 		})
 	}
 
@@ -363,14 +381,77 @@ func expandApprovalRule(ctx context.Context, model *schemas.ApprovalRuleResource
 		MinimumApproversRequired:   model.MinimumApproversRequired.ValueInt64(),
 		AllowSelfApproval:          model.AllowSelfApproval.ValueBool(),
 		IsDisabled:                 model.IsDisabled.ValueBool(),
-		ApprovingUserIDs:           util.ExpandStringList(model.ApprovingUserIDs),
-		ApprovingTeamIDs:           util.ExpandStringList(model.ApprovingTeamIDs),
+		ApprovingUserIDs:           expandApprovalRuleStrings(model.ApprovingUserIDs),
+		ApprovingTeamIDs:           expandApprovalRuleStrings(model.ApprovingTeamIDs),
 	}
 
 	return request, diags
 }
 
-func flattenApprovalRuleTagScopes(scopes []approvalRuleTagScope, diags *diag.Diagnostics) types.List {
+// flattenApprovalRuleStrings answers one of the collections nested inside a
+// scope. Those attributes are required, so a collection Octopus answered empty
+// stays an empty set instead of becoming null.
+func flattenApprovalRuleStrings(values []string) types.Set {
+	elements := make([]attr.Value, 0, len(values))
+	for _, value := range values {
+		elements = append(elements, types.StringValue(value))
+	}
+
+	return types.SetValueMust(types.StringType, elements)
+}
+
+func flattenApprovalRuleTagScopes(scopes []approvalRuleTagScope, diags *diag.Diagnostics) types.Set {
+	elementType := types.ObjectType{AttrTypes: schemas.ApprovalRuleResourceTagScopeObjectType()}
+	elements := make([]attr.Value, 0, len(scopes))
+
+	for _, scope := range scopes {
+		element, elementDiags := types.ObjectValue(schemas.ApprovalRuleResourceTagScopeObjectType(), map[string]attr.Value{
+			"project_tags":     flattenApprovalRuleStrings(scope.ProjectTags),
+			"environment_tags": flattenApprovalRuleStrings(scope.EnvironmentTags),
+		})
+		diags.Append(elementDiags...)
+		if elementDiags.HasError() {
+			return types.SetNull(elementType)
+		}
+
+		elements = append(elements, element)
+	}
+
+	set, setDiags := types.SetValue(elementType, elements)
+	diags.Append(setDiags...)
+
+	return set
+}
+
+// flattenApprovalRuleIdScopes builds the id_scopes set of the resource.
+func flattenApprovalRuleIdScopes(scopes []approvalRuleIdScope, diags *diag.Diagnostics) types.Set {
+	elementType := types.ObjectType{AttrTypes: schemas.ApprovalRuleResourceIdScopeObjectType()}
+	elements := make([]attr.Value, 0, len(scopes))
+
+	for _, scope := range scopes {
+		element, elementDiags := types.ObjectValue(schemas.ApprovalRuleResourceIdScopeObjectType(), map[string]attr.Value{
+			"project_id":      types.StringValue(scope.ProjectID),
+			"environment_ids": flattenApprovalRuleStrings(scope.EnvironmentIDs),
+		})
+		diags.Append(elementDiags...)
+		if elementDiags.HasError() {
+			return types.SetNull(elementType)
+		}
+
+		elements = append(elements, element)
+	}
+
+	set, setDiags := types.SetValue(elementType, elements)
+	diags.Append(setDiags...)
+
+	return set
+}
+
+// flattenApprovalRuleTagScopesForDataSource builds the tag_scopes attribute of
+// the data source. It stays a list: the data source has no configuration to
+// disagree with and its output is read positionally, so the order Octopus
+// answers has nothing to break.
+func flattenApprovalRuleTagScopesForDataSource(scopes []approvalRuleTagScope, diags *diag.Diagnostics) types.List {
 	elementType := types.ObjectType{AttrTypes: schemas.ApprovalRuleTagScopeObjectType()}
 	elements := make([]attr.Value, 0, len(scopes))
 
@@ -393,7 +474,9 @@ func flattenApprovalRuleTagScopes(scopes []approvalRuleTagScope, diags *diag.Dia
 	return list
 }
 
-func flattenApprovalRuleIdScopes(scopes []approvalRuleIdScope, diags *diag.Diagnostics) types.List {
+// flattenApprovalRuleIdScopesForDataSource builds the id_scopes attribute of the
+// data source, which stays a list for the same reason as the tag scopes.
+func flattenApprovalRuleIdScopesForDataSource(scopes []approvalRuleIdScope, diags *diag.Diagnostics) types.List {
 	elementType := types.ObjectType{AttrTypes: schemas.ApprovalRuleIdScopeObjectType()}
 	elements := make([]attr.Value, 0, len(scopes))
 
@@ -432,8 +515,8 @@ func flattenApprovalRule(rule *approvalRule, model *schemas.ApprovalRuleResource
 	model.AllowSelfApproval = types.BoolValue(rule.AllowSelfApproval)
 	model.IsDisabled = types.BoolValue(rule.IsDisabled)
 
-	model.ApprovingUserIDs = util.FlattenStringList(rule.ApprovingUserIDs)
-	model.ApprovingTeamIDs = util.FlattenStringList(rule.ApprovingTeamIDs)
+	model.ApprovingUserIDs = util.BuildStringSetOrEmpty(rule.ApprovingUserIDs)
+	model.ApprovingTeamIDs = util.BuildStringSetOrEmpty(rule.ApprovingTeamIDs)
 
 	model.TagScopes = flattenApprovalRuleTagScopes(rule.TagScopes, diags)
 	model.IdScopes = flattenApprovalRuleIdScopes(rule.IdScopes, diags)
@@ -442,12 +525,12 @@ func flattenApprovalRule(rule *approvalRule, model *schemas.ApprovalRuleResource
 func flattenApprovalRuleForDataSource(rule *approvalRule) (attr.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	tagScopes := flattenApprovalRuleTagScopes(rule.TagScopes, &diags)
+	tagScopes := flattenApprovalRuleTagScopesForDataSource(rule.TagScopes, &diags)
 	if diags.HasError() {
 		return nil, diags
 	}
 
-	idScopes := flattenApprovalRuleIdScopes(rule.IdScopes, &diags)
+	idScopes := flattenApprovalRuleIdScopesForDataSource(rule.IdScopes, &diags)
 	if diags.HasError() {
 		return nil, diags
 	}

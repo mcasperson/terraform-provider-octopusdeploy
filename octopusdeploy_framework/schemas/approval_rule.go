@@ -60,29 +60,31 @@ const (
 	ApprovalRuleMinimumApproversUpper = 100
 )
 
+// ApprovalRuleTagScopeModel is one element of the resource's tag_scopes set.
 type ApprovalRuleTagScopeModel struct {
-	EnvironmentTags types.List `tfsdk:"environment_tags"`
-	ProjectTags     types.List `tfsdk:"project_tags"`
+	EnvironmentTags types.Set `tfsdk:"environment_tags"`
+	ProjectTags     types.Set `tfsdk:"project_tags"`
 }
 
+// ApprovalRuleIdScopeModel is one element of the resource's id_scopes set.
 type ApprovalRuleIdScopeModel struct {
-	EnvironmentIDs types.List   `tfsdk:"environment_ids"`
+	EnvironmentIDs types.Set    `tfsdk:"environment_ids"`
 	ProjectID      types.String `tfsdk:"project_id"`
 }
 
 type ApprovalRuleResourceModel struct {
 	AllowSelfApproval          types.Bool   `tfsdk:"allow_self_approval"`
-	ApprovingTeamIDs           types.List   `tfsdk:"approving_team_ids"`
-	ApprovingUserIDs           types.List   `tfsdk:"approving_user_ids"`
+	ApprovingTeamIDs           types.Set    `tfsdk:"approving_team_ids"`
+	ApprovingUserIDs           types.Set    `tfsdk:"approving_user_ids"`
 	DeploymentApprovalStrategy types.String `tfsdk:"deployment_approval_strategy"`
 	Description                types.String `tfsdk:"description"`
-	IdScopes                   types.List   `tfsdk:"id_scopes"`
+	IdScopes                   types.Set    `tfsdk:"id_scopes"`
 	IsDisabled                 types.Bool   `tfsdk:"is_disabled"`
 	MinimumApproversRequired   types.Int64  `tfsdk:"minimum_approvers_required"`
 	Name                       types.String `tfsdk:"name"`
 	ScopingStrategy            types.String `tfsdk:"scoping_strategy"`
 	SpaceID                    types.String `tfsdk:"space_id"`
-	TagScopes                  types.List   `tfsdk:"tag_scopes"`
+	TagScopes                  types.Set    `tfsdk:"tag_scopes"`
 	TenantApprovalStrategy     types.String `tfsdk:"tenant_approval_strategy"`
 
 	ResourceModel
@@ -117,18 +119,16 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
 			},
-			"approving_team_ids": resourceSchema.ListAttribute{
-				Description: "The teams whose members are allowed to approve deployments matched by this rule. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.",
-				Optional:    true,
-				Computed:    true,
-				ElementType: types.StringType,
-			},
-			"approving_user_ids": resourceSchema.ListAttribute{
-				Description: "The users allowed to approve deployments matched by this rule. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.",
-				Optional:    true,
-				Computed:    true,
-				ElementType: types.StringType,
-			},
+			"approving_team_ids": util.ResourceSet(types.StringType).
+				Description("The teams whose members are allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.").
+				Optional().
+				Computed().
+				Build(),
+			"approving_user_ids": util.ResourceSet(types.StringType).
+				Description("The users allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.").
+				Optional().
+				Computed().
+				Build(),
 			"deployment_approval_strategy": resourceSchema.StringAttribute{
 				Description: "How one change request is reused across the deployments of a release. Valid values are `PerRelease` or `PerDeployment`.",
 				Optional:    true,
@@ -138,8 +138,8 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.OneOf(ApprovalRuleDeploymentApprovalStrategies...),
 				},
 			},
-			"id_scopes": resourceSchema.ListNestedAttribute{
-				Description: "The projects and environments the rule applies to, addressed by their IDs. A rule may populate `id_scopes` or `tag_scopes`, but not both.",
+			"id_scopes": resourceSchema.SetNestedAttribute{
+				Description: "The projects and environments the rule applies to, addressed by their IDs. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `id_scopes` or `tag_scopes`, but not both.",
 				Optional:    true,
 				Computed:    true,
 				NestedObject: resourceSchema.NestedAttributeObject{
@@ -148,7 +148,7 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 							Description: "The ID of the project this scope applies to.",
 							Required:    true,
 						},
-						"environment_ids": resourceSchema.ListAttribute{
+						"environment_ids": resourceSchema.SetAttribute{
 							Description: "The IDs of the environments this scope applies to. Every environment must belong to a phase of the project's lifecycle.",
 							Required:    true,
 							ElementType: types.StringType,
@@ -179,18 +179,18 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.OneOf(ApprovalRuleScopingStrategies...),
 				},
 			},
-			"tag_scopes": resourceSchema.ListNestedAttribute{
-				Description: "The projects and environments the rule applies to, addressed by tags. Tags must be supplied as `TagSets-{id}/Tags-{id}`, which is the ID of an `octopusdeploy_tag`; Octopus rewrites tag names into that form. A rule may populate `tag_scopes` or `id_scopes`, but not both.",
+			"tag_scopes": resourceSchema.SetNestedAttribute{
+				Description: "The projects and environments the rule applies to, addressed by tags. Tags must be supplied as `TagSets-{id}/Tags-{id}`, which is the ID of an `octopusdeploy_tag`; Octopus rewrites tag names into that form. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `tag_scopes` or `id_scopes`, but not both.",
 				Optional:    true,
 				Computed:    true,
 				NestedObject: resourceSchema.NestedAttributeObject{
 					Attributes: map[string]resourceSchema.Attribute{
-						"project_tags": resourceSchema.ListAttribute{
+						"project_tags": resourceSchema.SetAttribute{
 							Description: "The canonical IDs of the project tags this scope applies to.",
 							Required:    true,
 							ElementType: types.StringType,
 						},
-						"environment_tags": resourceSchema.ListAttribute{
+						"environment_tags": resourceSchema.SetAttribute{
 							Description: "The canonical IDs of the environment tags this scope applies to. Tags from tag sets whose scope is `Environment` only.",
 							Required:    true,
 							ElementType: types.StringType,
@@ -310,8 +310,28 @@ func (a ApprovalRuleSchema) GetDatasourceSchema() datasourceSchema.Schema {
 	}
 }
 
+// ApprovalRuleResourceTagScopeObjectType is the attribute type of a single
+// element of the tag_scopes set of the resource.
+func ApprovalRuleResourceTagScopeObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"project_tags":     types.SetType{ElemType: types.StringType},
+		"environment_tags": types.SetType{ElemType: types.StringType},
+	}
+}
+
+// ApprovalRuleResourceIdScopeObjectType is the attribute type of a single
+// element of the id_scopes set of the resource.
+func ApprovalRuleResourceIdScopeObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"project_id":      types.StringType,
+		"environment_ids": types.SetType{ElemType: types.StringType},
+	}
+}
+
 // ApprovalRuleTagScopeObjectType is the attribute type of a single element of
-// the tag_scopes list.
+// the tag_scopes list exposed by the data source. The data source keeps these
+// collections as lists because its output is read positionally and has no
+// configuration to disagree with.
 func ApprovalRuleTagScopeObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"project_tags":     types.ListType{ElemType: types.StringType},
@@ -320,7 +340,7 @@ func ApprovalRuleTagScopeObjectType() map[string]attr.Type {
 }
 
 // ApprovalRuleIdScopeObjectType is the attribute type of a single element of
-// the id_scopes list.
+// the id_scopes list exposed by the data source.
 func ApprovalRuleIdScopeObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"project_id":      types.StringType,

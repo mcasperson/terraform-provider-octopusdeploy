@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_tenant_project Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_tenant_project Resource - octopusdeploy"
 subcategory: ""
 description: |-
   
@@ -31,7 +31,7 @@ resource "octopusdeploy_tenant_project" "example" {
 
 ### Optional
 
-- `environment_ids` (List of String) The environment IDs associated with this tenant.
+- `environment_ids` (Set of String) The IDs of the environments this tenant is connected to for this project. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.
 - `space_id` (String) The space ID associated with this project tenant.
 
 ### Read-Only

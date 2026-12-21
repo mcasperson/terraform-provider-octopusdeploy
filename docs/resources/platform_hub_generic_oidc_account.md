@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_platform_hub_generic_oidc_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_platform_hub_generic_oidc_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   Manages a Platform Hub Generic OIDC account in Octopus Deploy.

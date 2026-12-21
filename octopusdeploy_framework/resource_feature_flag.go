@@ -682,6 +682,25 @@ func convertFeatureFlagTriggers(triggers []featureFlagTrigger) []featureFlagTrig
 	return converted
 }
 
+// expandFeatureFlagStrings unwraps one of the collections Octopus keeps in a
+// table of its own. An attribute the configuration left out expands to nil so
+// the request leaves the property out, which is how a condition spells the
+// attributes its type does not read.
+func expandFeatureFlagStrings(values types.Set) []string {
+	if values.IsNull() || values.IsUnknown() {
+		return nil
+	}
+
+	expanded := make([]string, 0, len(values.Elements()))
+	for _, value := range values.Elements() {
+		if str, ok := value.(types.String); ok {
+			expanded = append(expanded, str.ValueString())
+		}
+	}
+
+	return expanded
+}
+
 func expandFeatureFlagConditions(ctx context.Context, conditions types.List, diags *diag.Diagnostics) []featureFlagConditionRequest {
 	if conditions.IsNull() || conditions.IsUnknown() {
 		return []featureFlagConditionRequest{}
@@ -697,9 +716,9 @@ func expandFeatureFlagConditions(ctx context.Context, conditions types.List, dia
 	for _, element := range elements {
 		request := featureFlagConditionRequest{
 			Type:      element.Type.ValueString(),
-			TenantIDs: util.ExpandStringList(element.TenantIDs),
-			Tags:      util.ExpandStringList(element.Tags),
-			Values:    util.ExpandStringList(element.Values),
+			TenantIDs: expandFeatureFlagStrings(element.TenantIDs),
+			Tags:      expandFeatureFlagStrings(element.Tags),
+			Values:    expandFeatureFlagStrings(element.Values),
 		}
 
 		if !element.Key.IsNull() && !element.Key.IsUnknown() {
@@ -860,7 +879,7 @@ func expandFeatureFlagForCreate(ctx context.Context, model *schemas.FeatureFlagR
 		Name:         model.Name.ValueString(),
 		Description:  model.Description.ValueString(),
 		Environments: environments,
-		Tags:         util.ExpandStringList(model.Tags),
+		Tags:         expandFeatureFlagStrings(model.Tags),
 	}
 
 	if !model.Slug.IsNull() && !model.Slug.IsUnknown() {
@@ -886,7 +905,7 @@ func expandFeatureFlagForModify(ctx context.Context, model *schemas.FeatureFlagR
 		Description:      model.Description.ValueString(),
 		DefaultIsEnabled: model.DefaultIsEnabled.ValueBool(),
 		Environments:     environments,
-		Tags:             util.ExpandStringList(model.Tags),
+		Tags:             expandFeatureFlagStrings(model.Tags),
 		Slug:             model.Slug.ValueString(),
 	}
 
@@ -1039,17 +1058,72 @@ func sameWallClockTime(configured string, stored string) bool {
 	return left.Equal(right)
 }
 
-func flattenFeatureFlagConditions(conditions []featureFlagCondition, diags *diag.Diagnostics) types.List {
-	elementType := types.ObjectType{AttrTypes: schemas.FeatureFlagConditionObjectType()}
+// featureFlagObjectTypes names the object type of each nested collection of a
+// flag. The resource and the data source differ only in the collections Octopus
+// keeps in tables of its own: the resource models them as sets because Octopus
+// answers them in an order of its own, while the data source has no
+// configuration to disagree with and keeps them as lists.
+type featureFlagObjectTypes struct {
+	condition   map[string]attr.Type
+	rule        map[string]attr.Type
+	phase       map[string]attr.Type
+	environment map[string]attr.Type
+
+	// setMembers marks the shape in which the collections inside a condition are
+	// sets, which is how their values have to be built.
+	setMembers bool
+}
+
+func resourceFeatureFlagObjectTypes() featureFlagObjectTypes {
+	return featureFlagObjectTypes{
+		condition:   schemas.FeatureFlagResourceConditionObjectType(),
+		rule:        schemas.FeatureFlagResourceRuleObjectType(),
+		phase:       schemas.FeatureFlagResourcePhaseObjectType(),
+		environment: schemas.FeatureFlagResourceEnvironmentObjectType(),
+		setMembers:  true,
+	}
+}
+
+func dataSourceFeatureFlagObjectTypes() featureFlagObjectTypes {
+	return featureFlagObjectTypes{
+		condition:   schemas.FeatureFlagConditionObjectType(),
+		rule:        schemas.FeatureFlagRuleObjectType(),
+		phase:       schemas.FeatureFlagPhaseObjectType(),
+		environment: schemas.FeatureFlagEnvironmentObjectType(),
+	}
+}
+
+// optionalStrings answers one of the collections Octopus may leave out. It stays
+// null when the server omitted it, which is what the configuration of an
+// optional attribute holds when it does not set one, and takes the shape - list
+// or set - of the schema being filled.
+func (o featureFlagObjectTypes) optionalStrings(values []string) attr.Value {
+	if len(values) == 0 {
+		if o.setMembers {
+			return types.SetNull(types.StringType)
+		}
+
+		return types.ListNull(types.StringType)
+	}
+
+	if o.setMembers {
+		return util.BuildStringSetOrEmpty(values)
+	}
+
+	return util.FlattenStringList(values)
+}
+
+func flattenFeatureFlagConditions(conditions []featureFlagCondition, objects featureFlagObjectTypes, diags *diag.Diagnostics) types.List {
+	elementType := types.ObjectType{AttrTypes: objects.condition}
 	elements := make([]attr.Value, 0, len(conditions))
 
 	for _, condition := range conditions {
-		value, valueDiags := types.ObjectValue(schemas.FeatureFlagConditionObjectType(), map[string]attr.Value{
+		value, valueDiags := types.ObjectValue(objects.condition, map[string]attr.Value{
 			"type":       types.StringValue(condition.Type),
-			"tenant_ids": flattenOptionalStringList(condition.TenantIDs),
-			"tags":       flattenOptionalStringList(condition.Tags),
+			"tenant_ids": objects.optionalStrings(condition.TenantIDs),
+			"tags":       objects.optionalStrings(condition.Tags),
 			"key":        flattenOptionalString(condition.Key),
-			"values":     flattenOptionalStringList(condition.Values),
+			"values":     objects.optionalStrings(condition.Values),
 			"version":    flattenOptionalString(condition.Version),
 			"percentage": flattenOptionalInt64(condition.Percentage),
 		})
@@ -1067,17 +1141,17 @@ func flattenFeatureFlagConditions(conditions []featureFlagCondition, diags *diag
 	return list
 }
 
-func flattenFeatureFlagRules(rules []featureFlagRule, diags *diag.Diagnostics) types.List {
-	elementType := types.ObjectType{AttrTypes: schemas.FeatureFlagRuleObjectType()}
+func flattenFeatureFlagRules(rules []featureFlagRule, objects featureFlagObjectTypes, diags *diag.Diagnostics) types.List {
+	elementType := types.ObjectType{AttrTypes: objects.rule}
 	elements := make([]attr.Value, 0, len(rules))
 
 	for _, rule := range rules {
-		conditions := flattenFeatureFlagConditions(rule.Conditions, diags)
+		conditions := flattenFeatureFlagConditions(rule.Conditions, objects, diags)
 		if diags.HasError() {
 			return types.ListNull(elementType)
 		}
 
-		value, valueDiags := types.ObjectValue(schemas.FeatureFlagRuleObjectType(), map[string]attr.Value{
+		value, valueDiags := types.ObjectValue(objects.rule, map[string]attr.Value{
 			"name":       types.StringValue(rule.Name),
 			"conditions": conditions,
 		})
@@ -1121,12 +1195,12 @@ func flattenFeatureFlagTriggers(triggers []featureFlagTrigger, diags *diag.Diagn
 	return list
 }
 
-func flattenFeatureFlagPhases(phases []featureFlagPhase, diags *diag.Diagnostics) types.List {
-	elementType := types.ObjectType{AttrTypes: schemas.FeatureFlagPhaseObjectType()}
+func flattenFeatureFlagPhases(phases []featureFlagPhase, objects featureFlagObjectTypes, diags *diag.Diagnostics) types.List {
+	elementType := types.ObjectType{AttrTypes: objects.phase}
 	elements := make([]attr.Value, 0, len(phases))
 
 	for _, phase := range phases {
-		rules := flattenFeatureFlagRules(phase.Rules, diags)
+		rules := flattenFeatureFlagRules(phase.Rules, objects, diags)
 		if diags.HasError() {
 			return types.ListNull(elementType)
 		}
@@ -1136,7 +1210,7 @@ func flattenFeatureFlagPhases(phases []featureFlagPhase, diags *diag.Diagnostics
 			return types.ListNull(elementType)
 		}
 
-		value, valueDiags := types.ObjectValue(schemas.FeatureFlagPhaseObjectType(), map[string]attr.Value{
+		value, valueDiags := types.ObjectValue(objects.phase, map[string]attr.Value{
 			"id":         types.StringValue(phase.ID),
 			"name":       types.StringValue(phase.Name),
 			"is_enabled": types.BoolValue(phase.IsEnabled),
@@ -1159,17 +1233,17 @@ func flattenFeatureFlagPhases(phases []featureFlagPhase, diags *diag.Diagnostics
 	return list
 }
 
-func flattenFeatureFlagEnvironments(environments []featureFlagEnvironment, diags *diag.Diagnostics) types.List {
-	elementType := types.ObjectType{AttrTypes: schemas.FeatureFlagEnvironmentObjectType()}
+func flattenFeatureFlagEnvironments(environments []featureFlagEnvironment, objects featureFlagObjectTypes, diags *diag.Diagnostics) types.List {
+	elementType := types.ObjectType{AttrTypes: objects.environment}
 	elements := make([]attr.Value, 0, len(environments))
 
 	for _, environment := range environments {
-		phases := flattenFeatureFlagPhases(environment.Phases, diags)
+		phases := flattenFeatureFlagPhases(environment.Phases, objects, diags)
 		if diags.HasError() {
 			return types.ListNull(elementType)
 		}
 
-		value, valueDiags := types.ObjectValue(schemas.FeatureFlagEnvironmentObjectType(), map[string]attr.Value{
+		value, valueDiags := types.ObjectValue(objects.environment, map[string]attr.Value{
 			"environment_id": types.StringValue(environment.DeploymentEnvironmentID),
 			"is_enabled":     types.BoolValue(environment.IsEnabled),
 			"phases":         phases,
@@ -1207,6 +1281,16 @@ func flattenOptionalStringList(values []string) types.List {
 	return util.FlattenStringList(values)
 }
 
+// flattenOptionalStringSet is the set shaped counterpart of
+// flattenOptionalStringList, used by the resource's own tags.
+func flattenOptionalStringSet(values []string) types.Set {
+	if len(values) == 0 {
+		return types.SetNull(types.StringType)
+	}
+
+	return util.BuildStringSetOrEmpty(values)
+}
+
 func flattenOptionalInt64(value *int64) types.Int64 {
 	if value == nil {
 		return types.Int64Null()
@@ -1231,7 +1315,7 @@ func flattenFeatureFlag(flag *featureFlag, model *schemas.FeatureFlagResourceMod
 	// A flag with no tags answers with an empty list, which has to be stored as
 	// null when the configuration does not set any, otherwise the applied state
 	// would not match the planned null.
-	model.Tags = flattenOptionalStringList(flag.Tags)
+	model.Tags = flattenOptionalStringSet(flag.Tags)
 
 	if flag.RolloutGroupID == nil {
 		model.RolloutGroupID = types.StringNull()
@@ -1239,13 +1323,13 @@ func flattenFeatureFlag(flag *featureFlag, model *schemas.FeatureFlagResourceMod
 		model.RolloutGroupID = types.StringValue(*flag.RolloutGroupID)
 	}
 
-	model.Environments = flattenFeatureFlagEnvironments(flag.Environments, diags)
+	model.Environments = flattenFeatureFlagEnvironments(flag.Environments, resourceFeatureFlagObjectTypes(), diags)
 }
 
 func flattenFeatureFlagForDataSource(flag *featureFlag) (attr.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	environments := flattenFeatureFlagEnvironments(flag.Environments, &diags)
+	environments := flattenFeatureFlagEnvironments(flag.Environments, dataSourceFeatureFlagObjectTypes(), &diags)
 	if diags.HasError() {
 		return nil, diags
 	}

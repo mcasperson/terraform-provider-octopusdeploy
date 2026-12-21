@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_kubernetes_cluster_deployment_target Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_kubernetes_cluster_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages Kubernetes cluster deployment targets in Octopus Deploy.

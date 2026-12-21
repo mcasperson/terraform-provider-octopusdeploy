@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_tenant_project_variable Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_tenant_project_variable Resource - octopusdeploy"
 subcategory: ""
 description: |-
   Manages a tenant project variable in Octopus Deploy.

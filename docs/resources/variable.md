@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_variable Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_variable Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages variables in Octopus Deploy.

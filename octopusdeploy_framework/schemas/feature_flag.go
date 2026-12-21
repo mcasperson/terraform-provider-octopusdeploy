@@ -82,13 +82,15 @@ const FeatureFlagSlugPattern = `^[\p{Ll}\p{N}]+(?:-[\p{L}\p{N}]+)*$`
 
 // FeatureFlagConditionModel is one condition of a feature flag rule. The type
 // selects which of the remaining attributes are meaningful; the provider
-// rejects a condition that populates an attribute its type does not use.
+// rejects a condition that populates an attribute its type does not use. The
+// three collections are sets because Octopus keeps them in tables of its own
+// and answers them in an order of its own.
 type FeatureFlagConditionModel struct {
 	Type       types.String `tfsdk:"type"`
-	TenantIDs  types.List   `tfsdk:"tenant_ids"`
-	Tags       types.List   `tfsdk:"tags"`
+	TenantIDs  types.Set    `tfsdk:"tenant_ids"`
+	Tags       types.Set    `tfsdk:"tags"`
 	Key        types.String `tfsdk:"key"`
-	Values     types.List   `tfsdk:"values"`
+	Values     types.Set    `tfsdk:"values"`
 	Version    types.String `tfsdk:"version"`
 	Percentage types.Int64  `tfsdk:"percentage"`
 }
@@ -140,7 +142,7 @@ type FeatureFlagResourceModel struct {
 	RolloutGroupID   types.String `tfsdk:"rollout_group_id"`
 	Slug             types.String `tfsdk:"slug"`
 	SpaceID          types.String `tfsdk:"space_id"`
-	Tags             types.List   `tfsdk:"tags"`
+	Tags             types.Set    `tfsdk:"tags"`
 
 	ResourceModel
 }
@@ -316,12 +318,11 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.RegexMatches(regexp.MustCompile(FeatureFlagSlugPattern), "must be lowercase letters and numbers separated by single dashes"),
 				},
 			},
-			"tags": resourceSchema.ListAttribute{
-				Description: "The tags assigned to the flag, given as canonical tag names such as `Feature Flags/beta-cohort`. The tags must come from a tag set whose scope is `Feature Flag`.",
-				Optional:    true,
-				Computed:    true,
-				ElementType: types.StringType,
-			},
+			"tags": util.ResourceSet(types.StringType).
+				Description("The tags assigned to the flag, given as canonical tag names such as `Feature Flags/beta-cohort`. The tags must come from a tag set whose scope is `Feature Flag`. Octopus keeps them in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant.").
+				Optional().
+				Computed().
+				Build(),
 		},
 	}
 }
@@ -486,25 +487,22 @@ func featureFlagConditionResourceAttributes() map[string]resourceSchema.Attribut
 				stringvalidator.OneOf(FeatureFlagConditionTypes...),
 			},
 		},
-		"tenant_ids": resourceSchema.ListAttribute{
-			Description: "The IDs of the tenants a `tenant-is-one-of` or `tenant-is-not-one-of` condition matches.",
-			Optional:    true,
-			ElementType: types.StringType,
-		},
-		"tags": resourceSchema.ListAttribute{
-			Description: "The canonical names of the tenant tags a `tenant-has-tag` or `tenant-does-not-have-tag` condition matches.",
-			Optional:    true,
-			ElementType: types.StringType,
-		},
+		"tenant_ids": util.ResourceSet(types.StringType).
+			Description("The IDs of the tenants a `tenant-is-one-of` or `tenant-is-not-one-of` condition matches. Octopus keeps them in a collection of its own, so the order they are written in here is not significant.").
+			Optional().
+			Build(),
+		"tags": util.ResourceSet(types.StringType).
+			Description("The canonical names of the tenant tags a `tenant-has-tag` or `tenant-does-not-have-tag` condition matches. Octopus keeps them in a collection of its own, so the order they are written in here is not significant.").
+			Optional().
+			Build(),
 		"key": resourceSchema.StringAttribute{
 			Description: "The evaluation-context attribute a `context-attribute-is-one-of` or `context-attribute-is-not-one-of` condition reads.",
 			Optional:    true,
 		},
-		"values": resourceSchema.ListAttribute{
-			Description: "The values a `context-attribute-is-one-of` or `context-attribute-is-not-one-of` condition accepts for `key`.",
-			Optional:    true,
-			ElementType: types.StringType,
-		},
+		"values": util.ResourceSet(types.StringType).
+			Description("The values a `context-attribute-is-one-of` or `context-attribute-is-not-one-of` condition accepts for `key`. Octopus keeps them in a collection of its own, so the order they are written in here is not significant.").
+			Optional().
+			Build(),
 		"version": resourceSchema.StringAttribute{
 			Description: "The lowest application version a `version-is-at-least` condition matches, for example `2.1.0`.",
 			Optional:    true,
@@ -578,8 +576,60 @@ func (v featureFlagPercentageMultipleValidator) ValidateInt64(_ context.Context,
 	}
 }
 
+// FeatureFlagResourceConditionObjectType is the attribute type of a single
+// element of a rule's conditions list on the resource. The collections a
+// condition holds are sets: Octopus keeps them in tables of its own and answers
+// them in an order of its own, which an ordered list would read as a change.
+func FeatureFlagResourceConditionObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"type":       types.StringType,
+		"tenant_ids": types.SetType{ElemType: types.StringType},
+		"tags":       types.SetType{ElemType: types.StringType},
+		"key":        types.StringType,
+		"values":     types.SetType{ElemType: types.StringType},
+		"version":    types.StringType,
+		"percentage": types.Int64Type,
+	}
+}
+
+// FeatureFlagResourceRuleObjectType is the attribute type of a single element of
+// a phase's rules list on the resource.
+func FeatureFlagResourceRuleObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"name":       types.StringType,
+		"conditions": types.ListType{ElemType: types.ObjectType{AttrTypes: FeatureFlagResourceConditionObjectType()}},
+	}
+}
+
+// FeatureFlagResourcePhaseObjectType is the attribute type of a single element
+// of an environment's phases list on the resource. The phases stay a list: their
+// order decides the order the rollout runs in.
+func FeatureFlagResourcePhaseObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"id":         types.StringType,
+		"name":       types.StringType,
+		"is_enabled": types.BoolType,
+		"enabled_at": types.StringType,
+		"due_at":     types.StringType,
+		"rules":      types.ListType{ElemType: types.ObjectType{AttrTypes: FeatureFlagResourceRuleObjectType()}},
+		"triggers":   types.ListType{ElemType: types.ObjectType{AttrTypes: FeatureFlagTriggerObjectType()}},
+	}
+}
+
+// FeatureFlagResourceEnvironmentObjectType is the attribute type of a single
+// element of the environments list on the resource.
+func FeatureFlagResourceEnvironmentObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"environment_id": types.StringType,
+		"is_enabled":     types.BoolType,
+		"phases":         types.ListType{ElemType: types.ObjectType{AttrTypes: FeatureFlagResourcePhaseObjectType()}},
+	}
+}
+
 // FeatureFlagConditionObjectType is the attribute type of a single element of a
-// rule's conditions list.
+// rule's conditions list. The data source keeps the collections a condition
+// holds as lists: it has no configuration to disagree with and its output is
+// read positionally.
 func FeatureFlagConditionObjectType() map[string]attr.Type {
 	return map[string]attr.Type{
 		"type":       types.StringType,

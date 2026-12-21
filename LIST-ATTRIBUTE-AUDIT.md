@@ -1,0 +1,370 @@
+# List-attribute ordering audit
+
+Audit of every collection attribute the Plugin Framework half of this provider declares as an ordered
+list, looking for the defect that made `octopusdeploy_argocd_gateway.environment_ids` fail:
+
+```
+Error: Provider produced inconsistent result after apply
+  .environment_ids[0]: was cty.StringVal("Environments-9"),
+                       but now cty.StringVal("Environments-8")
+  .environment_ids[1]: was cty.StringVal("Environments-8"),
+                       but now cty.StringVal("Environments-9")
+```
+
+## 1. The defect
+
+Octopus persists some list-shaped collections in **relational tables or `HashSet` domain types**, which
+carry no ordering guarantee. The provider writes the configuration order into those collections and
+copies whatever order comes back straight into state. Terraform compares `list` elements by position,
+so the same identities land in different slots and core rejects the apply.
+
+Two fixes that look plausible and do **not** work, both measured while fixing the gateway:
+
+| attempted fix | Terraform core response |
+|---|---|
+| flatten state in the order Octopus answers | no apply error, but the configuration still holds the author's order, so every later plan shows a permanent diff |
+| sort the list in a `ModifyPlan` | `Error: Provider produced invalid plan … planned value ["Environments-918","Environments-919"] does not match config value ["Environments-919","Environments-918"]` — a provider may not plan a value that differs from a *known* config value |
+
+So the only sound model for a collection whose backend order is unspecified is a **set**
+(`types.Set` + `util.ResourceSet`, or `SetAttribute`/`SetNestedAttribute`).
+
+## 2. How this audit was produced
+
+1. **Enumerated** the collection attributes of every Framework resource schema:
+
+   ```bash
+   cd octopusdeploy_framework/schemas
+   python3 - <<'PY'
+   import os, re
+   for fn in sorted(os.listdir('.')):
+       if not fn.endswith('.go'): continue
+       lists, sets = set(), set()
+       for p in re.split(r'(?m)^func ', open(fn).read()):
+           if 'resourceSchema.' not in p: continue
+           for pat, bag in ((r'"([a-z0-9_]+)":\s*(?:resourceSchema\.)?ListAttribute', lists),
+                            (r'"([a-z0-9_]+)":\s*(?:resourceSchema\.)?ListNested(?:Attribute|Block)', lists),
+                            (r'"([a-z0-9_]+)":\s*util\.ResourceList\(', lists),
+                            (r'"([a-z0-9_]+)":\s*resourceSchema\.Set(?:Attribute|NestedAttribute|NestedBlock)', sets),
+                            (r'"([a-z0-9_]+)":\s*util\.ResourceSet\(', sets)):
+               bag.update(re.findall(pat, p))
+       if lists or sets:
+           print(f'{fn[:-3]:32s} list={", ".join(sorted(lists)) or "-"}')
+           if sets: print(f'{"":32s} set ={", ".join(sorted(sets))}')
+   PY
+   ```
+
+   Result: **30 schemas carry list / list-nested attributes; 17 schemas carry set attributes (38 of
+   them).** The full list inventory is the table in section 3.
+
+2. **Classified** each attribute by how Octopus actually stores that collection, read from the entity
+   configuration in the server source (`~/Code/OctopusDeploy/source/Octopus.Core/Model/**/*EntityTypeConfiguration.cs`):
+   a `HasNewtonsoftJsonConversion()` document round-trips array order; `OwnsMany` / `HasMany` /
+   `PrimitiveCollection` tables and `HashSet` domain collections do not.
+
+3. **Measured** the round-trip: create fixtures, write each at-risk collection reversed (`[B, A]`),
+   read it back — on the source-built server (`2027.1.1061`, `http://localhost:8081/api`) inside a
+   throwaway space (`Spaces-244`), which was emptied and deleted afterwards. Script in
+   [Appendix A](#appendix-a-order-probe-script), output in [Appendix B](#appendix-b-probe-output).
+
+## 3. The inventory
+
+| schema (resource) | list / list-nested attributes | verdict |
+|---|---|---|
+| `approval_rule` | `approving_team_ids`, `approving_user_ids`, `id_scopes`, `environment_ids`, `tag_scopes`, `project_tags`, `environment_tags` | **at risk** — relational |
+| `tenant_projects` (`octopusdeploy_tenant_project`) | `environment_ids` | **at risk** — relational |
+| `feature_flag` | `tags`, `tenant_ids`, `values`, plus the containers `environments`, `phases`, `rules`, `conditions`, `triggers` | **at risk** — relational |
+| `amazon_web_services_account`, `azure_subscription_account`, `gcp_openid_connect_account`, `generic_oidc_account`, `username_password_account` | `environments`, `tenants`, `tenant_tags`, `*_subject_keys` | safe — JSON document |
+| `certificate`, `platform_hub_certificate` | `subject_alternative_names`, `tenants`, `tenant_tags` | safe — JSON document |
+| `insights_report` | `channel_ids`, `environment_ids`, `environment_groups`, `project_group_ids`, `project_ids`, `tenant_ids`, `tenant_tags` | safe — JSON document |
+| `dashboard_configuration` | `included_environment_ids`, `included_environment_tags`, `included_project_group_ids`, `included_project_ids`, `included_project_tags`, `included_tenant_ids`, `included_tenant_tags` | safe — JSON document (measured) |
+| `deployment_freeze`, `project_deployment_freeze`, `deployment_freeze_project` | `days_of_week`, `environment_ids` | safe — JSON document |
+| `runbook_snapshot` | `library_variable_set_snapshot_ids`, `selected_packages` | safe — JSON document |
+| `channel` | `rules`, `rule`, `action_package`, `git_reference_rules`, `git_resource_rules`, `git_dependency_actions`, `custom_field_definitions` | safe — JSON document; `rules` is also order-semantic |
+| `tag_set` | `scopes` | safe — JSON document |
+| `subscription` | `slack_channel_ids`, `slack_channel_names`, `teams_channels` (`email_teams`, `webhook_teams` are already sets) | safe — JSON document |
+| `project` | `target_roles`, `auto_deploy_release_overrides`, `connectivity_policy`, `donor_package`, `git_*_persistence_settings`, `jira_service_management_extension_settings`, `servicenow_extension_settings`, `release_creation_package`, `release_creation_strategy`, `template`, `versioning_strategy` | safe — JSON document |
+| `project_auto_create_release` | `release_creation_package` | safe — JSON document |
+| `service_account_oidc_identity` | `claim_conditions`, `values` | safe — stored as `ToJson("ClaimConditions")` |
+| `git_trigger`, `webhook_trigger`, `run_runbook_action` | `include_file_paths`, `exclude_file_paths`, `tenant_ids`, `target_environment_ids` | safe — JSON document |
+| `build_information` | `commits`, `work_items` | safe — JSON document; order-semantic |
+| `lifecycle` | `automatic_deployment_targets`, `optional_deployment_targets` | safe — JSON document |
+| `script_modules` | `script` | safe — JSON document; order-semantic (script lines) |
+| `rollout_group` | `feature_flags` | safe — computed only, no config value to disagree with |
+| `process_steps_order`, `process_child_steps_order` | `steps`, `children` | safe — ordering is the purpose of the resource |
+
+Already sets (not listed above): `argocd_gateway.environment_ids`/`.tenant_ids` (converted in this
+session), `process_step`/`process_child_step` and their templated variants (`environments`,
+`excluded_environments`, `channels`, `tenant_tags`), `project.included_library_variable_sets`/
+`.project_tags`/`.protected_branches`, `channel.tenant_tags`, `environment.environment_tags`,
+`space.space_managers_teams`/`_members`, `tenant.tenant_tags`, `team.users`/`.user_role`,
+`user.identity`/`.claim`, `subscription.email_teams`/`.webhook_teams`,
+`listening_tentacle_worker`/`ssh_connection_worker.worker_pool_ids`, the `platform_hub_*` OIDC
+accounts' `*_subject_keys`.
+
+## 4. Same defect class as the gateway
+
+The gateway's own mapping is the reference point:
+`Octopus.Core/Model/Kubernetes/ArgoCD/ArgoCDGatewayEntityTypeConfiguration.cs:23,29` —
+`builder.OwnsMany<ArgoCDGatewayEnvironment>` / `<ArgoCDGatewayTenant>`, keyed by
+`(ArgoCDGatewayId, DeploymentEnvironmentId)`. The three resources below are shaped exactly the same.
+
+| Terraform attribute | provider side | Octopus storage (evidence) | probe on `2027.1.1061` |
+|---|---|---|---|
+| `octopusdeploy_approval_rule.approving_team_ids` | `ListAttribute` (`schemas/approval_rule.go:120`), model field `types.List` (`:75`), sent as `ApprovingTeamIds []string` (`resource_approval_rule.go:185,204`) | `builder.OwnsMany(x => x.ApprovalGroups…)` — `ApprovalRule/ApprovalRuleEntityTypeConfiguration.cs:24` | `[B,A]` echoed |
+| `octopusdeploy_approval_rule.approving_user_ids` | `ListAttribute` (`schemas/approval_rule.go:126`) | same owned collection | not probed |
+| `octopusdeploy_approval_rule.id_scopes` | `ListNestedAttribute` | `builder.OwnsMany(x => x.IdScopes…)` — `:17` | single element |
+| `octopusdeploy_approval_rule.id_scopes[*].environment_ids` | `types.List` (`schemas/approval_rule.go:71`) | `builder.HasMany(x => x.Scopes)…` — `:22` | `[B,A]` echoed |
+| `octopusdeploy_approval_rule.tag_scopes` | `ListNestedAttribute` | `builder.OwnsMany(x => x.TagScopes…)` — `:12` | not probed (needs tag fixtures) |
+| `octopusdeploy_approval_rule.tag_scopes[*].project_tags` / `.environment_tags` | `types.List` (`schemas/approval_rule.go:67-68`) | same owned collection | not probed |
+| `octopusdeploy_tenant_project.environment_ids` | `types.List`, written with `util.ExpandStringList`, read with `util.FlattenStringList` (`resource_tenant_project.go:65,75,101,129`) | `builder.OwnsMany<TenantProjectEnvironments>` + `b.PrimitiveCollection(p => p.DeploymentEnvironmentIds)` — `Tenants/TenantEntityTypeConfiguration.cs:23-27` | `[B,A]` echoed on 3 reads and after 2 further writes |
+| `octopusdeploy_feature_flag.tags` | `types.List` (`schemas/feature_flag.go:319`) | `builder.OwnsMany<FeatureToggleTag>` → table `FeatureToggleTag` — `FeatureToggles/FeatureToggleEntityTypeConfiguration.cs:97-100` | not probed |
+| `octopusdeploy_feature_flag.…conditions[*].tenant_ids` | `ListAttribute` (`schemas/feature_flag.go:489`; model field `types.List` at `:88`, sent with `util.ExpandStringList` in `resource_feature_flag.go:700`) | `ts.OwnsMany<FeatureToggleTenant>` → table `FeatureToggleTenant` — `:41-44` | `[T2,T1]` echoed after create and after update |
+| `octopusdeploy_feature_flag.…conditions[*].values` | `types.List` (`schemas/feature_flag.go:91`, sent at `resource_feature_flag.go:702`) | `ts.OwnsMany<FeatureToggleSegment>` — `:90` | not probed |
+
+There is no `ORDER BY` on any of these in the read path; the only ordering applied is
+`OrderBy(ap => ap.Name)` over approval *rules* themselves (`ListApprovalRulesRequestHandler.cs:35`),
+never over their members or scopes.
+
+`octopusdeploy_feature_flag` needs a decision rather than a mechanical conversion: the whole aggregate
+is relational (`FeatureToggle` has no JSON column), yet **phase order is semantically meaningful** —
+phases run in sequence, and the provider already carries stable phase IDs through state
+(`assignFeatureFlagPhaseIDs`, `resource_feature_flag.go:546`). So:
+
+* convert `tags`, `conditions[*].tenant_ids`, `conditions[*].tags`, `conditions[*].values` to sets;
+* keep `phases` as a list but confirm the read path sorts them (the container and its `rules` /
+  `conditions` / `triggers` come out of relational tables — if the API does not order them, the
+  provider must sort by a stable key such as the phase ID it already tracks);
+* `environments` is keyed `(FeatureToggleId, DeploymentEnvironmentId)`, so its order is not guaranteed
+  either; it is also the key the phase-ID matcher uses, so converting it to a set is the clean fix.
+
+### What the probes do and do not prove
+
+The controls in Appendix B (dashboard configuration, accounts — both JSON documents) come back exactly
+as written, so the probe can see an order. The at-risk collections also came back as written **on this
+build, in this session**. The gateway collection behaved the same way in an equivalent probe and still
+reordered inside the acceptance test — the answer depends on whether the read is served from the
+request's change-tracker or reloaded from the tables. That is precisely the non-determinism a `list`
+cannot survive, so section 4 is classified from the storage shape, not from a passing probe.
+
+## 5. Recommended remediation
+
+Apply the pattern already used for the gateway (`octopusdeploy_framework/schemas/argocd_gateway.go`,
+`octopusdeploy_framework/resource_argocd_gateway.go`):
+
+```go
+"environment_ids": util.ResourceSet(types.StringType).
+    Description("… Octopus keeps these in a set and answers them in an order of its own, so the " +
+                "order they are written in here is not significant.").
+    Optional().Computed().
+    PlanModifiers(setplanmodifier.UseStateForUnknown()).
+    Build(),
+```
+
+with set-shaped model fields (`types.Set`) and local expand/flatten helpers — `util.ExpandStringSet`
+returns `nil` for an empty set and `util.FlattenStringSet` returns a null set, so neither can answer an
+empty scope as null:
+
+```go
+func expandArgoCDGatewayStringSet(set types.Set) []string {
+	if set.IsNull() || set.IsUnknown() {
+		return []string{}
+	}
+	if values := util.ExpandStringSet(set); values != nil {
+		return values
+	}
+	return []string{}
+}
+
+func flattenArgoCDGatewayStringSet(values []string) types.Set {
+	elements := make([]attr.Value, 0, len(values))
+	for _, value := range values {
+		elements = append(elements, types.StringValue(value))
+	}
+	return types.SetValueMust(types.StringType, elements)
+}
+```
+
+`UseStateForUnknown` is needed on any attribute an author may omit: the modify endpoints replace the
+collection wholesale, so an unknown plan value would otherwise be answered as an empty set — and
+`RequiresReplace` on an optional collection is unsafe for the same reason (unknown is a change, which
+would replace the resource on every apply).
+
+Test pattern that locks the behaviour in (`resource_argocd_gateway_test.go`,
+`TestAccArgoCDGatewayEnvironmentOrderIsNotSignificant`) — three steps:
+
+1. create the resource with the scope written in **reverse** order;
+2. change an unrelated property, assert `plancheck.ExpectResourceAction(… ResourceActionUpdate)`;
+3. re-apply unchanged, assert `ResourceActionNoOp`;
+
+with order-insensitive assertions:
+
+```go
+resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*",
+    "octopusdeploy_environment."+resourceID+"_first", "id")
+```
+
+List → set is a type change: configurations writing `[a, b]` keep working, but downstream references
+such as `x.environment_ids[0]` break, because set elements are addressed by value. All three resources
+are Framework-only (no counterpart in `octopusdeploy/`), so each change stays in one schema file, one
+resource file, one docs page.
+
+## 6. Verification status
+
+**Converted since the audit was written:** `octopusdeploy_argocd_gateway` (the original fix),
+`octopusdeploy_tenant_project.environment_ids`, `octopusdeploy_approval_rule` (`approving_team_ids`,
+`approving_user_ids`, `id_scopes` with its `environment_ids`, `tag_scopes` with `project_tags` and
+`environment_tags`) and `octopusdeploy_feature_flag` (`tags`, and the conditions' `tenant_ids`, `tags`,
+`values`). The containers of a feature flag - `environments`, `phases`, `rules`, `conditions`,
+`triggers` - stay lists on purpose: phase order decides the order the rollout runs in, and the provider
+already carries the phase identifiers through state (`assignFeatureFlagPhaseIDs`).
+
+Data sources were left as lists. They have no configuration to disagree with and their output is read
+positionally, so the nested object types are split per shape: `ApprovalRuleObjectType` keeps
+`ListType`, `ApprovalRuleResourceObjectType`-style helpers carry the `SetType` versions, and the feature
+flag flatten chain takes a `featureFlagObjectTypes` describing which shape it is filling.
+
+* Verified by acceptance tests against the source-built server on `http://localhost:8081`:
+
+  ```bash
+  TF_ACC_LOCAL=1 \
+  OCTOPUS_URL=http://localhost:8081 \
+  OCTOPUS_APIKEY=API-… \
+  go test -buildvcs=false ./octopusdeploy_framework/ -run 'TestAccApprovalRule|TestAccFeatureFlag' -v
+  ```
+
+  `TestMain` (`testing_container_test.go`) sets `TF_ACC` itself and only builds `octoClient` when
+  `TF_ACC_LOCAL` is set, so an instance on another port is usable - `OCTOPUS_URL` must be the bare
+  host, without the `/api` suffix.
+* New ordering regressions, all green: `TestAccTenantProjectEnvironmentOrderIsNotSignificant`,
+  `TestAccApprovalRuleScopeOrderIsNotSignificant`,
+  `TestAccFeatureFlagConditionMembersAreNotOrdered`, alongside the existing
+  `TestAccArgoCDGatewayEnvironmentOrderIsNotSignificant`. Each writes the same members in the opposite
+  order and asserts `ResourceActionNoop`, then removes one member and asserts `ResourceActionUpdate`,
+  then re-applies unchanged and asserts `ResourceActionNoop`.
+* Rest of the suites for the touched resources are green: 10 approval-rule tests (including both data
+  sources and import), 15 feature-flag tests plus both feature-flag data sources, the tenant-project
+  and gateway suites.
+* Not green here, and unrelated to the conversion:
+  `TestTenantProjectResource_UpgradeFromSDK_ToPluginFramework` cannot download the published
+  `0.22.0` provider (`registry.terraform.io` is unreachable from this machine),
+  `TestAccTenantProjectVariableWithScope` fails with `Scope block is not supported` on this server, and
+  `TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken` fails while deleting a space that still has
+  an active task queue.
+* Measured through the API (Appendix B): approval-rule team ids and scope environment ids, tenant
+  project environments, feature-flag condition tenant ids, dashboard configuration `included_*`,
+  account `EnvironmentIds`/`TenantIds`.
+* Classified from the EF mapping only: `subscription.slack_channel_*`.
+* Probe data fully removed: fixtures deleted individually, then `Spaces-244` emptied and deleted -
+  `GET /api/spaces/Spaces-244` now returns 404.
+
+## Appendix A: order probe script
+
+Creates its own space (or takes one as an argument), writes each collection reversed, reads it back,
+then deletes everything it created.
+
+```bash
+#!/bin/bash
+set -u
+K="API-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"      # the fixed key from the octopus-setup skill
+API=http://localhost:8081/api
+H="X-Octopus-ApiKey: $K"
+S=Spaces-244                                         # throwaway space
+SFX=$(date +%s)
+
+post() { curl -sS -X POST -H "$H" -H 'Content-Type: application/json' -d "$2" "$API/$1"; }
+put()  { curl -sS -X PUT  -H "$H" -H 'Content-Type: application/json' -d "$2" "$API/$1"; }
+get()  { curl -sS -H "$H" "$API/$1"; }
+idof() { python3 -c "import json,sys; print(json.load(sys.stdin).get('Id',''))"; }
+
+LIF0=$(get "$S/lifecycles"   | python3 -c "import json,sys;i=json.load(sys.stdin);print((i.get('Items') or i.get('Results'))[0]['Id'])")
+PG=$(get "$S/projectgroups"  | python3 -c "import json,sys;i=json.load(sys.stdin);print((i.get('Items') or i.get('Results'))[0]['Id'])")
+ENV_A=$(post "$S/environments" "{\"Name\":\"a$SFX-env-a\"}" | idof)
+ENV_B=$(post "$S/environments" "{\"Name\":\"a$SFX-env-b\"}" | idof)
+TEAM_A=$(post "$S/teams" "{\"Name\":\"a$SFX-team-a\",\"MemberUserIds\":[\"Users-1\"],\"ExternalSecurityGroups\":[]}" | idof)
+TEAM_B=$(post "$S/teams" "{\"Name\":\"a$SFX-team-b\",\"MemberUserIds\":[\"Users-1\"],\"ExternalSecurityGroups\":[]}" | idof)
+TEN_1=$(post "$S/tenants" "{\"Name\":\"a$SFX-tenant-1\"}" | idof)
+TEN_2=$(post "$S/tenants" "{\"Name\":\"a$SFX-tenant-2\"}" | idof)
+PROJ=$(post "$S/projects" "{\"Name\":\"a$SFX-project\",\"LifecycleId\":\"$LIF0\",\"ProjectGroupId\":\"$PG\"}" | idof)
+
+# approval rule: teams and scope environments written reversed
+RULE=$(post "$S/approvalrules" "{\"Name\":\"a$SFX-rule\",\"ScopingStrategy\":\"Id\",\"IdScopes\":[{\"ProjectId\":\"$PROJ\",\"EnvironmentIds\":[\"$ENV_B\",\"$ENV_A\"]}],\"ApprovingTeamIds\":[\"$TEAM_B\",\"$TEAM_A\"],\"MinimumApproversRequired\":1}" | idof)
+get "$S/approvalrules/$RULE" | python3 -c "
+import json,sys; d=json.load(sys.stdin); ta,tb,ea,eb='$TEAM_A','$TEAM_B','$ENV_A','$ENV_B'
+m=lambda v,x,y:[('A' if i==x else ('B' if i==y else i)) for i in v or []]
+print('approving_team_ids sent [B,A] got', m(d.get('ApprovingTeamIds'), ta, tb))
+print('id_scopes envs     sent [B,A] got', [m(s.get('EnvironmentIds'), ea, eb) for s in d.get('IdScopes') or []])"
+
+# tenant project environments (needs a tenanted project)
+put "$S/projects/$PROJ" '{"TenantedDeploymentMode":"TenantSubscribed"}' > /dev/null
+put "$S/tenants/$TEN_1" "{\"Id\":\"$TEN_1\",\"Name\":\"a$SFX-tenant-1\",\"ProjectEnvironments\":{\"$PROJ\":[\"$ENV_B\",\"$ENV_A\"]}}" > /dev/null
+for n in 1 2; do get "$S/tenants/$TEN_1" | python3 -c "
+import json,sys; d=json.load(sys.stdin); a,b,p='$ENV_A','$ENV_B','$PROJ'
+print('tenant_project envs sent [B,A] read $n got', [('A' if x==a else ('B' if x==b else x)) for x in (d.get('ProjectEnvironments') or {}).get(p,[])])"; done
+
+# feature flag condition tenant ids
+FF=$(post "$S/projects/$PROJ/feature-flags/v2" "{\"Name\":\"a$SFX-flag\",\"Environments\":[{\"DeploymentEnvironmentId\":\"$ENV_B\",\"IsEnabled\":true,\"Phases\":[{\"Name\":\"p1\",\"IsEnabled\":true,\"Rules\":[{\"Name\":\"r1\",\"Conditions\":[{\"Type\":\"tenant-is-one-of\",\"TenantIds\":[\"$TEN_2\",\"$TEN_1\"]}]}],\"Triggers\":[]}]}]}" | idof)
+get "$S/projects/$PROJ/feature-flags/$FF/v2" | python3 -c "
+import json,sys; t1,t2='$TEN_1','$TEN_2'; hits=[]
+def w(x):
+    if isinstance(x,dict):
+        for k,v in x.items():
+            if k=='TenantIds' and v: hits.append([('T1' if y==t1 else ('T2' if y==t2 else y)) for y in v])
+            w(v)
+    elif isinstance(x,list):
+        [w(v) for v in x]
+w(json.load(sys.stdin)); print('feature_flag condition tenant_ids sent [T2,T1] got', hits)"
+
+# controls: JSON-document entities
+get "$S/dashboardconfiguration" > /tmp/dc0.json
+python3 -c "
+import json; d=json.load(open('/tmp/dc0.json'))
+d['IncludedEnvironmentIds']=['$ENV_B','$ENV_A']; d['IncludedTenantIds']=['$TEN_2','$TEN_1']
+open('/tmp/dc.json','w').write(json.dumps(d))"
+put "$S/dashboardconfiguration" "$(cat /tmp/dc.json)" > /dev/null
+get "$S/dashboardconfiguration" | python3 -c "
+import json,sys; print('dashboard IncludedEnvironmentIds got', json.load(sys.stdin).get('IncludedEnvironmentIds'))"
+
+ACCT=$(post "$S/accounts" "{\"Name\":\"a$SFX-acct\",\"AccountType\":\"UsernamePassword\",\"Username\":\"audit\",\"Password\":{\"NewValue\":\"Password01!\"},\"EnvironmentIds\":[\"$ENV_B\",\"$ENV_A\"],\"TenantIds\":[\"$TEN_2\",\"$TEN_1\"]}" | idof)
+get "$S/accounts/$ACCT" | python3 -c "
+import json,sys; d=json.load(sys.stdin); a,b,t1,t2='$ENV_A','$ENV_B','$TEN_1','$TEN_2'
+m=lambda v,x,y:[('A' if i==x else ('B' if i==y else i)) for i in v or []]
+print('account envs got', m(d.get('EnvironmentIds'), a, b), 'tenants got', m(d.get('TenantIds'), t1, t2))"
+
+# teardown: every fixture, then the space itself
+for p in "$S/accounts/$ACCT" "$S/projects/$PROJ/feature-flags/$FF" "$S/approvalrules/$RULE" "$S/tenants/$TEN_1" "$S/tenants/$TEN_2" "$S/projects/$PROJ" "$S/teams/$TEAM_A" "$S/teams/$TEAM_B" "$S/environments/$ENV_A" "$S/environments/$ENV_B"; do
+  curl -sS -X DELETE -H "$H" "$API/$p" -o /dev/null
+done
+curl -sS -H "$H" "$API/spaces/$S" | python3 -c "
+import json,sys; d=json.load(sys.stdin); d['TaskQueueStopped']=True; d.pop('Links',None); d.pop('Id',None)
+print(json.dumps(d))" > /tmp/space.json
+curl -sS -X PUT -H "$H" -H 'Content-Type: application/json' -d @/tmp/space.json "$API/spaces/$S" -o /dev/null
+curl -sS -X DELETE -H "$H" "$API/spaces/$S" -o /dev/null -w 'delete space -> %{http_code}\n'
+```
+
+## Appendix B: probe output
+
+Octopus `2027.1.1061` (source build, `http://localhost:8081/api`), space `Spaces-244`:
+
+```
+fixtures: env Environments-1014/1015  team Teams-175/176  tenant Tenants-276/277  project Projects-473
+
+approval_rule.approving_team_ids   sent [B,A] got ['B', 'A']
+approval_rule.id_scopes envs       sent [B,A] got [['B', 'A']]
+
+tenant_project.environment_ids     sent [B,A]
+  read 1 got ['B', 'A']
+  read 2 got ['B', 'A']
+  after two further writes got ['B', 'A']
+
+feature_flag condition tenant_ids  sent [T2,T1]
+  read after create  got [['T2', 'T1']]
+  read after update  got [['T2', 'T1']]
+
+dashboard_configuration (JSON document, control)   wrote [B,A] / [T2,T1]
+  IncludedEnvironmentIds got ['B', 'A']
+
+accounts (JSON document, control)                  wrote [B,A] / [T2,T1]
+  GET 1         envs ['B','A'] tenants ['B','A']
+  GET 2         envs ['B','A'] tenants ['B','A']
+  after PUT     envs ['B','A'] tenants ['B','A']
+```

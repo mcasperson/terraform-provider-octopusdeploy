@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_aws_elastic_container_registry Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_aws_elastic_container_registry Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages an AWS Elastic Container Registry in Octopus Deploy.

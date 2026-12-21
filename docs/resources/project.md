@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_project Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_project Resource - octopusdeploy"
 subcategory: ""
 description: |-
   This resource manages projects in Octopus Deploy.

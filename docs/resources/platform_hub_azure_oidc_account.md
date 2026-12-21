@@ -1,5 +1,5 @@
 ---
-page_title: "octopusdeploy_platform_hub_azure_oidc_account Resource - terraform-provider-octopusdeploy"
+page_title: "octopusdeploy_platform_hub_azure_oidc_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
   Manages a Platform Hub Azure OpenID Connect account in Octopus Deploy.
