@@ -47,7 +47,7 @@ func TestAccDataSourceArgoCDGatewaysByFilter(t *testing.T) {
 					resource.TestCheckResourceAttrPair(fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.name", firstGateway, "name"),
 					resource.TestCheckResourceAttrPair(fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.client_id", firstGateway, "client_id"),
 					resource.TestCheckResourceAttrPair(fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.space_id", firstGateway, "space_id"),
-					resource.TestCheckResourceAttrPair(fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.environment_ids.0", firstGateway, "environment_ids.0"),
+					resource.TestCheckTypeSetElemAttrPair(firstGateway, "environment_ids.*", fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.environment_ids.0"),
 					resource.TestCheckResourceAttrPair(fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.web_ui_uri", firstGateway, "web_ui_uri"),
 					resource.TestCheckResourceAttr(fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.health_status", "Unknown"),
 					resource.TestCheckResourceAttr(fmt.Sprintf("data.octopusdeploy_argocd_gateways.%[1]s_name", resourceID), "argocd_gateways.0.application_count", "0"),

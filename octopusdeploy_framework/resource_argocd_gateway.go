@@ -356,9 +356,9 @@ func expandArgoCDGatewayRegistration(model *schemas.ArgoCDGatewayResourceModel) 
 	return &argoCDGatewayRegistrationRequest{
 		Name:                        model.Name.ValueString(),
 		ClientID:                    model.ClientID.ValueString(),
-		Environments:                expandArgoCDGatewayStringList(model.EnvironmentIDs),
+		Environments:                expandArgoCDGatewayStringSet(model.EnvironmentIDs),
 		WebUIURI:                    optionalArgoCDGatewayString(model.WebUIURI),
-		Tenants:                     expandArgoCDGatewayStringList(model.TenantIDs),
+		Tenants:                     expandArgoCDGatewayStringSet(model.TenantIDs),
 		PreserveAuthenticationToken: optionalArgoCDGatewayBool(model.PreserveAuthenticationToken),
 	}
 }
@@ -366,21 +366,25 @@ func expandArgoCDGatewayRegistration(model *schemas.ArgoCDGatewayResourceModel) 
 func expandArgoCDGatewayUpdate(model *schemas.ArgoCDGatewayResourceModel) *argoCDGatewayUpdateRequest {
 	return &argoCDGatewayUpdateRequest{
 		Name:           model.Name.ValueString(),
-		EnvironmentIDs: expandArgoCDGatewayStringList(model.EnvironmentIDs),
+		EnvironmentIDs: expandArgoCDGatewayStringSet(model.EnvironmentIDs),
 		WebUIURI:       optionalArgoCDGatewayString(model.WebUIURI),
 	}
 }
 
-// expandArgoCDGatewayStringList answers a scope that has no entries as an empty
+// expandArgoCDGatewayStringSet answers a scope that has no entries as an empty
 // list rather than as null. Octopus reads a null scope as a missing one, and the
-// endpoints that take these lists replace what a gateway holds with what they are
+// endpoints that take these scopes replace what a gateway holds with what they are
 // sent.
-func expandArgoCDGatewayStringList(list types.List) []string {
-	if list.IsNull() || list.IsUnknown() {
+func expandArgoCDGatewayStringSet(set types.Set) []string {
+	if set.IsNull() || set.IsUnknown() {
 		return []string{}
 	}
 
-	return util.ExpandStringList(list)
+	if values := util.ExpandStringSet(set); values != nil {
+		return values
+	}
+
+	return []string{}
 }
 
 // optionalArgoCDGatewayString sends an unset attribute to Octopus as a null
@@ -438,6 +442,19 @@ func flattenArgoCDGatewayInstallDetails(details *argoCDGatewayInstallDetails, di
 	return value
 }
 
+// flattenArgoCDGatewayStringSet writes a scope of a gateway as a set, empty rather
+// than null when the gateway holds none. Octopus answers an empty scope as an empty
+// collection, and a null attribute would leave an author with a scope their
+// configuration does not describe.
+func flattenArgoCDGatewayStringSet(values []string) types.Set {
+	elements := make([]attr.Value, 0, len(values))
+	for _, value := range values {
+		elements = append(elements, types.StringValue(value))
+	}
+
+	return types.SetValueMust(types.StringType, elements)
+}
+
 // flattenArgoCDGateway copies a gateway read from the API into a Terraform
 // model. The model is not reset first, because the authentication token and the
 // certificate thumbprint are only ever answered by the registration endpoint and
@@ -457,8 +474,11 @@ func flattenArgoCDGateway(gateway *argoCDGateway, model *schemas.ArgoCDGatewayRe
 	model.HealthCheckServerTaskID = argoCDGatewayStringOrNull(gateway.HealthCheckServerTaskID)
 	model.WebUIURI = argoCDGatewayStringOrNull(gateway.WebUIURI)
 	model.InstallDetails = flattenArgoCDGatewayInstallDetails(gateway.InstallDetails, diags)
-	model.EnvironmentIDs = util.FlattenStringList(gateway.EnvironmentIDs)
-	model.TenantIDs = util.FlattenStringList(gateway.TenantIDs)
+	// Octopus keeps both scopes in a set and answers them in an order of its own, so
+	// they are held as sets: the order an author writes them in is not part of the
+	// value, which leaves nothing for an apply to disagree with its plan over.
+	model.EnvironmentIDs = flattenArgoCDGatewayStringSet(gateway.EnvironmentIDs)
+	model.TenantIDs = flattenArgoCDGatewayStringSet(gateway.TenantIDs)
 }
 
 func flattenArgoCDGatewayForDataSource(summary *argoCDGatewaySummary, gateway *argoCDGateway, diags *diag.Diagnostics) attr.Value {

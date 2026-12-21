@@ -78,10 +78,10 @@ output "installed_gateway_version" {
 
 ### Optional
 
-- `environment_ids` (List of String) The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway. Octopus answers with these IDs sorted, so list them in that order here.
+- `environment_ids` (Set of String) The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.
 - `preserve_authentication_token` (Boolean) Whether re-registering the gateway keeps the authentication token it already has. Octopus regenerates the token otherwise, which invalidates a gateway installation that is already running. Only one gateway installation can use a given token, so this is what lets the same gateway be registered in more than one space.
 - `space_id` (String) The space ID associated with this Argo CD gateway. Octopus holds a gateway in one space, so naming another space registers the same installation there rather than moving the gateway.
-- `tenant_ids` (List of String) The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered, so changing them replaces the gateway.
+- `tenant_ids` (Set of String) The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered, so changing them replaces the gateway. Octopus keeps these in a set, so writing the same tenants in a different order does not replace it.
 - `web_ui_uri` (String) The URI of the Argo CD web interface this gateway fronts, which Octopus links to from its own user interface.
 
 ### Read-Only

@@ -7,8 +7,8 @@ import (
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -43,7 +43,7 @@ type ArgoCDGatewayResourceModel struct {
 	AuthenticationToken         types.String `tfsdk:"authentication_token"`
 	CertificateThumbprint       types.String `tfsdk:"certificate_thumbprint"`
 	ClientID                    types.String `tfsdk:"client_id"`
-	EnvironmentIDs              types.List   `tfsdk:"environment_ids"`
+	EnvironmentIDs              types.Set    `tfsdk:"environment_ids"`
 	HealthCheckServerTaskID     types.String `tfsdk:"health_check_server_task_id"`
 	HealthLastChecked           types.String `tfsdk:"health_last_checked"`
 	HealthStatus                types.String `tfsdk:"health_status"`
@@ -51,7 +51,7 @@ type ArgoCDGatewayResourceModel struct {
 	Name                        types.String `tfsdk:"name"`
 	PreserveAuthenticationToken types.Bool   `tfsdk:"preserve_authentication_token"`
 	SpaceID                     types.String `tfsdk:"space_id"`
-	TenantIDs                   types.List   `tfsdk:"tenant_ids"`
+	TenantIDs                   types.Set    `tfsdk:"tenant_ids"`
 	WebUIURI                    types.String `tfsdk:"web_ui_uri"`
 
 	ResourceModel
@@ -99,33 +99,31 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.RegexMatches(uuidRegex, "must be a valid UUID"),
 				},
 			},
-			"environment_ids": resourceSchema.ListAttribute{
-				Description: "The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway. Octopus answers with these IDs sorted, so list them in that order here.",
-				Optional:    true,
-				Computed:    true,
-				ElementType: types.StringType,
-				PlanModifiers: []planmodifier.List{
+			"environment_ids": util.ResourceSet(types.StringType).
+				Description("The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.").
+				Optional().
+				Computed().
+				PlanModifiers(
 					// Leaving the attribute out of the configuration keeps the
 					// environments the gateway already has; the modify endpoint
 					// replaces them with whatever it is sent, so an unknown plan
-					// value would otherwise be answered as an empty list.
-					listplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"tenant_ids": resourceSchema.ListAttribute{
-				Description: "The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered, so changing them replaces the gateway.",
-				Optional:    true,
-				Computed:    true,
-				ElementType: types.StringType,
-				PlanModifiers: []planmodifier.List{
+					// value would otherwise be answered as an empty set.
+					setplanmodifier.UseStateForUnknown(),
+				).
+				Build(),
+			"tenant_ids": util.ResourceSet(types.StringType).
+				Description("The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered, so changing them replaces the gateway. Octopus keeps these in a set, so writing the same tenants in a different order does not replace it.").
+				Optional().
+				Computed().
+				PlanModifiers(
 					// The tenants have to be known at plan time for the replacement
 					// rule below to mean anything: an attribute an author leaves unset
 					// would otherwise plan as unknown, which is a change, which would
 					// replace the gateway on every apply.
-					listplanmodifier.UseStateForUnknown(),
-					listplanmodifier.RequiresReplace(),
-				},
-			},
+					setplanmodifier.UseStateForUnknown(),
+					setplanmodifier.RequiresReplace(),
+				).
+				Build(),
 			"web_ui_uri": resourceSchema.StringAttribute{
 				Description: "The URI of the Argo CD web interface this gateway fronts, which Octopus links to from its own user interface.",
 				Optional:    true,
