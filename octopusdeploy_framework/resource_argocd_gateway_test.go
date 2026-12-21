@@ -28,7 +28,7 @@ func TestAccArgoCDGatewayBasic(t *testing.T) {
 					testAccCheckArgoCDGatewayExists(gatewayPrefix),
 					resource.TestCheckResourceAttr(gatewayPrefix, "name", resourceID+" canary"),
 					resource.TestCheckResourceAttr(gatewayPrefix, "client_id", clientID),
-					resource.TestCheckResourceAttrPair(gatewayPrefix, "environment_ids.0", "octopusdeploy_environment."+resourceID+"_first", "id"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*", "octopusdeploy_environment."+resourceID+"_first", "id"),
 					resource.TestCheckResourceAttr(gatewayPrefix, "web_ui_uri", "https://"+resourceID+".example.com"),
 					resource.TestCheckResourceAttrSet(gatewayPrefix, "id"),
 					resource.TestCheckResourceAttrSet(gatewayPrefix, "space_id"),
@@ -103,6 +103,66 @@ func TestAccArgoCDGatewayUpdateKeepsItsIdentity(t *testing.T) {
 	})
 }
 
+// Octopus keeps the environments of a gateway in a set and answers them in an order
+// of its own, so the order an author writes them in cannot be part of the value: a
+// provider that stored them in the configured order would have an apply disagree
+// with its own plan, and one that stored Octopus's order would report a change on
+// every plan after that.
+func TestAccArgoCDGatewayEnvironmentOrderIsNotSignificant(t *testing.T) {
+	resourceID := testAccArgoCDGatewayResourceID()
+	clientID := uuid.NewString()
+	gatewayPrefix := "octopusdeploy_argocd_gateway." + resourceID
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccArgoCDGatewayReversedEnvironmentConfig(resourceID, clientID, resourceID+" first"),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckArgoCDGatewayExists(gatewayPrefix),
+					resource.TestCheckResourceAttr(gatewayPrefix, "environment_ids.#", "2"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*", "octopusdeploy_environment."+resourceID+"_first", "id"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*", "octopusdeploy_environment."+resourceID+"_second", "id"),
+				),
+			},
+			{
+				// The modify endpoint replaces the environments of the gateway with
+				// what it is sent, so an update carries the reversed scope too.
+				Config: testAccArgoCDGatewayReversedEnvironmentConfig(resourceID, clientID, resourceID+" second"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(gatewayPrefix, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckArgoCDGatewayExists(gatewayPrefix),
+					resource.TestCheckResourceAttr(gatewayPrefix, "name", resourceID+" second"),
+					resource.TestCheckResourceAttr(gatewayPrefix, "environment_ids.#", "2"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*", "octopusdeploy_environment."+resourceID+"_first", "id"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*", "octopusdeploy_environment."+resourceID+"_second", "id"),
+				),
+			},
+			{
+				// Nothing is left to settle: the stored scope is the scope the
+				// configuration asks for, however it was written.
+				Config: testAccArgoCDGatewayReversedEnvironmentConfig(resourceID, clientID, resourceID+" second"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(gatewayPrefix, plancheck.ResourceActionNoop),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckArgoCDGatewayExists(gatewayPrefix),
+					resource.TestCheckResourceAttr(gatewayPrefix, "environment_ids.#", "2"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*", "octopusdeploy_environment."+resourceID+"_first", "id"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "environment_ids.*", "octopusdeploy_environment."+resourceID+"_second", "id"),
+				),
+			},
+		},
+	})
+}
+
 // Octopus has no endpoint that moves a gateway to another client ID, so changing
 // it replaces the gateway, which invalidates the installation that connected with
 // the old one.
@@ -171,7 +231,7 @@ func TestAccArgoCDGatewayTenantChangeReplacesIt(t *testing.T) {
 				},
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckArgoCDGatewayExists(gatewayPrefix),
-					resource.TestCheckResourceAttrPair(gatewayPrefix, "tenant_ids.0", "octopusdeploy_tenant."+resourceID, "id"),
+					resource.TestCheckTypeSetElemAttrPair(gatewayPrefix, "tenant_ids.*", "octopusdeploy_tenant."+resourceID, "id"),
 					testAccArgoCDGatewayIDReplaced(gatewayPrefix, &gatewayID),
 				),
 			},
@@ -483,6 +543,29 @@ resource "octopusdeploy_argocd_gateway" "%[1]s" {
   web_ui_uri = "https://%[1]s.example.com/second"
 }
 `, resourceID, name, clientID)
+}
+
+// testAccArgoCDGatewayReversedEnvironmentConfig asks for the two fixture
+// environments in the reverse of the order the provider stores them in. The order
+// is derived from the pair itself because Octopus allocates the two IDs in an order
+// the test does not control, and the list has to be out of order whichever way
+// round they came out.
+func testAccArgoCDGatewayReversedEnvironmentConfig(resourceID string, clientID string, name string) string {
+	return testAccArgoCDGatewayFixtures(resourceID) + fmt.Sprintf(`
+locals {
+  environment_pair = [
+    octopusdeploy_environment.%[1]s_first.id,
+    octopusdeploy_environment.%[1]s_second.id,
+  ]
+}
+
+resource "octopusdeploy_argocd_gateway" "%[1]s" {
+  name            = "%[3]s"
+  client_id       = "%[2]s"
+  environment_ids = [sort(local.environment_pair)[1], sort(local.environment_pair)[0]]
+  web_ui_uri      = "https://%[1]s.example.com"
+}
+`, resourceID, clientID, name)
 }
 
 func testAccArgoCDGatewayTenantConfig(resourceID string, clientID string, name string) string {
