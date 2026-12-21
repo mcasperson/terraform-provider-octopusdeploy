@@ -2,12 +2,16 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -499,4 +503,78 @@ func TestPreserveGitPasswordDoesNotReplaceRemoteMetadata(t *testing.T) {
 	require.NotNil(t, credential.Password)
 	require.NotNil(t, credential.Password.NewValue)
 	assert.Equal(t, "secret", *credential.Password.NewValue)
+}
+
+// TestPublishAttemptForeignKeyConflictIsRecognised pins the message the project
+// delete retries on - the only sign that Octopus's asynchronous publish-attempt
+// recorder committed while the delete was collecting its cascade.
+func TestPublishAttemptForeignKeyConflictIsRecognised(t *testing.T) {
+	conflict := errors.New(`Octopus API error: An error occurred while saving the entity changes. See the inner exception for details.
+The DELETE statement conflicted with the REFERENCE constraint "FK_FeatureFlagPublishAttempt_ProjectId". The conflict occurred in database "OctopusDeploy", table "dbo.FeatureFlagPublishAttempt", column 'ProjectId'.`)
+	require.True(t, isPublishAttemptForeignKeyConflict(conflict))
+
+	require.False(t, isPublishAttemptForeignKeyConflict(errors.New("Octopus API error: Resource is not found or it doesn't exist in the current space context.")))
+	require.False(t, isPublishAttemptForeignKeyConflict(errors.New(`Octopus API error: The DELETE statement conflicted with the REFERENCE constraint "FK_Release_ProjectId".`)))
+}
+
+// TestDeleteProjectRetriesAPublishAttemptConflict covers the retry itself: Octopus
+// answers the delete that raced its asynchronous publish-attempt writer with the
+// foreign key below, and the same delete succeeds once that writer has committed,
+// because a delete does cascade publish attempts that were written before it ran.
+func TestDeleteProjectRetriesAPublishAttemptConflict(t *testing.T) {
+	deletions := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, http.MethodDelete, r.Method)
+		require.Equal(t, "/api/Spaces-1/projects/Projects-1", r.URL.Path)
+
+		deletions++
+		if deletions == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			writePublishAttemptConflict(t, w)
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	err := deleteProjectWithPublishAttemptGrace(context.Background(), newTestClient(t, server), "Spaces-1", "Projects-1")
+	require.NoError(t, err)
+	assert.Equal(t, 2, deletions)
+}
+
+// TestDeleteProjectDoesNotRetryOtherFailures keeps the retry scoped to the one
+// conflict it is for: anything else is returned after a single attempt.
+func TestDeleteProjectDoesNotRetryOtherFailures(t *testing.T) {
+	deletions := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		deletions++
+		w.WriteHeader(http.StatusNotFound)
+		if _, err := w.Write([]byte(`{"ErrorMessage":"Resource is not found or it doesn't exist in the current space context."}`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+
+	err := deleteProjectWithPublishAttemptGrace(context.Background(), newTestClient(t, server), "Spaces-1", "Projects-1")
+	require.Error(t, err)
+	assert.Equal(t, 1, deletions)
+}
+
+func newTestClient(t *testing.T, server *httptest.Server) newclient.Client {
+	baseURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+
+	return newclient.NewClient(&newclient.HttpSession{
+		HttpClient:     server.Client(),
+		BaseURL:        baseURL,
+		DefaultHeaders: map[string]string{"X-Octopus-ApiKey": "API-TEST"},
+	})
+}
+
+func writePublishAttemptConflict(t *testing.T, w http.ResponseWriter) {
+	body := `{"ErrorMessage":"An error occurred while saving the entity changes. See the inner exception for details. The DELETE statement conflicted with the REFERENCE constraint \"FK_FeatureFlagPublishAttempt_ProjectId\". The conflict occurred in database \"OctopusDeploy\", table \"dbo.FeatureFlagPublishAttempt\", column 'ProjectId'."}`
+	if _, err := w.Write([]byte(body)); err != nil {
+		t.Error(err)
+	}
 }

@@ -307,6 +307,64 @@ lock or an upsert on `GrpcClient_ClientId`, and deleting a gateway should cancel
 queued. A stuck task can be released with `POST /api/{spaceId}/tasks/{taskId}/cancel`, which is how
 `Spaces-261`, left behind by the failing run, was removed.
 
+## 8. Feature flag publish attempts blocking project deletion
+
+Feature-flag acceptance tests failed intermittently in destroy:
+
+```
+Error: Error deleting project
+Octopus API error: An error occurred while saving the entity changes. See the inner exception for details.
+The DELETE statement conflicted with the REFERENCE constraint "FK_FeatureFlagPublishAttempt_ProjectId".
+The conflict occurred in database "OctopusDeploy", table "dbo.FeatureFlagPublishAttempt", column 'ProjectId'.
+```
+
+**Cause.** Octopus records each feature-flag manifest publish in the relational table
+`FeatureFlagPublishAttempt`, which has a foreign key to `Project`. The writer is asynchronous:
+`UploadFeatureManifestToOctoToggle` is an `IEventuallyHandleEvent<FeatureToggleManifestStaleEvent>`
+handler, and `FeatureFlagPublishAttemptRecorder` writes the row in its own system-scoped unit of work so
+a failed publish still records it. Any feature-flag create, update or delete raises the event, so
+destroying a flag queues a publish whose row can commit while Terraform's project delete is already
+running - after the delete has collected the rows it must cascade. The delete then aborts on the key.
+
+The server log on the local instance shows both sides of the same race:
+
+```
+$ grep -c 'DELETE statement conflicted with the REFERENCE constraint "FK_FeatureFlagPublishAttempt_ProjectId"' octopus-run.log
+21
+$ grep -c 'Failed to record a feature flag manifest publish attempt' octopus-run.log
+6      # and those inserts failed on the same key, because the project was already gone
+```
+
+The cascade itself is sound. `OctopusModelDeletionRules` registers
+`FeatureFlagPublishAttemptToProject`, and it removes attempts that exist before the delete starts - a
+leftover project with two attempt rows deleted cleanly and took them with it:
+
+```
+before: attempts=2
+DELETE /api/Spaces-1/projects/Projects-532 -> 200
+after:  attempts=0   project row: 0
+```
+
+**Fix.** `deleteProjectWithPublishAttemptGrace` (`octopusdeploy_framework/resource_project.go`) retries
+a project delete up to five times, one second apart, only when the response names that foreign key.
+Retrying converges: by the next attempt the row is present, and the delete cascades it, or the recorder's
+insert was itself rejected because the project is gone. Any other failure is returned after one attempt.
+Three unit tests cover the message match, the retry, and the no-retry path.
+
+Measured on the local server with the feature-flag and rollout-group suites run twice back to back:
+
+```
+ok  github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework  94.883s
+FK delete conflicts on server: before=15 after=18 (delta 3)
+```
+
+The server threw that conflict three times during the run and no test failed - before the retry each of
+those was an `Error deleting project`.
+
+Worth reporting upstream: the recorder should not insert for a project mid-deletion, or the project
+delete should hold something the recorder waits for. As things stand a stray publish attempt can also
+leave the project undeleted and undeletable by the client that just tried.
+
 ## Appendix A: order probe script
 
 Creates its own space (or takes one as an argument), writes each collection reversed, reads it back,

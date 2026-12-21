@@ -3,11 +3,15 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
+	"time"
+
 	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deployments"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/services"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
@@ -291,13 +295,48 @@ func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 
-	err := projects.DeleteByID(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
+	err := deleteProjectWithPublishAttemptGrace(ctx, r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error deleting project", err.Error())
 		return
 	}
 
 	resp.State.RemoveResource(ctx)
+}
+
+// publishAttemptForeignKey is the foreign key between a project and the record
+// Octopus keeps of each feature flag manifest publish. Octopus writes that record
+// from an asynchronous handler in a unit of work of its own, so a publish set off
+// by deleting a feature flag can commit after the project delete has already
+// collected the rows it must cascade, and the delete then aborts on this key.
+const publishAttemptForeignKey = "FK_FeatureFlagPublishAttempt_ProjectId"
+
+const (
+	publishAttemptGraceRetries = 5
+	publishAttemptGraceDelay   = time.Second
+)
+
+// deleteProjectWithPublishAttemptGrace retries a delete that raced that writer.
+// Retrying converges: by the next attempt the record is either present, in which
+// case the delete cascades it along with everything else, or it was rejected
+// because the project is already gone. Anything else is returned untouched.
+func deleteProjectWithPublishAttemptGrace(ctx context.Context, client newclient.Client, spaceID string, projectID string) error {
+	for attempt := 0; ; attempt++ {
+		err := projects.DeleteByID(client, spaceID, projectID)
+		if err == nil || !isPublishAttemptForeignKeyConflict(err) || attempt == publishAttemptGraceRetries {
+			return err
+		}
+
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(publishAttemptGraceDelay):
+		}
+	}
+}
+
+func isPublishAttemptForeignKeyConflict(err error) bool {
+	return strings.Contains(err.Error(), publishAttemptForeignKey)
 }
 
 func (*projectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

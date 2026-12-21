@@ -15,7 +15,9 @@ import (
 // must not be a change, and a state that Octopus answers in a different order
 // must not be an update.
 func TestAccTenantProjectEnvironmentOrderIsNotSignificant(t *testing.T) {
-	resourceID := acctest.RandStringFromCharSet(10, acctest.CharSetAlphaNum)
+	// Letters only: this ID also names the resources in the config, and a Terraform
+	// resource name may not begin with a digit.
+	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_tenant_project." + resourceID
 	firstEnvironment := "octopusdeploy_environment." + resourceID + "_first"
 	secondEnvironment := "octopusdeploy_environment." + resourceID + "_second"
