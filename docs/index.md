@@ -7,6 +7,16 @@ description: |-
 
 # octopusdeploy Provider
 
+## Warning
+
+This provider is a fork of the official [Octopus Deploy provider](https://registry.terraform.io/providers/OctopusDeploy/octopusdeploy).
+
+It is not supported, maintained, or endorsed by Octopus Deploy. It is not subject to the same development processes, reviews, and guarantees as the official provider.
+
+Do not contact Octopus Deploy for support or assistance with this provider. 
+
+Use at your own risk.
+
 ## Overview
 
 This provider is used to configure resources in Octopus Deploy.
