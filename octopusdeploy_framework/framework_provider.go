@@ -95,6 +95,21 @@ func (p *octopusDeployFrameworkProvider) DataSources(ctx context.Context) []func
 		NewSpaceDefaultLifecycleReleaseRetentionPoliciesDataSource,
 		NewSpaceDefaultLifecycleTentacleRetentionPoliciesDataSource,
 		NewSpaceDefaultRunbookRetentionPoliciesDataSource,
+		NewInsightsReportsDataSource,
+		NewApprovalRulesDataSource,
+		NewDeploymentTargetTagsDataSource,
+		NewFeatureFlagsDataSource,
+		NewRolloutGroupsDataSource,
+		NewBuildInformationDataSource,
+		NewRunbookSnapshotsDataSource,
+		NewSSHKnownHostsDataSource,
+		NewPlatformHubCertificatesDataSource,
+		NewPlatformHubFeedsDataSource,
+		NewGcpOpenIDConnectAccountsDataSource,
+		NewSmtpConfigurationDataSource,
+		NewAuditStreamConfigurationDataSource,
+		NewUserApiKeysDataSource,
+		NewFeatureConfigurationDataSource,
 	}
 }
 
@@ -179,6 +194,21 @@ func (p *octopusDeployFrameworkProvider) Resources(ctx context.Context) []func()
 		NewPlatformHubVersionControlUsernamePasswordSettingsResource,
 		NewPlatformHubVersionControlAnonymousSettingsResource,
 		NewBuiltInRateLimitingPolicyResource,
+		NewInsightsReportResource,
+		NewApprovalRuleResource,
+		NewDeploymentTargetTagResource,
+		NewFeatureFlagResource,
+		NewRolloutGroupResource,
+		NewBuildInformationResource,
+		NewRunbookSnapshotResource,
+		NewSSHKnownHostResource,
+		NewPlatformHubCertificateResource,
+		NewGcpOpenIDConnectAccountResource,
+		NewSmtpConfigurationResource,
+		NewAuditStreamConfigurationResource,
+		NewFeatureConfigurationResource,
+		NewUserApiKeyResource,
+		NewPlatformHubFeedResource,
 	}
 }
 

@@ -1,0 +1,68 @@
+resource "octopusdeploy_environment" "development" {
+  name = "Development"
+}
+
+resource "octopusdeploy_environment" "testing" {
+  name = "Testing"
+}
+
+resource "octopusdeploy_environment" "production" {
+  name = "Production"
+}
+
+# Reports aggregate deployments into environment groups, so every environment
+# that appears in a report must be listed in exactly one group.
+resource "octopusdeploy_insights_report" "delivery" {
+  name        = "Delivery cadence"
+  description = "How often each environment receives a deployment"
+  tenant_mode = "Untenanted"
+  time_zone   = "UTC"
+
+  environment_groups = [
+    {
+      name            = "Non production"
+      environment_ids = [octopusdeploy_environment.development.id, octopusdeploy_environment.testing.id]
+    },
+    {
+      name            = "Production"
+      environment_ids = [octopusdeploy_environment.production.id]
+    }
+  ]
+}
+
+# A report can be narrowed to specific projects, project groups and channels.
+resource "octopusdeploy_project_group" "payments" {
+  name = "Payments"
+}
+
+resource "octopusdeploy_lifecycle" "payments" {
+  name = "Payments"
+}
+
+resource "octopusdeploy_project" "billing" {
+  name             = "Billing"
+  lifecycle_id     = octopusdeploy_lifecycle.payments.id
+  project_group_id = octopusdeploy_project_group.payments.id
+}
+
+resource "octopusdeploy_channel" "stable" {
+  name       = "Stable"
+  project_id = octopusdeploy_project.billing.id
+}
+
+resource "octopusdeploy_insights_report" "billing" {
+  name              = "Billing deployment cadence"
+  description       = "Deployment cadence for the billing service, grouped by environment"
+  project_ids       = [octopusdeploy_project.billing.id]
+  project_group_ids = [octopusdeploy_project_group.payments.id]
+  channel_ids       = [octopusdeploy_channel.stable.id]
+  tenant_mode       = "TenantedAndUntenanted"
+  time_zone         = "GMT Standard Time"
+
+  environment_groups = [
+    {
+      name            = "All environments"
+      environment_ids = [octopusdeploy_environment.production.id]
+    }
+  ]
+}
