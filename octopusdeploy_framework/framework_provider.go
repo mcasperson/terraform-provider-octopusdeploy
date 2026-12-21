@@ -110,6 +110,16 @@ func (p *octopusDeployFrameworkProvider) DataSources(ctx context.Context) []func
 		NewAuditStreamConfigurationDataSource,
 		NewUserApiKeysDataSource,
 		NewFeatureConfigurationDataSource,
+		NewDashboardConfigurationDataSource,
+		NewGitCommitSigningConfigurationDataSource,
+		NewArgoCDGatewaysDataSource,
+		NewSigningKeyConfigurationDataSource,
+		NewUpgradeConfigurationDataSource,
+		NewTelemetryConfigurationDataSource,
+		NewRetentionDefaultConfigurationDataSource,
+		NewServerConfigurationDataSource,
+		NewOpenTelemetryTraceFileExportConfigurationDataSource,
+		NewMaintenanceConfigurationDataSource,
 	}
 }
 
@@ -209,6 +219,16 @@ func (p *octopusDeployFrameworkProvider) Resources(ctx context.Context) []func()
 		NewFeatureConfigurationResource,
 		NewUserApiKeyResource,
 		NewPlatformHubFeedResource,
+		NewDashboardConfigurationResource,
+		NewGitCommitSigningConfigurationResource,
+		NewArgoCDGatewayResource,
+		NewSigningKeyConfigurationResource,
+		NewUpgradeConfigurationResource,
+		NewTelemetryConfigurationResource,
+		NewRetentionDefaultConfigurationResource,
+		NewServerConfigurationResource,
+		NewOpenTelemetryTraceFileExportConfigurationResource,
+		NewMaintenanceConfigurationResource,
 	}
 }
 
