@@ -13,6 +13,8 @@ This provider is a fork of the official [Octopus Deploy provider](https://regist
 
 It is not supported, maintained, or endorsed by Octopus Deploy. It is not subject to the same development processes, reviews, and guarantees as the official provider. It does not offer the same deprecation guarantees.
 
+The versioning used by this provider is not related to the official provider. It is a separate project with its own versioning.
+
 Do not contact Octopus Deploy for support or assistance with this provider. 
 
 Use at your own risk.
