@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -235,6 +236,25 @@ func TestAccAuthenticationConfiguration(t *testing.T) {
 			"RememberMeEnabled":                       "true",
 			"TrustedRedirectUrls":                     "[]",
 			"OidcConfigurationSettings.OidcIssuerUrl": "",
+		},
+	})
+}
+
+// Octopus discards blank entries from TrustedRedirectUrls as it saves them, so a
+// blank element would never come back and core would reject the apply. The
+// provider refuses one while planning instead.
+func TestAccAuthenticationConfigurationRejectsBlankRedirectUrl(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_authentication_configuration" "test" {
+  trusted_redirect_urls = ["https://octopus.example.com", "", "   "]
+}`,
+				ExpectError: regexp.MustCompile(`trusted_redirect_urls\[1\] must not be blank`),
+			},
 		},
 	})
 }

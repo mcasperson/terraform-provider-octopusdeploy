@@ -1017,6 +1017,12 @@ How Octopus behaves, all measured on the source-built server, and what the engin
   "clear", and import cannot read them (`ImportStateVerifyIgnore`).
 * **An empty string is stored as null.** The engine sends `""` as null, and on read keeps a
   configured `""` when the server answers null, so a cleared field plans empty.
+* **Some lists lose elements on the way in.** `authentication` drops blank entries from
+  `TrustedRedirectUrls` as it saves them (`Where(x => !string.IsNullOrWhiteSpace(x))` in
+  `AuthenticationConfigurationSettingsProvider.ModifyModel`), while keeping order and duplicates, so a
+  configuration naming a blank entry ends with `Provider produced inconsistent result after apply …
+  element 1 has vanished`. Such a field is declared `NoBlankItems` and the engine rejects a blank
+  element while planning.
 * **Connection lists carry server-assigned Ids.** ServiceNow, Jira Service Management and Azure DevOps
   connections have an `Id` Octopus uses to match them, and each holds secrets. The engine matches
   configured items to stored ones by a `Key` field (`connection_name`, or `base_url` for Azure DevOps),

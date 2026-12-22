@@ -2,8 +2,10 @@ package schemas
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -60,6 +62,11 @@ type ConfigurationField struct {
 	Required bool
 	// Key marks the field that identifies an element of a ConfigurationObjectList.
 	Key bool
+	// NoBlankItems rejects an empty or whitespace-only element of a
+	// ConfigurationStringList. Some sections drop blank entries as Octopus
+	// saves them, which would leave the configuration disagreeing with the
+	// settings and core rejecting the apply.
+	NoBlankItems bool
 	// ReadSubField names the property of a JSON object the value is read from,
 	// for an endpoint that answers {"X": {"Enabled": true}} but takes {"X": true}.
 	ReadSubField string
@@ -120,6 +127,13 @@ func (s ConfigurationSection) GetWriteMethod() string {
 const configurationSectionSingletonNote = " There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting."
 
 const configurationSecretNote = " Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it."
+
+// Octopus discards blank entries when it saves some of its string lists, so a
+// blank element never comes back and would leave the configuration in conflict
+// with the settings. Reject it while planning instead.
+var configurationNotBlank = regexp.MustCompile(`\S`)
+
+const configurationNotBlankMessage = "must not be blank, as Octopus drops blank entries from this list when it saves it"
 
 // GetResourceSchema builds the resource schema from the section's fields.
 func (s ConfigurationSection) GetResourceSchema() resourceSchema.Schema {
@@ -205,11 +219,17 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			Sensitive:   true,
 		}
 	case ConfigurationStringList:
+		var validators []validator.List
+		if field.NoBlankItems {
+			validators = append(validators, listvalidator.ValueStringsAre(
+				stringvalidator.RegexMatches(configurationNotBlank, configurationNotBlankMessage)))
+		}
 		return resourceSchema.ListAttribute{
 			Description:   description,
 			ElementType:   types.StringType,
 			Optional:      optional,
 			Computed:      true,
+			Validators:    validators,
 			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 		}
 	case ConfigurationObject:

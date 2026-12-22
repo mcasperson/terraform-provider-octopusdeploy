@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain.
+  Reads the authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain. The two API key expiry settings cannot be cleared - Octopus reads a value it is not given as 'leave unchanged' - so putting them back to Octopus's own defaults means writing 180 and 366.
 ---
 
 # octopusdeploy_authentication_configuration (Data Source)
 
-Reads the authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain.
+Reads the authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain. The two API key expiry settings cannot be cleared - Octopus reads a value it is not given as 'leave unchanged' - so putting them back to Octopus's own defaults means writing 180 and 366.
 
 ## Example Usage
 
@@ -40,22 +40,22 @@ output "authentication_configuration" {
 
 ### Read-Only
 
-- `api_key_default_expiry_days` (Number) The expiry period for new API keys will default to this. Changing this value does not affect existing API keys.
-- `api_key_max_expiry_days` (Number) The maximum allowable expiry for new API keys is limited by this. Changing this value does not affect existing API keys.
-- `auto_login_enabled` (Boolean) Users will be automatically logged in, if there is only a single non-forms based authentication provider enabled.
-- `cookie_domain` (String) Domain attribute applied to cookies issued by the Octopus Server. Defaults to not being set, meaning the cookie can only be used with the origin. See section 5.1.3 of [RFC 6265](https://www.ietf.org/rfc/rfc6265.txt).
+- `api_key_default_expiry_days` (Number) The expiry period for new API keys will default to this. Changing this value does not affect existing API keys. Defaults to 180 days, is at least 1, and may not exceed `api_key_max_expiry_days`, which Octopus refuses with `API key default expiry days cannot be greater than API key maximum expiry days`.
+- `api_key_max_expiry_days` (Number) The maximum allowable expiry for new API keys is limited by this. Changing this value does not affect existing API keys. Defaults to 366 days, is at least 1, and may not exceed 1096, which Octopus refuses with `API key default expiry days cannot be greater than 1096` - its wording for the maximum.
+- `auto_login_enabled` (Boolean) Users will be automatically logged in, if there is only a single non-forms based authentication provider enabled. Off by default.
+- `cookie_domain` (String) Domain attribute applied to cookies issued by the Octopus Server. Defaults to not being set, meaning the cookie can only be used with the origin. See section 5.1.3 of [RFC 6265](https://www.ietf.org/rfc/rfc6265.txt). Octopus stores an unset domain as nothing, so this is cleared with an empty string.
 - `id` (String) The ID of the settings, which is always `authentication`.
-- `is_self_service_identity_editing_enabled` (Boolean) Whether the ability for users to edit their own logins is enabled.
-- `maximum_session_duration_in_seconds` (Number) Maximum session duration applied to cookies issued by the Octopus Server. Defaults to 20 days.
+- `is_self_service_identity_editing_enabled` (Boolean) Whether the ability for users to edit their own logins is enabled. Off by default.
+- `maximum_session_duration_in_seconds` (Number) Maximum session duration applied to cookies issued by the Octopus Server, which is the lifetime a sign-in gets when 'Remember me' is used. Defaults to 1728000 seconds (20 days) and cannot be below `session_timeout_in_seconds`, which Octopus refuses with `Maximum session duration cannot be lower than session timeout.`
 - `oidc_configuration_settings` (Attributes) OpenID Connect settings for the tokens Octopus issues. (see [below for nested schema](#nestedatt--oidc_configuration_settings))
-- `remember_me_enabled` (Boolean) Whether the 'Remember me' option can be set by the users when authenticating.
-- `session_timeout_in_seconds` (Number) Timeout applied to cookies issued by the Octopus Server. Defaults to 20 minutes.
-- `trusted_redirect_urls` (List of String) Portal Urls trusted by the API.
-- `user_api_keys_enabled` (Boolean) If enabled, allows user accounts to generate API keys for authentication. API keys can always be generated for Service Accounts.
+- `remember_me_enabled` (Boolean) Whether the 'Remember me' option can be set by the users when authenticating. On by default.
+- `session_timeout_in_seconds` (Number) Timeout applied to cookies issued by the Octopus Server. Defaults to 1200 seconds (20 minutes), and Octopus refuses anything below 300 with `Session Timeout (seconds) must be 5 minutes or longer.`
+- `trusted_redirect_urls` (List of String) Portal Urls trusted by the API. Octopus keeps the order it is given, does not check that an entry is a URL, and keeps duplicates, but it discards blank entries as it saves the list. Empty by default, and `[]` clears it.
+- `user_api_keys_enabled` (Boolean) If enabled, allows user accounts to generate API keys for authentication. API keys can always be generated for Service Accounts. On by default. Octopus only consults this when a key is created, so turning it off does not invalidate the keys that already exist.
 
 <a id="nestedatt--oidc_configuration_settings"></a>
 ### Nested Schema for `oidc_configuration_settings`
 
 Read-Only:
 
-- `oidc_issuer_url` (String) If set, overrides the default issuer URL on OIDC tokens.
+- `oidc_issuer_url` (String) If set, overrides the default issuer URL on OIDC tokens. Octopus does not check that it is a URL. Octopus Cloud refuses any change to it with `The OIDC Issuer URL cannot be changed on Octopus Cloud instances.`
