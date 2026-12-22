@@ -25,10 +25,14 @@ type BuiltInTriggersDataSourceModel struct {
 
 func (r BuiltInTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
-		Description: "This resource manages automatic release trigger based on new version of referenced package.",
+		Description: "This resource manages a project's Automatic Release Creation setting: Octopus creates a " +
+			"release on the given channel whenever a new version appears of the watched package, which must be " +
+			"acquired by the watched step from the Octopus Server built-in feed. The setting lives on the project " +
+			"rather than being a record of its own, so a project has at most one built-in trigger, and creating or " +
+			"destroying this resource writes or clears that setting.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"project_id": util.ResourceString().
-				Description("The ID of the project the trigger will be attached to.").
+				Description("The ID of the project the trigger will be attached to. The trigger is a setting of the project, so changing this moves the setting to the new project.").
 				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Required().
 				Build(),
@@ -38,11 +42,11 @@ func (r BuiltInTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed().
 				Build(),
 			"channel_id": util.ResourceString().
-				Description("The ID of the channel in which triggered release will be created.").
+				Description("The ID of the channel in which triggered release will be created. It has to be a channel of the project - Octopus refuses another project's channel with 'The specified Automatic Release Creation channel belongs to a different project.' and an unknown ID with a 404 - and a channel is required whenever the project has more than one.").
 				Required().
 				Build(),
 			"release_creation_package_step_id": util.ResourceString().
-				Description("The package step ID trigger will be listening.").
+				Description("The ID of the deployment action that acquires the watched package. Octopus works this out from the watched package and answers it, so it cannot be set: naming any value here, including the ID octopusdeploy_process_step reports (which is the step ID, not the action ID), fails the apply with 'Provider produced inconsistent result after apply'.").
 				Optional().
 				Computed().
 				Build(),
@@ -51,11 +55,11 @@ func (r BuiltInTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "Combination of deployment action and package references.",
 				Attributes: map[string]resourceSchema.Attribute{
 					"deployment_action": util.ResourceString().
-						Description("Deployment action.").
+						Description("Deployment action. Name the step exactly as it is named in the deployment process, or give the ID of its action; Octopus matches only those two and refuses a step slug with 'The package step provided could not be found in the project's deployment process'.").
 						Optional().
 						Build(),
 					"package_reference": util.ResourceString().
-						Description("Package reference.").
+						Description("Package reference. Name the package reference of that step - the key of its entry in the step's packages - or the ID Octopus gives it, not the package ID. The watched package has to come from the Octopus Server built-in feed; Octopus refuses one from any other feed with 'The Automatic Release Creation (ARC) package must be sourced from the Octopus built-in feed'.").
 						Optional().
 						Build(),
 				},

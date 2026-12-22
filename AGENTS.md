@@ -796,6 +796,70 @@ and `*time.Time` values to `schema.Set` fields typed string / int. The existing
 `octopusdeploy_project_scheduled_trigger` tests skip rather than hit them, so the
 defect was invisible.
 
+## Built-in trigger: one Automatic Release Creation setting per project
+
+Notes from validating `octopusdeploy_built_in_trigger` against `2027.1.1061`. It is not a record of its
+own: the resource writes `ReleaseCreationStrategy` and `AutoCreateRelease` onto the project, which is why
+`octopusdeploy_built_in_triggers` identifies a row by the project id and why `ImportState` takes the
+**project id** rather than a trigger id.
+
+**The whole round measured through Terraform:** apply (six resources) → empty re-plan → in-place
+`channel_id` change (empty re-plan after) → `terraform state rm` followed by `terraform import … <project-id>`
+planning empty → destroy. Destroy sends an empty strategy with `AutoCreateRelease = false`, and
+`GET …/projects/{id}` then answers `{"ChannelId": null, "ReleaseCreationPackage": null,
+"ReleaseCreationPackageStepId": null}` with `AutoCreateRelease: False`. The `Read` path drops the resource
+from state whenever the project holds no strategy, so anything that clears ARC out of band deletes it.
+
+**Octopus validates the watched package against the deployment process**
+(`Octopus.Core/Features/Projects/ReleaseCreationStrategyWillBeUpdatedRule.cs`), and every refusal is a
+400 the provider passes through. Measured through Terraform:
+
+* `deployment_action` must be the step **name** (or its action id): `deployment_action = <step slug>`
+  answered `The package step provided could not be found in the project's deployment process (see
+  Automatic Release Creation settings, via Project > Triggers).` `DeploymentAction.IsMatch` (`:377`)
+  compares `Id` then `Name` with C# string equality, so a slug or a different case is not a match.
+* `package_reference` names the package *reference* - the key of its entry in the step's `packages`,
+  or the id Octopus gives it - never the package id (`PackageReferenceCollection.TryGetByIdOrName`);
+  an unknown one answers `The Automatic Release Creation package could not be found (see Automatic
+  Release Creation settings, via Project > Triggers)`.
+* **The watched package must come from the built-in feed**: a second step consuming a package from a
+  `octopusdeploy_nuget_feed` was refused with `The Automatic Release Creation (ARC) package must be
+  sourced from the Octopus built-in feed. ARC settings can be found at Project > Triggers` (the API adds
+  `https://g.octopushq.com/AutoReleaseCreation`, which the provider's error text drops). The rule accepts
+  `FeedType.BuiltIn` and the built-in releases feed only.
+* `channel_id` must be a channel of that project: another project's channel answers `The specified
+  Automatic Release Creation channel belongs to a different project.`, an unknown id is a bare **404**,
+  and `channel_id = ""` answers `A channel ID must be provided to enable Automatic Release Creation.` —
+  the last only when the project has more than one channel, so an omitted channel is legal on a
+  single-channel project.
+* An empty `release_creation_package` answers the ARC-feed message rather than
+  `A package step must be provided to enable Automatic Release Creation.`, because an empty
+  `deployment_action` falls back to `LegacyReleaseCreationPackageStepId` - which is the
+  `release_creation_package_step_id` this provider always sends.
+* Enabled state, both directions measured: Octopus refuses to disable the watched step
+  (`'Deploy the console app' could not be disabled because it is used as the trigger for Automatic
+  Release Creation. To disable this step you first need to disable Automatic Release Creation or choose
+  another step as the trigger.`), while pointing the trigger at a step that is already disabled is
+  **accepted**, even with no strategy stored beforehand, so the `PackageStepDisabled` text in that rule
+  was never reachable through this resource.
+
+**`release_creation_package_step_id` cannot be set, and naming it breaks the apply.** Octopus rebuilds
+the strategy from the watched package (`DeploymentActionPackageNameMapper.MapToIds`), so it answers the id
+of the step's **action** - not the id `octopusdeploy_process_step` reports, which is the step id. Setting
+`release_creation_package_step_id = octopusdeploy_process_step.example.id` gave
+`Provider produced inconsistent result after apply … .release_creation_package_step_id: was
+cty.StringVal("a4f04121-…"), but now cty.StringVal("7cd78171-…")` on two consecutive applies, whatever
+else the same apply changed. Worse, the project write succeeds first, so the *other* half of that apply
+lands: the `channel_id` change was already in Octopus when the apply died. The attribute should be
+Computed-only; left as Optional+Computed, and stated in its description instead.
+
+**It coexists with `octopusdeploy_project` by design**: `resource_project.go:168-172` writes back the
+strategy it read whenever the project asks for `AutoCreateRelease` with no strategy of its own, measured
+as a project `description` change that left `AutoCreateRelease: True` and the strategy intact. The two
+resources that write the same setting from the other side - `octopusdeploy_project_auto_create_release`
+and the deprecated `octopusdeploy_project.release_creation_strategy` block - must not share a project with
+it, which the example now says.
+
 ## Build information: identity, commit links, derived work items
 
 Notes from validating `octopusdeploy_build_information` and its data source against

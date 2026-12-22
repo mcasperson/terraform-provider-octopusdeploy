@@ -19,6 +19,9 @@ data "octopusdeploy_lifecycles" "default" {
   take         = 1
 }
 
+# A built-in trigger watches a package from the Octopus Server built-in feed.
+# Octopus refuses a package acquired from any other feed, so that is the feed
+# the step below has to consume it from.
 data "octopusdeploy_feeds" "built_in" {
   feed_type    = "BuiltIn"
   partial_name = ""
@@ -45,9 +48,11 @@ resource "octopusdeploy_process" "example" {
   project_id = octopusdeploy_project.example.id
 }
 
-# A built-in trigger is the project's release creation strategy: it creates a
-# release when a new version of a package the deployment process consumes appears.
-# The watched package therefore has to belong to a step of the process.
+# A built-in trigger is the project's Automatic Release Creation setting: it
+# creates a release when a new version of a package the deployment process
+# consumes appears, so the watched package has to belong to a step of the
+# process, and that step has to stay enabled - Octopus refuses to disable a
+# step a trigger is watching.
 resource "octopusdeploy_process_step" "example" {
   process_id = octopusdeploy_process.example.id
   name       = "Deploy the console app"
@@ -77,8 +82,19 @@ resource "octopusdeploy_process_step" "example" {
   }
 }
 
-# `deployment_action` names the step, and `package_reference` the package of
-# that step whose new versions start a release.
+# `deployment_action` names the step and `package_reference` names the package
+# of that step whose new versions start a release. The step has to be named
+# exactly - Octopus matches the step name or its action ID, and refuses a step
+# slug - and the package reference is the key of its entry in the step above.
+#
+# Leave `release_creation_package_step_id` out: Octopus works it out for itself
+# and answers the ID of the step's action, which is not the ID
+# octopusdeploy_process_step reports, so setting it fails the apply.
+#
+# The trigger is a setting of the project, so a project has only one. Keep
+# octopusdeploy_project_auto_create_release and the deprecated
+# octopusdeploy_project.release_creation_strategy block away from a project this
+# resource manages, because they all write the same setting.
 resource "octopusdeploy_built_in_trigger" "example" {
   project_id = octopusdeploy_project.example.id
   channel_id = octopusdeploy_channel.example.id
@@ -88,6 +104,8 @@ resource "octopusdeploy_built_in_trigger" "example" {
     package_reference = "console.one"
   }
 
+  # Needed when deployment_action is written as a literal rather than read from
+  # the step, because that is what orders the step before the trigger.
   depends_on = [
     octopusdeploy_process_step.example,
   ]
