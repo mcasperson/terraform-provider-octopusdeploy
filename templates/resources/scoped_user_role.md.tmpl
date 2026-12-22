@@ -17,10 +17,10 @@ cannot use a Team with in-line user_roles in conjunction with any Scoped User Ro
 resources. Doing so will cause a conflict of user role settings and will overwrite 
 user roles.
 
-{{ if .HasExample -}}
 ## Example Usage
-{{ printf "{{tffile %q}}" .ExampleFile }}
-{{- end }}
+
+{{ tffile (printf "%s%s%s" "examples/resources/" .Name "/resource.tf") }}
+
 {{ .SchemaMarkdown | trimspace }}
 {{ if .HasImport -}}
 ## Import

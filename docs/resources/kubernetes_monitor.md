@@ -19,6 +19,21 @@ Manages a Kubernetes monitor in Octopus Deploy. The Kubernetes monitor provides 
 This example shows how to set up a Kubernetes monitor along with the Kubernetes Agent using Helm:
 
 ```hcl
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 locals {
   octopus_api_key         = "API-XXXXXXXXXXXXXXXX"
   octopus_address         = "https://myinstance.octopus.app"
@@ -26,21 +41,12 @@ locals {
   octopus_polling_address = "https://polling.myinstance.octopus.app/"
 }
 
-data "octopusdeploy_teams" "everyone" {
-  partial_name = "Everyone"
-  skip         = 0
-  take         = 1
-}
-
-resource "octopusdeploy_space" "monitoring" {
-  name                 = "Kubernetes Terraform Examples"
-  description          = "Terraform created examples"
-  space_managers_teams = [data.octopusdeploy_teams.everyone.teams[0].id]
+data "octopusdeploy_space" "current" {
+  name = "Default"
 }
 
 resource "octopusdeploy_environment" "example" {
-  name        = "Example"
-  space_id    = octopusdeploy_space.monitoring.id
+  name = "Example"
 }
 
 resource "octopusdeploy_polling_subscription_id" "agent_subscription_id" {}
@@ -49,7 +55,6 @@ resource "octopusdeploy_tentacle_certificate" "agent_cert" {}
 # Create the Kubernetes agent deployment target
 resource "octopusdeploy_kubernetes_agent_deployment_target" "example" {
   name         = "Example Kubernetes Agent"
-  space_id     = octopusdeploy_space.monitoring.id
   environments = [octopusdeploy_environment.example.id]
   roles        = ["k8s-agent-example"]
 
@@ -62,7 +67,6 @@ resource "random_uuid" "monitor_installation" {}
 
 # Create the Kubernetes monitor
 resource "octopusdeploy_kubernetes_monitor" "example" {
-  space_id        = octopusdeploy_space.monitoring.id
   installation_id = random_uuid.monitor_installation.result
   machine_id      = octopusdeploy_kubernetes_agent_deployment_target.example.id
 }
@@ -100,7 +104,7 @@ resource "helm_release" "kubernetes_agent" {
     },
     {
       name  = "agent.space"
-      value = octopusdeploy_space.monitoring.name
+      value = data.octopusdeploy_space.current.name
     },
     {
       name  = "agent.deploymentTarget.enabled"

@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Octopus only reaches a Git repository over SSH when the host key of the server
 # is already known to it, so these register the keys an SSH Git credential needs
 # before the credential that uses them is created. A known host is system wide,

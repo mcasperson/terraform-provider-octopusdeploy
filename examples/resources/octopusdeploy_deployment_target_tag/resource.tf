@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # A deployment target tag registers a tag in the space so that deployment
 # targets can carry it. A tag carries nothing but its own value, so this is used
 # to standardise on a set of tags ahead of the infrastructure that uses them.

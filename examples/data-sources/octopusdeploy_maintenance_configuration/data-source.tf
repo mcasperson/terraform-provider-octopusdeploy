@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # The one maintenance configuration the instance holds. It is system wide, so a
 # space does not narrow it, and Octopus answers with it whether or not anything has
 # ever written to it: an instance no one has put into maintenance mode answers with
@@ -29,7 +44,5 @@ output "changes_are_being_refused" {
 # status of the instance; it does not pause anything, so the tasks the instance was
 # already running are still running while this says they should wait.
 output "what_to_expect" {
-  value = data.octopusdeploy_maintenance_configuration.current.is_in_maintenance_mode ?
-  "the instance is under maintenance: wait, or ask an administrator" :
-  "the instance is open to changes from everyone its permissions allow"
+  value = data.octopusdeploy_maintenance_configuration.current.is_in_maintenance_mode ? "the instance is under maintenance: wait, or ask an administrator" : "the instance is open to changes from everyone its permissions allow"
 }

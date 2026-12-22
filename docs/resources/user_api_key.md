@@ -13,6 +13,21 @@ This resource manages user API keys in Octopus Deploy. An API key belongs to a u
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # An API key belongs to the user it is generated for, so the automation that
 # authenticates with it is modelled as a service account first. Octopus lets an
 # instance forbid keys for people while always allowing them for the accounts

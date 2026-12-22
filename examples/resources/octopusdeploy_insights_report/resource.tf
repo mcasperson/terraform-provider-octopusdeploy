@@ -1,19 +1,34 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 resource "octopusdeploy_environment" "development" {
-  name = "Development"
+  name = "Delivery development (OK to Delete)"
 }
 
 resource "octopusdeploy_environment" "testing" {
-  name = "Testing"
+  name = "Delivery testing (OK to Delete)"
 }
 
 resource "octopusdeploy_environment" "production" {
-  name = "Production"
+  name = "Delivery production (OK to Delete)"
 }
 
 # Reports aggregate deployments into environment groups, so every environment
 # that appears in a report must be listed in exactly one group.
 resource "octopusdeploy_insights_report" "delivery" {
-  name        = "Delivery cadence"
+  name        = "Delivery cadence (OK to Delete)"
   description = "How often each environment receives a deployment"
   tenant_mode = "Untenanted"
   time_zone   = "UTC"
@@ -31,18 +46,20 @@ resource "octopusdeploy_insights_report" "delivery" {
 }
 
 # A report can be narrowed to specific projects, project groups and channels.
-resource "octopusdeploy_project_group" "payments" {
-  name = "Payments"
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = ""
+  skip         = 0
+  take         = 1
 }
 
-resource "octopusdeploy_lifecycle" "payments" {
-  name = "Payments"
+resource "octopusdeploy_project_group" "subscriptions" {
+  name = "Subscription services (OK to Delete)"
 }
 
 resource "octopusdeploy_project" "billing" {
-  name             = "Billing"
-  lifecycle_id     = octopusdeploy_lifecycle.payments.id
-  project_group_id = octopusdeploy_project_group.payments.id
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  name             = "Billing portal (OK to Delete)"
+  project_group_id = octopusdeploy_project_group.subscriptions.id
 }
 
 resource "octopusdeploy_channel" "stable" {
@@ -51,10 +68,10 @@ resource "octopusdeploy_channel" "stable" {
 }
 
 resource "octopusdeploy_insights_report" "billing" {
-  name              = "Billing deployment cadence"
+  name              = "Billing deployment cadence (OK to Delete)"
   description       = "Deployment cadence for the billing service, grouped by environment"
   project_ids       = [octopusdeploy_project.billing.id]
-  project_group_ids = [octopusdeploy_project_group.payments.id]
+  project_group_ids = [octopusdeploy_project_group.subscriptions.id]
   channel_ids       = [octopusdeploy_channel.stable.id]
   tenant_mode       = "TenantedAndUntenanted"
   time_zone         = "GMT Standard Time"

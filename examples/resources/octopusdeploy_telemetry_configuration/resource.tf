@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Octopus keeps one telemetry configuration for the whole instance, so it belongs
 # to no space, every space shares it, and it governs whether the instance reports
 # how it is used to octopus.com and how much of that reporting it makes.

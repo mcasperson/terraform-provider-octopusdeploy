@@ -19,7 +19,7 @@ Do not contact Octopus Deploy for support or assistance with this provider.
 
 This fork provides:
 
-* Additional resources and data sources not available in the official provider. See the [resource comparison](guides/resource-comparison.md) for the differences in resource and data source coverage between the official provider and this fork.
+* Additional resources and data sources not available in the official provider. See the [resource comparison](resource-comparison.md) for the differences in resource and data source coverage between the official provider and this fork.
 * More comprehensive and self-contained examples for each resource and data source.
 * Additional bug fixes.
 
@@ -41,6 +41,15 @@ These are mutually exclusive options - use either, not both. For backward compat
 Octopus Deploy supports the concept of a Default Space. This is the first space that is automatically created on server setup. If you do not specify a Space when configuring the Octopus Deploy Terraform provider it will use the Default Space.
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
 provider "octopusdeploy" {
   address = "https://octopus.example.com"
   api_key = "API-XXXXXXXXXXXXX"

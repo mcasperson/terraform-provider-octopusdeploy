@@ -13,6 +13,21 @@ Provides information about existing upgrade configuration. There is one upgrade 
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # The one upgrade configuration the instance holds. It is system wide, so a space
 # does not narrow it, and Octopus answers with it whether or not the instance has
 # ever asked for a newer version of itself.
@@ -33,8 +48,7 @@ output "upgrade_policy" {
 # available: an instance asking but never showing is the configuration to question
 # when a newer version is known to the instance and nobody on screen has noticed.
 output "anyone_is_told" {
-  value = data.octopusdeploy_upgrade_configuration.current.allow_checking &&
-    data.octopusdeploy_upgrade_configuration.current.notification_mode != "NeverShow"
+  value = data.octopusdeploy_upgrade_configuration.current.allow_checking && data.octopusdeploy_upgrade_configuration.current.notification_mode != "NeverShow"
 }
 
 # Whether this instance still reports usage statistics through the upgrade

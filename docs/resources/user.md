@@ -13,6 +13,21 @@ This resource manages users in Octopus Deploy.
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 resource "octopusdeploy_user" "example" {
   display_name  = "Bob Smith"
   email_address = "bob.smith@example.com"

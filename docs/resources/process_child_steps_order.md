@@ -17,6 +17,21 @@ The Parent Step will always be the first action in the group, followed by the ch
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Deployment Process with a Child Step and explicit Child Step Order
 resource "octopusdeploy_environment" "development" {
   name = "Development"

@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # The one audit stream configuration the instance holds. It is system wide, so a
 # space does not narrow it, and it is reported without the credentials it holds -
 # a Splunk token, a Sumo Logic URL and an OpenTelemetry secret - which Octopus

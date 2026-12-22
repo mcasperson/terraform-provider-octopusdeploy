@@ -13,6 +13,30 @@ This resource manages step_templates in Octopus Deploy.
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
+# A step template that packages a script names the feed the package comes from;
+# the built-in step template library feed is always present on an instance.
+data "octopusdeploy_feeds" "built_in" {
+  feed_type    = "BuiltIn"
+  partial_name = ""
+  skip         = 0
+  take         = 1
+}
+
 resource "octopusdeploy_step_template" "example" {
   action_type     = "Octopus.Script"
   name            = "Example"
@@ -22,7 +46,7 @@ resource "octopusdeploy_step_template" "example" {
     {
       package_id = "my.scripts"
       acquisition_location = "Server"
-      feed_id = module.predefined.feeds.built_in
+      feed_id = data.octopusdeploy_feeds.built_in.feeds[0].id
       name = "My Scripts"
       version = "1.0.0"
       properties = {
@@ -52,7 +76,9 @@ resource "octopusdeploy_step_template" "example" {
       display_settings = {
         "Octopus.ControlType" : "Sensitive"
       }
-      default_sensitive_value = var.secrets.example
+      # A Sensitive control keeps its default out of the plan output; a real
+      # deployment supplies it from a secret store rather than in the template.
+      default_sensitive_value = "an-example-secret-value"
     },
   ]
 

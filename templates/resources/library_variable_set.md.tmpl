@@ -11,6 +11,8 @@ description: |-
 
 ## Example Usage
 
+{{ tffile (printf "%s%s%s" "examples/resources/" .Name "/resource.tf") }}
+
 {{ .SchemaMarkdown | trimspace }}
 
 

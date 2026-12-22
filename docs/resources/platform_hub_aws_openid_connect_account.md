@@ -13,6 +13,21 @@ Manages a Platform Hub AWS OpenID Connect account in Octopus Deploy.
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 resource "octopusdeploy_platform_hub_aws_openid_connect_account" "example" {
   name                       = "AWS OIDC Account"
   description                = "AWS OIDC Connect Account"

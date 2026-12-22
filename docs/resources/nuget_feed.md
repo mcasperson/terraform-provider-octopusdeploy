@@ -12,6 +12,21 @@ This resource manages a Nuget feed in Octopus Deploy.
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 resource "octopusdeploy_nuget_feed" "example" {
   download_attempts              = 1
   download_retry_backoff_seconds = 30

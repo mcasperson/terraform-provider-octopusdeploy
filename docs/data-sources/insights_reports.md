@@ -13,6 +13,21 @@ Provides information about existing insights reports.
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Look up a single report by its exact name. The insights report collection
 # endpoint exposes no server-side filters, so the provider matches the name
 # exactly; a partial name filter is available as partial_name.

@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 data "octopusdeploy_azure_web_app_deployment_targets" "example" {
   health_statuses = ["Healthy", "Unavailable"]
   ids             = ["Machines-123", "Machines-321"]

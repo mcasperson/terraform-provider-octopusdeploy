@@ -13,6 +13,21 @@ Provides information about existing rollout groups of a project.
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # every rollout group of a project; rollout groups are scoped to a project, so
 # the project is always required
 data "octopusdeploy_rollout_groups" "all" {

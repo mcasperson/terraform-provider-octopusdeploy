@@ -1,13 +1,35 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # An Argo CD gateway is the installation inside a cluster that lets Octopus drive
 # an Argo CD instance. Terraform registers the gateway and scopes it to the
 # environments it may deploy to; the Kubernetes installation itself is configured
 # with the credentials and the identity Octopus hands out here.
-#
+resource "octopusdeploy_environment" "production" {
+  name = "Argo production (OK to Delete)"
+}
+
+resource "octopusdeploy_tenant" "globex" {
+  name = "Globex (OK to Delete)"
+}
+
 # The client_id is the identity the installation connects with, so it is normally
 # generated once and kept: octopusdeploy_argocd_gateway is not the thing that
 # installs the gateway, only the registration that authorises it.
 resource "octopusdeploy_argocd_gateway" "production" {
-  name            = "Production Argo CD"
+  name            = "Production Argo CD (OK to Delete)"
   client_id       = "8f7d2be1-3b0f-4a02-9c1c-0f6d8f4b6d11"
   environment_ids = [octopusdeploy_environment.production.id]
   web_ui_uri      = "https://argocd.example.com"
@@ -25,29 +47,49 @@ output "argo_cd_server_thumbprint" {
 }
 
 # A gateway can be limited to particular tenants, which Octopus only accepts
-# while the gateway is being registered. Changing the tenants therefore replaces
-# the registration, and preserve_authentication_token keeps the credential the
-# running installation uses so that the replacement does not disconnect it.
+# while the gateway is being registered, so changing the tenants replaces the
+# registration. The environments are held in a set, so writing them in another
+# order does not.
 resource "octopusdeploy_argocd_gateway" "paid_tenants" {
-  name                          = "Paid tenants Argo CD"
-  client_id                     = "0f9c8b6d-2a1e-4c3f-9f7b-2d5e4a3b1c9f"
-  environment_ids               = [octopusdeploy_environment.production.id]
-  tenant_ids                    = [octopusdeploy_tenant.acme.id]
-  preserve_authentication_token = true
+  name            = "Paid tenants Argo CD (OK to Delete)"
+  client_id       = "0f9c8b6d-2a1e-4c3f-9f7b-2d5e4a3b1c9f"
+  environment_ids = [octopusdeploy_environment.production.id]
+  tenant_ids      = [octopusdeploy_tenant.globex.id]
 }
 
-# The same installation can be registered in more than one space. Only the first
-# registration is answered with a token.
-resource "octopusdeploy_argocd_gateway" "production_in_another_space" {
+# The same installation can be registered in more than one space. Octopus keeps
+# one credential per client ID and shares it between spaces, so the second
+# registration asks for the credential of the first with
+# preserve_authentication_token, and waits for the first registration to be
+# written. Only the first registration is answered with a token.
+resource "octopusdeploy_space" "reporting" {
+  name                 = "Argo CD reporting (OK to Delete)"
+  space_managers_teams = ["teams-everyone"]
+
+  # Registering a gateway queues a health check for its space, and Octopus
+  # refuses to delete a space that holds a running task. A stopped queue leaves
+  # that check queued, so the space goes away with the gateway.
+  is_task_queue_stopped = true
+}
+
+resource "octopusdeploy_environment" "reporting" {
+  name     = "Argo reporting (OK to Delete)"
+  space_id = octopusdeploy_space.reporting.id
+}
+
+resource "octopusdeploy_argocd_gateway" "production_in_reporting" {
   space_id                      = octopusdeploy_space.reporting.id
-  name                          = "Production Argo CD"
+  name                          = "Production Argo CD (OK to Delete)"
   client_id                     = "8f7d2be1-3b0f-4a02-9c1c-0f6d8f4b6d11"
   environment_ids               = [octopusdeploy_environment.reporting.id]
   preserve_authentication_token = true
+
+  depends_on = [octopusdeploy_argocd_gateway.production]
 }
 
 # The versions Octopus recorded the first time the installation connected, and the
-# health it has since reported, are read only.
-output "installed_gateway_version" {
-  value = octopusdeploy_argocd_gateway.production.install_details.gateway_version
+# health it has since reported, are read only. Both are null until the gateway
+# installation itself connects to Octopus.
+output "installed_gateway_details" {
+  value = octopusdeploy_argocd_gateway.production.install_details
 }

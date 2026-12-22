@@ -18,6 +18,21 @@ Like in the Octopus Server Portal, Child Steps always live within a parent step.
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Deployment Process with a Child Step
 resource "octopusdeploy_environment" "development" {
   name = "Development"

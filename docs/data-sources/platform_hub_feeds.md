@@ -13,6 +13,21 @@ Provides information about existing Platform Hub feeds. A Platform Hub feed is s
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # every feed the Platform Hub holds; Platform Hub feeds are system wide, so a
 # space does not narrow them
 data "octopusdeploy_platform_hub_feeds" "all" {}

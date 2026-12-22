@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # A Platform Hub feed is the registry an Octopus Cloud Platform Hub project
 # pulls from, so it belongs to the Platform Hub rather than to a space, and every
 # space sees the same set of them. They are separate from the space-scoped feed
@@ -11,7 +26,7 @@ resource "octopusdeploy_platform_hub_feed" "registry" {
   feed_type = "Docker"
   feed_uri  = "https://registry.example.com/images"
   username  = "octopus-deploy"
-  password  = var.registry_password
+  password  = local.registry_password
 }
 
 # Octopus answers a feed without its password, so the password is only ever
@@ -41,8 +56,8 @@ resource "octopusdeploy_platform_hub_feed" "elastic_container_registry" {
   name        = "Elastic Container Registry"
   feed_type   = "AwsElasticContainerRegistry"
   region      = "ap-southeast-2"
-  access_key  = var.registry_access_key
-  secret_key  = var.registry_secret_key
+  access_key  = local.registry_access_key
+  secret_key  = local.registry_secret_key
 }
 
 resource "octopusdeploy_platform_hub_feed" "oidc_registry" {
@@ -64,8 +79,8 @@ resource "octopusdeploy_platform_hub_feed" "artifacts" {
   name                    = "Artifact bucket"
   feed_type               = "S3"
   feed_uri                = "example-artifacts"
-  access_key              = var.artifact_access_key
-  secret_key              = var.artifact_secret_key
+  access_key              = local.artifact_access_key
+  secret_key              = local.artifact_secret_key
   region                  = "ap-southeast-2"
   use_machine_credentials = false
 }
@@ -77,7 +92,7 @@ resource "octopusdeploy_platform_hub_feed" "buckets" {
   feed_type                = "GcsStorage"
   project                  = "example-project"
   use_service_account_key  = true
-  service_account_json_key = var.service_account_json_key
+  service_account_json_key = local.service_account_json_key
 }
 
 # An Azure Container Registry feed authenticates with OIDC, and Octopus reports
@@ -100,7 +115,7 @@ resource "octopusdeploy_platform_hub_feed" "renamed" {
   name      = "Registry of the payment service"
   slug      = "payment-service-registry"
   feed_type = "Docker"
-  feed_uri  = "registry.example.com/payments"
+  feed_uri  = "https://registry.example.com/payments"
 }
 
 # The type of a feed cannot change once Octopus has created it, so changing
@@ -110,40 +125,37 @@ resource "octopusdeploy_platform_hub_feed" "proxy" {
   feed_type = "GitHub"
   feed_uri  = "https://pkg.github.com/example"
   username  = "octopus-deploy"
-  password  = var.github_token
+  password  = local.github_token
 }
 
-variable "registry_password" {
-  type        = string
-  description = "The password or access token that logs in to the container registry."
-}
+locals {
+  # The credentials of the example feeds. Octopus never returns them, so
+  # this configuration is the only place they are held; a real deployment
+  # reads them from a secret store rather than from the configuration.
+  # The password or access token that logs in to the container registry.
+  registry_password = "an-example-access-token"
 
-variable "registry_access_key" {
-  type        = string
-  description = "The access key of the key pair used to read the Elastic Container Registry."
-}
+  # The access key of the key pair used to read the Elastic Container Registry.
+  registry_access_key = "AKIAIOSFODNN7REGISTRY"
 
-variable "registry_secret_key" {
-  type        = string
-  description = "The secret key of the key pair used to read the Elastic Container Registry."
-}
+  # The secret key of the key pair used to read the Elastic Container Registry.
+  registry_secret_key = "registryEXAMPLESECRETKEY"
 
-variable "artifact_access_key" {
-  type        = string
-  description = "The access key of the key pair used to read the artifact bucket."
-}
+  # The access key of the key pair used to read the artifact bucket.
+  artifact_access_key = "AKIAIOSFODNN7ARTIFACT"
 
-variable "artifact_secret_key" {
-  type        = string
-  description = "The secret key of the key pair used to read the artifact bucket."
-}
+  # The secret key of the key pair used to read the artifact bucket.
+  artifact_secret_key = "artifactEXAMPLESECRETKEY"
 
-variable "service_account_json_key" {
-  type        = string
-  description = "The JSON key of the service account that reads the Google Cloud Storage buckets."
-}
+  # The JSON key of the service account that reads the Google Cloud Storage buckets.
+  service_account_json_key = jsonencode({
+      type         = "service_account",
+      project_id   = "example-project",
+      private_key  = "-----BEGIN PRIVATE KEY-----\\nMIIB_placeholder\\n-----END PRIVATE KEY-----\\n",
+      client_email = "octopus@example-project.iam.gserviceaccount.com",
+      token_uri    = "https://oauth2.googleapis.com/token",
+    })
 
-variable "github_token" {
-  type        = string
-  description = "The personal access token used to read the GitHub feed."
+  # The personal access token used to read the GitHub feed.
+  github_token = "ghp_000000000000000000000000000000000000"
 }
