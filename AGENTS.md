@@ -925,6 +925,21 @@ variables in `testing_container_test.go`. A source-built server needs the same v
 environment, or tests such as `TestAccOctopusDeployServiceAccountOIDCIdentityClaimConditions` fail
 with `Claim conditions are not available on this Octopus Server yet`.
 
+**A space cannot be deleted while one of its tasks runs.** `SpaceDeleter` refuses with
+`Cannot delete a space which contains running tasks` while any task in the space is `Executing` or
+`Cancelling`. Stopping the task queue, which the space resource's Delete does first, only keeps new
+tasks from starting. Every space is open to the per-space scheduled jobs
+(`QueueApplyRetentionPolicyTasksJob`, `QueueSynchronizeBuiltInPackageRepositoryIndexTasksJob`,
+`QueueApplyAutomaticDeprovisioningRuleTasksJob`, `QueueHealthCheckTasksJob`). On a freshly started
+test container they fire early, so any test that creates its own space could fail its destroy at
+random (`TestAccOctopusDeployEnvironmentReplacement` did, on `Spaces-7`). `deleteSpaceWhenTasksFinish`
+(`resource_space.go`) retries the delete every 5 seconds, for up to 5 minutes, only on that message,
+and leaves the tasks alone, because the provider did not queue them. Measured by holding a health
+check against an unreachable tentacle in a Terraform-managed space: the destroy was refused 26 times,
+then the delete went through about 130 seconds later once the check finished. A task that runs past
+the timeout still fails the destroy. Cancel it (`POST /api/{spaceId}/tasks/{taskId}/cancel`) and
+destroy again.
+
 **Server node `partialName` filter.** `GET /api/octopusservernodes?partialName=x` answers
 `Parameter count mismatch.` for any value: the query filters correctly, but
 `GetOctopusServerNodesRequestHandler` passes `request.PartialName` to `ToPaginatedCollection` as an

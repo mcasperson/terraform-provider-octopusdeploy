@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"strings"
+	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/spaces"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
@@ -254,12 +255,48 @@ func (s *spaceResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		return
 	}
 
-	if err := s.Client.Spaces.DeleteByID(data.ID.ValueString()); err != nil {
+	deleteSpace := func() error { return s.Client.Spaces.DeleteByID(data.ID.ValueString()) }
+	if err := deleteSpaceWhenTasksFinish(ctx, deleteSpace, spaceRunningTasksTimeout, spaceRunningTasksPollInterval); err != nil {
 		resp.Diagnostics.AddError("unable to delete space", err.Error())
 		return
 	}
 
 	tflog.Info(ctx, "space deleted ")
+}
+
+// spaceRunningTasksMessage is how Octopus refuses to delete a space while one
+// of its tasks is executing or cancelling.
+const spaceRunningTasksMessage = "Cannot delete a space which contains running tasks"
+
+var (
+	spaceRunningTasksTimeout      = 5 * time.Minute
+	spaceRunningTasksPollInterval = 5 * time.Second
+)
+
+// deleteSpaceWhenTasksFinish deletes a space, waiting for tasks that are
+// already running in it. Stopping the task queue keeps new tasks from
+// starting, but one that was executing carries on, and Octopus refuses the
+// delete until it finishes. A new space is open to every per-space scheduled
+// job (retention, built-in repository index sync, health checks), so one of
+// them can be running whenever Terraform destroys a space. The tasks are left
+// to finish rather than cancelled: the provider did not queue them.
+func deleteSpaceWhenTasksFinish(ctx context.Context, deleteSpace func() error, timeout time.Duration, interval time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		err := deleteSpace()
+		if err == nil || !strings.Contains(err.Error(), spaceRunningTasksMessage) {
+			return err
+		}
+		if !time.Now().Add(interval).Before(deadline) {
+			return fmt.Errorf("%w (still running after waiting %s; cancel the space's running tasks and destroy again)", err, timeout)
+		}
+		tflog.Info(ctx, fmt.Sprintf("space has running tasks, retrying the delete in %s", interval))
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(interval):
+		}
+	}
 }
 
 func (s *spaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
