@@ -200,4 +200,26 @@ func (v recurringScheduleValidator) ValidateObject(ctx context.Context, req vali
 			fmt.Sprintf("type must be one of: Daily, Weekly, Monthly, Annually, got: %s", scheduleType),
 		)
 	}
+
+	switch schedule.EndType.ValueString() {
+	case "OnDate":
+		// Octopus accepts this and the schedule then produces no occurrence at all.
+		if schedule.EndOnDate.IsNull() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("end_on_date"),
+				"Missing Required Field",
+				"end_on_date must be set when end_type is OnDate",
+			)
+		}
+
+	case "AfterOccurrences":
+		// Octopus refuses this with 'Nullable object must have a value.'
+		if schedule.EndAfterOccurrences.IsNull() {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("end_after_occurrences"),
+				"Missing Required Field",
+				"end_after_occurrences must be set when end_type is AfterOccurrences",
+			)
+		}
+	}
 }

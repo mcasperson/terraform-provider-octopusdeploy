@@ -1,5 +1,173 @@
 package octopusdeploy_framework
 
+import (
+	"fmt"
+	"testing"
+
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+)
+
+// TestAccDeploymentFreezeRecurringSchedule covers the two parts of a recurring
+// schedule that Octopus does not answer back the way they were written: the
+// offset is stored but every read reports 0 for it, and end_on_date comes back in
+// UTC. Both are therefore kept as the author wrote them.
+func TestAccDeploymentFreezeRecurringSchedule(t *testing.T) {
+	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_deployment_freeze." + resourceID
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccDeploymentFreezeCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				// No offset written, so the schedule takes the +10:00 offset of start.
+				Config: testAccDeploymentFreezeRecurringConfig(resourceID, name, "", "2031-03-31T23:59:59+10:00"),
+				Check: resource.ComposeTestCheckFunc(
+					testAccDeploymentFreezeExists(prefix),
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.type", "Weekly"),
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.utc_offset_in_minutes", "600"),
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.end_on_date", "2031-03-31T23:59:59+10:00"),
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.days_of_week.0", "Sunday"),
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.days_of_week.1", "Wednesday"),
+				),
+			},
+			{
+				// The offset written out is the one that is kept.
+				Config: testAccDeploymentFreezeRecurringConfig(resourceID, name, "0", "2031-03-31T23:59:59+10:00"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(prefix, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.utc_offset_in_minutes", "0"),
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.end_on_date", "2031-03-31T23:59:59+10:00"),
+				),
+			},
+			{
+				// The same window and schedule, with end_on_date written as the same
+				// instant in UTC.
+				Config: testAccDeploymentFreezeRecurringConfig(resourceID, name, "0", "2031-03-31T13:59:59+00:00"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(prefix, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.utc_offset_in_minutes", "0"),
+					resource.TestCheckResourceAttr(prefix, "recurring_schedule.end_on_date", "2031-03-31T13:59:59+00:00"),
+				),
+			},
+			{
+				Config: testAccDeploymentFreezeRecurringConfig(resourceID, name, "0", "2031-03-31T13:59:59+00:00"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(prefix, plancheck.ResourceActionNoop),
+					},
+				},
+			},
+			{
+				// Removing the block clears the schedule from the freeze.
+				Config: testAccDeploymentFreezePlainConfig(resourceID, name),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(prefix, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					testAccDeploymentFreezeHasNoSchedule(prefix),
+					resource.TestCheckNoResourceAttr(prefix, "recurring_schedule.type"),
+				),
+			},
+		},
+	})
+}
+
+func testAccDeploymentFreezeRecurringConfig(resourceID string, name string, utcOffsetInMinutes string, endOnDate string) string {
+	offset := ""
+	if utcOffsetInMinutes != "" {
+		offset = fmt.Sprintf("utc_offset_in_minutes = %s\n", utcOffsetInMinutes)
+	}
+
+	return fmt.Sprintf(`
+resource "octopusdeploy_deployment_freeze" "%s" {
+  name  = "%s"
+  start = "2030-03-03T22:00:00+10:00"
+  end   = "2030-03-03T23:30:00+10:00"
+
+  recurring_schedule = {
+    type         = "Weekly"
+    unit         = 1
+    %s
+    end_type     = "OnDate"
+    end_on_date  = "%s"
+    days_of_week = ["Sunday", "Wednesday"]
+  }
+}
+`, resourceID, name, offset, endOnDate)
+}
+
+func testAccDeploymentFreezePlainConfig(resourceID string, name string) string {
+	return fmt.Sprintf(`
+resource "octopusdeploy_deployment_freeze" "%s" {
+  name  = "%s"
+  start = "2030-03-03T22:00:00+10:00"
+  end   = "2030-03-03T23:30:00+10:00"
+}
+`, resourceID, name)
+}
+
+func testAccDeploymentFreezeExists(prefix string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		_, err := testAccGetDeploymentFreeze(s, prefix)
+		return err
+	}
+}
+
+func testAccDeploymentFreezeHasNoSchedule(prefix string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		freeze, err := testAccGetDeploymentFreeze(s, prefix)
+		if err != nil {
+			return err
+		}
+
+		if freeze.RecurringSchedule != nil {
+			return fmt.Errorf("deployment freeze %s still has a recurring schedule", freeze.ID)
+		}
+
+		return nil
+	}
+}
+
+func testAccGetDeploymentFreeze(s *terraform.State, prefix string) (*deploymentfreezes.DeploymentFreeze, error) {
+	rs, ok := s.RootModule().Resources[prefix]
+	if !ok {
+		return nil, fmt.Errorf("not found: %s", prefix)
+	}
+
+	return deploymentfreezes.GetById(octoClient, rs.Primary.ID)
+}
+
+func testAccDeploymentFreezeCheckDestroy(s *terraform.State) error {
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "octopusdeploy_deployment_freeze" {
+			continue
+		}
+
+		if freeze, err := deploymentfreezes.GetById(octoClient, rs.Primary.ID); err == nil && freeze != nil {
+			return fmt.Errorf("deployment freeze (%s) still exists", rs.Primary.ID)
+		}
+	}
+
+	return nil
+}
+
 // TODO: Add back once supported in octopusdeploy/octopusdeploy docker hub
 //import (
 //	"fmt"

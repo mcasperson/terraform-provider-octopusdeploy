@@ -292,7 +292,7 @@ So the only sound model for a collection whose backend order is unspecified is a
 | `certificate`, `platform_hub_certificate` | `subject_alternative_names`, `tenants`, `tenant_tags` | **partly at risk** — `tenants` (and `environments`) come back in an order of Octopus's own however they are written, measured on `2027.1.1061`; `tenant_tags` and `subject_alternative_names` round-trip as written. See "Certificate replacement, the archive Octopus keeps, and what the replace endpoint accepts" |
 | `insights_report` | `channel_ids`, `environment_ids`, `environment_groups`, `project_group_ids`, `project_ids`, `tenant_ids`, `tenant_tags` | safe — JSON document |
 | `dashboard_configuration` | `included_environment_ids`, `included_environment_tags`, `included_project_group_ids`, `included_project_ids`, `included_project_tags`, `included_tenant_ids`, `included_tenant_tags` | safe — JSON document (measured) |
-| `deployment_freeze`, `project_deployment_freeze`, `deployment_freeze_project` | `days_of_week`, `environment_ids` | safe — JSON document |
+| `deployment_freeze`, `project_deployment_freeze`, `deployment_freeze_project` | `days_of_week`, `environment_ids` | safe — JSON document; but `days_of_week` is one flags enum server-side, so it is answered in canonical Sunday-to-Saturday order and duplicates collapse (measured, see "Deployment freezes: one document, three Terraform types") |
 | `runbook_snapshot` | `library_variable_set_snapshot_ids`, `selected_packages` | safe — JSON document |
 | `channel` | `rules`, `rule`, `action_package`, `git_reference_rules`, `git_resource_rules`, `git_dependency_actions`, `custom_field_definitions` | safe — JSON document; `rules` is also order-semantic |
 | `tag_set` | `scopes` | safe — JSON document |
@@ -1021,10 +1021,7 @@ brand-new environment. Select that lifecycle by name rather than taking `lifecyc
 same snippet fail.
 
 Provider defects found while making snippets runnable, still unfixed in code:
-`octopusdeploy_deployment_freeze`'s `recurring_schedule` cannot be configured at all - the
-model declares `utc_offset_in_minutes` but `octopusdeploy_framework/schemas/deployment_freeze.go`
-does not, so any use fails with `mismatch between struct and object: Struct defines fields
-not found in object: utc_offset_in_minutes`; `octopusdeploy_google_container_registry`
+`octopusdeploy_google_container_registry`
 answers the opaque `Missing Resource State After Create` when a password is set without a
 username; `octopusdeploy_git_commit_signing_configuration.Delete` only removes state, so
 validating it leaves the signing key installed until it is cleared through
@@ -2160,4 +2157,79 @@ either teams and/or users as managers of this space.`), and that version applied
 destroyed with the space confirmed gone. Related oddity: `GET /api/Spaces-2` answers a space document for
 a space that does not exist while `GET /api/Spaces-2/dashboardconfiguration` is a 404, so the existence
 of a space cannot be probed from that pair.
+
+## Deployment freezes: one document, three Terraform types
+
+Notes from validating `octopusdeploy_deployment_freeze` against `2027.1.1061` on `http://localhost:8081`.
+
+**The routes are system-scoped.** `GET`/`POST /api/deploymentfreezes` and `GET`/`PUT`/`DELETE
+/api/deploymentfreezes/{id}` - a space prefix (`/api/Spaces-1/deploymentfreezes`) is a 404 - and the
+collection refuses a query without `skip` (`The Skip field is required.`). The document holds `Name`,
+`Start`, `End`, `ProjectEnvironmentScope`, `TenantProjectEnvironmentScope`, `RecurringSchedule`,
+`OwnerId` (SwaggerIgnore) and `Description`.
+
+**Two provider defects made the documented schema unusable, both fixed here.** The model and the
+validator both declare `utc_offset_in_minutes` while `schemas/deployment_freeze.go` did not, so naming a
+`recurring_schedule` at all failed with `mismatch between struct and object: Struct defines fields not
+found in object: utc_offset_in_minutes`. And `mapToState` wrote Octopus's UTC rendering of `EndOnDate`
+into state, so `end_on_date = "2031-06-30T23:59:59+10:00"` created the freeze and then died with
+`.recurring_schedule.end_on_date: was cty.StringVal("2031-06-30T23:59:59+10:00"), but now
+cty.StringVal("2031-06-30T13:59:59Z")`.
+
+**Octopus stores the schedule's UTC offset and never returns it.** `UserUtcOffsetInMinutes` reaches the
+domain `UtcOffset` (`ToRecurringSchedule` → `ChangeUtcOffset`), but no `ToRecurringScheduleResource`
+overload maps it back, so the create response and every `GET` answer 0 whatever was written. The offset
+is not decorative - it is the calendar in which a weekly or monthly schedule names its day. The same
+window of 22:00-23:00 UTC recurring on Sunday was answered with its next occurrence at
+`2030-03-03T22:00:00.000+00:00` with offset 0 and `2030-03-02T22:00:00.000+10:00` with offset 600. The
+schedule's own `StartDate`/`EndDate` are rendered in that frame, which is the only way a client can see
+what it asked for. This resource therefore writes the configured value (falling back to the offset
+written into `start`) and keeps it rather than reading it back; a change to `start`'s offset does not
+move it once set. `octopusdeploy_project_deployment_freeze` declares the attribute as well but reads it
+straight from the always-zero response, so a non-zero value there cannot survive an apply.
+
+**The schedule becomes a cron expression, so the refusals are cron texts.** `unit` 0 or -1 → `There was
+an error parsing '4/0' for the Day field … Steps = 0 is out of bounds for <Day> field`;
+`date_of_month = "32"` → `Value for Day filter exceeded maximum value of 31`. An unknown `type` dies in
+JSON conversion (`Unable to determine type to deserialize. Type \`OnceDaily\` does not map to a known
+type. Valid values: Daily, Weekly, Monthly, Annually`) - the enum is Daily/Weekly/Monthly/Annually; the
+names OnceDaily, DaysPerWeek and DaysPerMonth are the server's internal mapping methods and no client can
+send them, yet the data-source description used to claim those were the values. `end_type =
+AfterOccurrences` with no count answers the bare `Nullable object must have a value.`, and `end_type =
+OnDate` with no date is accepted and then produces no occurrence at all; both are now refused while
+planning. Missing `monthly_schedule_type` → `Please set a specific date of the month for the scheduled
+trigger to execute`; an empty or unknown `days_of_week` → `Please select at least one day of the week to
+schedule continuous trigger execution.` (an invented day is refused with exactly that message, not one
+naming it).
+
+**`days_of_week` is a single flags enum.** Written `[Thursday, Monday, Sunday]`, answered
+`[Sunday, Monday, Thursday]`; `[Monday, Monday, Tuesday]` collapses to two. A `list` over it only works
+when the author writes the canonical order, which is what `NewDaysOfWeekValidator` enforces (and it
+rejects repeats, which are not strictly ascending) - without it the apply fails the way the
+list-attribute ordering audit describes.
+
+**The future-end rule applies only to a freeze with no schedule.** `CreateDeploymentFreezeCommandHandler`
+calls `ValidatePeriod(clock)` only `if (command.RecurringSchedule == null)`, so `2020-01-01 →
+2020-01-02` is refused with `The end date must be set in the future` while the same window carrying a
+`Daily` schedule is created. `end <= start` is always `The end date must be after the start date`. Names
+are not unique, are capped (`Name must be less than 200 characters.`), cannot be `all`
+(`Name must not be called 'all'.`), empty gives `Please provide a display name.` plus a minimum-length
+message, and are stored untrimmed - `  padded freeze name  ` round-trips through create and `PUT`.
+
+**`PUT` writes the whole document except the description.** Omitting `RecurringSchedule` clears the
+schedule, so removing the block from a configuration really clears it. Omitting `Description` keeps it
+(`if (command.Description is not null)`), a blank one stores `""`, and any value is trimmed. Both create
+and modify accept `Description`, but no freeze resource here exposes it, so a description set elsewhere
+survives every apply and cannot be read. Scope refusals belong to the siblings: a freeze with an empty
+scope covers the whole space, while an unknown project gives `One or more referenced projects do not
+exist: "Projects-999999" provided for ProjectEnvironmentScope` and an empty environment list gives
+`ProjectEnvironmentScope must contain the id of at least one environment for each project to freeze`.
+
+Validation: the new `TestAccDeploymentFreezeRecurringSchedule` (offset derived from `start`, then written
+explicitly, then `end_on_date` as the same instant in UTC, then a no-op plan, then the schedule removed,
+with the document read back through the API) is green on that instance; the pre-existing freeze tests in
+both `resource_deployment_freeze_test.go` and `datasource_deployment_freeze_test.go` are commented out and
+remain so. The snippet ran apply (three freezes) → empty re-plan → in-place update of every schedule
+field → empty re-plan → destroy, each step confirmed through `GET /api/deploymentfreezes/{id}`; every
+fixture was deleted afterwards, leaving only two `repro-freeze-*` documents left by earlier sessions.
 

@@ -1,9 +1,12 @@
 package schemas
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -12,49 +15,82 @@ type DeploymentFreezeSchema struct{}
 
 func (d DeploymentFreezeSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
+		Description: "Blocks deployments in one window of time, optionally repeated on a recurring schedule. The freeze is not scoped here - " +
+			"`octopusdeploy_deployment_freeze_project` and `octopusdeploy_deployment_freeze_tenant` add scopes to it - and an unscoped freeze " +
+			"covers the whole space. Requires Octopus Server 2025.1 or later.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":    GetIdResourceSchema(),
-			"name":  GetNameResourceSchema(true),
-			"start": GetDateTimeResourceSchema("The start time of the freeze, must be RFC3339 format", true),
-			"end":   GetDateTimeResourceSchema("The end time of the freeze, must be RFC3339 format", true),
+			"id":   GetIdResourceSchema(),
+			"name": GetNameResourceSchema(true),
+			"start": GetDateTimeResourceSchema("The start time of the freeze, must be RFC3339 format. Octopus stores it as an instant and reports "+
+				"it in UTC; this resource keeps the offset it is written with. Must be earlier than end.", true),
+			"end": GetDateTimeResourceSchema("The end time of the freeze, must be RFC3339 format, and must be after start. When there is no "+
+				"recurring_schedule it must also be in the future; a recurring freeze may hold a window that has already passed, because the "+
+				"schedule repeats it.", true),
 			"recurring_schedule": resourceSchema.SingleNestedAttribute{
+				Description: "Repeats the window on a schedule. Octopus turns it into a cron expression, so a schedule that cannot be parsed is " +
+					"refused with the cron text rather than a field message. Removing the block clears the schedule from the freeze.",
 				Optional: true,
 				Validators: []validator.Object{
 					NewRecurringScheduleValidator(),
 				},
 				Attributes: map[string]resourceSchema.Attribute{
 					"type": resourceSchema.StringAttribute{
-						Description: "Type of recurring schedule (Daily, Weekly, Monthly, Annually)",
-						Required:    true,
+						Description: "Type of recurring schedule (Daily, Weekly, Monthly, Annually). Any other value is refused while Octopus " +
+							"deserializes the request: 'Type `OnceDaily` does not map to a known type. Valid values: Daily, Weekly, Monthly, Annually'",
+						Required: true,
 						Validators: []validator.String{
 							stringvalidator.OneOf("Daily", "Weekly", "Monthly", "Annually"),
 						},
 					},
 					"unit": resourceSchema.Int64Attribute{
-						Description: "The unit value for the schedule",
-						Required:    true,
+						Description: "How many days, weeks, months or years between occurrences. Must be at least 1 - Octopus builds a cron " +
+							"expression from it and refuses 0 and negative values with the cron text, e.g. 'Steps = 0 is out of bounds for <Day> field'.",
+						Required: true,
+						Validators: []validator.Int64{
+							int64validator.AtLeast(1),
+						},
+					},
+					"utc_offset_in_minutes": resourceSchema.Int64Attribute{
+						Description: "The UTC offset in minutes whose calendar the schedule repeats on. Octopus stores it but never returns it - every " +
+							"read answers 0 - so this resource keeps the value it is given rather than reading it back. When it is omitted the " +
+							"offset written in start is used, which fixes the schedule until it is set explicitly. It is the frame in which a " +
+							"weekly or monthly schedule names its day: a window of 22:00-23:00 UTC with days_of_week Sunday recurs on " +
+							"2030-03-03T22:00:00Z at offset 0 but on 2030-03-02T22:00:00Z at offset 600.",
+						Optional: true,
+						Computed: true,
+						PlanModifiers: []planmodifier.Int64{
+							int64planmodifier.UseStateForUnknown(),
+						},
 					},
 					"end_type": resourceSchema.StringAttribute{
-						Description: "When the recurring schedule should end (Never, OnDate, AfterOccurrences)",
-						Required:    true,
+						Description: "When the recurring schedule should end (Never, OnDate, AfterOccurrences). OnDate needs end_on_date and " +
+							"AfterOccurrences needs end_after_occurrences.",
+						Required: true,
 						Validators: []validator.String{
 							stringvalidator.OneOf("Never", "OnDate", "AfterOccurrences"),
 						},
 					},
-					"end_on_date": GetDateTimeResourceSchema("The date when the recurring schedule should end", false),
+					"end_on_date": GetDateTimeResourceSchema("The date when the recurring schedule should end; required when end_type is OnDate, "+
+						"because Octopus accepts the combination and the schedule then never produces an occurrence. Octopus answers it in UTC and "+
+						"this resource keeps the offset it is written with; it is ignored under end_type Never.", false),
 					"end_after_occurrences": resourceSchema.Int64Attribute{
-						Description: "Number of occurrences after which the schedule should end",
-						Optional:    true,
+						Description: "Number of occurrences after which the schedule should end; required when end_type is AfterOccurrences, which " +
+							"Octopus otherwise refuses with 'Nullable object must have a value.'",
+						Optional: true,
+						Validators: []validator.Int64{
+							int64validator.AtLeast(1),
+						},
 					},
 					"monthly_schedule_type": resourceSchema.StringAttribute{
-						Description: "Type of monthly schedule (DayOfMonth, DateOfMonth)",
-						Optional:    true,
+						Description: "Type of monthly schedule (DayOfMonth, DateOfMonth); required for a Monthly schedule, which Octopus otherwise " +
+							"refuses with 'Please set a specific date of the month for the scheduled trigger to execute'",
+						Optional: true,
 						Validators: []validator.String{
 							stringvalidator.OneOf("DayOfMonth", "DateOfMonth"),
 						},
 					},
 					"date_of_month": resourceSchema.StringAttribute{
-						Description: "The date of the month for monthly schedules",
+						Description: "The day of the month for DateOfMonth schedules, 1 to 31. Octopus refuses anything higher with 'Value for Day filter exceeded maximum value of 31'.",
 						Optional:    true,
 					},
 					"day_number_of_month": resourceSchema.StringAttribute{
@@ -65,7 +101,7 @@ func (d DeploymentFreezeSchema) GetResourceSchema() resourceSchema.Schema {
 						},
 					},
 					"days_of_week": resourceSchema.ListAttribute{
-						Description: "List of days of the week for weekly schedules. Must follow order: Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday",
+						Description: "Days of the week for a Weekly schedule; required, and Octopus refuses an empty or unknown list with 'Please select at least one day of the week to schedule continuous trigger execution.'. Octopus keeps these as one flag set and answers them in the canonical order Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday whatever order they are written in, so they must be written in that order here.",
 						Optional:    true,
 						ElementType: types.StringType,
 						Validators: []validator.List{
@@ -160,7 +196,7 @@ func (d DeploymentFreezeSchema) GetDatasourceSchema() datasourceSchema.Schema {
 							Computed: true,
 							Attributes: map[string]datasourceSchema.Attribute{
 								"type": datasourceSchema.StringAttribute{
-									Description: "Type of recurring schedule (OnceDaily, DaysPerWeek, DaysPerMonth, Annually)",
+									Description: "Type of recurring schedule (Daily, Weekly, Monthly, Annually)",
 									Computed:    true,
 								},
 								"unit": datasourceSchema.Int64Attribute{
@@ -192,7 +228,7 @@ func (d DeploymentFreezeSchema) GetDatasourceSchema() datasourceSchema.Schema {
 									Computed:    true,
 								},
 								"days_of_week": datasourceSchema.ListAttribute{
-									Description: "List of days of the week for weekly schedules",
+									Description: "List of days of the week for weekly schedules, in the canonical order Sunday through Saturday",
 									Computed:    true,
 									ElementType: types.StringType,
 								},

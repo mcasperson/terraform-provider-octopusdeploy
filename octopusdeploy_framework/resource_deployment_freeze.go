@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
@@ -191,22 +192,24 @@ func (f *deploymentFreezeResource) Delete(ctx context.Context, req resource.Dele
 	resp.State.RemoveResource(ctx)
 }
 func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFreeze, diag.Diagnostics) {
-	start, diags := state.Start.ValueRFC3339Time()
-	if diags.HasError() {
-		return nil, diags
-	}
-	start = start.UTC()
+	var diags diag.Diagnostics
 
-	end, diags := state.End.ValueRFC3339Time()
+	start, startDiags := state.Start.ValueRFC3339Time()
+	diags.Append(startDiags...)
 	if diags.HasError() {
 		return nil, diags
 	}
-	end = end.UTC()
+
+	end, endDiags := state.End.ValueRFC3339Time()
+	diags.Append(endDiags...)
+	if diags.HasError() {
+		return nil, diags
+	}
 
 	freeze := deploymentfreezes.DeploymentFreeze{
 		Name:  state.Name.ValueString(),
-		Start: &start,
-		End:   &end,
+		Start: utcTime(start),
+		End:   utcTime(end),
 	}
 
 	if state.RecurringSchedule != nil {
@@ -219,16 +222,23 @@ func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFr
 			}
 		}
 
+		utcOffsetInMinutes, offsetDiags := recurringScheduleOffset(state.Start, state.RecurringSchedule.UtcOffsetInMinutes)
+		diags.Append(offsetDiags...)
+		if diags.HasError() {
+			return nil, diags
+		}
+
 		freeze.RecurringSchedule = &deploymentfreezes.RecurringSchedule{
-			Type:                deploymentfreezes.RecurringScheduleType(state.RecurringSchedule.Type.ValueString()),
-			Unit:                int(state.RecurringSchedule.Unit.ValueInt64()),
-			EndType:             deploymentfreezes.RecurringScheduleEndType(state.RecurringSchedule.EndType.ValueString()),
-			EndAfterOccurrences: util.GetOptionalIntValue(state.RecurringSchedule.EndAfterOccurrences),
-			MonthlyScheduleType: util.GetOptionalString(state.RecurringSchedule.MonthlyScheduleType),
-			DateOfMonth:         util.GetOptionalString(state.RecurringSchedule.DateOfMonth),
-			DayNumberOfMonth:    util.GetOptionalString(state.RecurringSchedule.DayNumberOfMonth),
-			DaysOfWeek:          daysOfWeek,
-			DayOfWeek:           util.GetOptionalString(state.RecurringSchedule.DayOfWeek),
+			Type:                   deploymentfreezes.RecurringScheduleType(state.RecurringSchedule.Type.ValueString()),
+			Unit:                   int(state.RecurringSchedule.Unit.ValueInt64()),
+			UserUtcOffsetInMinutes: int(utcOffsetInMinutes.ValueInt64()),
+			EndType:                deploymentfreezes.RecurringScheduleEndType(state.RecurringSchedule.EndType.ValueString()),
+			EndAfterOccurrences:    util.GetOptionalIntValue(state.RecurringSchedule.EndAfterOccurrences),
+			MonthlyScheduleType:    util.GetOptionalString(state.RecurringSchedule.MonthlyScheduleType),
+			DateOfMonth:            util.GetOptionalString(state.RecurringSchedule.DateOfMonth),
+			DayNumberOfMonth:       util.GetOptionalString(state.RecurringSchedule.DayNumberOfMonth),
+			DaysOfWeek:             daysOfWeek,
+			DayOfWeek:              util.GetOptionalString(state.RecurringSchedule.DayOfWeek),
 		}
 
 		if !state.RecurringSchedule.EndOnDate.IsNull() {
@@ -243,6 +253,29 @@ func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFr
 
 	freeze.ID = state.ID.String()
 	return &freeze, nil
+}
+
+func utcTime(value time.Time) *time.Time {
+	utc := value.UTC()
+	return &utc
+}
+
+// recurringScheduleOffset is the calendar a recurring schedule repeats on. Octopus
+// accepts the offset on write but answers 0 for it on every read, so the
+// configuration is the only source of it: when the author leaves it out, the
+// offset written into start fixes the calendar instead.
+func recurringScheduleOffset(start timetypes.RFC3339, configured types.Int64) (types.Int64, diag.Diagnostics) {
+	if !configured.IsNull() && !configured.IsUnknown() {
+		return configured, nil
+	}
+
+	startTime, diags := start.ValueRFC3339Time()
+	if diags.HasError() {
+		return types.Int64Null(), diags
+	}
+
+	_, offsetInSeconds := startTime.Zone()
+	return types.Int64Value(int64(offsetInSeconds / 60)), nil
 }
 func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFreeze *deploymentfreezes.DeploymentFreeze) diag.Diagnostics {
 	state.ID = types.StringValue(deploymentFreeze.ID)
@@ -278,16 +311,42 @@ func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFre
 			daysOfWeek = types.ListNull(types.StringType)
 		}
 
+		// Octopus answers the schedule offset as 0 on every read whatever was
+		// written, and answers end_on_date in UTC, so both are kept as the
+		// author wrote them rather than read back.
+		configuredOffset := types.Int64Null()
+		configuredEndOnDate := timetypes.NewRFC3339Null()
+		if state.RecurringSchedule != nil {
+			configuredOffset = state.RecurringSchedule.UtcOffsetInMinutes
+			configuredEndOnDate = state.RecurringSchedule.EndOnDate
+		}
+
+		utcOffsetInMinutes, offsetDiags := recurringScheduleOffset(state.Start, configuredOffset)
+		diags.Append(offsetDiags...)
+		if offsetDiags.HasError() {
+			return diags
+		}
+
 		state.RecurringSchedule = &recurringScheduleModel{
 			Type:                types.StringValue(string(deploymentFreeze.RecurringSchedule.Type)),
 			Unit:                types.Int64Value(int64(deploymentFreeze.RecurringSchedule.Unit)),
+			UtcOffsetInMinutes:  utcOffsetInMinutes,
 			EndType:             types.StringValue(string(deploymentFreeze.RecurringSchedule.EndType)),
 			DaysOfWeek:          daysOfWeek,
 			MonthlyScheduleType: util.MapOptionalStringValue(deploymentFreeze.RecurringSchedule.MonthlyScheduleType),
 		}
 
 		if deploymentFreeze.RecurringSchedule.EndOnDate != nil {
-			state.RecurringSchedule.EndOnDate = timetypes.NewRFC3339TimeValue(*deploymentFreeze.RecurringSchedule.EndOnDate)
+			if !configuredEndOnDate.IsNull() && !configuredEndOnDate.IsUnknown() {
+				updatedEndOnDate, endOnDateDiags := util.CalculateStateTime(ctx, configuredEndOnDate, *deploymentFreeze.RecurringSchedule.EndOnDate)
+				diags.Append(endOnDateDiags...)
+				if endOnDateDiags.HasError() {
+					return diags
+				}
+				state.RecurringSchedule.EndOnDate = updatedEndOnDate
+			} else {
+				state.RecurringSchedule.EndOnDate = timetypes.NewRFC3339TimeValue(*deploymentFreeze.RecurringSchedule.EndOnDate)
+			}
 		} else {
 			state.RecurringSchedule.EndOnDate = timetypes.NewRFC3339Null()
 		}
