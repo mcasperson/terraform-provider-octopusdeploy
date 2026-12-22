@@ -816,6 +816,18 @@ controlled project; `environment_tags` must name a canonical tag that exists;
 `octopusdeploy_service_account_oidc_identity` needs `id`, without which the client calls
 `.../oidcidentities/v1` and the server answers `The Skip field is required.`
 
+An `octopusdeploy_approval_rule` ID scope is validated against the project's lifecycles: Octopus
+rejects an environment that is not a deployment target of a lifecycle phase with
+`Invalid approval rule scope: EnvironmentId(s) Environments-… are not valid for project '…'`, an
+empty environment list with `ID Scope must have at least one environment ID`, and an enabled rule
+with no scope at all with `An approval rule must have at least one scope while it is enabled…`.
+But `LifecycleService.IsAnyLifecycleUsingAllEnvironments` (`LifecycleService.cs:494`) treats a
+lifecycle with **no phases** as covering every environment, and the space's `Default Lifecycle` has
+none, so a snippet that selects it by name (`partial_name = "Default Lifecycle"`) can scope a
+brand-new environment. Select that lifecycle by name rather than taking `lifecycles[0]` from
+`partial_name = ""`: on a space with other lifecycles the first row may have phases, which makes the
+same snippet fail.
+
 Provider defects found while making snippets runnable, still unfixed in code:
 `octopusdeploy_deployment_freeze`'s `recurring_schedule` cannot be configured at all - the
 model declares `utc_offset_in_minutes` but `octopusdeploy_framework/schemas/deployment_freeze.go`
@@ -891,6 +903,9 @@ failure. Please try again.` Seen so far on:
 * `octopusdeploy_user_role`: two roles that a just-deleted team used. About one destroy in eight
   failed on the local server.
 * `octopusdeploy_feature_flag`: two flags of the same project (`TestAccDataSourceFeatureFlagsPaging`).
+* `octopusdeploy_approval_rule`: three rules of one space destroyed together, while validating the
+  resource's example snippet. Its `Delete` now wraps the call in the retry; the eleven later
+  create/destroy cycles were clean.
 
 `errors.RetryOnTransientFailure` (`internal/errors/transient.go`, usable from both providers) retries
 an operation only on that message, up to five times, a second apart. Use it for any other delete that

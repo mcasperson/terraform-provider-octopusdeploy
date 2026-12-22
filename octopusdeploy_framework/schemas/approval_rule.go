@@ -149,7 +149,7 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 							Required:    true,
 						},
 						"environment_ids": resourceSchema.SetAttribute{
-							Description: "The IDs of the environments this scope applies to. Every environment must belong to a phase of the project's lifecycle.",
+							Description: "The IDs of the environments this scope applies to. Octopus rejects an environment that is not a deployment target of a phase of one of the project's lifecycles, unless one of those lifecycles has no phases - a phase-less lifecycle, such as a space's default lifecycle, accepts any environment. The set may not be empty.",
 							Required:    true,
 							ElementType: types.StringType,
 						},

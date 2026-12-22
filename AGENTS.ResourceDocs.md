@@ -14,7 +14,7 @@ A name that appears in both tables is a separate resource and data source, each 
 
 | Resource | Verified | Notes |
 |---|---|---|
-| `octopusdeploy_approval_rule` | | |
+| `octopusdeploy_approval_rule` | ✓ | Validated against Octopus 2027.1.1061: 11 cycles of apply → empty re-plan → import → destroy, with every fixture confirmed absent through the API. The example now selects the lifecycle by name (`partial_name = "Default Lifecycle"`); `partial_name = ""` plus `lifecycles[0]` can pick a lifecycle whose phases make the ID scope fail with `Invalid approval rule scope`. Its comment also now states the real rule: Octopus rejects an environment outside the project's lifecycle phases only when the lifecycle has phases - the space's default lifecycle has none. The first destroy hit Octopus's deadlock error (`likely due to a transient failure`), so `Delete` wraps the call in `errors.RetryOnTransientFailure`. |
 | `octopusdeploy_archive_limit_configuration` | | |
 | `octopusdeploy_argocd_gateway` | | |
 | `octopusdeploy_artifactory_generic_feed` | | |

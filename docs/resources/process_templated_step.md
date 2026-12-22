@@ -35,76 +35,74 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-resource "octopusdeploy_environment" "development" {
-  name = "Development"
-}
-
-resource "octopusdeploy_environment" "production" {
-  name = "Production"
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = ""
+  skip         = 0
+  take         = 1
 }
 
 # Template
 resource "octopusdeploy_step_template" "my_script" {
   action_type     = "Octopus.Script"
-  name            = "Run My Script"
+  name            = "Example templated step template"
+  description     = "Template maintained by Terraform"
   step_package_id = "Octopus.Script"
-  packages        = [
-    {
-      package_id = "example.package"
-      acquisition_location = "Server"
-      feed_id = "Feeds-12"
-      name = "util.one"
-      properties = {
-        extract = "True"
-        purpose = ""
-        selection_mode = "immediate"
-      }
-    }
-  ]
+
+  # Package-less steps leave this empty; when a package is declared its
+  # feed_id must name an existing feed.
+  packages = []
 
   parameters = [
     {
-      name      = "Parameter.One"
-      id = "10001000-0000-0000-0000-100010001001"
-      label     = "First Parameter"
+      name          = "Parameter.One"
+      id            = "10001000-0000-0000-0000-100010001001"
+      label         = "First Parameter"
       default_value = "default-value-one"
       display_settings = {
         "Octopus.ControlType" : "SingleLineText"
       }
     },
     {
-      name      = "Parameter.Two"
-      id = "10001000-0000-0000-0000-100010001002"
-      label     = "Second Parameter"
+      name  = "Parameter.Two"
+      id    = "10001000-0000-0000-0000-100010001002"
+      label = "Second Parameter"
       display_settings = {
         "Octopus.ControlType" : "SingleLineText"
       }
     },
   ]
-    
+
   properties = {
-    "Octopus.Action.Script.ScriptBody" : "echo '1.#{Parameter.One} ... 2.#{Parameter.Two} ...'"
+    "Octopus.Action.Script.ScriptBody"   : "echo '1.#{Parameter.One} ... 2.#{Parameter.Two} ...'"
     "Octopus.Action.Script.ScriptSource" : "Inline"
-    "Octopus.Action.Script.Syntax" : "Bash"
+    "Octopus.Action.Script.Syntax"       : "Bash"
   }
 }
 
+resource "octopusdeploy_project_group" "example" {
+  name = "Example templated step group"
+}
+
 resource "octopusdeploy_project" "example" {
-  project_group_id = "ProjectGroups-1"
-  lifecycle_id = "Lifecycles-1"
-  name = "Example"
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  project_group_id = octopusdeploy_project_group.example.id
+  name             = "Example templated step project"
 }
 
 resource "octopusdeploy_process" "example" {
-  project_id  = octopusdeploy_project.example.id
+  project_id = octopusdeploy_project.example.id
 }
 
 # Templated script step
 resource "octopusdeploy_process_templated_step" "script" {
-  process_id  = octopusdeploy_process.example.id
-  name = "Templated Step"
-  template_id = octopusdeploy_step_template.my_script.id
+  process_id       = octopusdeploy_process.example.id
+  name             = "Templated Step"
+  template_id      = octopusdeploy_step_template.my_script.id
   template_version = octopusdeploy_step_template.my_script.version
+
+  properties = {
+    "Octopus.Action.TargetRoles" = "role-one"
+  }
 
   # Parameter's default value is used when not provided in configuration
   parameters = {
@@ -112,8 +110,8 @@ resource "octopusdeploy_process_templated_step" "script" {
   }
 
   execution_properties = {
-    "Octopus.Action.RunOnServer" = "True",
-    "My.Custom.Property" = "Something",
+    "Octopus.Action.RunOnServer" = "True"
+    "My.Custom.Property"         = "Something"
   }
 }
 ```

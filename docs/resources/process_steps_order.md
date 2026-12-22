@@ -28,58 +28,70 @@ provider "octopusdeploy" {
 }
 
 # Deployment Process with explicit Step Order
-resource "octopusdeploy_environment" "development" {
-  name = "Development"
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = ""
+  skip         = 0
+  take         = 1
 }
 
-resource "octopusdeploy_environment" "production" {
-  name = "Production"
+resource "octopusdeploy_project_group" "example" {
+  name = "Example step order group"
 }
 
 resource "octopusdeploy_project" "example" {
-  project_group_id = "ProjectGroups-1"
-  lifecycle_id = "Lifecycles-1"
-  name = "Example"
-}
-
-resource "octopusdeploy_channel" "example" {
-  name       = "Example Channel"
-  project_id = octopusdeploy_project.example.id
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  project_group_id = octopusdeploy_project_group.example.id
+  name             = "Example step order project"
 }
 
 resource "octopusdeploy_process" "example" {
-  project_id  = octopusdeploy_project.example.id
+  project_id = octopusdeploy_project.example.id
 }
 
 resource "octopusdeploy_process_step" "one" {
-  process_id  = octopusdeploy_process.example.id
-  name = "Step One"
-  type = "Octopus.Script"
+  process_id = octopusdeploy_process.example.id
+  name       = "Step One"
+  type       = "Octopus.Script"
+  properties = {
+    "Octopus.Action.TargetRoles" = "role-one"
+  }
   execution_properties = {
-    "Octopus.Action.Script.ScriptBody" = "Write-Host 'Step 1...'"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "PowerShell"
+    "Octopus.Action.Script.ScriptBody"   = "Write-Host 'Step 1...'"
   }
 }
 
 resource "octopusdeploy_process_step" "three" {
-  process_id  = octopusdeploy_process.example.id
-  name = "Step Three"
-  type = "Octopus.Script"
+  process_id = octopusdeploy_process.example.id
+  name       = "Step Three"
+  type       = "Octopus.Script"
+  properties = {
+    "Octopus.Action.TargetRoles" = "role-three"
+  }
   execution_properties = {
-    "Octopus.Action.Script.ScriptBody" = "Write-Host 'Step 3...'"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "PowerShell"
+    "Octopus.Action.Script.ScriptBody"   = "Write-Host 'Step 3...'"
   }
 }
 
 resource "octopusdeploy_process_step" "two" {
-  process_id  = octopusdeploy_process.example.id
-  name = "Step Two"
-  type = "Octopus.Script"
+  process_id = octopusdeploy_process.example.id
+  name       = "Step Two"
+  type       = "Octopus.Script"
+  properties = {
+    "Octopus.Action.TargetRoles" = "role-two"
+  }
   execution_properties = {
-    "Octopus.Action.Script.ScriptBody" = "Write-Host 'Step 2...'"
+    "Octopus.Action.Script.ScriptSource" = "Inline"
+    "Octopus.Action.Script.Syntax"       = "PowerShell"
+    "Octopus.Action.Script.ScriptBody"   = "Write-Host 'Step 2...'"
   }
 }
 
 resource "octopusdeploy_process_steps_order" "example" {
-  process_id  = octopusdeploy_process.example.id
+  process_id = octopusdeploy_process.example.id
   steps = [
     octopusdeploy_process_step.one.id,
     octopusdeploy_process_step.two.id,

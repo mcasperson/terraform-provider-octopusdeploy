@@ -28,6 +28,32 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = ""
+  skip         = 0
+  take         = 1
+}
+
+resource "octopusdeploy_project_group" "example" {
+  name = "Example rollout group project group"
+}
+
+resource "octopusdeploy_project" "billing" {
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  name             = "Example rollout billing project"
+  project_group_id = octopusdeploy_project_group.example.id
+}
+
+resource "octopusdeploy_project" "payments" {
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  name             = "Example rollout payments project"
+  project_group_id = octopusdeploy_project_group.example.id
+}
+
+resource "octopusdeploy_environment" "beta" {
+  name = "Example rollout beta environment"
+}
+
 # A rollout group links the rollout of several feature flags to the same
 # audience: the flags that name it in rollout_group_id are rolled out together.
 # A group belongs to one project, so changing the project replaces it.

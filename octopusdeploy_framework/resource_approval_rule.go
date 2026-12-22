@@ -147,7 +147,13 @@ func (r *approvalRuleResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	if err := deleteApprovalRule(r.Client, resolveApprovalRuleSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil {
+	// Rules are deleted in parallel and can deadlock each other in Octopus's
+	// relational approval rule tables.
+	spaceID := resolveApprovalRuleSpaceID(r.Client, state.SpaceID)
+	err := errors.RetryOnTransientFailure(ctx, "deleting approval rule "+state.GetID(), func() error {
+		return deleteApprovalRule(r.Client, spaceID, state.GetID())
+	})
+	if err != nil {
 		resp.Diagnostics.AddError("unable to delete approval rule", err.Error())
 	}
 }

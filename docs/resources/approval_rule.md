@@ -40,11 +40,13 @@ resource "octopusdeploy_environment" "payments_production" {
   name = "Payments production (OK to Delete)"
 }
 
-# Octopus only accepts an environment in an ID scope when that environment
-# belongs to a phase of one of the project's lifecycles, so the project below
-# uses the default lifecycle of the space.
+# Octopus rejects an approval rule whose ID scope names an environment that is
+# not a deployment target of a phase of one of the project's lifecycles, unless
+# one of those lifecycles has no phases at all. The project below therefore
+# uses the space's default lifecycle, which has no phases and so accepts any
+# environment.
 data "octopusdeploy_lifecycles" "default" {
-  partial_name = ""
+  partial_name = "Default Lifecycle"
   skip         = 0
   take         = 1
 }
@@ -174,7 +176,7 @@ resource "octopusdeploy_approval_rule" "future" {
 
 Required:
 
-- `environment_ids` (Set of String) The IDs of the environments this scope applies to. Every environment must belong to a phase of the project's lifecycle.
+- `environment_ids` (Set of String) The IDs of the environments this scope applies to. Octopus rejects an environment that is not a deployment target of a phase of one of the project's lifecycles, unless one of those lifecycles has no phases - a phase-less lifecycle, such as a space's default lifecycle, accepts any environment. The set may not be empty.
 - `project_id` (String) The ID of the project this scope applies to.
 
 
