@@ -55,8 +55,9 @@ func getCloudRegionDeploymentTargetSchema() map[string]*schema.Schema {
 	cloudRegionDeploymentTargetSchema := getDeploymentTargetSchema()
 
 	cloudRegionDeploymentTargetSchema["default_worker_pool_id"] = &schema.Schema{
-		Optional: true,
-		Type:     schema.TypeString,
+		Description: "The ID of the worker pool that steps running against this deployment target are executed on. Octopus does not check that the pool exists - an id naming no pool is stored as given - and unlike `machine_policy_id` it is not kept across a write that names none, so removing this attribute clears the pool. A cloud region target runs its steps on a worker, so this is the only endpoint setting the resource carries.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	return cloudRegionDeploymentTargetSchema

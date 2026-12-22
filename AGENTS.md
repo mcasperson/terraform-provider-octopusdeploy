@@ -1904,3 +1904,86 @@ Channel tests are green on that instance (`TestAccChannelBasic`, `TestAccChannel
 `GIT_PASSWORD` (or `GIT_CREDENTIAL`) are set, so the git attributes are only verified through the refusals above;
 `TestChannelResource_UpgradeFromSDK_ToPluginFramework` fails only because `registry.terraform.io` is unreachable
 from this machine.
+
+## Cloud region deployment targets: the endpoint style is `None`, and nothing runs on the target
+
+Notes from validating `octopusdeploy_cloud_region_deployment_target` (SDK half,
+`octopusdeploy/schema_cloud_region_deployment_target.go`) against `2027.1.1061` on `http://localhost:8081`. It
+is the clearest case of the virtual-target family, and its wire shape is not what the Terraform type name
+suggests.
+
+**A cloud region target is `CommunicationStyle: "None"`, not `CloudRegion`.** The endpoint resource subclass
+overrides the style to `None` (`Octopus.Core/Resources/Endpoints/CloudRegionEndpointResource.cs`) and
+`CreateEndpointFromEndpointResource.GetEndpointMapper` maps `CommunicationStyle.None` to the CloudRegion mapper,
+which is why `None` is in the deserialiser's valid list and `CloudRegion` is not: `Unable to determine type to
+deserialize. CommunicationStyle `CloudRegion` does not map to a known type. Valid values: AwsEcsCluster,
+Kubernetes, AzureServiceFabricCluster, AzureWebApp, None, KubernetesTentacle, TentaclePassive, OfflineDrop,
+TentacleActive, Ssh, StepPackage`. go-octopusdeploy already sends `None` (`NewCloudRegionEndpoint` →
+`newEndpoint("None")`), so the provider works; the deployment target type is `CloudRegion` internally
+(`CloudRegionEndpoint.CloudRegionDeploymentTargetType`). `DefaultWorkerPoolId` is the endpoint's only field, the
+endpoint validator is empty (`CloudRegionDeploymentTargetTypeProvider.CloudRegionEndpointValidator`), and
+`SupportedAccountTypes` yields nothing - an `AccountId` named on the endpoint is dropped without a word.
+
+**Nothing ever talks to it.** `Machine.IsInProcess` is true exactly for this type ("health-checks do not apply,
+and packages do not need to be pushed"), `VirtualTargetHealthProvider.PerformHealthCheck` short-circuits to
+`MachineStatus.Healthy` ("Health checks are not required for Cloud Regions"), `HealthCheckCore` excludes these
+targets from health checks, `CloudRegionPackageContributor` skips the package step with `The machine … will not
+be deployed to because it is a Cloud Region.`, `ContributeVariables` yields nothing, and
+`TargetLimitUsageCalculator` lists the type among `UnlimitedTargetTypes`, so it is exempt from the licensed
+target count. Measured through the API and through Terraform: a fresh target answers `HealthStatus: Healthy`,
+`HasLatestCalamari: true`, `IsInProcess: true`, `StatusSummary: "This target is enabled."` and **no `Status` key
+at all**, while `OperatingSystem`, `ShellName` and `ShellVersion` are each the string `Unknown`. Disabling it
+gives `Unknown` / `This machine has been disabled.`. That stability is why this deployment target's import test
+passes `ImportStateVerify` with no ignores, unlike the ECS and Azure web-app tests, which must ignore the health
+fields a real health check moves.
+
+**Two write semantics across the same machine differ.** A write that names no `DefaultWorkerPoolId` clears the
+pool (measured: `WorkerPools-1` → `""` after a `PUT` omitting it; through Terraform, dropping the attribute
+planned empty and left Octopus cleared), while a write that names no `MachinePolicyId` keeps the stored policy
+(still `MachinePolicies-1` after an API `PUT`, and still `MachinePolicies-391` after a Terraform apply with the
+attribute removed), and a write that omits `IsDisabled` resets it to `false`. So `machine_policy_id` cannot be
+cleared from Terraform at all, and omitting `is_disabled` re-enables the target. `default_worker_pool_id` is
+never validated - `WorkerPools-999999` stores - while `machine_policy_id` is (unknown id → `Resource is not
+found or it doesn't exist in the current space context.`).
+
+**The ordering rules of the SDK deployment-target family hold here too, measured again through Terraform**
+(2026-12-22): `roles` come back alphabetically ignoring case from the create response and from every read
+(`["zeta-role","beta-role","Development Team"]` → `[beta-role, Development Team, zeta-role]`), environment ids
+by number, and tenant ids behave like the ECS environment ids - numeric from the create and from every read of
+a never-modified target, but in the order the last modify sent afterwards (`[545,544]` sent on create →
+`[544,545]`; the same write later → `[545,544]`). `tenant_tags` round-trips exactly as written. A configuration
+with `roles = ["System Administrators","Development Team","beta-role"]` returned
+`plan -detailed-exitcode` 2 with `~ roles` on both of two consecutive plans, and a padded name
+(`"  CR probe D padded  "`, trimmed as Octopus maps the request) returned `~ name` on both - both silent and
+permanent, as recorded for the other SDK targets. The `TargetTag` case defect reproduced here as well:
+`["cr-CASE-role-…"]` after `["cr-case-role-…"]` was accepted and answered with the earlier spelling,
+`["cr-case-role","CR-Case-Role"]` collapsed to one entry, and `["zeta-role","Alpha-role","beta-role"]` - with
+`alpha-role` already a target tag in the space from earlier sessions - was refused outright with
+`The instance of entity type 'TargetTag' cannot be tracked …`. Tags outlive the machines that used them, so a
+space can carry the collision while holding no targets at all.
+
+**The `endpoint` block is unusable on this resource, in both directions.** `getEndpointSchema()` validates
+`communication_style` against nine values that omit `CloudRegion`, so
+`endpoint { communication_style = "CloudRegion" }` fails while planning with
+`expected communication_style to be one of ["AzureCloudService" "AzureWebApp" "Ftp" "Kubernetes" "None"
+"OfflineDrop" "Ssh" "TentacleActive" "TentaclePassive"], got CloudRegion`; `None` is accepted, but
+`expandCloudRegionDeploymentTarget` reads only the flat attributes, so the block is never sent - the target was
+created with `DefaultWorkerPoolId: ""` while the block asked for `WorkerPools-1`, and every later plan carries
+`~ endpoint { + default_worker_pool_id = "WorkerPools-1" }`. Same root cause as the note on the Azure Service
+Fabric page: the list omits styles and the expand paths ignore the block.
+
+Name rules measured: unique in the space (`A deployment target with this name already exists. Please choose a
+different name. …`), 200 characters (`Display name length cannot be larger than 200.` at 201), never `all`
+(`'Display name' must not be equal to 'all'.`), empty refused (`The Name field is required.` /
+`Display name is required.`), and trimmed as it is stored. Empty `roles`/`environments` never reach Octopus
+(`Not enough list items`, from `MinItems: 1`); the server's own texts are `Please select at least one
+environment for this deployment target.` and `Please select or add at least one target tag (e.g. cluster, web,
+database, ...) for this deployment target.` Tenanted participation is the usual pair: tenants or tenant tags
+with `Untenanted` are silently rewritten to `Tenanted` (never converges), `Tenanted` naming neither is refused,
+and a value outside the enum dies in JSON conversion.
+
+Validation: 4 framework acceptance tests (`…Basic`, `…Update`, `…Minimal`, `…Import`) and both legacy tests
+(`TestAccCloudRegionDeploymentTargetBasic`, `TestAccCloudRegionDeploymentTargetImportBasic`, which need
+`TF_ACC=1 Skip_Legacy_Tests=1 TF_ACC_LOCAL=1`) green on the same instance; the snippet itself ran apply →
+empty re-plan → in-place update → empty re-plan → import planning empty → destroy, with the space confirmed
+free of every fixture afterwards. Regenerating docs changed only that page.
