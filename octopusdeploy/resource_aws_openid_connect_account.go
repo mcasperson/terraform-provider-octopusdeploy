@@ -24,7 +24,10 @@ func resourceAmazonWebServicesOpenIDConnectAccount() *schema.Resource {
 }
 
 func resourceAmazonWebServicesOpenIDConnectAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAmazonWebServicesOpenIDConnectAccount(d)
+	account, err := expandAmazonWebServicesOpenIDConnectAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] creating AWS OIDC account")
 
@@ -77,7 +80,10 @@ func resourceAmazonWebServicesOpenIDConnectAccountRead(ctx context.Context, d *s
 }
 
 func resourceAmazonWebServicesOpenIDConnectAccountUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAmazonWebServicesOpenIDConnectAccount(d)
+	account, err := expandAmazonWebServicesOpenIDConnectAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] updating AWS OIDC account: %#v", account)
 

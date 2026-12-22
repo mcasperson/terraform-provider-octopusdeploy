@@ -893,6 +893,36 @@ have attempted to remove is in use in the following Tenants: … A tag you have 
 is in use in the following Accounts: …`, which the snippet's destroy order already handles because
 the account references the tag.
 
+`octopusdeploy_aws_openid_connect_account` (still the SDK half) had two defects, measured on
+`2027.1.1061` and now fixed. `expandAmazonWebServicesOpenIDConnectAccount` discarded the error from
+`accounts.NewAwsOIDCAccount`, which answers a nil account for a role ARN it refuses, so
+`role_arn = ""` crashed the plugin (`panic: runtime error: invalid memory address or nil pointer
+dereference`) instead of reporting `the required parameter, roleArn is nil or empty`. And the flatten
+handed Octopus's text `SessionDuration` to a `TypeInt` attribute, which SDK v2 `ResourceData.Set`
+*panics* on (`session_duration: '' expected type 'int', got unconvertible type 'string', value:
+'3600'`) - inside the plugin the error is only discarded, so `session_duration` never reaches state
+and `terraform import` cannot read it. It is now converted, and written only when the configuration
+names a duration, which keeps a configuration that omits it planning empty. The four framework
+acceptance tests that were skipped citing that conversion now run and are green. Octopus applies its
+own default here: create an account without `SessionDuration` and `GET` answers `"3600"`, while a
+write that sends `""` stores empty and only fails at `int.Parse` when a step assumes the role.
+
+Octopus rules measured for that account, all now carried in its schema descriptions:
+`SpaceAccount.ChangeTenantedDeploymentContext` (`Octopus.Core/Model/Accounts/Spaces/SpaceAccount.cs:114`)
+silently rewrites `TenantedDeploymentParticipation` when the account names tenants or tenant tags, so
+`Untenanted` is unattainable for a scoped account and such a configuration never converges -
+`TenantedOrUntenanted` is kept and `Untenanted` becomes `Tenanted`, with no error to act on; `Tenanted`
+without any tenant or tag is refused (`You must associate this item with tenants to use Tenanted
+deployment mode.`); the role ARN validator's regex accepts any printable text, so only an empty value
+is refused; `RoleArn`, `Region` and `SessionDuration` are trimmed as they are mapped, so padded values
+fail the inconsistent-result way; the three subject-key lists are checked by neither server nor
+client - `health_subject_keys = ["target","project"]` round-trips, because go-octopusdeploy validates
+the struct in its constructor, before the keys are assigned; custom claims cap at ten, and the
+reserved-name and namespace refusals are separate (`Custom claims must be 10 or fewer.`, `Custom
+claims cannot use the reserved claim name sub`, `Custom claims cannot contain the restricted
+namespace https://octopus.com`). A tenant an account names cannot be deleted before it: `The tenant
+is used on the following accounts: …`.
+
 `octopusdeploy_aws_elastic_container_registry` has the same pair of feed defects, measured on
 `2027.1.1061`. `package_acquisition_location_options` cannot be configured: the server's
 `AwsElasticContainerRegistryFeedDetails.PackageAcquisitionLocationOptions` is a computed override
