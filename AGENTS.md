@@ -51,8 +51,8 @@ The `main.go` combines both providers using `tf6muxserver`, allowing gradual mig
 - `docs/` - Auto-generated documentation (run `make docs`)
 - `examples/` - Terraform example configurations
 - `templates/` - Documentation templates for tfplugindocs
-  - `Comparison/resource-comparison.md.tmpl` - Resource / data source coverage comparison, rendered to
-    `docs/Comparison/resource-comparison.md` and linked from `index.md.tmpl`
+  - `guides/resource-comparison.md.tmpl` - Resource / data source coverage comparison, rendered to
+    `docs/guides/resource-comparison.md` and linked from `index.md.tmpl`
 
 ### Creating New Resources
 
@@ -71,7 +71,12 @@ Use nested attributes instead of blocks (blocks are only for SDK migration compa
 Resources that are eligible for inclusion include everything except:
 
 * Resources that create tasks, such as creating releases or deployments, script console tasks, health checks, runbook runs etc.
-* Resources that store their configuration in Git, such as the deployment processes for projects with config-as-code enabled.
+* Resources that store their configuration in Git, such as the deployment processes for projects with config-as-code enabled
+* Platform hub resources that indicate how git based resources are published in spaces, such as:
+  * Process template sharing -  /api/platformhub/{gitRef}/processtemplates/{slug}/share
+  * Project template sharing - /api/platformhub/{gitRef}/projecttemplates/{slug}/share
+  * Compliance policy version activation - /api/platformhub/policies/{slug}/versions/{version}/modify-status
+* Invitations to join an Octopus instance
 
 Server or space wide settings are eligible for inclusion, such as SMTP settings, known ssh hosts, audit stream configuration, etc.
 
@@ -128,17 +133,16 @@ Every snippet must be validated against a running Octopus Deploy instance to ens
 
 ## Building comparison document
 
-Update the `templates/comparison` file to reflect the resources that are available in the upstream and downstream providers.
+Update `templates/guides/resource-comparison.md.tmpl` to reflect the resources that are available in the upstream and downstream providers.
 
-`make docs` renders it to `docs/Comparison/resource-comparison.md`: tfplugindocs renders a template in
-a folder it does not recognise as a plain document at the same relative path. The Terraform Registry
-only publishes `docs/index.md` and the recognised subdirectories (`guides/`, `resources/`,
-`data-sources/`, ...), so this page is visible on GitHub but not on the registry.
+`make docs` renders it to `docs/guides/resource-comparison.md`. Because it lives in `guides/`, the
+Terraform Registry publishes it alongside the other guides (frontmatter `subcategory: "Guides"`).
 It is a Go template, so any literal `{{` in it must be escaped.
 
-tfplugindocs only cleans the folders it manages (`resources/`, `data-sources/`, `guides/`, ...) and
-`index.md` before regenerating, so it never deletes `docs/Comparison/`. If the template is moved or
-renamed, delete the old rendered page by hand or it stays behind as a stale copy.
+It used to live in `templates/comparison/`, rendered to `docs/Comparison/`, a folder the registry does
+not publish. tfplugindocs only cleans the folders it manages (`resources/`, `data-sources/`,
+`guides/`, ...) and `index.md` before regenerating, so if a template is ever moved out of a managed
+folder, delete the old rendered page by hand or it stays behind as a stale copy.
 
 Do not name it `templates/resources.md.tmpl`: tfplugindocs reserves that name as the fallback
 template for every resource without its own `templates/resources/<name>.md.tmpl`. That mistake

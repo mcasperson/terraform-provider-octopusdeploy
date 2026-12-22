@@ -1,6 +1,6 @@
 ---
 page_title: "Resource Comparison"
-subcategory: "Comparison"
+subcategory: "Guides"
 description: Shows the differences in resource and data source coverage between the original Octopus Deploy Terraform provider and this fork.
 ---
 
