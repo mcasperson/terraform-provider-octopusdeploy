@@ -100,7 +100,7 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"environment_ids": util.ResourceSet(types.StringType).
-				Description("The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.").
+				Description("The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway - Octopus rejects one it cannot see in that space with `An environment '…' was not found`. Leaving this attribute out keeps the environments the gateway already has, while an empty set removes them. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.").
 				Optional().
 				Computed().
 				PlanModifiers(
@@ -112,7 +112,7 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				).
 				Build(),
 			"tenant_ids": util.ResourceSet(types.StringType).
-				Description("The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered, so changing them replaces the gateway. Octopus keeps these in a set, so writing the same tenants in a different order does not replace it.").
+				Description("The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered - a modify request that names different tenants is ignored - so changing them replaces the gateway. Octopus keeps these in a set, so writing the same tenants in a different order does not replace it.").
 				Optional().
 				Computed().
 				PlanModifiers(
@@ -129,7 +129,7 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 			},
 			"health_status": resourceSchema.StringAttribute{
-				Description: "How Octopus currently sees the gateway. Valid values are `Unknown`, `Healthy`, `ArgoCDConnectionIssues` or `Unavailable`. Octopus maintains this with its own health check, so it is read only.",
+				Description: "How Octopus currently sees the gateway. Valid values are `Unknown`, `Healthy`, `ArgoCDConnectionIssues` or `Unavailable`. Octopus maintains this with its own health check, so it is read only; a gateway whose installation has never connected is reported as `Unavailable`.",
 				Computed:    true,
 			},
 			"health_last_checked": resourceSchema.StringAttribute{
@@ -137,7 +137,7 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 			},
 			"health_check_server_task_id": resourceSchema.StringAttribute{
-				Description: "The ID of the Octopus task running the health check for this gateway. It is null while no health check is running.",
+				Description: "The ID of the Octopus task that ran the most recent health check for this gateway. It is null until Octopus queues the first check, and the task it names has usually finished by the time it is read.",
 				Computed:    true,
 			},
 			"install_details": resourceSchema.SingleNestedAttribute{

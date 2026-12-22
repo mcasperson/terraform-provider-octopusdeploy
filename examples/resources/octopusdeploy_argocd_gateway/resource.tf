@@ -47,9 +47,11 @@ output "argo_cd_server_thumbprint" {
 }
 
 # A gateway can be limited to particular tenants, which Octopus only accepts
-# while the gateway is being registered, so changing the tenants replaces the
-# registration. The environments are held in a set, so writing them in another
-# order does not.
+# while the gateway is being registered - a modify request naming different
+# tenants is ignored - so changing the tenants replaces the registration. The
+# environments are held in a set, so writing them in another order does not;
+# leaving them out keeps the environments the gateway already has, and an empty
+# set clears them.
 resource "octopusdeploy_argocd_gateway" "paid_tenants" {
   name            = "Paid tenants Argo CD (OK to Delete)"
   client_id       = "0f9c8b6d-2a1e-4c3f-9f7b-2d5e4a3b1c9f"
@@ -87,9 +89,11 @@ resource "octopusdeploy_argocd_gateway" "production_in_reporting" {
   depends_on = [octopusdeploy_argocd_gateway.production]
 }
 
-# The versions Octopus recorded the first time the installation connected, and the
-# health it has since reported, are read only. Both are null until the gateway
-# installation itself connects to Octopus.
+# The versions Octopus recorded the first time the installation connected are read
+# only, and stay null until the gateway installation itself connects. Octopus's own
+# health check runs whether or not anything is installed, so health_status,
+# health_last_checked and health_check_server_task_id are filled in on their own -
+# a gateway nobody has installed is reported as Unavailable.
 output "installed_gateway_details" {
   value = octopusdeploy_argocd_gateway.production.install_details
 }
