@@ -6,6 +6,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"regexp"
 	"testing"
 )
 
@@ -127,7 +128,7 @@ func testAssertAzureFeedMinimumAttributes(expected azureFeedTestData, prefix str
 
 func testAzureFeedCheckDestroy(s *terraform.State) error {
 	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "octopusdeploy_azure_container_registry_feed" {
+		if rs.Type != "octopusdeploy_azure_container_registry" {
 			continue
 		}
 
@@ -196,6 +197,204 @@ resource "octopusdeploy_azure_container_registry" "%s" {
 					resource.TestCheckNoResourceAttr(prefix, "username"),
 					resource.TestCheckNoResourceAttr(prefix, "password"),
 				),
+			},
+		},
+	})
+}
+
+// TestAccOctopusDeployAzureFeedWithOIDCDefaultedSubjectKeys covers a read path that
+// always answers a list of subject keys. An OIDC registry that left them out used to
+// end with "subject_keys: was null, but now cty.ListValEmpty(cty.String)".
+func TestAccOctopusDeployAzureFeedWithOIDCDefaultedSubjectKeys(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_azure_container_registry." + localName
+	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+
+	config := fmt.Sprintf(`
+resource "octopusdeploy_azure_container_registry" "%s" {
+  name     = "%s"
+  feed_uri = "https://%s.azurecr.io"
+
+  oidc_authentication = {
+    client_id = "00000000-0000-0000-0000-000000000000"
+    tenant_id = "11111111-1111-1111-1111-111111111111"
+  }
+}
+`, localName, name, name)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             func(s *terraform.State) error { return testAzureFeedCheckDestroy(s) },
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.client_id", "00000000-0000-0000-0000-000000000000"),
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.subject_keys.#", "0"),
+				),
+			},
+			{
+				Config:   config,
+				PlanOnly: true,
+			},
+			{
+				RefreshState: true,
+				Check:        resource.TestCheckResourceAttr(prefix, "oidc_authentication.subject_keys.#", "0"),
+			},
+		},
+	})
+}
+
+// TestAccOctopusDeployAzureFeedSwitchesAuthenticationMode covers the three modes
+// Octopus supports for this feed type - a registry user, the OIDC token and no
+// credentials at all - one after another on the same feed.
+func TestAccOctopusDeployAzureFeedSwitchesAuthenticationMode(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_azure_container_registry." + localName
+	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+
+	credentialConfig := fmt.Sprintf(`
+resource "octopusdeploy_azure_container_registry" "%s" {
+  name     = "%s"
+  feed_uri = "https://%s.azurecr.io"
+  username = "testuser"
+  password = "testpassword"
+}
+`, localName, name, name)
+
+	anonymousConfig := fmt.Sprintf(`
+resource "octopusdeploy_azure_container_registry" "%s" {
+  name     = "%s"
+  feed_uri = "https://%s.azurecr.io"
+}
+`, localName, name, name)
+
+	oidcConfig := fmt.Sprintf(`
+resource "octopusdeploy_azure_container_registry" "%s" {
+  name     = "%s"
+  feed_uri = "https://%s.azurecr.io"
+
+  oidc_authentication = {
+    client_id    = "00000000-0000-0000-0000-000000000000"
+    tenant_id    = "11111111-1111-1111-1111-111111111111"
+    subject_keys = ["space", "feed"]
+  }
+}
+`, localName, name, name)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             func(s *terraform.State) error { return testAzureFeedCheckDestroy(s) },
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: credentialConfig,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "username", "testuser"),
+					resource.TestCheckNoResourceAttr(prefix, "oidc_authentication"),
+				),
+			},
+			{
+				Config: anonymousConfig,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr(prefix, "username"),
+					resource.TestCheckNoResourceAttr(prefix, "oidc_authentication"),
+				),
+			},
+			{
+				Config: oidcConfig,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.client_id", "00000000-0000-0000-0000-000000000000"),
+					resource.TestCheckTypeSetElemAttr(prefix, "oidc_authentication.subject_keys.*", "space"),
+					resource.TestCheckTypeSetElemAttr(prefix, "oidc_authentication.subject_keys.*", "feed"),
+					resource.TestCheckNoResourceAttr(prefix, "username"),
+				),
+			},
+			{
+				Config:   oidcConfig,
+				PlanOnly: true,
+			},
+		},
+	})
+}
+
+// TestAccOctopusDeployAzureFeedRejectsUsernameWithOIDC: Octopus stores OIDC details
+// only for a registry that names no username, so a configuration naming both can
+// never converge and is refused while planning.
+func TestAccOctopusDeployAzureFeedRejectsUsernameWithOIDC(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "octopusdeploy_azure_container_registry" "%s" {
+  name     = "%s"
+  feed_uri = "https://%s.azurecr.io"
+  username = "testuser"
+  password = "testpassword"
+
+  oidc_authentication = {
+    client_id = "00000000-0000-0000-0000-000000000000"
+    tenant_id = "11111111-1111-1111-1111-111111111111"
+  }
+}
+`, localName, name, name),
+				ExpectError: regexp.MustCompile(`Attribute "username" cannot be specified when "oidc_authentication" is`),
+			},
+		},
+	})
+}
+
+// TestAccOctopusDeployAzureFeedRejectsUnpairedCredential: the client library refuses
+// a username with no password, which used to surface as "Missing Resource State
+// After Create" because the resource threw the error away.
+func TestAccOctopusDeployAzureFeedRejectsUnpairedCredential(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "octopusdeploy_azure_container_registry" "%s" {
+  name     = "%s"
+  feed_uri = "https://%s.azurecr.io"
+  username = "testuser"
+}
+`, localName, name, name),
+				ExpectError: regexp.MustCompile(`the required parameter, password is nil or empty`),
+			},
+		},
+	})
+}
+
+// TestAccOctopusDeployAzureFeedRejectsDownloadAttemptsOutOfRange: Octopus accepts 1
+// to 5 download attempts and answers a configured 0 with its own default, which used
+// to fail the apply as an inconsistent result.
+func TestAccOctopusDeployAzureFeedRejectsDownloadAttemptsOutOfRange(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "octopusdeploy_azure_container_registry" "%s" {
+  name              = "%s"
+  feed_uri          = "https://%s.azurecr.io"
+  download_attempts = 0
+}
+`, localName, name, name),
+				ExpectError: regexp.MustCompile(`download_attempts value must be between 1 and 5`),
 			},
 		},
 	})

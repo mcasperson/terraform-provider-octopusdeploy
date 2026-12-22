@@ -955,9 +955,10 @@ with no diagnostic at all when the client library refused the feed, which surfac
 the read path always answers a list (`util.FlattenStringList` never answers null), so every OIDC
 registry that omitted it ended with `… .oidc_authentication.subject_keys: was null, but now
 cty.ListValEmpty(cty.String)`. It is now Optional+Computed with `UseStateForUnknown` in
-`schemas.GetAwsElasticContainerRegistryOidcSubjectKeysSchema`; the four schemas still calling
-`GetOidcSubjectKeysSchema` (`azure_container_registry`, `gcs_storage`, `google_container_registry` and
-the Platform Hub feed) have the same defect and have not been changed. Nothing here is validated by
+`schemas.GetAwsElasticContainerRegistryOidcSubjectKeysSchema`; the schemas still calling
+`GetOidcSubjectKeysSchema` (`gcs_storage`, `google_container_registry` and the Platform Hub feed) have
+the same defect and have not been changed - `azure_container_registry` now has its own
+`GetAzureContainerRegistryOidcSubjectKeysSchema`. Nothing here is validated by
 Octopus: `Region` only has to be non-empty (`not-a-region` stores), and so do `RoleArn`, `SessionDuration`
 and the subject-key names, which are stored verbatim - so a wrong ARN or a nonsense duration only fails
 when a step pulls an image. An `oidc_authentication` block alongside an `access_key` is silently dropped
@@ -965,6 +966,53 @@ when a step pulls an image. An `oidc_authentication` block alongside an `access_
 which is why the state keeps a block the server ignores. Octopus also supports ECR feeds that use the
 target's own AWS credentials (`UseMachineCredentials`), which this provider cannot express; such a feed
 imports cleanly but a later apply rewrites its credentials.
+
+`octopusdeploy_azure_container_registry` shares one Octopus command handler with the Docker feed
+(`CreateDockerFeedCommandHandler` / `ModifyDockerFeedCommandHandler` switch on `FeedType`), and all its
+rules were measured on `2027.1.1061`. The name is capped at 44 (`The field Name must be a string with a
+maximum length of 44.`) and must be unique in the space (`A feed with this name already exists. Please
+choose a different name.`); the URI must be a non-empty valid URI (`The FeedUri field is required.`,
+`The Feed URL must be a valid URI`) and `ChangeFeedUri` trims it, so a padded URI fails the
+inconsistent-result way; `DownloadAttempts` is 1 to 5 and `DownloadRetryBackoffSeconds` 0 to 3600
+(`DockerFeedDetails` throws `Download attempts must be between 1 and 5 inclusive.`, and the API answers
+`The field DownloadAttempts must be between 1 and 5.`), with defaults 5 and 10. `RegistryPath` and
+`ApiVersion` are stored verbatim - `ChangeRegistryPath` does not trim - and nothing contacts the registry
+while the feed is saved. `ApiVersion` is only read by the pull path: `DockerRegistryResolver` uses it
+directly when it is set (`FeedByVersion`, which throws `Unrecognised Docker API Version \`…\`` for anything
+other than the v1/v2 paths), pings the registry and stores what it finds when it is empty
+(`UpdateApiVersion`), and overwrites it with the v2 path when the feed authenticates with an OIDC token.
+
+**An Azure Container Registry honours `oidc_authentication` only when it names no username** -
+`CreateDockerFeedCommandHandler.CreateAzureContainerRegistryFeedDetails` gates the block on
+`string.IsNullOrEmpty(command.Username)`, and the modify path drops it the same way (measured: a feed
+with `Username` plus an OIDC block answers `OidcAuthentication: null` after the update). A configuration
+naming both therefore cannot converge: the apply ended with `.oidc_authentication: was cty.ObjectVal(…)
+but now null`. The schema now refuses it at plan time with
+`objectvalidator.ConflictsWith(path.MatchRoot("username"))`. Switching an existing feed between a
+username/password pair, the OIDC block and no credentials at all works, provided the attributes of the old
+mode are all removed in the same apply - dropping `password` while keeping `username` trips the go-octopusdeploy
+pairing rule. Any ACR feed created with no username answers a non-null `OidcAuthentication` of empty
+members; the flatten treats that as absent.
+
+Four provider defects in this resource, all fixed: `Create` returned with no diagnostic when
+`feeds.NewAzureContainerRegistry` refused the feed (username without password), which surfaced as
+`Missing Resource State After Create`; `Update` assigned `feed.ID` from the constructor's result *before*
+checking its error, so the same configuration on an update **crashed the plugin**
+(`panic: runtime error: invalid memory address or nil pointer dereference`,
+`resource_azure_container_registry.go:119`); `oidc_authentication.subject_keys` was Optional-only while
+the read always answers a list, so every OIDC registry omitting it ended with
+`… .oidc_authentication.subject_keys: was null, but now cty.ListValEmpty(cty.String)`; and
+`download_attempts = 0` was skipped by the create path (`ValueInt64() > 0`), so the server default 5
+landed in state and the apply failed as `… .download_attempts: was cty.NumberIntVal(0), but now …` - the
+two download attributes now carry `int64validator.Between` matching the server's bounds.
+`ensureFeedIsAzureContainerRegistry` also called `GetFeedType()` on the result of `feeds.GetByID` before
+checking its error, which would panic for a feed deleted out of band.
+
+Still unfixed: the legacy path that adopts a Docker-typed feed (`Read` warns "This resource will be
+updated from a Docker Feed to an ACR feed on it's next update", `ensureFeedIsAzureContainerRegistry` does
+the conversion) always fails, because it rebuilds the feed from `currentFeed.GetPassword()` and the read
+never returns a secret, so `NewAzureContainerRegistry` refuses it with `the required parameter, password is
+nil or empty` on every apply and the feed stays `Docker`.
 
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
