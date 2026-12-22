@@ -204,12 +204,13 @@ type platformHubAzureSubscriptionAccountRequest struct {
 
 // expandPlatformHubAzureSubscriptionAccount builds the create or modify body.
 //
-// The certificate needs care because of AzureSubscriptionCertificateHelpers in
-// Octopus: when CertificateBytes has no value, create and modify both generate a
-// new certificate, and when it has a value but no new content, the stored
-// certificate is kept. So a create without a certificate omits it to let Octopus
-// generate one, while a modify without one sends HasValue with no content so
-// that the account's certificate is not silently replaced.
+// The certificate is always sent. Octopus cannot generate one for a Platform Hub
+// account: CreatePlatformHubAccountCommandHandler maps the request before it calls
+// AzureSubscriptionCertificateHelpers.PopulateCertificateIfNeeded, and the mapper
+// dereferences the (null) existing account when CertificateBytes has no content,
+// so the create fails with a NullReferenceException. The schema therefore
+// requires the certificate. The thumbprint is never sent: a thumbprint without a
+// certificate would overwrite the stored one.
 func expandPlatformHubAzureSubscriptionAccount(model schemas.PlatformHubAzureSubscriptionAccountModel, modify bool) *platformHubAzureSubscriptionAccountRequest {
 	request := &platformHubAzureSubscriptionAccountRequest{
 		Name:                             model.Name.ValueString(),
@@ -225,13 +226,7 @@ func expandPlatformHubAzureSubscriptionAccount(model schemas.PlatformHubAzureSub
 		request.Slug = model.Slug.ValueString()
 	}
 
-	certificate := model.Certificate.ValueString()
-	switch {
-	case certificate != "":
-		request.CertificateBytes = core.NewSensitiveValue(certificate)
-	case modify:
-		request.CertificateBytes = &core.SensitiveValue{HasValue: true}
-	}
+	request.CertificateBytes = core.NewSensitiveValue(model.Certificate.ValueString())
 
 	if modify {
 		request.ID = model.ID.ValueString()

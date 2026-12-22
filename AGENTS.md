@@ -850,3 +850,25 @@ overrides pull their examples in themselves, and the working wiring is
 with tfplugindocs v0.25, which is how `team`, `tenant`, `runbook`, `scoped_user_role` and
 `library_variable_set` ended up with pages that had no example even though the example file
 existed.
+
+## Octopus defects the provider works around
+
+**Platform Hub Azure Subscription accounts need a certificate.** A space account created without
+a certificate gets one generated, but a Platform Hub account cannot:
+`CreatePlatformHubAccountCommandHandler` maps the request (`AzureSubscriptionDetailsMapper.CreateModel(details, existing: null)`)
+*before* it calls `AzureSubscriptionCertificateHelpers.PopulateCertificateIfNeeded`, and the mapper
+dereferences the null existing account when `CertificateBytes` has no content. The create fails with
+`Object reference not set to an instance of an object.` whatever shape the certificate takes, and has
+done since the API was added (`456ecac0`). Modify runs in the right order. So
+`octopusdeploy_platform_hub_azure_subscription_account.certificate` is required. Worth reporting
+upstream: swap the two calls, as `CreateAccountCommandHandler` already does for space accounts.
+
+**Concurrent user role deletes deadlock.** Terraform deletes sibling `octopusdeploy_user_role`s in
+parallel (for example two roles a just-deleted team used), and about one destroy in eight on the
+local server made SQL Server pick one `DELETE /api/userroles/{id}` as a deadlock victim. Octopus
+surfaces that as `An exception has been raised that is likely due to a transient failure. Please
+try again.`, after rolling the transaction back. `deleteUserRoleWithDeadlockRetry`
+(`octopusdeploy/resource_user_role.go`) retries only on that message, up to five times, a second
+apart. Measured: a 500 on `UserRoles-56` followed by a 200 on the retry, and 21 back-to-back
+destroys with no failure. Worth reporting upstream: `OctopusDbContext` has no
+`EnableRetryOnFailure`, so any request that loses a deadlock fails outright.

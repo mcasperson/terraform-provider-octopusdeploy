@@ -23,13 +23,6 @@ resource "octopusdeploy_platform_hub_azure_subscription_account" "example" {
   certificate     = filebase64("path/to/management-certificate.pfx")
 }
 
-# Without a certificate, Octopus generates one when the account is created.
-# Upload its public key to the Azure subscription.
-resource "octopusdeploy_platform_hub_azure_subscription_account" "generated" {
-  name            = "Azure management certificate (generated)"
-  subscription_id = "00000000-0000-0000-0000-000000000000"
-}
-
 # An account for an isolated Azure environment, which needs its endpoints.
 resource "octopusdeploy_platform_hub_azure_subscription_account" "china" {
   name                    = "Azure China"
@@ -38,8 +31,4 @@ resource "octopusdeploy_platform_hub_azure_subscription_account" "china" {
   azure_environment       = "AzureChinaCloud"
   management_endpoint     = "https://management.core.chinacloudapi.cn/"
   storage_endpoint_suffix = "core.chinacloudapi.cn"
-}
-
-output "generated_certificate_thumbprint" {
-  value = octopusdeploy_platform_hub_azure_subscription_account.generated.certificate_thumbprint
 }

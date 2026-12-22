@@ -36,7 +36,7 @@ func azureSubscriptionModel() schemas.PlatformHubAzureSubscriptionAccountModel {
 		Description:           types.StringValue("Classic deployments"),
 		Slug:                  types.StringUnknown(),
 		SubscriptionID:        types.StringValue("00000000-0000-0000-0000-000000000001"),
-		Certificate:           types.StringNull(),
+		Certificate:           types.StringValue("MIIC-base64"),
 		CertificateThumbprint: types.StringUnknown(),
 		AzureEnvironment:      types.StringValue(""),
 		ManagementEndpoint:    types.StringValue(""),
@@ -64,32 +64,22 @@ func TestExpandPlatformHubAzureSubscriptionAccountIsFlat(t *testing.T) {
 	require.NotContains(t, body, "CertificateThumbprint")
 }
 
-// A create without a certificate leaves it out, so that Octopus generates one.
-func TestExpandPlatformHubAzureSubscriptionAccountCreateWithoutCertificate(t *testing.T) {
+// A create carries no ID or slug of its own; a modify carries both.
+func TestExpandPlatformHubAzureSubscriptionAccountIdentity(t *testing.T) {
 	body := toJSONMap(t, expandPlatformHubAzureSubscriptionAccount(azureSubscriptionModel(), false))
-
-	require.NotContains(t, body, "CertificateBytes")
 	require.NotContains(t, body, "Id")
 	require.NotContains(t, body, "Slug")
-}
 
-// A modify without a certificate sends HasValue with no content: Octopus keeps the
-// stored certificate for that, but generates a new one when HasValue is false.
-func TestExpandPlatformHubAzureSubscriptionAccountModifyWithoutCertificateKeepsTheStoredOne(t *testing.T) {
 	model := azureSubscriptionModel()
 	model.ID = types.StringValue("Accounts-7")
 	model.Slug = types.StringValue("management")
-
-	body := toJSONMap(t, expandPlatformHubAzureSubscriptionAccount(model, true))
-
+	body = toJSONMap(t, expandPlatformHubAzureSubscriptionAccount(model, true))
 	require.Equal(t, "Accounts-7", body["Id"])
 	require.Equal(t, "management", body["Slug"])
-	certificate, ok := body["CertificateBytes"].(map[string]any)
-	require.True(t, ok, "CertificateBytes must be sent on modify")
-	require.Equal(t, true, certificate["HasValue"])
-	require.Nil(t, certificate["NewValue"])
 }
 
+// Octopus cannot generate a certificate for a Platform Hub account, so both a
+// create and a modify always send the configured one.
 func TestExpandPlatformHubAzureSubscriptionAccountSendsTheCertificate(t *testing.T) {
 	for _, modify := range []bool{false, true} {
 		model := azureSubscriptionModel()

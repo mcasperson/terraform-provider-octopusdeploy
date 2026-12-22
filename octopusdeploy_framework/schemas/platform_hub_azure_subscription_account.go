@@ -86,9 +86,10 @@ func (s PlatformHubAzureSubscriptionAccountSchema) GetResourceSchema() resourceS
 				Validators(stringvalidator.RegexMatches(azureSubscriptionIDPattern, "must be a GUID in the format xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")).
 				Build(),
 			"certificate": util.ResourceString().
-				Optional().
+				Required().
 				Sensitive().
-				Description("The management certificate, as a base64 encoded PFX file that includes the private key and has no password. Octopus never returns it. When it is omitted, Octopus generates a certificate for the account when the account is created; upload that certificate's public key to Azure.").
+				Description("The management certificate, as a base64 encoded PFX file that includes the private key and has no password. Octopus never returns it. Unlike a space account, a Platform Hub account cannot be created without one: Octopus fails to generate a certificate for it.").
+				Validators(stringvalidator.LengthAtLeast(1)).
 				Build(),
 			"certificate_thumbprint": util.ResourceString().
 				Computed().

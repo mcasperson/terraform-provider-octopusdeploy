@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -80,15 +81,12 @@ func TestAccPlatformHubAzureSubscriptionAccountCreateUpdate(t *testing.T) {
 	})
 }
 
-// Without a certificate Octopus generates one when the account is created. An
-// update must not replace it, which Octopus does when the certificate is sent
-// without a value.
-func TestAccPlatformHubAzureSubscriptionAccountGeneratedCertificateIsKept(t *testing.T) {
+// Octopus cannot generate a certificate for a Platform Hub account (the create
+// fails with a NullReferenceException), so the provider rejects a configuration
+// without one before anything is sent.
+func TestAccPlatformHubAzureSubscriptionAccountRequiresACertificate(t *testing.T) {
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	resourceName := "octopusdeploy_platform_hub_azure_subscription_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-
-	var generatedThumbprint string
 
 	resource.Test(t, resource.TestCase{
 		CheckDestroy:             testPlatformHubAzureSubscriptionAccountCheckDestroy,
@@ -96,29 +94,9 @@ func TestAccPlatformHubAzureSubscriptionAccountGeneratedCertificateIsKept(t *tes
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: testPlatformHubAzureSubscriptionAccountWithoutCertificateConfig(localName, name, "first"),
-				Check: resource.ComposeTestCheckFunc(
-					testPlatformHubAccountExists(resourceName, "AzureSubscription"),
-					resource.TestCheckResourceAttrWith(resourceName, "certificate_thumbprint", func(value string) error {
-						if value == "" {
-							return fmt.Errorf("expected Octopus to generate a certificate")
-						}
-						generatedThumbprint = value
-						return nil
-					}),
-				),
-			},
-			{
-				Config: testPlatformHubAzureSubscriptionAccountWithoutCertificateConfig(localName, name, "second"),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(resourceName, "description", "second"),
-					resource.TestCheckResourceAttrWith(resourceName, "certificate_thumbprint", func(value string) error {
-						if value != generatedThumbprint {
-							return fmt.Errorf("the generated certificate was replaced: thumbprint %s became %s", generatedThumbprint, value)
-						}
-						return nil
-					}),
-				),
+				Config:      testPlatformHubAzureSubscriptionAccountWithoutCertificateConfig(localName, name, "first"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`The argument "certificate" is required`),
 			},
 		},
 	})

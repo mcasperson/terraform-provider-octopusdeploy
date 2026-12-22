@@ -3,6 +3,8 @@ package octopusdeploy
 import (
 	"context"
 	"log"
+	"strings"
+	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/userroles"
@@ -48,7 +50,7 @@ func resourceUserRoleDelete(ctx context.Context, d *schema.ResourceData, m inter
 	log.Printf("[INFO] deleting user role (%s)", d.Id())
 
 	client := m.(*client.Client)
-	if err := userroles.DeleteByID(client, d.Id()); err != nil {
+	if err := deleteUserRoleWithDeadlockRetry(ctx, func() error { return userroles.DeleteByID(client, d.Id()) }); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -56,6 +58,38 @@ func resourceUserRoleDelete(ctx context.Context, d *schema.ResourceData, m inter
 
 	log.Printf("[INFO] user role deleted")
 	return nil
+}
+
+// Octopus answers this when SQL Server picks the request as a deadlock victim:
+// OctopusDbContext surfaces EF Core's "likely due to a transient failure"
+// InvalidOperationException, and the request's transaction is rolled back.
+// Terraform deletes sibling user roles concurrently (for example two roles that
+// were both assigned to a team it has just deleted), and those deletes deadlock
+// on the tables that hold team role assignments.
+const octopusTransientFailureMessage = "likely due to a transient failure"
+
+const (
+	userRoleDeleteRetries    = 5
+	userRoleDeleteRetryDelay = time.Second
+)
+
+// deleteUserRoleWithDeadlockRetry retries a delete that lost a deadlock. The
+// losing transaction was rolled back, so the role is still there and the retry
+// deletes it. Any other failure is returned after one attempt.
+func deleteUserRoleWithDeadlockRetry(ctx context.Context, deleteUserRole func() error) error {
+	for attempt := 0; ; attempt++ {
+		err := deleteUserRole()
+		if err == nil || !strings.Contains(err.Error(), octopusTransientFailureMessage) || attempt == userRoleDeleteRetries {
+			return err
+		}
+
+		log.Printf("[INFO] deleting user role failed with a transient error, retrying: %s", err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(userRoleDeleteRetryDelay):
+		}
+	}
 }
 
 func resourceUserRoleRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
