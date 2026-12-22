@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # every key a user holds; keys belong to a user rather than to a space, so the
 # user is what narrows the list
 data "octopusdeploy_user_api_keys" "for_ci" {

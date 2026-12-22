@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Octopus reaches Google Cloud without a stored key when the Google Cloud
 # workload identity federation trusts the OpenID Connect token Octopus mints.
 # The audience is the value that trust is configured to accept, and the subject

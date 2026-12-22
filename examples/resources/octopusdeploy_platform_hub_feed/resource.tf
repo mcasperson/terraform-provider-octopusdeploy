@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # A Platform Hub feed is the registry an Octopus Cloud Platform Hub project
 # pulls from, so it belongs to the Platform Hub rather than to a space, and every
 # space sees the same set of them. They are separate from the space-scoped feed

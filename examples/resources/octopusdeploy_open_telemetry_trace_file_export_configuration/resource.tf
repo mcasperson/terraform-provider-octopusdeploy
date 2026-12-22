@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Octopus keeps one OpenTelemetry trace file export configuration for the whole
 # instance, so it belongs to no space, every space shares it, and it decides
 # whether the instance writes the OpenTelemetry traces it collects to files on the

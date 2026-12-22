@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Octopus keeps one retention default configuration for the whole instance, so it
 # belongs to no space, every space shares it, and it holds the retention policy
 # Octopus falls back on for everything that names none of its own: a lifecycle, a

@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # The tags the dashboard is filtered by. A tag filter names the tag by its
 # canonical name - the name of its tag set and the name of the tag joined with a
 # slash - which is the form Octopus reports back, so the two names are composed

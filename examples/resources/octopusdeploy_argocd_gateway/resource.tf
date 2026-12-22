@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # An Argo CD gateway is the installation inside a cluster that lets Octopus drive
 # an Argo CD instance. Terraform registers the gateway and scopes it to the
 # environments it may deploy to; the Kubernetes installation itself is configured

@@ -1,3 +1,18 @@
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 resource "octopusdeploy_azure_container_registry" "example" {
   name                           = "Test Azure Container Registry (OK to Delete)"
   feed_uri                       = "https://test-azure.azurecr.io"
