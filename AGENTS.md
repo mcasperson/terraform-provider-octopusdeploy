@@ -1109,6 +1109,43 @@ each resource ignores the block anyway, because its expand function reads only t
 Either the list needs the missing styles and the expand paths need to use them, or the block should
 stop being advertised.
 
+`octopusdeploy_azure_web_app_deployment_target` (SDK half, tested from `octopusdeploy_framework/`) had
+no attribute descriptions at all. Measured on `2027.1.1061`, now carried in the schema: only an
+`AzureServicePrincipal` or `AzureOidc` account can back the target -
+`AzureWebAppDeploymentTargetTypeProvider.SupportedAccountTypes` - and any other is refused with
+`The account type '…' isn't supported for this endpoint. Supported account types are:
+'AzureServicePrincipal', 'AzureOidc'`, while an OIDC account replaces a service-principal account in
+place. `AzureWebAppEndpointValidator` requires the account, web app and resource group
+(`'Account' must not be empty.`, `'Web App' must not be empty.`, `'Resource Group' must not be empty.`)
+and checks nothing else: an unknown account id is a 404 `Resource is not found or it doesn't exist in
+the current space context.`, nothing contacts Azure when the target is saved, and the web app and
+resource group are stored unvalidated. `AzureWebAppEndpointMapper.CreateModel` trims all three strings,
+so a padded value sits in every plan silently, as with the other SDK targets. The machine rules came out
+as measured too: names are unique in the space (`A deployment target with this name already exists.
+Please choose a different name. To add the same target to multiple environments, edit the machine
+details and select additional environments.`) and capped at 200 characters, an unknown environment id is
+`The following resources were not found: Environments-…`, an unknown machine policy is
+`MachinePolicy '…' does not exist` - validated here, unlike the ECS worker pool - a `tenant_tags` entry
+must name an existing canonical tag (`Unable to find matching tag from canonical tag name '…'`), and
+`environments = []` or `roles = []` never reach Octopus because the schema sets `MinItems: 1`
+(`Not enough list items`). Tenanted participation is rewritten by
+`MapFromModifyDeploymentTargetFromCommandToDeploymentTarget.CalculateMode` and
+`CreateDeploymentTargetCommand`: naming tenants or tenant tags while asking for `Untenanted` keeps the
+mode Octopus already holds with no message, so the configuration never converges, while `Tenanted` with
+neither is refused (`You must associate this item with tenants to use Tenanted deployment mode. …`).
+Octopus health-checks the target within seconds - `health_status` `Unhealthy` and a failed
+`status_summary` while `status` stays unset - and disabling it answers `Unknown` with
+`This machine has been disabled.`
+
+Two provider gaps in that resource, measured and left unfixed, now stated on its page. The `endpoint`
+block *is* accepted here, because `getEndpointSchema()` does list `AzureWebApp`, so
+`endpoint { communication_style = "AzureWebApp", web_app_name = "…" }` plans cleanly, is never sent, and
+leaves `~ endpoint { … }` in every later plan while Octopus keeps the flat values. And an Azure web app
+endpoint holds a `DefaultWorkerPoolId` (it `IRunsOnAWorker`), which this resource does not expose: a
+target given a pool through `POST /api/{space}/machines` imports with an empty plan - the provider sees
+nothing to change - and the first update through it clears the pool, because
+`expandAzureWebAppDeploymentTarget` rebuilds the endpoint from the four flat attributes.
+
 `octopusdeploy_azure_service_principal` (SDK half) had three defects, measured on `2027.1.1061` and now
 fixed in `octopusdeploy/schema_azure_service_principal_account.go` and
 `octopusdeploy/resource_azure_service_principal_account.go`. `azure_environment` was declared but never
