@@ -30,9 +30,10 @@ resource "octopusdeploy_audit_stream_configuration" "audit_log" {
   # destination, so naming another destination below replaces this one rather than
   # standing beside it. The token of that collector is the credential Octopus
   # sends events with: it never returns one, so this configuration is the only
-  # place it is held. The value here is a placeholder - a real deployment reads it
-  # from wherever its secret store keeps it rather than writing it into the state
-  # of a module that is published as documentation.
+  # place it is held - which is why the first plan after importing an existing
+  # configuration writes this token back. The value here is a placeholder - a real
+  # deployment reads it from wherever its secret store keeps it rather than
+  # writing it into the state of a module that is published as documentation.
   splunk = {
     endpoint              = "https://splunk.example.com:8088/services/collector/event"
     event_collector_token = "00000000-0000-0000-0000-000000000000"

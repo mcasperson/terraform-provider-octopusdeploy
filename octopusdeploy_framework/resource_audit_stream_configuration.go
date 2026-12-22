@@ -252,10 +252,11 @@ func openTelemetryStreamRequest(stream *schemas.OpenTelemetryStreamResourceModel
 }
 
 func splunkStreamRequest(stream *schemas.SplunkStreamResourceModel) *auditStreamTarget {
-	// Octopus reads a request naming a Splunk endpoint without a token as no
-	// token at all, and refuses a Splunk destination whose token is not named, so
-	// the token is always named - as the token asked for when there is one, and
-	// as no token when there is not.
+	// The token is always named, as the token asked for when there is one and as
+	// no token when there is not: a request that names a Splunk endpoint but
+	// leaves the token property out fails inside Octopus with "Object reference
+	// not set to an instance of an object.", because its audit stream converter
+	// dereferences the missing JObject before the configuration is built.
 	target := &auditStreamTarget{
 		SplunkEndpoint:            auditStreamStringValue(stream.Endpoint),
 		SplunkEventCollectorToken: &auditStreamSecret{},
@@ -272,10 +273,13 @@ func splunkStreamRequest(stream *schemas.SplunkStreamResourceModel) *auditStream
 }
 
 func sumoLogicStreamRequest(stream *schemas.SumoLogicStreamResourceModel) *auditStreamTarget {
-	// Octopus reads a request naming no Sumo Logic endpoint as a destination it
-	// cannot recognise, so the endpoint is always named, even by a configuration
-	// that has no endpoint of its own to send - which is one this resource can
-	// hold only when it imported a configuration it cannot see.
+	// The endpoint property is always named. A request that leaves it out is a
+	// destination Octopus cannot recognise ("Unable to parse audit stream
+	// configuration"), and one that names it without a new value while Octopus
+	// holds no Sumo Logic destination yet fails inside Octopus with "Object
+	// reference not set to an instance of an object." A destination Octopus
+	// already holds keeps its stored URL across such a write, which is the most a
+	// configuration this resource imported can offer - it can never see the URL.
 	target := &auditStreamTarget{
 		SumoLogicEndpoint: &auditStreamSecret{},
 	}

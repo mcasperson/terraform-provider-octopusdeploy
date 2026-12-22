@@ -970,6 +970,23 @@ extra route argument for the page links. `octopusdeploy_server_nodes` lists ever
 `partial_name` itself (case-insensitive substring, as the SQL collation would). Worth reporting
 upstream.
 
+**An audit stream write that names no credential fails inside Octopus.** `PUT /api/audit-stream`
+picks the destination from the first property its converter recognises
+(`Octopus.Core/Serialization/Json/AuditStreamConfigurationConverter.cs`) and then dereferences the
+rest of the object without checking it. A body naming `SplunkEndpoint` but no
+`SplunkEventCollectorToken` property therefore answers 400 `Object reference not set to an instance
+of an object.` under `Details.StreamConfigurationResource`, and a body that switches to
+`SumoLogicEndpoint` with `{"HasValue": false}` - a credential named but given no new value - fails
+the same way when the instance holds no Sumo Logic destination yet, from
+`ModifyAuditStreamConfigurationCommandHandler.MapStreamConfiguration` reading
+`SumoLogicEndpoint!.NewValue!`. Neither is a message a client can act on, so the provider always
+names both properties, which is why `sumo_logic.endpoint` is Required and why the Splunk request
+always names the token. While reading such a configuration back, note that Octopus reports the
+Splunk token and the Sumo Logic URL as `{"HasValue": true}` whether or not one is stored
+(`AuditStreamConfigurationExtensionMethods.cs:39`), unlike the OpenTelemetry secret, which it
+reports honestly. Worth reporting upstream: a missing credential should be a validation failure, and
+the Sumo Logic mapping should refuse a destination it cannot build. Measured on `2027.1.1061`.
+
 ## Server-wide settings: one engine, many resources
 
 Most server-wide settings sections (authentication providers, integrations, retention, web portal,

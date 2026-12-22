@@ -249,8 +249,8 @@ func TestAccAuditStreamConfigurationValidatesAttributes(t *testing.T) {
 				Config:      testAccAuditStreamConfigurationOpenTelemetrySecretConfig("https://otel.example.com:4318/v1/logs?token="+schemas.AuditStreamOpenTelemetrySecretToken, ""),
 				ExpectError: regexp.MustCompile(`(?i)the\s+endpoint\s+URL\s+or\s+the\s+header\s+values\s+have\s+the\s+secret\s+substitution\s+token`),
 			},
-			// Octopus reads an endpoint that is not an HTTP or HTTPS URL as no
-			// endpoint at all.
+			// Octopus reads the destination from the endpoint property and then
+			// refuses a URL that is not HTTP or HTTPS.
 			{
 				Config:      testAccAuditStreamConfigurationSplunkEndpointConfig("not a url"),
 				ExpectError: regexp.MustCompile(`(?i)is\s+not\s+a\s+valid\s+HTTP\(S\)\s+URL`),
@@ -288,10 +288,10 @@ func TestAuditStreamConfigurationRequest(t *testing.T) {
 	require.Nil(t, request.Stream.OpenTelemetryEndpoint)
 	require.Nil(t, request.Stream.SumoLogicEndpoint)
 
-	// Octopus refuses a Splunk destination whose token is not named and keeps the
-	// token of a destination it already holds whenever a request names no new
-	// one, so a configuration that names none asks for none rather than naming
-	// nothing.
+	// Octopus keeps the token of a destination it already holds whenever a request
+	// names no new one, and a request that names the endpoint but leaves the
+	// token property out fails inside Octopus, so a configuration that names no
+	// token asks for none by naming the property without a new value.
 	model.Splunk.EventCollectorToken = types.StringNull()
 	request = auditStreamConfigurationRequest(model)
 	require.NotNil(t, request.Stream.SplunkEventCollectorToken)
