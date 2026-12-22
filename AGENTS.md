@@ -1147,6 +1147,48 @@ three scope lists live in the account document, so they round-trip in the order 
 on a modify (as does omitting them), while removing the Computed attribute from a configuration re-sends
 the state value and plans nothing.
 
+`octopusdeploy_azure_subscription_account` (Framework half; the SDK copy in
+`octopusdeploy/resource_azure_subscription_account.go` with `schema_azure_subscription_account.go` is
+dead code, never entered in `octopusdeploy/provider.go`) is the management-certificate account type,
+and the certificate dominates its behaviour. All of the following was measured on `2027.1.1061`:
+
+* Octopus generates a self-signed management certificate for any write that names none
+  (`AzureSubscriptionCertificateHelpers.PopulateCertificateIfNeeded`), and that certificate's common
+  name is `Octopus Deploy - <account name>`, which RFC 5280 caps at 64 - so the name limit for an
+  account that names no certificate is 47 characters, not 200: `commonName length 65 exceeds RFC 5280
+  ub-common-name (64)`. With a certificate supplied the usual account cap applies
+  (`Name is too long. Maximum length is 200 characters.` at 201).
+* Because `PopulateCertificateIfNeeded` runs before the request is mapped, a modify that sends no
+  certificate regenerates it and its thumbprint moves - three applies of one no-certificate
+  configuration gave three different thumbprints. Terraform never notices: `certificate_thumbprint` is
+  Computed and the configuration never names it. A certificate the configuration *does* name is
+  re-sent on every modify, so it and its thumbprint stay put, and removing the attribute from the
+  configuration plans nothing rather than clearing it.
+* `certificate_thumbprint` is not authoritatively settable: `AzureSubscriptionDetailsMapper.GetCertificate`
+  always takes the thumbprint of the certificate now in hand, so a configured value is discarded -
+  measured with a certificate and without one - and any mismatch ends the apply with `Provider produced
+  inconsistent result after apply … .certificate_thumbprint: inconsistent values for sensitive
+  attribute`. The attribute is still Optional here; the sibling Platform Hub resource declares it
+  Computed-only, which is the right shape.
+* The certificate content is never returned (`{"HasValue": true, "NewValue": null}`), so an import reads
+  the thumbprint but not the certificate. A PFX without a private key is refused (`The X509 Certificate
+  file lacks the private key. Please provide a file that includes the private key.`), as is anything
+  that is not base64.
+* `subscription_id` reaches Octopus as a GUID - go-octopusdeploy types it `*uuid.UUID` - so Octopus
+  always stores canonical lower-case text. A configuration written `ABCDEF01-2345-…` created the account
+  and then failed with `Provider produced inconsistent result after apply … .subscription_id`; the
+  schema's `UUIDValidator` now refuses anything that is not what `uuid.Parse` renders, which also
+  rejects the unhyphenated 32-hex form.
+* `azure_environment` now carries `AlsoRequires(management_endpoint, storage_endpoint_suffix)`, matching
+  `AzureSubscriptionValidator`, which refused the same write with `Service Management Endpoint Base URI
+  can't be empty if an isolated Azure Environment was selected`. Clearing the cloud means clearing both
+  endpoints in the same apply, which leaves an empty account and an empty plan.
+* Nothing checks `management_endpoint` as a URI or `storage_endpoint_suffix` as a hostname: the
+  go-octopusdeploy tags sit on fields the provider assigns *after* `NewAzureSubscriptionAccount` has
+  validated the struct, so `not a uri` reaches Octopus and stores. The name, the cloud and both
+  endpoints are trimmed as they map, so a padded value fails the inconsistent-result way
+  (`.storage_endpoint_suffix: was cty.StringVal(" core.usgovcloudapi.net "), but now …`).
+
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
 so they render no page and their content is never validated; they should be deleted or

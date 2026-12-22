@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
@@ -141,6 +142,58 @@ func TestAccOctopusDeployAzureSubscriptionAccountTenanted(t *testing.T) {
 	})
 }
 
+// TestAccOctopusDeployAzureSubscriptionAccountSubscriptionIDMustBeCanonical: the
+// subscription ID travels to Octopus as a GUID, so it always stores the canonical
+// lower-case form. A configuration spelled any other way could never reach an empty
+// plan, so the value is refused while planning.
+func TestAccOctopusDeployAzureSubscriptionAccountSubscriptionIDMustBeCanonical(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "octopusdeploy_azure_subscription_account" "%s" {
+  name            = "%s"
+  subscription_id = "ABCDEF01-2345-6789-abcd-ef0123456789"
+}
+`, localName, name),
+				ExpectError: regexp.MustCompile(`(?s)The provided value 'ABCDEF01-2345-6789-abcd-ef0123456789' is stored by\s+Octopus as 'abcdef01-2345-6789-abcd-ef0123456789'`),
+			},
+		},
+	})
+}
+
+// TestAccOctopusDeployAzureSubscriptionAccountEnvironmentNeedsBothEndpoints: Octopus
+// refuses an account naming an isolated Azure cloud without both endpoint properties,
+// "Service Management Endpoint Base URI can't be empty if an isolated Azure Environment
+// was selected", which this provider refuses while planning.
+func TestAccOctopusDeployAzureSubscriptionAccountEnvironmentNeedsBothEndpoints(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "octopusdeploy_azure_subscription_account" "%s" {
+  name                = "%s"
+  subscription_id     = "00000000-0000-0000-0000-000000000000"
+  azure_environment   = "AzureChinaCloud"
+  management_endpoint = "https://management.core.chinacloudapi.cn/"
+}
+`, localName, name),
+				ExpectError: regexp.MustCompile(`Attribute "storage_endpoint_suffix" must be specified when\s+"azure_environment" is specified`),
+			},
+		},
+	})
+}
+
 func TestAccOctopusDeployAzureSubscriptionAccountImport(t *testing.T) {
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_azure_subscription_account." + localName
@@ -164,7 +217,7 @@ func TestAccOctopusDeployAzureSubscriptionAccountImport(t *testing.T) {
 				ResourceName:            resourceName,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"certificate", "certificate_thumbprint"},
+				ImportStateVerifyIgnore: []string{"certificate"},
 				ImportStateIdFunc:       testAccAzureSubscriptionAccountImportStateIdFunc(resourceName),
 			},
 		},
