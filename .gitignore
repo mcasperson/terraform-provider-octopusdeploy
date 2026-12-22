@@ -60,3 +60,17 @@ results.xml
 
 # This is a temp file holding the PR template.
 pr.md
+
+.claude
+
+# Claude adds a lot of these files, so they are ignored
+.bash_profile
+.bashrc
+.gitconfig
+.gitmodules
+.mcp.json
+.profile
+.ripgreprc
+.vscode
+.zprofile
+.zshrc
