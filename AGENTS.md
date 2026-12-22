@@ -94,7 +94,7 @@ As agents work on the provider, they should document any information that will b
 
 ## Building comparison document
 
-Update the `templates/RESOURCES.md` file to reflect the resources that are available in the upstream and downstream providers.
+Update the `templates/resources.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
 
 It lives in the tfplugindocs template directory rather than the repository root. Any
 file under `templates/` whose suffix is not `.tmpl` is copied verbatim into the
