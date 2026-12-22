@@ -15,7 +15,7 @@ func resourceAwsEcsClusterDeploymentTarget() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceAwsEcsClusterDeploymentTargetCreate,
 		DeleteContext: resourceAwsEcsClusterDeploymentTargetDelete,
-		Description:   "This resource manages Amazon ECS cluster deployment targets in Octopus Deploy.",
+		Description:   "This resource manages Amazon ECS cluster deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - and `environments` must name at least one environment. Octopus keeps a target's `roles`, `environments` and `tenants` in relational tables and answers them in an order of its own (a plain read returns `roles` alphabetically ignoring case, and the ids numerically), while the create and modify responses echo the order that was sent, so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. `tenant_tags` keeps the order it is given.",
 		Importer:      getImporter(),
 		ReadContext:   resourceAwsEcsClusterDeploymentTargetRead,
 		Schema:        getAwsEcsClusterDeploymentTargetSchema(),

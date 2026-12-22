@@ -340,6 +340,28 @@ There is no `ORDER BY` on any of these in the read path; the only ordering appli
 `OrderBy(ap => ap.Name)` over approval *rules* themselves (`ListApprovalRulesRequestHandler.cs:35`),
 never over their members or scopes.
 
+#### The SDK deployment-target family has the same defect (not converted)
+
+This audit enumerated Framework schemas, but every `octopusdeploy_*_deployment_target` in
+`octopusdeploy/` shares `getDeploymentTargetSchema()`, where `roles`, `environments` and `tenants`
+are `TypeList` over the server's relational machine tables. Measured on `2027.1.1061` through
+`octopusdeploy_aws_ecs_cluster_deployment_target`: the create and modify responses echo the order
+that was sent — which is why the first apply is accepted — while a plain `GET` answers `roles`
+alphabetically ignoring case and the environment/tenant ids numerically (`Environments-1665`,
+`Environments-1666`, whichever way they were sent). A configuration whose order differs therefore
+never converges: every plan carries `~ roles`, and re-applying does not fix it. `tenant_tags`
+round-trips as written, because the server keeps it in the document. The ECS page now states this;
+a real fix means `TypeSet`, which breaks `roles[0]`-style references across every deployment-target
+resource at once.
+
+Related Octopus defect found measuring it: a role name differing only in case from a role another
+target in the space already used is refused with `The instance of entity type 'TargetTag' cannot be
+tracked because another instance with the same key value for {'MachineId', 'TagId'} is already being
+tracked…` — reproduced every time by `["zeta-role","Alpha-role"]` once `alpha-role` has been used in
+the space, while the reverse direction (`caseproberole` after `CaseProbeRole`) is accepted and read
+back with the earlier spelling, and one list holding both spellings collapses to a single entry.
+Roles are space-wide tags, not per-machine strings.
+
 `octopusdeploy_feature_flag` needs a decision rather than a mechanical conversion: the whole aggregate
 is relational (`FeatureToggle` has no JSON column), yet **phase order is semantically meaningful** —
 phases run in sequence, and the provider already carries stable phase IDs through state

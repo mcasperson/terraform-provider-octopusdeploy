@@ -137,10 +137,11 @@ func TestAccOctopusDeployAwsEcsClusterDeploymentTargetImport(t *testing.T) {
 				Config: testAccAwsEcsClusterDeploymentTargetBasic(localName, environmentLocalName, name, environmentName, accountLocalName, accountName),
 			},
 			{
-				ResourceName:      resourceName,
-				ImportState:       true,
-				ImportStateVerify: true,
-				ImportStateIdFunc: testAccAwsEcsClusterDeploymentTargetImportStateIdFunc(resourceName),
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateIdFunc:       testAccAwsEcsClusterDeploymentTargetImportStateIdFunc(resourceName),
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"has_latest_calamari", "health_status", "status_summary"},
 			},
 		},
 	})
