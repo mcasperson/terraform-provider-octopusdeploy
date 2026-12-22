@@ -362,6 +362,27 @@ the space, while the reverse direction (`caseproberole` after `CaseProbeRole`) i
 back with the earlier spelling, and one list holding both spellings collapses to a single entry.
 Roles are space-wide tags, not per-machine strings.
 
+**Measured again through `octopusdeploy_azure_service_fabric_cluster_deployment_target`** (2026-12-22,
+same server): the two lists do not behave identically, so do not describe them in one sentence.
+`roles` come back alphabetically ignoring case from the create response, the modify response and every
+read - `[zeta-role, Development Team, beta-role]` became `[beta-role, Development Team, zeta-role]`
+every time - so a configuration in any other order carries `~ roles` forever, exactly as the ECS note
+says. The environment ids instead come back **numerically from the create and from every read of a
+target that has never been modified** (`[Environments-1735, Environments-1734]` sent, `[1734, 1735]`
+answered), but **in the order the last modify sent** once one has run (the same target answered
+`[1735, 1734]` after a `PUT` that sent that order). So `environments` written in descending id order
+appear in the plan after the create and stop appearing once any modify has sent that order, while
+`roles` never stop. Both were reproduced through Terraform: the
+ordering page for this resource now says `roles` alphabetically and environment ids by number.
+
+Also measured there, and worth knowing before touching any SDK deployment-target resource: an
+SDK v2 `TypeList` mismatch is **silent** where the Framework half of this provider errors. A padded
+`name` or `connection_endpoint` - which the server trims as it maps the request - does not produce
+`Provider produced inconsistent result after apply`; the apply succeeds with the trimmed value in
+state and the padded value in the configuration, so every later plan shows that attribute.
+`terraform plan -detailed-exitcode` returns 2 forever. Set `-no-color` when scripting these checks:
+under `TF_IN_AUTOMATION=1` the plan output still carries ANSI escapes, which breaks naive parsing.
+
 `octopusdeploy_feature_flag` needs a decision rather than a mechanical conversion: the whole aggregate
 is relational (`FeatureToggle` has no JSON column), yet **phase order is semantically meaningful** —
 phases run in sequence, and the provider already carries stable phase IDs through state
@@ -1042,6 +1063,51 @@ updated from a Docker Feed to an ACR feed on it's next update", `ensureFeedIsAzu
 the conversion) always fails, because it rebuilds the feed from `currentFeed.GetPassword()` and the read
 never returns a secret, so `NewAzureContainerRegistry` refuses it with `the required parameter, password is
 nil or empty` on every apply and the feed stays `Docker`.
+
+`octopusdeploy_azure_service_fabric_cluster_deployment_target` (SDK half) had no attribute
+descriptions at all. Measured on `2027.1.1061`, now carried in the schema: `security_mode` drives
+conditional validation (`AzureServiceFabricClusterEndpointValidator`) - `Unsecure`, which is the value
+when the attribute is omitted, needs nothing, `SecureClientCertificate` needs
+`server_certificate_thumbprint` (`'Server Cert Thumbprint' must not be empty.`) and
+`client_certificate_variable` (`'Client Cert Variable' must not be empty.'), and `SecureAzureAD` needs
+`aad_credential_type = "UserCredential"` (`'Azure AD Credential Type' must be equal to
+'UserCredential'.`) with both a username and a password. A value outside an enum never reaches that
+validator: it fails in JSON conversion (`Error converting value "SecureCluster" to type
+'…AzureServiceFabricSecurityMode'`). Nothing else is checked - the endpoint only has to be non-empty
+(`not a uri!!` stores), the thumbprint need not be hexadecimal, `certificate_store_location` and
+`certificate_store_name` are free text (Octopus hands a step `LocalMachine` and `My` when they are
+empty, `AzureServiceFabricClusterEndpoint.ContributeVariables`), and `client_certificate_variable`
+names a variable that is not resolved until a step runs. All the strings are trimmed as they map, and
+SDK v2 tolerates the difference rather than reporting it, so a padded value sits in every plan.
+
+Two secrets behave in opposite directions there: `aad_user_credential_password` is a `SensitiveValue`
+that Octopus never returns, so an import cannot read it, while `aad_client_credential_secret` is a
+plain string in `ServiceFabricEndpointResource` - Octopus stores it unencrypted, answers it from a
+`GET`, and an import puts it straight into state. And because every other endpoint attribute is
+Optional **and** Computed, removing it from the configuration does not clear it: SDK v2 keeps the prior
+state value and the provider resends it, which is why an update that drops
+`server_certificate_thumbprint` keeps the old thumbprint in Octopus. Removing the password (Optional
+only) *does* plan an update, and Octopus refuses it while `SecureAzureAD` is set
+(`'Azure AD User Credential Password' must not be empty.`), leaving the stored value in place.
+`machine_policy_id` is validated here, unlike the ECS worker pool: an unknown id is a 404
+`Resource is not found or it doesn't exist in the current space context.` An unknown environment id is
+`The following resources were not found: Environments-…`, a `tenant_tags` entry must name an existing
+canonical tag (`Unable to find matching tag from canonical tag name '…'`), and the target type supports
+no accounts at all (`AzureServiceFabricClusterDeploymentTargetTypeProvider.SupportedAccountTypes`
+yields nothing). Octopus health-checks a Service Fabric target within seconds of adding it - `Health`
+server tasks, `health_status` `Unknown` → `Unhealthy`, `status_summary` `There was a problem
+communicating with this machine (last checked: …)` - which is why the import test ignores
+`health_status`, `status_summary`, `has_latest_calamari` and the password.
+
+Provider defect found there and left unfixed: the `endpoint` block that every SDK deployment-target
+page documents cannot be written at all. `getEndpointSchema()` validates `communication_style` against
+nine values that omit `AzureServiceFabricCluster` (as well as `AwsEcsCluster` and
+`KubernetesTentacle`), so a plan carrying the block fails before reaching Octopus with
+`expected communication_style to be one of ["AzureCloudService" "AzureWebApp" "Ftp" "Kubernetes"
+"None" "OfflineDrop" "Ssh" "TentacleActive" "TentaclePassive"], got AzureServiceFabricCluster` - and
+each resource ignores the block anyway, because its expand function reads only the flat attributes.
+Either the list needs the missing styles and the expand paths need to use them, or the block should
+stop being advertised.
 
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -

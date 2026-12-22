@@ -100,62 +100,72 @@ func getAzureServiceFabricClusterDeploymentTargetSchema() map[string]*schema.Sch
 	azureServiceFabricClusterDeploymentTargetSchema := getDeploymentTargetSchema()
 
 	azureServiceFabricClusterDeploymentTargetSchema["aad_client_credential_secret"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "The client credential secret used when `aad_credential_type` is `ClientCredential`. Octopus stores this on the endpoint as plain text and answers it from a read, so it lands in state and an import picks it up. Octopus trims it as it saves it.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["aad_credential_type"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "How the target signs in to a secure cluster: `ClientCredential` or `UserCredential`. Omitting it selects `ClientCredential`, and any other value is refused while the request is deserialized. `security_mode = \"SecureAzureAD\"` requires `UserCredential` - Octopus refuses the other value with `'Azure AD Credential Type' must be equal to 'UserCredential'.`",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["aad_user_credential_password"] = &schema.Schema{
-		Optional:  true,
-		Sensitive: true,
-		Type:      schema.TypeString,
+		Description: "The password for `aad_user_credential_username`, required when `security_mode` is `SecureAzureAD` - Octopus refuses a secure Azure AD target without it (`'Azure AD User Credential Password' must not be empty.`). Octopus never returns it, so an import cannot read it, and removing it from the configuration leaves the stored value in place because the next update is refused.",
+		Optional:    true,
+		Sensitive:   true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["aad_user_credential_username"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "The username used to sign in to a secure cluster, required when `security_mode` is `SecureAzureAD` (`'Azure AD User Credential Username' must not be empty.`). Octopus trims it as it saves it, so a padded value never reaches an empty plan.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["certificate_store_location"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "Where a step looks for the client certificate on the machine running the step, for example `LocalMachine`. Octopus checks nothing - any value round-trips - and hands `LocalMachine` to a step when this is empty.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["certificate_store_name"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "The named certificate store on the machine running the step, for example `My`. Octopus checks nothing - any value round-trips - and hands `My` to a step when this is empty.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["client_certificate_variable"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "The name of the Octopus variable holding the client certificate used to connect, required when `security_mode` is `SecureClientCertificate` (`'Client Cert Variable' must not be empty.`). Nothing checks that the variable exists while the target is saved - it is resolved when a step runs. Octopus trims it as it saves it.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["connection_endpoint"] = &schema.Schema{
-		Required: true,
-		Type:     schema.TypeString,
+		Description: "The cluster endpoint, for example `tcp://examplecluster.eastus.cloudapp.azure.com:19000`. Octopus requires it (`'Connection Endpoint' must not be empty.`) but checks nothing else about it - text that is not a URI is stored as given - and it is trimmed as it is saved, so a padded value never reaches an empty plan.",
+		Required:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["security_mode"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "How the target connects: `Unsecure`, `SecureClientCertificate` or `SecureAzureAD`; anything else is refused while the request is deserialized. Omitting it selects `Unsecure`. This decides which other attributes Octopus requires: a thumbprint for either secure mode, a client certificate variable for `SecureClientCertificate`, and the `UserCredential` type with a username and password for `SecureAzureAD`.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureServiceFabricClusterDeploymentTargetSchema["server_certificate_thumbprint"] = &schema.Schema{
-		Computed: true,
-		Optional: true,
-		Type:     schema.TypeString,
+		Computed:    true,
+		Description: "The thumbprint Octopus expects from the cluster, required whenever `security_mode` is not `Unsecure` (`'Server Cert Thumbprint' must not be empty.`). Nothing checks that it is hexadecimal or that it matches the cluster. Octopus trims it as it saves it.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	return azureServiceFabricClusterDeploymentTargetSchema

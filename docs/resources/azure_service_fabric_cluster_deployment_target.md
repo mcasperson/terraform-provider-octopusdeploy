@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_azure_service_fabric_cluster_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Azure service fabric cluster deployment targets in Octopus Deploy.
+  This resource manages Azure Service Fabric cluster deployment targets in Octopus Deploy. A target name is unique within the space - Octopus refuses a duplicate with A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments. - and both environments and roles must name at least one thing. Octopus keeps a target's roles and environments in relational tables rather than in the target document: it answers roles alphabetically ignoring case, whatever order was sent, and answers the environment ids by number after a create but in the order a later update sent them. Write each of those lists in the order Octopus reports it - roles alphabetically, environment ids by number - because a configuration written any other way leaves that attribute in every plan, and roles written out of that order never reach an empty plan at all. A role name that differs only in case from a role another target in the space already uses is refused with The instance of entity type 'TargetTag' cannot be tracked ..., because roles are space-wide tags. security_mode decides which credentials Octopus requires: none for Unsecure, which is the value when it is omitted, a thumbprint plus a client certificate variable for SecureClientCertificate, and the UserCredential type with a username and a password for SecureAzureAD. Octopus health-checks a target as soon as it is added, so health_status, status_summary and has_latest_calamari change shortly after the apply that creates it. The endpoint block listed below is a legacy compatibility block that this resource ignores, and writing it fails while planning because AzureServiceFabricCluster is not one of the accepted communication_style values.
 ---
 
 # octopusdeploy_azure_service_fabric_cluster_deployment_target (Resource)
 
-This resource manages Azure service fabric cluster deployment targets in Octopus Deploy.
+This resource manages Azure Service Fabric cluster deployment targets in Octopus Deploy. A target name is unique within the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - and both `environments` and `roles` must name at least one thing. Octopus keeps a target's `roles` and `environments` in relational tables rather than in the target document: it answers `roles` alphabetically ignoring case, whatever order was sent, and answers the environment ids by number after a create but in the order a later update sent them. Write each of those lists in the order Octopus reports it - `roles` alphabetically, environment ids by number - because a configuration written any other way leaves that attribute in every plan, and roles written out of that order never reach an empty plan at all. A role name that differs only in case from a role another target in the space already uses is refused with `The instance of entity type 'TargetTag' cannot be tracked ...`, because roles are space-wide tags. `security_mode` decides which credentials Octopus requires: none for `Unsecure`, which is the value when it is omitted, a thumbprint plus a client certificate variable for `SecureClientCertificate`, and the `UserCredential` type with a username and a password for `SecureAzureAD`. Octopus health-checks a target as soon as it is added, so `health_status`, `status_summary` and `has_latest_calamari` change shortly after the apply that creates it. The `endpoint` block listed below is a legacy compatibility block that this resource ignores, and writing it fails while planning because `AzureServiceFabricCluster` is not one of the accepted `communication_style` values.
 
 ## Example Usage
 
@@ -29,44 +29,95 @@ provider "octopusdeploy" {
 
 resource "octopusdeploy_environment" "service_fabric_example" {
   name        = "Service Fabric target environment (OK to delete)"
-  description = "Environment used by the Azure Service Fabric cluster deployment target example"
+  description = "Environment used by the Azure Service Fabric cluster deployment target examples"
 }
 
+# A target name is unique within the space. Octopus answers a target's roles
+# alphabetically ignoring case whatever order they are written in, and its
+# environment ids by number as the target is created, so write those two lists
+# in the order Octopus reports them - roles written any other way leave the plan
+# permanently non-empty, and a role name differing only in case from one that
+# another target in the space already uses is refused outright.
+# Octopus health-checks a target as soon as it is added, so health_status,
+# status_summary and has_latest_calamari change shortly after this apply.
+#
+# security_mode decides which of the credentials below Octopus insists on:
+# Unsecure needs none, SecureClientCertificate needs
+# server_certificate_thumbprint plus client_certificate_variable, and
+# SecureAzureAD needs aad_credential_type = "UserCredential" with both the
+# username and the password. A thumbprint is required for either secure mode.
 resource "octopusdeploy_azure_service_fabric_cluster_deployment_target" "example" {
-  connection_endpoint               = "https://examplecluster.eastus2.azurefd.net:19000"
+  certificate_store_location        = "LocalMachine" # Octopus hands a step LocalMachine when this is empty
+  certificate_store_name            = "My"           # and the store named My
+  client_certificate_variable       = "Service Fabric client certificate"
+  connection_endpoint               = "tcp://examplecluster.eastus.cloudapp.azure.com:19000"
   environments                      = [octopusdeploy_environment.service_fabric_example.id]
   name                              = "Azure Service Fabric Cluster Deployment Target (OK to Delete)"
   roles                             = ["Development Team", "System Administrators"]
+  security_mode                     = "SecureClientCertificate"
+  server_certificate_thumbprint     = "9f2b0c1d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b"
   tenanted_deployment_participation = "Untenanted"
 }
+
+# An unsecured cluster needs no credential at all, and omitting security_mode
+# selects Unsecure.
+# resource "octopusdeploy_azure_service_fabric_cluster_deployment_target" "unsecure" {
+#   connection_endpoint               = "tcp://onpremcluster.example.local:19000"
+#   environments                      = [octopusdeploy_environment.service_fabric_example.id]
+#   name                              = "Unsecured Azure Service Fabric Cluster Target (OK to Delete)"
+#   roles                             = ["Development Team"]
+#   security_mode                     = "Unsecure"
+#   tenanted_deployment_participation = "Untenanted"
+# }
+
+# Azure AD sign-in. Octopus refuses the ClientCredential type here with
+# 'Azure AD Credential Type' must be equal to 'UserCredential'., and refuses
+# SecureAzureAD without both a username and a password. The password is
+# write-only: Octopus never returns it, so an import cannot read it and
+# removing it from the configuration only produces an update that Octopus
+# refuses. Octopus trims the name, the endpoint, the thumbprint and the
+# certificate settings as it saves them, which leaves a padded value in every
+# plan rather than reporting an error.
+# resource "octopusdeploy_azure_service_fabric_cluster_deployment_target" "azure_ad" {
+#   aad_credential_type               = "UserCredential"
+#   aad_user_credential_password      = "service-fabric-password" # read this from a secure store
+#   aad_user_credential_username      = "deploy@example.onmicrosoft.com"
+#   connection_endpoint               = "https://examplecluster.eastus2.azurefd.net:19000"
+#   environments                      = [octopusdeploy_environment.service_fabric_example.id]
+#   name                              = "Azure Service Fabric Cluster Target Using Azure AD (OK to Delete)"
+#   roles                             = ["Development Team"]
+#   security_mode                     = "SecureAzureAD"
+#   server_certificate_thumbprint     = "0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3"
+#   tenanted_deployment_participation = "Untenanted"
+# }
 ```
 <!-- schema generated by tfplugindocs -->
 ## Schema
 
 ### Required
 
-- `connection_endpoint` (String)
+- `connection_endpoint` (String) The cluster endpoint, for example `tcp://examplecluster.eastus.cloudapp.azure.com:19000`. Octopus requires it (`'Connection Endpoint' must not be empty.`) but checks nothing else about it - text that is not a URI is stored as given - and it is trimmed as it is saved, so a padded value never reaches an empty plan.
 - `environments` (List of String) A list of environment IDs associated with this resource.
 - `name` (String) The name of this resource.
 - `roles` (List of String)
 
 ### Optional
 
-- `aad_client_credential_secret` (String)
-- `aad_credential_type` (String)
-- `aad_user_credential_password` (String, Sensitive)
-- `aad_user_credential_username` (String)
-- `certificate_store_location` (String)
-- `certificate_store_name` (String)
-- `client_certificate_variable` (String)
+- `aad_client_credential_secret` (String) The client credential secret used when `aad_credential_type` is `ClientCredential`. Octopus stores this on the endpoint as plain text and answers it from a read, so it lands in state and an import picks it up. Octopus trims it as it saves it.
+- `aad_credential_type` (String) How the target signs in to a secure cluster: `ClientCredential` or `UserCredential`. Omitting it selects `ClientCredential`, and any other value is refused while the request is deserialized. `security_mode = "SecureAzureAD"` requires `UserCredential` - Octopus refuses the other value with `'Azure AD Credential Type' must be equal to 'UserCredential'.`
+- `aad_user_credential_password` (String, Sensitive) The password for `aad_user_credential_username`, required when `security_mode` is `SecureAzureAD` - Octopus refuses a secure Azure AD target without it (`'Azure AD User Credential Password' must not be empty.`). Octopus never returns it, so an import cannot read it, and removing it from the configuration leaves the stored value in place because the next update is refused.
+- `aad_user_credential_username` (String) The username used to sign in to a secure cluster, required when `security_mode` is `SecureAzureAD` (`'Azure AD User Credential Username' must not be empty.`). Octopus trims it as it saves it, so a padded value never reaches an empty plan.
+- `certificate_store_location` (String) Where a step looks for the client certificate on the machine running the step, for example `LocalMachine`. Octopus checks nothing - any value round-trips - and hands `LocalMachine` to a step when this is empty.
+- `certificate_store_name` (String) The named certificate store on the machine running the step, for example `My`. Octopus checks nothing - any value round-trips - and hands `My` to a step when this is empty.
+- `client_certificate_variable` (String) The name of the Octopus variable holding the client certificate used to connect, required when `security_mode` is `SecureClientCertificate` (`'Client Cert Variable' must not be empty.`). Nothing checks that the variable exists while the target is saved - it is resolved when a step runs. Octopus trims it as it saves it.
 - `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
 - `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean)
 - `machine_policy_id` (String)
 - `operating_system` (String)
-- `security_mode` (String)
-- `server_certificate_thumbprint` (String)
+- `security_mode` (String) How the target connects: `Unsecure`, `SecureClientCertificate` or `SecureAzureAD`; anything else is refused while the request is deserialized. Omitting it selects `Unsecure`. This decides which other attributes Octopus requires: a thumbprint for either secure mode, a client certificate variable for `SecureClientCertificate`, and the `UserCredential` type with a username and password for `SecureAzureAD`.
+- `server_certificate_thumbprint` (String) The thumbprint Octopus expects from the cluster, required whenever `security_mode` is not `Unsecure` (`'Server Cert Thumbprint' must not be empty.`). Nothing checks that it is hexadecimal or that it matches the cluster. Octopus trims it as it saves it.
 - `shell_name` (String)
 - `shell_version` (String)
 - `space_id` (String) The space ID associated with this resource.
@@ -195,5 +246,15 @@ Optional:
 Import is supported using the following syntax:
 
 ```shell
+# The import ID is the target's own machine ID (Machines-n), and the target is
+# looked for in the space the provider is configured for, so a target held in
+# another space cannot be imported from here.
+# Import reads back everything Octopus reports about the target except
+# aad_user_credential_password, which Octopus never returns. Note that
+# aad_client_credential_secret is the opposite: Octopus stores it as plain text
+# and answers it from a read, so an import brings it into state.
+# Write roles and environments in the order Octopus reports them - roles
+# alphabetically ignoring case, environment ids by number - and the first plan
+# after an import is empty.
 terraform import [options] octopusdeploy_azure_service_fabric_cluster_deployment_target.<name> <machine-id>
 ```
