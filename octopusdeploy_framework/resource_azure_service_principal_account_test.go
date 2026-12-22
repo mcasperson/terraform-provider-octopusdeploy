@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
@@ -179,6 +180,68 @@ func TestAccOctopusDeployAzureServicePrincipalAccountImport(t *testing.T) {
 	})
 }
 
+// Octopus only holds an isolated cloud when the request names one, and the provider used
+// to drop azure_environment on the way to the server, so the attribute never reached
+// state and every plan asked for it again.
+func TestAccOctopusDeployAzureServicePrincipalAccountAzureEnvironment(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_azure_service_principal." + localName
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	applicationID := uuid.New()
+	tenantID := uuid.New()
+	subscriptionID := uuid.New()
+	password := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccAzureServicePrincipalAccountCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Check: resource.ComposeTestCheckFunc(
+					testAccAzureServicePrincipalAccountExists(prefix),
+					resource.TestCheckResourceAttr(prefix, "azure_environment", "AzureUSGovernment"),
+					resource.TestCheckResourceAttr(prefix, "authentication_endpoint", "https://login.microsoftonline.us/"),
+					resource.TestCheckResourceAttr(prefix, "resource_manager_endpoint", "https://management.usgovcloudapi.net/"),
+				),
+				Config: testAccAzureServicePrincipalAccountAzureEnvironment(localName, name, applicationID, tenantID, subscriptionID, password),
+			},
+			{
+				// the environment and its endpoints are optional rather than computed, so
+				// writing none of them clears what Octopus holds
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "azure_environment", ""),
+					resource.TestCheckResourceAttr(prefix, "authentication_endpoint", ""),
+					resource.TestCheckResourceAttr(prefix, "resource_manager_endpoint", ""),
+				),
+				Config: testAccAzureServicePrincipalAccountMinimal(localName, name, applicationID, tenantID, subscriptionID, password),
+			},
+		},
+	})
+}
+
+// Octopus requires both endpoints whenever an environment is named; naming one of them
+// here is refused while planning rather than on the way to the server.
+func TestAccOctopusDeployAzureServicePrincipalAccountEnvironmentNeedsBothEndpoints(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	applicationID := uuid.New()
+	tenantID := uuid.New()
+	subscriptionID := uuid.New()
+	password := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccAzureServicePrincipalAccountHalfAnEndpoint(localName, name, applicationID, tenantID, subscriptionID, password),
+				ExpectError: regexp.MustCompile("(?s)all of\\s+`authentication_endpoint,azure_environment,resource_manager_endpoint` must be"),
+			},
+		},
+	})
+}
+
 func testAccAzureServicePrincipalAccountBasic(localName string, name string, description string, applicationID uuid.UUID, tenantID uuid.UUID, subscriptionID uuid.UUID, password string, tenantedDeploymentParticipation core.TenantedDeploymentMode) string {
 	return fmt.Sprintf(`resource "octopusdeploy_azure_service_principal" "%s" {
 		name                              = "%s"
@@ -199,6 +262,31 @@ func testAccAzureServicePrincipalAccountMinimal(localName string, name string, a
 		tenant_id       = "%s"
 		subscription_id = "%s"
 		password        = "%s"
+	}`, localName, name, applicationID, tenantID, subscriptionID, password)
+}
+
+func testAccAzureServicePrincipalAccountAzureEnvironment(localName string, name string, applicationID uuid.UUID, tenantID uuid.UUID, subscriptionID uuid.UUID, password string) string {
+	return fmt.Sprintf(`resource "octopusdeploy_azure_service_principal" "%s" {
+		name                      = "%s"
+		application_id            = "%s"
+		tenant_id                 = "%s"
+		subscription_id           = "%s"
+		password                  = "%s"
+		azure_environment         = "AzureUSGovernment"
+		authentication_endpoint   = "https://login.microsoftonline.us/"
+		resource_manager_endpoint = "https://management.usgovcloudapi.net/"
+	}`, localName, name, applicationID, tenantID, subscriptionID, password)
+}
+
+func testAccAzureServicePrincipalAccountHalfAnEndpoint(localName string, name string, applicationID uuid.UUID, tenantID uuid.UUID, subscriptionID uuid.UUID, password string) string {
+	return fmt.Sprintf(`resource "octopusdeploy_azure_service_principal" "%s" {
+		name                    = "%s"
+		application_id          = "%s"
+		tenant_id               = "%s"
+		subscription_id         = "%s"
+		password                = "%s"
+		azure_environment       = "AzureUSGovernment"
+		authentication_endpoint = "https://login.microsoftonline.us/"
 	}`, localName, name, applicationID, tenantID, subscriptionID, password)
 }
 

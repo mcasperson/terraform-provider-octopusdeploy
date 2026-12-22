@@ -2,6 +2,7 @@ package octopusdeploy
 
 import (
 	"context"
+	"fmt"
 	"log"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
@@ -23,8 +24,21 @@ func resourceAzureServicePrincipalAccount() *schema.Resource {
 	}
 }
 
+func asAzureServicePrincipalAccount(account accounts.IAccount) (*accounts.AzureServicePrincipalAccount, error) {
+	azureServicePrincipalAccount, ok := account.(*accounts.AzureServicePrincipalAccount)
+	if !ok {
+		// an ID naming another account type is reachable through `terraform import`,
+		// and asserting the type anyway panics the plugin
+		return nil, fmt.Errorf("account %s is a %s account, which this resource cannot manage", account.GetID(), account.GetAccountType())
+	}
+	return azureServicePrincipalAccount, nil
+}
+
 func resourceAzureServicePrincipalAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAzureServicePrincipalAccount(d)
+	account, err := expandAzureServicePrincipalAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] creating Azure service principal account: %#v", account)
 
@@ -34,7 +48,12 @@ func resourceAzureServicePrincipalAccountCreate(ctx context.Context, d *schema.R
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureServicePrincipalAccount(ctx, d, createdAccount.(*accounts.AzureServicePrincipalAccount)); err != nil {
+	azureServicePrincipalAccount, err := asAzureServicePrincipalAccount(createdAccount)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	if err := setAzureServicePrincipalAccount(ctx, d, azureServicePrincipalAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -67,7 +86,10 @@ func resourceAzureServicePrincipalAccountRead(ctx context.Context, d *schema.Res
 		return errors.ProcessApiError(ctx, d, err, "Azure service principal account")
 	}
 
-	azureServicePrincipalAccount := accountResource.(*accounts.AzureServicePrincipalAccount)
+	azureServicePrincipalAccount, err := asAzureServicePrincipalAccount(accountResource)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 	if err := setAzureServicePrincipalAccount(ctx, d, azureServicePrincipalAccount); err != nil {
 		return diag.FromErr(err)
 	}
@@ -77,7 +99,10 @@ func resourceAzureServicePrincipalAccountRead(ctx context.Context, d *schema.Res
 }
 
 func resourceAzureServicePrincipalAccountUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAzureServicePrincipalAccount(d)
+	account, err := expandAzureServicePrincipalAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] updating Azure service principal account %#v", account)
 
@@ -87,7 +112,12 @@ func resourceAzureServicePrincipalAccountUpdate(ctx context.Context, d *schema.R
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureServicePrincipalAccount(ctx, d, updatedAccount.(*accounts.AzureServicePrincipalAccount)); err != nil {
+	azureServicePrincipalAccount, err := asAzureServicePrincipalAccount(updatedAccount)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	if err := setAzureServicePrincipalAccount(ctx, d, azureServicePrincipalAccount); err != nil {
 		return diag.FromErr(err)
 	}
 

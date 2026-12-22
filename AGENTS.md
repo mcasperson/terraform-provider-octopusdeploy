@@ -1109,6 +1109,44 @@ each resource ignores the block anyway, because its expand function reads only t
 Either the list needs the missing styles and the expand paths need to use them, or the block should
 stop being advertised.
 
+`octopusdeploy_azure_service_principal` (SDK half) had three defects, measured on `2027.1.1061` and now
+fixed in `octopusdeploy/schema_azure_service_principal_account.go` and
+`octopusdeploy/resource_azure_service_principal_account.go`. `azure_environment` was declared but never
+written, so Octopus stored no isolated cloud while every plan asked for
+`+ azure_environment = "AzureUSGovernment"` forever, and applying over an account Octopus had configured
+cleared the `AzureEnvironment` it held - the go-octopusdeploy field is `omitempty` and the provider never
+sets it. It is now written, and declared Optional rather than Computed, because both endpoint attributes
+are Optional-only: with the environment Computed, a configuration that dropped the trio planned
+`- authentication_endpoint … -> null` while re-sending the environment, and Octopus refused that update
+(`Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`) on
+every later plan. Naming an environment without both endpoints is refused while planning (`RequiredWith`).
+The expand discarded the client constructor's error, and the read asserted the account type unchecked, so
+`terraform import` of an id naming another account type **crashed the plugin**
+(`panic: interface conversion: accounts.IAccount is *accounts.UsernamePasswordAccount, not
+*accounts.AzureServicePrincipalAccount`); both now report the error
+(`account Accounts-… is a UsernamePassword account, which this resource cannot manage`). The same unchecked
+assertion is still in the other SDK account resources.
+
+Rules measured for that account, now carried in its schema descriptions:
+`AzureServicePrincipalAccountValidator` GUID-checks `SubscriptionNumber`, `ClientId` and `TenantId`
+(`… ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.` - written without hyphens
+refused, mixed case accepted) and requires a password on modify as well as create, where
+`Password: {"HasValue": false}` and a body naming no password are both refused
+`Must provide a Azure Service Principal key/password.`, although a blank `NewValue` stores, so the password
+cannot be cleared. `AzureServicePrincipalAccountDetailsMapper` trims the name, the three ids, both
+endpoints and the description, so a padded value sits in every plan; nothing checks an endpoint as a URI
+(`not a uri` stores) or the environment name (`AzureNotReal` round-trips), and Octopus does not contact
+Azure when the account is saved - `AzureServicePrincipalAccountVerifier` serves only the UI's Test action -
+so a placeholder credential stores until a step runs. The scope rules are the AWS account's:
+`The following resources were not found: Environments-…` / `… Tenants-…`, `Resource is not found or it
+doesn't exist in the current space context.` for an id from another space, and the canonical-tag pair for
+`tenant_tags`. `SpaceAccount.ChangeTenantedDeploymentContext` applies here too: an account naming tenants
+or tenant tags is rewritten from `Untenanted` to `Tenanted` with no error, so such a configuration never
+converges, while `Tenanted` with neither is refused. Names are unique per space and capped at 200. The
+three scope lists live in the account document, so they round-trip in the order written; `[]` clears them
+on a modify (as does omitting them), while removing the Computed attribute from a configuration re-sends
+the state value and plans nothing.
+
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
 so they render no page and their content is never validated; they should be deleted or
