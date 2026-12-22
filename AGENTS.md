@@ -86,6 +86,10 @@ f.Config.EnsureResourceCompatibilityByFeature(resourceName, "FeatureToggleName")
 
 As agents work on the provider, they should document any information that will be useful to future maintainers in this file under the "Detailed knowledge" section.
 
+## Building comparison document
+
+Update the RESOURCES.md file with to reflect the resources that are available in the upstream and downstream providers.
+
 # Testing against Octopus
 
 You must test any changes against a running Octopus Deploy instance by:
