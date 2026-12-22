@@ -17,7 +17,11 @@ The versioning used by this provider is not related to the official provider. It
 
 Do not contact Octopus Deploy for support or assistance with this provider.
 
-See the [resource comparison](Comparison/resource-comparison.md) for the differences in resource and data source coverage between the official provider and this fork.
+This fork provides:
+
+* Additional resources and data sources not available in the official provider. See the [resource comparison](comparison/resource-comparison.md) for the differences in resource and data source coverage between the official provider and this fork.
+* More comprehensive and self-contained examples for each resource and data source.
+* Additional bug fixes.
 
 ## Overview
 
