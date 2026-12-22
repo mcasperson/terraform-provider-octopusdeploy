@@ -213,7 +213,13 @@ func (r *featureFlagResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
-	if err := deleteFeatureFlag(r.Client, resolveFeatureFlagSpaceID(r.Client, state.SpaceID), state.ProjectID.ValueString(), state.GetID()); err != nil {
+	// Flags of one project are deleted in parallel and can deadlock each other
+	// in Octopus's relational feature flag tables.
+	spaceID := resolveFeatureFlagSpaceID(r.Client, state.SpaceID)
+	err := errors.RetryOnTransientFailure(ctx, "deleting feature flag "+state.GetID(), func() error {
+		return deleteFeatureFlag(r.Client, spaceID, state.ProjectID.ValueString(), state.GetID())
+	})
+	if err != nil {
 		resp.Diagnostics.AddError("unable to delete feature flag", err.Error())
 	}
 }

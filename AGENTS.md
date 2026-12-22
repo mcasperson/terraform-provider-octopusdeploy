@@ -863,12 +863,18 @@ done since the API was added (`456ecac0`). Modify runs in the right order. So
 `octopusdeploy_platform_hub_azure_subscription_account.certificate` is required. Worth reporting
 upstream: swap the two calls, as `CreateAccountCommandHandler` already does for space accounts.
 
-**Concurrent user role deletes deadlock.** Terraform deletes sibling `octopusdeploy_user_role`s in
-parallel (for example two roles a just-deleted team used), and about one destroy in eight on the
-local server made SQL Server pick one `DELETE /api/userroles/{id}` as a deadlock victim. Octopus
-surfaces that as `An exception has been raised that is likely due to a transient failure. Please
-try again.`, after rolling the transaction back. `deleteUserRoleWithDeadlockRetry`
-(`octopusdeploy/resource_user_role.go`) retries only on that message, up to five times, a second
-apart. Measured: a 500 on `UserRoles-56` followed by a 200 on the retry, and 21 back-to-back
-destroys with no failure. Worth reporting upstream: `OctopusDbContext` has no
-`EnableRetryOnFailure`, so any request that loses a deadlock fails outright.
+**Concurrent deletes of sibling entities deadlock.** Terraform deletes independent resources in
+parallel, and SQL Server sometimes picks one of two concurrent deletes as a deadlock victim. Octopus
+rolls that request back and answers `An exception has been raised that is likely due to a transient
+failure. Please try again.` Seen so far on:
+
+* `octopusdeploy_user_role`: two roles that a just-deleted team used. About one destroy in eight
+  failed on the local server.
+* `octopusdeploy_feature_flag`: two flags of the same project (`TestAccDataSourceFeatureFlagsPaging`).
+
+`errors.RetryOnTransientFailure` (`internal/errors/transient.go`, usable from both providers) retries
+an operation only on that message, up to five times, a second apart. Use it for any other delete that
+shows the same error, rather than another local copy. Measured on user roles: a 500 on
+`UserRoles-56` followed by a 200 on the retry, and 21 back-to-back destroys with no failure. Worth
+reporting upstream: `OctopusDbContext` has no `EnableRetryOnFailure`, so any request that loses a
+deadlock fails outright.
