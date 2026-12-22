@@ -59,7 +59,7 @@ func flattenProjectScheduledTrigger(projectScheduledTrigger *triggers.ProjectTri
 		flattenedProjectScheduledTrigger["once_daily_schedule"] = []map[string]interface{}{
 			{
 				"start_time":   onceDailyScheduleFilter.Start.Format(filters.RFC3339NanoNoZone),
-				"days_of_week": onceDailyScheduleFilter.Days,
+				"days_of_week": flattenScheduledTriggerWeekdays(onceDailyScheduleFilter.Days),
 			},
 		}
 		flattenedProjectScheduledTrigger["timezone"] = onceDailyScheduleFilter.TimeZone
@@ -69,11 +69,11 @@ func flattenProjectScheduledTrigger(projectScheduledTrigger *triggers.ProjectTri
 		flattenedProjectScheduledTrigger["continuous_daily_schedule"] = []map[string]interface{}{
 			{
 				"interval":        continuousDailyScheduleFilter.Interval.String(),
-				"hour_interval":   continuousDailyScheduleFilter.HourInterval,
-				"minute_interval": continuousDailyScheduleFilter.MinuteInterval,
-				"run_after":       continuousDailyScheduleFilter.RunAfter.Format(filters.RFC3339NanoNoZone),
-				"run_until":       continuousDailyScheduleFilter.RunUntil.Format(filters.RFC3339NanoNoZone),
-				"days_of_week":    continuousDailyScheduleFilter.Days,
+				"hour_interval":   flattenScheduledTriggerIntervalCount(continuousDailyScheduleFilter.HourInterval),
+				"minute_interval": flattenScheduledTriggerIntervalCount(continuousDailyScheduleFilter.MinuteInterval),
+				"run_after":       flattenScheduledTriggerTime(continuousDailyScheduleFilter.RunAfter),
+				"run_until":       flattenScheduledTriggerTime(continuousDailyScheduleFilter.RunUntil),
+				"days_of_week":    flattenScheduledTriggerWeekdays(continuousDailyScheduleFilter.Days),
 			},
 		}
 		flattenedProjectScheduledTrigger["timezone"] = continuousDailyScheduleFilter.TimeZone
@@ -85,7 +85,7 @@ func flattenProjectScheduledTrigger(projectScheduledTrigger *triggers.ProjectTri
 				"monthly_schedule_type": daysPerMonthScheduleFilter.MonthlySchedule.String(),
 				"date_of_month":         daysPerMonthScheduleFilter.DateOfMonth,
 				"day_number_of_month":   daysPerMonthScheduleFilter.DayNumberOfMonth,
-				"day_of_week":           filters.Weekday.String(*daysPerMonthScheduleFilter.Day),
+				"day_of_week":           flattenScheduledTriggerDayOfWeek(daysPerMonthScheduleFilter.Day),
 			},
 		}
 		flattenedProjectScheduledTrigger["timezone"] = daysPerMonthScheduleFilter.TimeZone
@@ -100,6 +100,43 @@ func flattenProjectScheduledTrigger(projectScheduledTrigger *triggers.ProjectTri
 	}
 
 	return flattenedProjectScheduledTrigger
+}
+
+// The schedule of a scheduled trigger holds enum values, optional counts and
+// optional times, while this resource's schema declares strings and ints. Handing
+// the SDK values to d.Set directly panics the read, so each is converted here.
+
+func flattenScheduledTriggerWeekdays(days []filters.Weekday) []string {
+	names := make([]string, 0, len(days))
+	for _, day := range days {
+		names = append(names, day.String())
+	}
+
+	return names
+}
+
+func flattenScheduledTriggerIntervalCount(count *int16) int {
+	if count == nil {
+		return 0
+	}
+
+	return int(*count)
+}
+
+func flattenScheduledTriggerTime(value *time.Time) string {
+	if value == nil {
+		return ""
+	}
+
+	return value.Format(filters.RFC3339NanoNoZone)
+}
+
+func flattenScheduledTriggerDayOfWeek(day *filters.Weekday) string {
+	if day == nil {
+		return ""
+	}
+
+	return day.String()
 }
 
 func expandProjectScheduledTrigger(projectScheduledTrigger *schema.ResourceData, project *projects.Project) (*triggers.ProjectTrigger, error) {

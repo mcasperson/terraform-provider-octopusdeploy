@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -12,6 +13,20 @@ import (
 type WebhookTriggerSchema struct{}
 
 var _ EntitySchema = WebhookTriggerSchema{}
+
+const WebhookTriggersDataSourceName = "webhook_triggers"
+
+type WebhookTriggersDataSourceModel struct {
+	ID              types.String `tfsdk:"id"`
+	IDs             types.List   `tfsdk:"ids"`
+	Name            types.String `tfsdk:"name"`
+	PartialName     types.String `tfsdk:"partial_name"`
+	ProjectID       types.String `tfsdk:"project_id"`
+	Skip            types.Int64  `tfsdk:"skip"`
+	SpaceID         types.String `tfsdk:"space_id"`
+	Take            types.Int64  `tfsdk:"take"`
+	WebhookTriggers types.List   `tfsdk:"webhook_triggers"`
+}
 
 func (w WebhookTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
@@ -50,7 +65,90 @@ func (w WebhookTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 }
 
 func (w WebhookTriggerSchema) GetDatasourceSchema() datasourceSchema.Schema {
-	return datasourceSchema.Schema{}
+	return datasourceSchema.Schema{
+		Description: "This data source reads the webhook triggers of a project. The secret that authenticates incoming requests is never returned, so it is not reported here.",
+		Attributes: map[string]datasourceSchema.Attribute{
+			"id":           GetIdDatasourceSchema(true),
+			"ids":          GetQueryIDsDatasourceSchema(),
+			"name":         GetQueryNameDatasourceSchema(),
+			"partial_name": GetQueryPartialNameDatasourceSchema(),
+			"project_id": datasourceSchema.StringAttribute{
+				Description: "The ID of the project whose webhook triggers are read. Webhook triggers are attached to a project, so this is required.",
+				Required:    true,
+			},
+			"skip":     GetQuerySkipDatasourceSchema(),
+			"space_id": GetSpaceIdDatasourceSchema("webhook trigger", false),
+			"take":     GetQueryTakeDatasourceSchema(),
+			"webhook_triggers": datasourceSchema.ListNestedAttribute{
+				Description: "Provides information about the webhook triggers of the project.",
+				Computed:    true,
+				NestedObject: datasourceSchema.NestedAttributeObject{
+					Attributes: map[string]datasourceSchema.Attribute{
+						"id":          GetIdDatasourceSchema(true),
+						"name":        GetReadonlyNameDatasourceSchema(),
+						"description": GetReadonlyDescriptionDatasourceSchema("webhook trigger"),
+						"space_id":    GetSpaceIdDatasourceSchema("webhook trigger", true),
+						"project_id": datasourceSchema.StringAttribute{
+							Description: "The ID of the project the trigger is attached to.",
+							Computed:    true,
+						},
+						"is_disabled": datasourceSchema.BoolAttribute{
+							Description: "Indicates that the trigger is disabled and will not run.",
+							Computed:    true,
+						},
+						"require_api_key": datasourceSchema.BoolAttribute{
+							Description: "Indicates that incoming requests authenticate with an Octopus API key rather than the webhook secret.",
+							Computed:    true,
+						},
+						"webhook_id": datasourceSchema.StringAttribute{
+							Description: "The server generated identifier used in the webhook URL that invokes this trigger.",
+							Computed:    true,
+						},
+						"tenant_ids": datasourceSchema.ListAttribute{
+							Description: "The IDs of the tenants the trigger applies to.",
+							ElementType: types.StringType,
+							Computed:    true,
+						},
+						"run_runbook_action": datasourceSchema.SingleNestedAttribute{
+							Description: "The runbook the trigger runs.",
+							Computed:    true,
+							Attributes: map[string]datasourceSchema.Attribute{
+								"runbook_id": datasourceSchema.StringAttribute{
+									Description: "The ID of the runbook to run.",
+									Computed:    true,
+								},
+								"target_environment_ids": datasourceSchema.ListAttribute{
+									Description: "The IDs of the environments the runbook runs in.",
+									ElementType: types.StringType,
+									Computed:    true,
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+// WebhookTriggerObjectType is the attribute type of a single element of the
+// webhook_triggers list exposed by the data source. It carries no secret: the
+// server returns the stored secret as a SensitiveValue whose NewValue is always
+// null, so the only thing a read could report is that a secret exists, which
+// require_api_key already tells.
+func WebhookTriggerObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"id":                 types.StringType,
+		"name":               types.StringType,
+		"description":        types.StringType,
+		"space_id":           types.StringType,
+		"project_id":         types.StringType,
+		"is_disabled":        types.BoolType,
+		"require_api_key":    types.BoolType,
+		"webhook_id":         types.StringType,
+		"tenant_ids":         types.ListType{ElemType: types.StringType},
+		"run_runbook_action": types.ObjectType{AttrTypes: RunRunbookActionObjectType()},
+	}
 }
 
 type WebhookTriggerResourceModel struct {
