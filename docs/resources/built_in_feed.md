@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_built_in_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages the settings of the built-in package repository of a space in Octopus Deploy. Octopus creates exactly one built-in feed with every space and offers no way to add or remove one, so this resource adopts the feed of its space and writes the settings to it. Destroying this resource leaves the feed and its settings as they are, as the other space-wide settings resources do.
+  This resource manages the settings of the built-in package repository of a space in Octopus Deploy. Octopus creates exactly one built-in feed with every space and refuses to delete it, so this resource adopts the feed of its space and writes the settings to it. Every settings attribute is written as the configuration gives it: one that is left out is sent as null rather than left alone. Destroying this resource leaves the feed and its settings as they are, as the other space-wide settings resources do.
 ---
 
 # octopusdeploy_built_in_feed (Resource)
 
-This resource manages the settings of the built-in package repository of a space in Octopus Deploy. Octopus creates exactly one built-in feed with every space and offers no way to add or remove one, so this resource adopts the feed of its space and writes the settings to it. Destroying this resource leaves the feed and its settings as they are, as the other space-wide settings resources do.
+This resource manages the settings of the built-in package repository of a space in Octopus Deploy. Octopus creates exactly one built-in feed with every space and refuses to delete it, so this resource adopts the feed of its space and writes the settings to it. Every settings attribute is written as the configuration gives it: one that is left out is sent as null rather than left alone. Destroying this resource leaves the feed and its settings as they are, as the other space-wide settings resources do.
 
 ## Example Usage
 
@@ -28,23 +28,41 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# Every space has exactly one built-in feed. This resource adopts it and manages
-# its retention settings; destroying the resource leaves the feed and its settings
-# in place.
+# Every space has exactly one built-in feed, which Octopus refuses to delete
+# ("The built-in feeds cannot be deleted."). This resource adopts it and manages
+# its retention settings; destroying the resource leaves the feed and its
+# settings in place, so stopping management leaves the last written policy.
 resource "octopusdeploy_built_in_feed" "example" {
-  # Delete packages that no release uses after 30 days. Leave this out to keep
-  # packages forever.
+  # Delete packages that no release uses after 30 days. Octopus refuses a value
+  # below 1, and a new space starts with the retention period its licence
+  # allows - 90 days on a trial licence.
   delete_unreleased_packages_after_days = 30
 
-  # Also delete packages associated with releases (packages of releases shown on
-  # the dashboard are always kept).
+  # Whether packages associated with a release may be deleted too. The packages
+  # the project and runbook dashboards show are always kept either way; with
+  # this off, every package a release or runbook snapshot references is kept as
+  # well. It does nothing while delete_unreleased_packages_after_days is absent.
   delete_packages_associated_with_releases = false
 
-  # Periodically re-index package files held on disk into the repository index.
+  # Periodically re-index package files held on disk into the repository index
+  # by queuing a SynchronizeBuiltInPackageRepositoryIndex task.
   is_built_in_repo_sync_enabled = false
+
+  # Uncomment to manage the built-in feed of another space instead. Naming a
+  # different space replaces this resource with one managing that space's feed;
+  # leaving the attribute out uses the space the provider is configured with,
+  # and afterwards keeps the space already managed.
+  # space_id = "Spaces-2"
+
+  # Note that every setting above is written as configured: an attribute left
+  # out is sent as null, which for the retention period means "keep packages
+  # forever" rather than "leave the existing policy alone".
 }
 
-# The feed ID can be used wherever a step or package reference needs a feed.
+# The feed ID can be used wherever a step or package reference needs a feed. It
+# is "feeds-builtin" in a space carried over from an older Octopus and a normal
+# "Feeds-..." ID in a space created recently, so read it rather than hard-code
+# it.
 output "built_in_feed_id" {
   value = octopusdeploy_built_in_feed.example.feed_id
 }
@@ -55,16 +73,16 @@ output "built_in_feed_id" {
 
 ### Optional
 
-- `delete_packages_associated_with_releases` (Boolean) Whether the retention policy also deletes packages that are associated with releases. Packages associated with a release on the dashboard are always kept. Leaving this out leaves the choice to Octopus, which treats it as not deleting them.
-- `delete_unreleased_packages_after_days` (Number) The number of days after which packages that are not used by a release are deleted, which must be at least 1. Leaving this out keeps packages forever. A license that limits package retention rejects values above its limit, and rejects keeping packages forever.
-- `is_built_in_repo_sync_enabled` (Boolean) Whether Octopus periodically re-indexes the package files held on disk into the index of the built-in repository, by queuing a `SynchronizeBuiltInPackageRepositoryIndex` task at most once an hour. Defaults to `false`, which is the value Octopus gives a new space.
-- `space_id` (String) The space whose built-in feed this resource manages. Changing it manages the feed of another space rather than moving this one. Leaving it out uses the space the provider is configured with.
+- `delete_packages_associated_with_releases` (Boolean) Whether the retention policy may also delete packages that are associated with releases. Octopus always keeps the packages its project and runbook dashboards show; with this off or absent it also keeps every package a release or runbook snapshot references, so only packages no release uses are deleted. It does nothing while `delete_unreleased_packages_after_days` is left out, because with no retention period Octopus runs no cleanup at all.
+- `delete_unreleased_packages_after_days` (Number) The number of days after which packages that are not used by a release are deleted, which must be at least 1. Octopus refuses a shorter period with `The field DeleteUnreleasedPackagesAfterDays must be between 1 and 2147483647.`. Leaving this out sends null, which makes Octopus keep packages forever - it does not leave an existing policy alone, and Octopus seeds a new space with the retention period its licence allows, 90 days on a trial licence. A licence that limits package retention rejects values above its limit, and rejects keeping packages forever.
+- `is_built_in_repo_sync_enabled` (Boolean) Whether Octopus periodically re-indexes the package files held on disk into the index of the built-in repository, by queuing a `SynchronizeBuiltInPackageRepositoryIndex` task at most once an hour. Defaults to `false`, which is the value Octopus gives a new space. The task is skipped while the space's task queue is stopped.
+- `space_id` (String) The space whose built-in feed this resource manages. Changing it manages the feed of another space rather than moving this one. Leaving it out uses the space the provider is configured with, and keeps the space already managed once there is one.
 
 ### Read-Only
 
-- `feed_id` (String) The ID of the built-in feed, for referencing it from steps and package references.
+- `feed_id` (String) The ID of the built-in feed, for referencing it from steps and package references. A space created by an older Octopus reports `feeds-builtin`, one created recently a normal `Feeds-…` ID. If the space holds more than one BuiltIn feed - the UI never offers one, but a `POST` to the feeds endpoint will create it - this resource writes to the first the space reports, which is the first by name.
 - `id` (String) The space whose built-in feed this is. A space has exactly one built-in feed, so the feed is addressed by its space, and this resource is imported by the space ID.
-- `name` (String) The name Octopus gives the built-in feed. It is reported here and not changed.
+- `name` (String) The name Octopus gives the built-in feed - `Octopus Server (built-in)` unless someone has renamed it. It is reported here and never changed, because this resource always writes back the name it read; another client can rename the feed through the same endpoint, and that rename is reported here.
 
 ## Import
 

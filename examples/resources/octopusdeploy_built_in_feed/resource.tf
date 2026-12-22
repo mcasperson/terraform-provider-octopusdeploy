@@ -13,23 +13,41 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# Every space has exactly one built-in feed. This resource adopts it and manages
-# its retention settings; destroying the resource leaves the feed and its settings
-# in place.
+# Every space has exactly one built-in feed, which Octopus refuses to delete
+# ("The built-in feeds cannot be deleted."). This resource adopts it and manages
+# its retention settings; destroying the resource leaves the feed and its
+# settings in place, so stopping management leaves the last written policy.
 resource "octopusdeploy_built_in_feed" "example" {
-  # Delete packages that no release uses after 30 days. Leave this out to keep
-  # packages forever.
+  # Delete packages that no release uses after 30 days. Octopus refuses a value
+  # below 1, and a new space starts with the retention period its licence
+  # allows - 90 days on a trial licence.
   delete_unreleased_packages_after_days = 30
 
-  # Also delete packages associated with releases (packages of releases shown on
-  # the dashboard are always kept).
+  # Whether packages associated with a release may be deleted too. The packages
+  # the project and runbook dashboards show are always kept either way; with
+  # this off, every package a release or runbook snapshot references is kept as
+  # well. It does nothing while delete_unreleased_packages_after_days is absent.
   delete_packages_associated_with_releases = false
 
-  # Periodically re-index package files held on disk into the repository index.
+  # Periodically re-index package files held on disk into the repository index
+  # by queuing a SynchronizeBuiltInPackageRepositoryIndex task.
   is_built_in_repo_sync_enabled = false
+
+  # Uncomment to manage the built-in feed of another space instead. Naming a
+  # different space replaces this resource with one managing that space's feed;
+  # leaving the attribute out uses the space the provider is configured with,
+  # and afterwards keeps the space already managed.
+  # space_id = "Spaces-2"
+
+  # Note that every setting above is written as configured: an attribute left
+  # out is sent as null, which for the retention period means "keep packages
+  # forever" rather than "leave the existing policy alone".
 }
 
-# The feed ID can be used wherever a step or package reference needs a feed.
+# The feed ID can be used wherever a step or package reference needs a feed. It
+# is "feeds-builtin" in a space carried over from an older Octopus and a normal
+# "Feeds-..." ID in a space created recently, so read it rather than hard-code
+# it.
 output "built_in_feed_id" {
   value = octopusdeploy_built_in_feed.example.feed_id
 }

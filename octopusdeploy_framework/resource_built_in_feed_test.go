@@ -131,6 +131,62 @@ func TestAccBuiltInFeedRejectsZeroDays(t *testing.T) {
 	})
 }
 
+// The example snippet leaves space_id out and takes the space the provider is
+// configured with. An omitted space_id is planned as unknown, and unknown counts
+// as a change, so the RequiresReplace modifier used to replace the resource on
+// every settings change - which made feed_id unknown to the rest of the
+// configuration each time.
+func TestAccBuiltInFeedWithoutSpaceIdIsUpdatedInPlace(t *testing.T) {
+	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	resourceName := "octopusdeploy_built_in_feed." + resourceID
+	space := NewTestSpace(t)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccBuiltInFeedWithoutSpaceIdConfig(resourceID, space.ID, "14"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "id", space.ID),
+					resource.TestCheckResourceAttr(resourceName, "space_id", space.ID),
+					resource.TestCheckResourceAttr(resourceName, "delete_unreleased_packages_after_days", "14"),
+				),
+			},
+			{
+				Config: testAccBuiltInFeedWithoutSpaceIdConfig(resourceID, space.ID, "60"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: testAccCheckBuiltInFeed(space, func(feed *builtInFeed) error {
+					if feed.DeleteUnreleasedPackagesAfterDays == nil || *feed.DeleteUnreleasedPackagesAfterDays != 60 {
+						return fmt.Errorf("the built-in feed should delete unreleased packages after 60 days, but holds %v", feed.DeleteUnreleasedPackagesAfterDays)
+					}
+					return nil
+				}),
+			},
+			{
+				Config: testAccBuiltInFeedWithoutSpaceIdConfig(resourceID, space.ID, "60"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(resourceName, plancheck.ResourceActionNoop),
+					},
+				},
+			},
+		},
+	})
+}
+
+func testAccBuiltInFeedWithoutSpaceIdConfig(resourceID, spaceID, days string) string {
+	return providerSpaceConfig(spaceID) + fmt.Sprintf(`
+resource "octopusdeploy_built_in_feed" "%[1]s" {
+  delete_unreleased_packages_after_days = %[2]s
+}
+`, resourceID, days)
+}
+
 func testAccBuiltInFeedConfig(resourceID, spaceID, days, deleteAssociated, sync string) string {
 	return providerSpaceConfig(spaceID) + fmt.Sprintf(`
 resource "octopusdeploy_built_in_feed" "%[1]s" {

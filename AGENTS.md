@@ -1335,6 +1335,66 @@ with tfplugindocs v0.25, which is how `team`, `tenant`, `runbook`, `scoped_user_
 `library_variable_set` ended up with pages that had no example even though the example file
 existed.
 
+## Built-in feed: a settings resource that adopts one feed per space
+
+Notes from validating `octopusdeploy_built_in_feed` against `2027.1.1061`. Nothing about the
+resource is shaped like the entity Octopus stores: there is one BuiltIn feed per space, it is not
+creatable or deletable through the product, and the resource only writes three settings into it.
+
+**Every Optional+Computed attribute that carries `RequiresReplace` needs `UseStateForUnknown`
+before it.** An attribute the author may omit is planned as unknown when it is omitted, and unknown
+counts as a change, so the replace modifier fires on every apply. That was a live defect here: the
+example snippet omits `space_id`, so a change to the retention period planned
+`Plan: 1 to add, 0 to change, 1 to destroy` and made `feed_id` unknown to every step that references
+it. Measured before and after the fix - naming `space_id` planned `update in-place`, omitting it did
+not, and with `UseStateForUnknown` first both plan in-place while a space the author actually changes
+still replaces (`~ space_id = "Spaces-1" -> "Spaces-354" # forces replacement`). The acceptance suite
+could not see it because `testAccBuiltInFeedConfig` always names `space_id`;
+`TestAccBuiltInFeedWithoutSpaceIdIsUpdatedInPlace` now writes the snippet's shape.
+
+**The settings are written whole, and an omission is a write.** `expandBuiltInFeed` sends null for a
+retention attribute the configuration leaves out, and Octopus stores null as "keep packages forever",
+so adopting a space that already has a policy replaces it - with nothing in the plan saying so,
+because the create writes what the config holds. Measured in a fresh space: its feed starts at
+**90 days** (the licence's retention allowance, `CreateSpaceCommandHandlerV1.cs:233-236`), and
+applying `resource "octopusdeploy_built_in_feed" { space_id = ... }` with no settings left it
+`DeleteUnreleasedPackagesAfterDays: null`. The legacy default space is different again: its feed id is
+`feeds-builtin` with null retention (`Script0168 - Spaces - MigrateConfigurationToFeed.cs:27`), while a
+space created now gets `Feeds-####` and slug `octopus-server-built-in`.
+
+**Bounds and refusals, measured through the API.** A retention period must be 1 to `int32`
+(`The field DeleteUnreleasedPackagesAfterDays must be between 1 and 2147483647.` for 0 and -5); the
+provider's `int64validator.AtLeast(1)` mirrors it and fires at plan time. 100000 days stores. `PUT`
+refuses a body with no `Name` (`The Name field is required.`), keeps the stored slug when the request
+omits it (a rename leaves `octopus-server-built-in`), and will rename the built-in feed if another
+client names one - the provider always writes back the name it read. `DELETE` answers
+`The built-in feeds cannot be deleted.`, which is why `Delete` only forgets the resource. A `PUT`
+against an id the space does not hold is a 404 `Resource is not found or it doesn't exist in the
+current space context.`
+
+**An Octopus quirk the provider does not defend against:** `POST /api/{space}/feeds` with
+`FeedType: BuiltIn` answers **201** and creates a second built-in feed, even though no UI offers it,
+and `GET …/feeds?feedType=BuiltIn` lists feeds by name, so an `aaa second built-in` sorts ahead of
+`Octopus Server (built-in)`. `selectBuiltInFeed` takes the first `BuiltIn` row it sees, so it would
+then write the impostor's settings. Documented on the page rather than prevented; a fix means
+selecting the feed whose slug is `octopus-server-built-in` (a rename does not change the slug).
+
+**Retention limits are the licence's, and this instance has none.** `ModifyBuiltInFeedCommandHandler`
+asks the licence checker before writing, and both schemes treat null (keep forever) as non-compliant
+when the licence carries a retention limit (`RetentionUsageLimitCalculator.IsNonCompliant`: `null =>
+true`, and `retentionDays == 0 || retentionDays > limit`), answering `Your license allows maximum
+retention policies of … days.` (self-hosted) or `Your Octopus Cloud subscription allows …` (cloud).
+The trial licence on the local server has no retention limit, so both refusals are quoted from
+`SelfHostedRetentionLimitPolicy`/`OctopusCloudRetentionLimitPolicy` rather than measured. The flag
+only gates cleanup: `BuiltInPackageRepositoryCleaner.BuildRetainer` returns null when the retention
+period is null, so `delete_packages_associated_with_releases` does nothing on its own; with it off
+Octopus protects every package a release or runbook snapshot references, with it on only those on the
+dashboards (`ApplyRetentionPoliciesTaskController.cs:373-382`).
+
+Three acceptance tests plus five unit tests green; running all three acceptance tests in one `go test`
+invocation hits the local instance's burst limit (`Rate limit exceeded`, `l=100;rpm=1000`) inside
+`NewTestSpace`, so they pass individually and in pairs.
+
 ## Octopus defects the provider works around
 
 **Platform Hub Azure Subscription accounts need a certificate.** A space account created without

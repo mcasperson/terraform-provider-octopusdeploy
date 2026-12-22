@@ -188,10 +188,10 @@ func applyBuiltInFeedSettings(client newclient.Client, spaceID string, model *sc
 	return newclient.Put[builtInFeed](client.HttpSession(), builtInFeedPath(spaceID, current.ID), request)
 }
 
-// expandBuiltInFeed composes the modify request. Octopus requires the name, and
-// re-derives the slug from what it is given, so both are sent back unchanged;
-// the settings come from the plan, where a null retention period is sent as null
-// - which is how Octopus is told to keep packages forever.
+// expandBuiltInFeed composes the modify request. Octopus requires the name and
+// keeps the stored slug when a request omits it, so both are sent back
+// unchanged; the settings come from the plan, where a null retention period is
+// sent as null - which is how Octopus is told to keep packages forever.
 func expandBuiltInFeed(current *builtInFeed, model *schemas.BuiltInFeedResourceModel) *builtInFeed {
 	return &builtInFeed{
 		ID:                                   current.ID,
