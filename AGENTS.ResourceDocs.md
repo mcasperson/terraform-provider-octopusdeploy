@@ -50,7 +50,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_docker_container_registry` | | |
 | `octopusdeploy_dynamic_worker_pool` | | |
 | `octopusdeploy_entra_id_authentication_configuration` | | |
-| `octopusdeploy_environment` | | |
+| `octopusdeploy_environment` | ✓ | Validated against the live local Octopus instance: apply → empty re-plan → in-place description/sort-order update → empty re-plan → import → one converging apply → empty re-plan → destroy. API reads confirmed the environment, tag set and tag after each stage and confirmed all three were absent after destroy. Import initially planned changes for the two boolean default attributes, so one apply was needed before the empty plan. |
 | `octopusdeploy_environment_sort_order` | | |
 | `octopusdeploy_event_retention_configuration` | | |
 | `octopusdeploy_external_feed_create_release_trigger` | | |
