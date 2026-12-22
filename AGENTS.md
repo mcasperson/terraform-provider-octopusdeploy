@@ -113,6 +113,8 @@ provider "octopusdeploy" {
 }
 ```
 
+Every snippet must be validated against a running Octopus Deploy instance to ensure it is correct and works as expected.
+
 ## Building comparison document
 
 Update the `templates/resource-comparison.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
