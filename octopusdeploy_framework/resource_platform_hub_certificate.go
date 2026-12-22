@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
@@ -322,6 +323,28 @@ func platformHubCertificateString(value string) types.String {
 	return types.StringValue(value)
 }
 
+// platformHubCertificateTimeLayout is how Octopus writes these timestamps, which
+// for UTC ends in "+00:00" rather than "Z".
+const platformHubCertificateTimeLayout = "2006-01-02T15:04:05.000-07:00"
+
+// platformHubCertificateTime answers a certificate timestamp in UTC. Octopus
+// answers the same instant in UTC when a certificate is created, but in the
+// server's own time zone when it is read back, so without this the value would
+// change on the first refresh and an import would not match the state the
+// create wrote. A value that does not parse is kept as Octopus sent it.
+func platformHubCertificateTime(value string) types.String {
+	if value == "" {
+		return types.StringNull()
+	}
+
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return types.StringValue(value)
+	}
+
+	return types.StringValue(parsed.UTC().Format(platformHubCertificateTimeLayout))
+}
+
 // flattenPlatformHubCertificate copies a certificate read from the API into a
 // Terraform model. The certificate and its password are left as the model has
 // them because Octopus does not report them.
@@ -330,15 +353,15 @@ func flattenPlatformHubCertificate(certificate *platformHubCertificate, model *s
 	model.Name = types.StringValue(certificate.Name)
 	model.Slug = platformHubCertificateString(certificate.Slug)
 	model.Notes = platformHubCertificateString(certificate.Notes)
-	model.Archived = platformHubCertificateString(certificate.Archived)
+	model.Archived = platformHubCertificateTime(certificate.Archived)
 	model.CertificateDataFormat = platformHubCertificateString(certificate.CertificateDataFormat)
 	model.HasPrivateKey = types.BoolValue(certificate.HasPrivateKey)
 	model.IsExpired = types.BoolValue(certificate.IsExpired)
 	model.IssuerCommonName = platformHubCertificateString(certificate.IssuerCommonName)
 	model.IssuerDistinguishedName = platformHubCertificateString(certificate.IssuerDistinguishedName)
 	model.IssuerOrganization = platformHubCertificateString(certificate.IssuerOrganization)
-	model.NotAfter = platformHubCertificateString(certificate.NotAfter)
-	model.NotBefore = platformHubCertificateString(certificate.NotBefore)
+	model.NotAfter = platformHubCertificateTime(certificate.NotAfter)
+	model.NotBefore = platformHubCertificateTime(certificate.NotBefore)
 	model.SelfSigned = types.BoolValue(certificate.SelfSigned)
 	model.SerialNumber = platformHubCertificateString(certificate.SerialNumber)
 	model.SignatureAlgorithmName = platformHubCertificateString(certificate.SignatureAlgorithmName)
@@ -352,7 +375,7 @@ func flattenPlatformHubCertificate(certificate *platformHubCertificate, model *s
 
 func flattenPlatformHubCertificateForDataSource(certificate *platformHubCertificate) (attr.Value, diag.Diagnostics) {
 	value, diags := types.ObjectValue(schemas.PlatformHubCertificateObjectType(), map[string]attr.Value{
-		"archived":                   platformHubCertificateString(certificate.Archived),
+		"archived":                   platformHubCertificateTime(certificate.Archived),
 		"certificate_data_format":    platformHubCertificateString(certificate.CertificateDataFormat),
 		"has_private_key":            types.BoolValue(certificate.HasPrivateKey),
 		"id":                         types.StringValue(certificate.ID),
@@ -361,8 +384,8 @@ func flattenPlatformHubCertificateForDataSource(certificate *platformHubCertific
 		"issuer_distinguished_name":  platformHubCertificateString(certificate.IssuerDistinguishedName),
 		"issuer_organization":        platformHubCertificateString(certificate.IssuerOrganization),
 		"name":                       types.StringValue(certificate.Name),
-		"not_after":                  platformHubCertificateString(certificate.NotAfter),
-		"not_before":                 platformHubCertificateString(certificate.NotBefore),
+		"not_after":                  platformHubCertificateTime(certificate.NotAfter),
+		"not_before":                 platformHubCertificateTime(certificate.NotBefore),
 		"notes":                      platformHubCertificateString(certificate.Notes),
 		"self_signed":                types.BoolValue(certificate.SelfSigned),
 		"serial_number":              platformHubCertificateString(certificate.SerialNumber),

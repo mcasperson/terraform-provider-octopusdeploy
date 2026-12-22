@@ -86,3 +86,31 @@ func testFeatureToggleShouldFail(t *testing.T, features map[string]bool, feature
 
 	assert.True(t, diags.HasError(), "Expected feature %q to be disabled", feature)
 }
+
+func TestFeatureToggleEnabledOrRetired(t *testing.T) {
+	const toggle = "SomeFeatureToggle"
+	const retired = "2027.1.322"
+
+	cases := []struct {
+		name     string
+		toggles  map[string]bool
+		version  string
+		expected bool
+	}{
+		{"listed and enabled on an old server", map[string]bool{toggle: true}, "2026.4.100", true},
+		{"listed and disabled on a new server", map[string]bool{toggle: false}, "2027.1.400", false},
+		{"not listed on a server that predates it", map[string]bool{}, "2026.4.100", false},
+		{"not listed on the last release with it", map[string]bool{}, "2027.1.313", false},
+		{"not listed on the first release without it", map[string]bool{}, "2027.1.322", true},
+		{"not listed on a later release", map[string]bool{}, "2027.2.10", true},
+		{"not listed on a local build", map[string]bool{}, "0.0.0-local", true},
+		{"toggles unknown", nil, "2027.2.10", false},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			configuration := Config{OctopusVersion: c.version, FeatureToggles: c.toggles}
+			assert.Equal(t, c.expected, configuration.FeatureToggleEnabledOrRetired(toggle, retired))
+		})
+	}
+}

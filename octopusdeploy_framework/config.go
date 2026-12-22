@@ -204,6 +204,23 @@ func (c *Config) FeatureToggleEnabled(toggle string) bool {
 	return false
 }
 
+// FeatureToggleEnabledOrRetired reports whether a feature is available when Octopus
+// deletes its toggle once the feature is generally available. A server that still
+// lists the toggle answers with the toggle's value. A server that does not list it
+// has the feature when it is at least retiredInVersion, the first release without
+// the toggle; an older server that does not list it predates the feature.
+func (c *Config) FeatureToggleEnabledOrRetired(toggle string, retiredInVersion string) bool {
+	if c.FeatureToggles == nil {
+		return false
+	}
+
+	if enabled, ok := c.FeatureToggles[toggle]; ok {
+		return enabled
+	}
+
+	return c.IsVersionSameOrGreaterThan(retiredInVersion)
+}
+
 // EnsureResourceCompatibilityByFeature Reports whether resource is compatible with current instance of Octopus Server by .
 // Returns diagnostics with error when resource is incompatible and empty diagnostics for compatible resources
 func (c *Config) EnsureResourceCompatibilityByFeature(resourceName string, toggle string) diag.Diagnostics {

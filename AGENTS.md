@@ -442,8 +442,9 @@ flag flatten chain takes a `featureFlagObjectTypes` describing which shape it is
   and gateway suites.
 * Not green here, and unrelated to the conversion:
   `TestTenantProjectResource_UpgradeFromSDK_ToPluginFramework` cannot download the published
-  `0.22.0` provider (`registry.terraform.io` is unreachable from this machine),
-  `TestAccTenantProjectVariableWithScope` fails with `Scope block is not supported` on this server.
+  `0.22.0` provider (`registry.terraform.io` is unreachable from this machine).
+  `TestAccTenantProjectVariableWithScope` failed with `Scope block is not supported` because of a
+  provider defect, since fixed (see "Octopus defects the provider works around").
   `TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken` was failing here as well and is green now;
   section 7 covers what was wrong with it.
 * Measured through the API (Appendix B): approval-rule team ids and scope environment ids, tenant
@@ -878,3 +879,29 @@ shows the same error, rather than another local copy. Measured on user roles: a 
 `UserRoles-56` followed by a 200 on the retry, and 21 back-to-back destroys with no failure. Worth
 reporting upstream: `OctopusDbContext` has no `EnableRetryOnFailure`, so any request that loses a
 deadlock fails outright.
+
+**Retired feature toggles.** Octopus deletes a toggle once its feature is generally available, so a
+check of `Config.FeatureToggleEnabled` for it turns false on every newer server. Scoped tenant
+variables hit this: `CommonVariableScopingFeatureToggle` was removed in 2027.1.322
+(`5f1214128de1`), and the tenant common/project variable resources then rejected every `scope`
+block. Gate such features with `Config.FeatureToggleEnabledOrRetired(toggle, firstVersionWithoutIt)`.
+It uses the toggle's value while the server lists the toggle, and the server version once it no
+longer does.
+
+**Platform Hub certificate timestamps.** Octopus returns `NotAfter`, `NotBefore` and `Archived` in UTC
+from the create, but in the server's own time zone from a GET. The instant is the same, but the
+string differs, so an import did not match. `platformHubCertificateTime` normalises all three to UTC
+in Octopus's layout (`2006-01-02T15:04:05.000-07:00`, i.e. `+00:00`).
+
+**Platform Hub version control settings outlive their tests.** No API returns Platform Hub to
+"not version controlled": the PUT requires `Url`, and the version control resources' Delete only
+removes state. Once a `TestAccPlatformHubVersionControl*` test has run, the server points at
+`https://github.com/acme/hello-world.git`. From then on every Platform Hub certificate delete fails
+with `Remote repository returned an error`, because the delete checks default-branch templates in
+that repository. A fresh test container runs the certificate tests first (file order), so they
+pass. A long-lived local server needs a fresh database before they can pass again.
+
+**Feature toggles for a local server.** The test container sets the `OCTOPUS__FeatureToggles__*`
+variables in `testing_container_test.go`. A source-built server needs the same variables in its
+environment, or tests such as `TestAccOctopusDeployServiceAccountOIDCIdentityClaimConditions` fail
+with `Claim conditions are not available on this Octopus Server yet`.

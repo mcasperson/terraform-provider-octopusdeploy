@@ -65,11 +65,10 @@ func (t *tenantProjectVariableResource) ConfigValidators(ctx context.Context) []
 }
 
 func (t *tenantProjectVariableResource) supportsV2() bool {
-	if t.Config == nil || t.Config.FeatureToggles == nil {
-		// If we can't check feature toggles, the server is too old for V2
+	if t.Config == nil {
 		return false
 	}
-	return t.Config.FeatureToggleEnabled("CommonVariableScopingFeatureToggle")
+	return t.Config.FeatureToggleEnabledOrRetired(commonVariableScopingFeatureToggle, commonVariableScopingRetiredInVersion)
 }
 
 func (t *tenantProjectVariableResource) validateScopeSupport(planScope []tenantProjectVariableScopeModel, diags *diag.Diagnostics) bool {

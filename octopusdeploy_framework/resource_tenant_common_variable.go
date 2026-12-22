@@ -56,12 +56,19 @@ func (t *tenantCommonVariableResource) Configure(_ context.Context, req resource
 	t.Config = ResourceConfiguration(req, resp)
 }
 
+// Scoped tenant variables (the V2 API) were behind this toggle until Octopus
+// removed it in 2027.1.322 ("Remove CommonVariableScopingFeatureToggle"), after
+// which the feature is always on and the toggle is no longer listed.
+const (
+	commonVariableScopingFeatureToggle    = "CommonVariableScopingFeatureToggle"
+	commonVariableScopingRetiredInVersion = "2027.1.322"
+)
+
 func (t *tenantCommonVariableResource) supportsV2() bool {
-	if t.Config == nil || t.Config.FeatureToggles == nil {
-		// If we can't check feature toggles, the server is too old for V2
+	if t.Config == nil {
 		return false
 	}
-	return t.Config.FeatureToggleEnabled("CommonVariableScopingFeatureToggle")
+	return t.Config.FeatureToggleEnabledOrRetired(commonVariableScopingFeatureToggle, commonVariableScopingRetiredInVersion)
 }
 
 func isCompositeID(id string) bool {
