@@ -120,6 +120,12 @@ func (p *octopusDeployFrameworkProvider) DataSources(ctx context.Context) []func
 		NewServerConfigurationDataSource,
 		NewOpenTelemetryTraceFileExportConfigurationDataSource,
 		NewMaintenanceConfigurationDataSource,
+		NewGitTriggersDataSource,
+		NewWebhookTriggersDataSource,
+		NewExternalFeedCreateReleaseTriggersDataSource,
+		NewProjectDeploymentTargetTriggersDataSource,
+		NewProjectScheduledTriggersDataSource,
+		NewBuiltInTriggersDataSource,
 	}
 }
 

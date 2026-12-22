@@ -19,13 +19,13 @@ Generated on 2026-12-21 from the working trees listed above (see
 | Provider | Resources | Data sources | Total |
 |---|---|---|---|
 | Original (`~/Code/terraform-provider-octopusdeploy`) | 104 | 46 | 150 |
-| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 130 | 72 | 202 |
-| Added in the new provider | 26 | 26 | 52 |
+| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 130 | 78 | 208 |
+| Added in the new provider | 26 | 32 | 58 |
 | Removed from the new provider | 0 | 0 | 0 |
 
 The new provider is a strict superset of the original: every resource and data
 source present in the original provider is still present in the new provider,
-and 26 resources and 26 data sources have been added.
+and 26 resources and 32 data sources have been added.
 
 ## Legend
 
@@ -159,12 +159,12 @@ and 26 resources and 26 data sources have been added.
 | Tenant - project connection | `octopusdeploy_tenant_project` | `octopusdeploy_tenant_projects` | ✅ | ✅ | ✅ | ✅ |
 | Tenant - project variable | `octopusdeploy_tenant_project_variable` | - | ✅ | ➖ | ✅ | ➖ |
 | Tentacle certificate | `octopusdeploy_tentacle_certificate` | - | ✅ | ➖ | ✅ | ➖ |
-| Trigger - built-in | `octopusdeploy_built_in_trigger` | - | ✅ | ➖ | ✅ | ➖ |
-| Trigger - external feed create release | `octopusdeploy_external_feed_create_release_trigger` | - | ✅ | ➖ | ✅ | ➖ |
-| Trigger - git | `octopusdeploy_git_trigger` | - | ✅ | ➖ | ✅ | ➖ |
-| Trigger - project deployment target | `octopusdeploy_project_deployment_target_trigger` | - | ✅ | ➖ | ✅ | ➖ |
-| Trigger - project scheduled | `octopusdeploy_project_scheduled_trigger` | - | ✅ | ➖ | ✅ | ➖ |
-| Trigger - webhook | `octopusdeploy_webhook_trigger` | - | ✅ | ➖ | ✅ | ➖ |
+| Trigger - built-in | `octopusdeploy_built_in_trigger` | `octopusdeploy_built_in_triggers` | ✅ | ➖ | ✅ | ✅ |
+| Trigger - external feed create release | `octopusdeploy_external_feed_create_release_trigger` | `octopusdeploy_external_feed_create_release_triggers` | ✅ | ➖ | ✅ | ✅ |
+| Trigger - git | `octopusdeploy_git_trigger` | `octopusdeploy_git_triggers` | ✅ | ➖ | ✅ | ✅ |
+| Trigger - project deployment target | `octopusdeploy_project_deployment_target_trigger` | `octopusdeploy_project_deployment_target_triggers` | ✅ | ➖ | ✅ | ✅ |
+| Trigger - project scheduled | `octopusdeploy_project_scheduled_trigger` | `octopusdeploy_project_scheduled_triggers` | ✅ | ➖ | ✅ | ✅ |
+| Trigger - webhook | `octopusdeploy_webhook_trigger` | `octopusdeploy_webhook_triggers` | ✅ | ➖ | ✅ | ✅ |
 | Upgrade configuration | `octopusdeploy_upgrade_configuration` | `octopusdeploy_upgrade_configuration` | ➖ | ➖ | ✅ | ✅ |
 | User | `octopusdeploy_user` | `octopusdeploy_users` | ✅ | ✅ | ✅ | ✅ |
 | User API key | `octopusdeploy_user_api_key` | `octopusdeploy_user_api_keys` | ➖ | ➖ | ✅ | ✅ |
@@ -211,24 +211,29 @@ and 26 resources and 26 data sources have been added.
 * `octopusdeploy_upgrade_configuration`
 * `octopusdeploy_user_api_key`
 
-### Data sources added in the new provider (26)
+### Data sources added in the new provider (32)
 
 * `octopusdeploy_approval_rules`
 * `octopusdeploy_argocd_gateways`
 * `octopusdeploy_audit_stream_configuration`
 * `octopusdeploy_aws_ecs_cluster_deployment_targets`
 * `octopusdeploy_build_information`
+* `octopusdeploy_built_in_triggers`
 * `octopusdeploy_dashboard_configuration`
 * `octopusdeploy_deployment_target_tags`
+* `octopusdeploy_external_feed_create_release_triggers`
 * `octopusdeploy_feature_configuration`
 * `octopusdeploy_feature_flags`
 * `octopusdeploy_gcp_openid_connect_accounts`
 * `octopusdeploy_git_commit_signing_configuration`
+* `octopusdeploy_git_triggers`
 * `octopusdeploy_insights_reports`
 * `octopusdeploy_maintenance_configuration`
 * `octopusdeploy_open_telemetry_trace_file_export_configuration`
 * `octopusdeploy_platform_hub_certificates`
 * `octopusdeploy_platform_hub_feeds`
+* `octopusdeploy_project_deployment_target_triggers`
+* `octopusdeploy_project_scheduled_triggers`
 * `octopusdeploy_retention_default_configuration`
 * `octopusdeploy_rollout_groups`
 * `octopusdeploy_runbook_snapshots`
@@ -239,6 +244,7 @@ and 26 resources and 26 data sources have been added.
 * `octopusdeploy_telemetry_configuration`
 * `octopusdeploy_upgrade_configuration`
 * `octopusdeploy_user_api_keys`
+* `octopusdeploy_webhook_triggers`
 
 ## How this table was generated
 

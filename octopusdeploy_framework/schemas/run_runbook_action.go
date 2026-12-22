@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -30,4 +31,13 @@ func GetRunRunbookActionResourceSchema(isRequired bool) resourceSchema.SingleNes
 type RunRunbookActionModel struct {
 	RunbookId            types.String `tfsdk:"runbook_id"`
 	TargetEnvironmentIds types.List   `tfsdk:"target_environment_ids"`
+}
+
+// RunRunbookActionObjectType is the attribute type of the run_runbook_action
+// object of the webhook trigger and project scheduled trigger data sources.
+func RunRunbookActionObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"runbook_id":             types.StringType,
+		"target_environment_ids": types.ListType{ElemType: types.StringType},
+	}
 }

@@ -13,6 +13,10 @@ make build
 
 # Generate documentation
 make docs
+# In a checkout whose directory is not literally terraform-provider-octopusdeploy,
+# the directory name becomes the provider name, the schema lookup misses, and the
+# run deletes docs/ before it fails. Generate with an explicit name instead:
+GOFLAGS=-buildvcs=false go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-name octopusdeploy
 
 # Run unit tests
 go test -i $(go list ./... | grep -v 'vendor') || exit 1
@@ -566,3 +570,63 @@ accounts (JSON document, control)                  wrote [B,A] / [T2,T1]
   GET 2         envs ['B','A'] tenants ['B','A']
   after PUT     envs ['B','A'] tenants ['B','A']
 ```
+
+## Trigger family: one Octopus collection, six Terraform types
+
+Notes from adding the six trigger data sources (`octopusdeploy_git_triggers`,
+`octopusdeploy_webhook_triggers`, `octopusdeploy_project_deployment_target_triggers`,
+`octopusdeploy_project_scheduled_triggers`, `octopusdeploy_built_in_triggers`,
+`octopusdeploy_external_feed_create_release_triggers`).
+
+**Five kinds, one collection.** Git, webhook, deployment-target, scheduled and
+external-feed triggers are all `triggers.ProjectTrigger` documents in one server
+collection, read from `GET /api/{space}/projects/{projectId}/triggers`. The Go type
+is polymorphic and identical for all five (`Action`, `Filter`, `Name`,
+`Description`, `IsDisabled`, `ProjectID`, `SpaceID`), so a data source for one kind
+selects its rows by **filter type** (`GitFilter`, `WebhookFilter`, `MachineFilter`,
+the four schedule filters, `FeedFilter`) - never by action type, which is shared.
+`octopusdeploy_built_in_triggers` is the exception: a built-in trigger is not a
+`ProjectTrigger` at all, it is a projection over `Project.ReleaseCreationStrategy`,
+so its data-source element id is the project id.
+
+**The server orders that collection by `Name`.** Acceptance assertions index list
+elements positionally, so a fixture project whose triggers are named `first`,
+`second`, `third`, `zzz` answers indices 0-3 in that order. Naming a fixture
+trigger something that sorts differently from its assertion index is the usual cause
+of `Attribute '…triggers.1.…' not found`.
+
+**Webhook secrets are write-only.** `GET` answers the `Secret` as a `SensitiveValue`
+whose `NewValue` is null, so the data source has no secret attribute, and
+`TestAccDataSourceWebhookTriggers` asserts no attribute of the result contains the
+fixture secret rather than asserting an absent attribute.
+
+**A feed trigger's package list is two Terraform attributes.** Octopus stores one
+`FeedTriggerFilter.Packages` list; an entry with an empty `PackageReference` is the
+watched action's *primary* package. The flatten splits it into `primary_package` and
+`package` the same way the resource accepts them, instead of making authors re-split.
+
+**Fixtures must satisfy server validation, and the syntax differs by which provider
+owns the resource.** Framework resources (`octopusdeploy_git_trigger`,
+`octopusdeploy_webhook_trigger`, `octopusdeploy_built_in_trigger`) take HCL
+*arguments* - `sources = [ { … } ]`, `run_runbook_action = { … }`; the legacy SDK
+resources (`octopusdeploy_project_scheduled_trigger`,
+`octopusdeploy_project_deployment_target_trigger`,
+`octopusdeploy_external_feed_create_release_trigger`) take *blocks* and need an
+explicit `space_id` or the refresh plan is never empty. Beyond that:
+
+* git and feed triggers are rejected unless `deployment_action_slug` names a step in
+  the project's deployment process, and that step needs a role
+  (`properties = { "Octopus.Action.TargetRoles" = "web" }`);
+* a `Octopus.Script` step built from a package must declare `primary_package` and must
+  not declare a script syntax;
+* `git_dependencies` entries must set `github_connection_id = ""`, otherwise apply
+  ends with `git_dependencies["…"].github_connection_id: was null, but now
+  cty.StringVal("")`.
+
+**Two pre-existing panics in the legacy scheduled-trigger read were fixed on the way**
+(`octopusdeploy/resource_project_scheduled_trigger.go`,
+`octopusdeploy/schema_project_scheduled_trigger.go`): the read loop set the trigger id
+through a schema that has no `id` attribute, and the flatten handed `Weekday`, `*int16`
+and `*time.Time` values to `schema.Set` fields typed string / int. The existing
+`octopusdeploy_project_scheduled_trigger` tests skip rather than hit them, so the
+defect was invisible.

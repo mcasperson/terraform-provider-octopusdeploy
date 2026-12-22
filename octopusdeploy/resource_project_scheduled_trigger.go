@@ -41,6 +41,12 @@ func resourceProjectScheduledTriggerRead(ctx context.Context, d *schema.Resource
 
 	flattenedScheduledTrigger := flattenProjectScheduledTrigger(scheduledTrigger)
 	for key, value := range flattenedScheduledTrigger {
+		// The trigger's own id is the resource id, which the SDK holds separately;
+		// setting it like an attribute panics because this schema has no "id".
+		if key == "id" {
+			continue
+		}
+
 		err := d.Set(key, value)
 		if err != nil {
 			return nil

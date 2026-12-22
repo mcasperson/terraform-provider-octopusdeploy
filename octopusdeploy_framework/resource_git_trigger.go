@@ -232,10 +232,5 @@ func convertStringSliceToList(strings []string) types.List {
 }
 
 func sourcesObjectType() map[string]attr.Type {
-	return map[string]attr.Type{
-		"deployment_action_slug": types.StringType,
-		"git_dependency_name":    types.StringType,
-		"include_file_paths":     types.ListType{ElemType: types.StringType},
-		"exclude_file_paths":     types.ListType{ElemType: types.StringType},
-	}
+	return schemas.GitTriggerSourceObjectType()
 }
