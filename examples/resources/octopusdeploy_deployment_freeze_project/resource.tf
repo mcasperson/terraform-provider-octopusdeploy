@@ -13,8 +13,8 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# The freeze itself covers a window of time; the scope resources below decide
-# which projects and environments it covers. Octopus rejects a freeze whose end
+# The freeze itself covers a window of time; the scope resource below decides
+# which project and environments it covers. Octopus rejects a freeze whose end
 # date has already passed, so the window is written in the future.
 resource "octopusdeploy_deployment_freeze" "change_freeze" {
   name  = "Change freeze (OK to Delete)"
@@ -48,9 +48,14 @@ resource "octopusdeploy_project" "online_store" {
   project_group_id = octopusdeploy_project_group.retail.id
 }
 
-# A project scope freezes one project, and the environments it lists are the
-# environments the freeze covers. A scope that names no environments covers every
-# environment of the project.
+# A scope entry freezes one project, and environment_ids are the environments it
+# is frozen on. At least one environment is required: Octopus refuses a scope
+# entry that names none, and only a freeze holding no scope at all covers the
+# whole space. Octopus keeps these entries inside the freeze as a map of project
+# id to environment ids, so use one resource per project - two entries naming the
+# same freeze and project overwrite each other, and destroying either removes the
+# scope for both. The id Terraform reports is the pair joined with a colon, e.g.
+# "DeploymentFreezes-1:Projects-2"; the resource cannot be imported.
 resource "octopusdeploy_deployment_freeze_project" "online_store_freeze" {
   deploymentfreeze_id = octopusdeploy_deployment_freeze.change_freeze.id
   project_id          = octopusdeploy_project.online_store.id

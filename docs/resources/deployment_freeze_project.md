@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_deployment_freeze_project Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  
+  Adds one project scope to an existing deployment freeze: the freeze, the project it freezes and the environments to freeze on that project. Octopus keeps project scopes inside the freeze document as a map of project id to environment ids, so this resource writes one entry of that map rather than a record of its own; its id is the freeze id and the project id joined with a colon (e.g. 'DeploymentFreezes-1:Projects-2'). A freeze can hold one scope entry per project, and adding or removing an entry here leaves the freeze itself and its other entries alone. Import is not supported. Requires Octopus Server 2025.1 or later.
 ---
 
 # octopusdeploy_deployment_freeze_project (Resource)
 
-
+Adds one project scope to an existing deployment freeze: the freeze, the project it freezes and the environments to freeze on that project. Octopus keeps project scopes inside the freeze document as a map of project id to environment ids, so this resource writes one entry of that map rather than a record of its own; its id is the freeze id and the project id joined with a colon (e.g. 'DeploymentFreezes-1:Projects-2'). A freeze can hold one scope entry per project, and adding or removing an entry here leaves the freeze itself and its other entries alone. Import is not supported. Requires Octopus Server 2025.1 or later.
 
 -> Supported by Octopus Server starting from version 2025.1
 
@@ -29,8 +29,8 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# The freeze itself covers a window of time; the scope resources below decide
-# which projects and environments it covers. Octopus rejects a freeze whose end
+# The freeze itself covers a window of time; the scope resource below decides
+# which project and environments it covers. Octopus rejects a freeze whose end
 # date has already passed, so the window is written in the future.
 resource "octopusdeploy_deployment_freeze" "change_freeze" {
   name  = "Change freeze (OK to Delete)"
@@ -64,9 +64,14 @@ resource "octopusdeploy_project" "online_store" {
   project_group_id = octopusdeploy_project_group.retail.id
 }
 
-# A project scope freezes one project, and the environments it lists are the
-# environments the freeze covers. A scope that names no environments covers every
-# environment of the project.
+# A scope entry freezes one project, and environment_ids are the environments it
+# is frozen on. At least one environment is required: Octopus refuses a scope
+# entry that names none, and only a freeze holding no scope at all covers the
+# whole space. Octopus keeps these entries inside the freeze as a map of project
+# id to environment ids, so use one resource per project - two entries naming the
+# same freeze and project overwrite each other, and destroying either removes the
+# scope for both. The id Terraform reports is the pair joined with a colon, e.g.
+# "DeploymentFreezes-1:Projects-2"; the resource cannot be imported.
 resource "octopusdeploy_deployment_freeze_project" "online_store_freeze" {
   deploymentfreeze_id = octopusdeploy_deployment_freeze.change_freeze.id
   project_id          = octopusdeploy_project.online_store.id
@@ -81,12 +86,12 @@ resource "octopusdeploy_deployment_freeze_project" "online_store_freeze" {
 
 ### Required
 
-- `deploymentfreeze_id` (String) The deployment freeze ID associated with this freeze scope.
-- `project_id` (String) The project ID associated with this freeze scope.
+- `deploymentfreeze_id` (String) The deployment freeze this scope is added to, e.g. 'DeploymentFreezes-1'. The scope lives inside that freeze, so naming a different freeze here moves the scope to it, which replaces the resource.
+- `project_id` (String) The project this scope freezes, e.g. 'Projects-2'. One scope entry covers one project; use one resource per project, because two entries naming the same freeze and project write and delete the same map entry and overwrite each other. Octopus checks that the project exists but the check crosses spaces, so a project from another space is accepted with no warning. Changing this id replaces the scope.
 
 ### Optional
 
-- `environment_ids` (List of String) The environment IDs associated with this project deployment freeze scope.
+- `environment_ids` (List of String) The environments frozen on this project. At least one is required: an empty list is refused while planning, and omitting the attribute reaches Octopus, which refuses it with 'ProjectEnvironmentScope must contain the id of at least one environment for each project to freeze'. Only an entirely unscoped freeze covers every environment. Octopus checks that each id exists - an unknown one is refused with 'One or more referenced environments do not exist: ...' - but never that the project deploys to it, and the check crosses spaces, so an environment from another space is accepted. The ids come back in the order they are written.
 
 ### Read-Only
 

@@ -2233,3 +2233,50 @@ remain so. The snippet ran apply (three freezes) → empty re-plan → in-place 
 field → empty re-plan → destroy, each step confirmed through `GET /api/deploymentfreezes/{id}`; every
 fixture was deleted afterwards, leaving only two `repro-freeze-*` documents left by earlier sessions.
 
+### `octopusdeploy_deployment_freeze_project`, measured through Terraform
+
+The project scope is not a record: the resource reads the freeze, sets one key of
+`freeze.ProjectEnvironmentScope` and `PUT`s the whole document, so its Terraform id is the pair joined by a
+colon (`DeploymentFreezes-110:Projects-914`) and `Delete` only removes that key, leaving the freeze.
+
+* **A scope entry must name at least one environment.** `environment_ids = []` is refused while planning
+  (`Attribute environment_ids list must contain at least 1 elements, got: 0`), while *omitting* the
+  attribute reaches Octopus and is refused there with `ProjectEnvironmentScope must contain the id of at
+  least one environment for each project to freeze`. The published snippet claimed the opposite ("a scope
+  that names no environments covers every environment of the project") and has been corrected: only a
+  freeze holding no scope entry at all covers the whole space.
+* **Ids are existence-checked, but the check crosses spaces** (`ProjectEnvironmentsExistQuery` with
+  `CrossSpaces = true`): `Projects-999999` gives `One or more referenced projects do not exist:
+  "Projects-999999" provided for ProjectEnvironmentScope` and `Environments-999999` the matching
+  environments text, yet a project from `Spaces-273` and an environment from `Spaces-273` were both
+  accepted into a freeze of `Spaces-1`, as was the mixed pair (project in one space, environment in
+  another). Nothing checks that the project deploys to the environment - the server's own comment there is
+  `// TODO: Check if project is connect to environment, maybe?` (`DeploymentFreeze.cs:181`).
+* **Order round-trips as written** (`[1871, 1872]` written reversed came back `[1872, 1871]`), matching the
+  ordering audit's "safe — JSON document" row, so the `list` is sound here.
+* **One entry per (freeze, project) pair.** A freeze holds one key per project and several resources
+  cooperate: two scopes on one freeze coexisted and re-planned empty, and renaming the freeze left both keys
+  (`resource_deployment_freeze.go:150-151` writes back the scopes it read). Two resources naming the *same*
+  pair share one key - the later apply wins, the first configuration then carries the missing environment in
+  every plan, and destroying either clears the scope for both; the survivor re-adds it on its next apply
+  rather than dropping from state, because a missing key reads back as an empty `environment_ids`.
+* **`OwnerId` restricts the whole freeze to one project.** A freeze carrying an owner - what the UI's
+  per-project Deployment Freezes setting creates - refuses any other key with `Invalid freeze scope. When
+  creating a project freeze for project 'Projects-914', all scope definitions must reference only this
+  project. Multi-project scopes are not allowed.` No resource here sets `OwnerId`, so freezes created
+  through this provider take many scopes.
+* **The scope write never disturbs the rest of the document**, and `Description` cannot be cleared from here
+  because `deploymentfreezes.DeploymentFreeze` in go-octopusdeploy has no `Description` field at all, so the
+  `PUT` omits it and `if (command.Description is not null)` keeps whatever the instance holds (measured: a
+  description written through the API survived three scope applies).
+
+This resource had no version guard, so the `2025.1` minimum its page already advertised was unenforced; its
+`Configure` now calls `EnsureResourceCompatibilityByVersion`, as `octopusdeploy_deployment_freeze` does.
+`Import` is not implemented - `terraform import` fails with `Resource Import Not Implemented` - and there is
+no acceptance test for the type (the freeze tests are commented out), so all of the above was measured
+through the CLI: apply (6 resources) → empty re-plan → reversed `environment_ids` → empty re-plan → two
+scopes on one freeze → rename of the freeze → destroy, each step read through
+`GET /api/deploymentfreezes/{id}`, plus API-level probes for the refusals above. Every fixture was deleted;
+the only freezes left on the instance are still the two `repro-freeze-*` documents from earlier sessions.
+
+

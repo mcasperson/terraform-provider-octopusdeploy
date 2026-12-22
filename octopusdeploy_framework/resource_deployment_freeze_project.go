@@ -22,6 +22,7 @@ type deploymentFreezeProjectResource struct {
 }
 
 const description = "deployment freeze project scope"
+const deploymentFreezeProjectResourceName = "deployment_freeze_project"
 
 var _ resource.Resource = &deploymentFreezeProjectResource{}
 var _ resource.ResourceWithConfigure = &deploymentFreezeProjectResource{}
@@ -31,7 +32,7 @@ func NewDeploymentFreezeProjectResource() resource.Resource {
 }
 
 func (d *deploymentFreezeProjectResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = util.GetTypeName("deployment_freeze_project")
+	resp.TypeName = util.GetTypeName(deploymentFreezeProjectResourceName)
 }
 
 func (d *deploymentFreezeProjectResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -40,6 +41,10 @@ func (d *deploymentFreezeProjectResource) Schema(_ context.Context, _ resource.S
 
 func (d *deploymentFreezeProjectResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	d.Config = ResourceConfiguration(req, resp)
+
+	if d.Config != nil {
+		resp.Diagnostics.Append(d.Config.EnsureResourceCompatibilityByVersion(deploymentFreezeProjectResourceName, "2025.1")...)
+	}
 }
 
 func (d *deploymentFreezeProjectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
