@@ -19,7 +19,7 @@ Do not contact Octopus Deploy for support or assistance with this provider.
 
 This fork provides:
 
-* Additional resources and data sources not available in the official provider. See the [resource comparison](resource-comparison.md) for the differences in resource and data source coverage between the official provider and this fork.
+* Additional resources and data sources not available in the official provider. See the [resource comparison](guides/resource-comparison.md) for the differences in resource and data source coverage between the official provider and this fork.
 * More comprehensive and self-contained examples for each resource and data source.
 * Additional bug fixes.
 

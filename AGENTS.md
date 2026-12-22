@@ -841,6 +841,8 @@ work there. What does work:
   `FeatureToggle` is appended). Without it, `/api/gitlab/connections` answers 404.
 * `$!` after `cd …; VAR=x nohup ./Octopus.Server run … &` can be a wrapper shell's PID, not the
   server's. Find the server with `pgrep -f 'Octopus.Server run'` before stopping it by PID.
+
+
 Adding an example file is not enough for every page: the `templates/resources/*.md.tmpl`
 overrides pull their examples in themselves, and the working wiring is
 `{{ tffile (printf "%s%s%s" "examples/resources/" .Name "/resource.tf") }}`. The older
