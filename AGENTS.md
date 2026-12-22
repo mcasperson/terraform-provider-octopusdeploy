@@ -113,6 +113,8 @@ provider "octopusdeploy" {
 }
 ```
 
+Each snippet must include any dependencies (e.g. if a resource requires a project, the snippet must include a project resource).
+
 Every snippet must be validated against a running Octopus Deploy instance to ensure it is correct and works as expected.
 
 ## Building comparison document
