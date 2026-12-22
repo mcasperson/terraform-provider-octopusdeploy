@@ -73,6 +73,8 @@ Resources that are eligible for inclusion include everything except:
 * Resources that create tasks, such as creating releases or deployments, script console tasks, health checks, runbook runs etc.
 * Resources that store their configuration in Git, such as the deployment processes for projects with config-as-code enabled.
 
+Server or space wide settings are eligible for inclusion, such as SMTP settings, known ssh hosts, audit stream configuration, etc.
+
 ### Server Compatibility
 
 Enforce version/feature requirements in resource's Configure method:
