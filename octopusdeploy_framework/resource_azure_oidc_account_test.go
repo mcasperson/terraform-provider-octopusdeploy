@@ -38,7 +38,7 @@ func TestAccOctopusDeployAzureOIDCAccountBasic(t *testing.T) {
 					resource.TestCheckResourceAttr(prefix, "tenant_id", tenantID.String()),
 					resource.TestCheckResourceAttr(prefix, "subscription_id", subscriptionID.String()),
 					resource.TestCheckResourceAttr(prefix, "space_id", space.ID),
-					resource.TestCheckResourceAttr(prefix, "audience", "api://AzureADTokenExchange"),
+					resource.TestCheckResourceAttr(prefix, "audience", "api://octopus-federation-example"),
 					resource.TestCheckResourceAttr(prefix, "tenanted_deployment_participation", string(core.TenantedDeploymentModeUntenanted)),
 					resource.TestCheckResourceAttrSet(prefix, "id"),
 				),
@@ -144,11 +144,10 @@ func TestAccOctopusDeployAzureOIDCAccountImport(t *testing.T) {
 				Config: testAccAzureOIDCAccountBasic(space.ID, localName, name, description, applicationID, tenantID, subscriptionID),
 			},
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"audience"},
-				ImportStateIdFunc:       testAccAzureOIDCAccountImportStateIdFunc(resourceName),
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testAccAzureOIDCAccountImportStateIdFunc(resourceName),
 			},
 		},
 	})
@@ -162,7 +161,7 @@ func testAccAzureOIDCAccountBasic(spaceID, localName, name, description string, 
 		tenant_id       = "%s"
 		subscription_id = "%s"
 		space_id        = "%s"
-		audience        = "api://AzureADTokenExchange"
+		audience        = "api://octopus-federation-example"
 	}`, localName, name, description, applicationID.String(), tenantID.String(), subscriptionID.String(), spaceID)
 }
 

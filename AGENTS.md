@@ -933,6 +933,35 @@ claims cannot use the reserved claim name sub`, `Custom claims cannot contain th
 namespace https://octopus.com`). A tenant an account names cannot be deleted before it: `The tenant
 is used on the following accounts: …`.
 
+`octopusdeploy_azure_openid_connect` (SDK half) had three defects, measured on `2027.1.1061` and now
+fixed in `octopusdeploy/schema_azure_oidc_account.go`. `expandAzureOpenIDConnectAccount` never wrote
+`azure_environment` or `audience`, so both were planned and then ignored: a configured audience was
+answered by Octopus's own default, and `azure_environment = "AzureChinaCloud"` put
+`+ azure_environment = "AzureChinaCloud"` into every plan while `AzureEnvironment` stayed null in
+Octopus. `audience` was also Optional-only while Octopus always answers one -
+`AzureOidcAccountDetails.Audience`
+(`Octopus.Server.Extensibility.Sashimi.Azure.Accounts/AzureOidcAccountDetails.cs`) returns
+`api://AzureADTokenExchange` whenever the stored value is empty - so an account created without one
+never reached an empty plan (`- audience = "api://AzureADTokenExchange" -> null` on every plan); it is
+now Optional+Computed. The legacy SDK test that was skipped with the reason
+`audience is not set on initial creation` no longer skips and is green, with a non-default audience in
+its configuration and no `ImportStateVerifyIgnore` in the Framework import test.
+
+Rules measured for it, now carried in its schema descriptions: `AzureOidcAccountValidator` GUID-checks
+`ClientId`, `TenantId` and `SubscriptionNumber` (`Application ID should be a GUID in the format
+'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, lower-case hex accepted) and caps custom claims at ten, but
+requires the two endpoints only *conditionally* - naming an `AzureEnvironment` makes both mandatory
+(`Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`, plus
+the resource-management twin), and while Octopus holds an environment it refuses a later write that drops
+either endpoint, so the environment cannot be cleared from Terraform at all (go-octopusdeploy's
+`omitempty` drops the empty field); the environment name is stored unchecked (`AzureNotReal` and
+`azurecloud` round-trip) so only this provider rejects a misspelling, and the subject-key lists are
+checked by neither server nor client. Octopus trims the name, identifiers, audience and endpoints as it
+maps the request, names are unique per space and capped at 200, and an `AzureOidc` account holds up to ten
+`CustomClaims`, which this resource does not expose. Legacy SDK tests need `TF_ACC=1 Skip_Legacy_Tests=1
+TF_ACC_LOCAL=1 …`: unlike the Framework package, `octopusdeploy`'s `TestMain` does not set `TF_ACC`
+itself, and `internal/test.SkipCI` skips a legacy test unless `Skip_Legacy_Tests` is non-empty.
+
 `octopusdeploy_aws_elastic_container_registry` has the same pair of feed defects, measured on
 `2027.1.1061`. `package_acquisition_location_options` cannot be configured: the server's
 `AwsElasticContainerRegistryFeedDetails.PackageAcquisitionLocationOptions` is a computed override

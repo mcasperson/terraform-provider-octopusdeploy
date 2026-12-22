@@ -28,15 +28,94 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+# The environments, tenants and tenant tags an account is scoped to are named by
+# their IDs and canonical tag names, so this example creates them rather than
+# quoting IDs that already exist. Octopus checks that every environment and tenant
+# ID exists in the account's space - an unknown one is refused with 'The following
+# resources were not found: Environments-...' - and that each tenant tag names a tag
+# that exists, refused otherwise with 'Unable to find matching tag from canonical
+# tag name ...'. It also refuses to delete a tenant or a tag that an account still
+# names, so the account is destroyed before these fixtures.
+resource "octopusdeploy_environment" "example" {
+  name = "Example Azure OIDC environment (OK to Delete)"
+}
+
+resource "octopusdeploy_tag_set" "example" {
+  name   = "Example Azure OIDC Program (OK to Delete)"
+  scopes = ["Tenant"]
+  type   = "MultiSelect"
+}
+
+# tenant_tags entries are canonical tag names: 'TagSetName/TagName'.
+resource "octopusdeploy_tag" "example" {
+  color      = "#6e6e6e"
+  name       = "Beta"
+  tag_set_id = octopusdeploy_tag_set.example.id
+}
+
+resource "octopusdeploy_tenant" "example" {
+  name        = "Example Azure OIDC tenant (OK to Delete)"
+  tenant_tags = [octopusdeploy_tag.example.canonical_tag_name]
+}
+
+# The name must be unique in the space and no longer than 200 characters: a
+# duplicate is refused with 'This account name has already been used. Please choose
+# a different name.' and a longer one with 'Name is too long. Maximum length is 200
+# characters.'. Octopus trims surrounding whitespace from the name, the three GUIDs
+# and the endpoints, so write those values without any padding - a padded value is
+# stored trimmed and then disagrees with the configuration in every later plan.
+#
+# The three identifiers only have to look like GUIDs: Octopus refuses anything else
+# with 'Application ID should be a GUID in the format
+# xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.', and the matching message for the tenant and
+# subscription IDs, accepts lower-case hex, and never contacts Azure while the
+# account is saved. A wrong app registration, tenant or subscription therefore only
+# fails when a step assumes the role. Swap the values below for those of a real app
+# registration before using this snippet.
+#
+# The subject keys are unchecked as well - 'nonsense' is stored as written - and only
+# matter when Octopus mints the token.
+#
+# Octopus applies its own audience of api://AzureADTokenExchange to an account that
+# names none and always reports one, so writing an empty audience does not clear it:
+# the default comes back. The attribute may be omitted, which leaves Octopus in
+# charge of it.
+#
+# Naming an Azure environment makes Octopus require both endpoints, refusing their
+# absence with 'Active Directory Endpoint Base Uri can't be empty if an isolated
+# Azure Environment was selected' and 'Resource Management Endpoint Base Uri can't be
+# empty if an isolated Azure Environment was selected'. Octopus stores the name
+# without checking it, so only this provider rejects a misspelling, and it never
+# rejects the endpoints beyond HTTPS here - Octopus accepts plain HTTP. Dropping the
+# attribute from the configuration changes nothing: Octopus keeps the name it holds
+# and this resource cannot clear it, and while it holds one, Octopus refuses a write
+# that leaves either endpoint out, so both must stay in the configuration.
+#
+# An account scoped to tenants or tenant tags cannot be Untenanted: Octopus rewrites
+# the mode to Tenanted without reporting an error, and the configuration never
+# reaches an empty plan. Tenanted with neither tenants nor tenant tags is refused
+# with 'You must associate this item with tenants to use Tenanted deployment mode.'
+#
+# Octopus keeps up to ten custom claims on this account type - refused beyond that
+# with 'Custom claims must be 10 or fewer.' - which this resource cannot express; the
+# claims it does accept are on octopusdeploy_aws_openid_connect_account.
 resource "octopusdeploy_azure_openid_connect" "example" {
-  application_id  = "00000000-0000-0000-0000-000000000000"
-  name            = "Azure OpenID Connect Account (OK to Delete)"
-  subscription_id = "00000000-0000-0000-0000-000000000000"
-  tenant_id       = "00000000-0000-0000-0000-000000000000"
-  execution_subject_keys = ["space", "project"]
-  health_subject_keys = ["space", "target", "type"]
-  account_test_subject_keys = ["space", "type"]
-  audience = "api://AzureADTokenExchange"
+  name                              = "Example Azure OIDC account (OK to Delete)"
+  description                       = "Reaches Azure without storing a secret (OK to Delete)"
+  application_id                    = "3e2b1c9a-77d4-4f0a-9d2e-6a4b1c0f5e11"
+  subscription_id                   = "a5c0e7d2-2b98-4f47-98b0-3f6d9e2b7c50"
+  tenant_id                         = "b1f4d67a-3c58-4e1d-9a06-72c8e4b91d3f"
+  audience                          = "api://AzureADTokenExchange"
+  azure_environment                 = "AzureCloud"
+  authentication_endpoint           = "https://login.microsoftonline.com/"
+  resource_manager_endpoint         = "https://management.azure.com/"
+  account_test_subject_keys         = ["space", "type"]
+  execution_subject_keys            = ["space", "project"]
+  health_subject_keys               = ["space", "target", "type"]
+  environments                      = [octopusdeploy_environment.example.id]
+  tenants                           = [octopusdeploy_tenant.example.id]
+  tenant_tags                       = [octopusdeploy_tag.example.canonical_tag_name]
+  tenanted_deployment_participation = "TenantedOrUntenanted"
 }
 ```
 
@@ -45,26 +124,26 @@ resource "octopusdeploy_azure_openid_connect" "example" {
 
 ### Required
 
-- `application_id` (String) The application ID of this resource.
-- `name` (String) The name of this resource.
-- `subscription_id` (String) The subscription ID of this resource.
-- `tenant_id` (String) The tenant ID of this resource.
+- `application_id` (String) The application (client) ID of the app registration that Octopus federates with. Octopus requires a GUID and refuses anything else with `Application ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, and trims the value as it maps the request.
+- `name` (String) The name of this Azure OpenID Connect account. Octopus requires it to be unique within the space, refusing a duplicate with `This account name has already been used. Please choose a different name.`, and no longer than 200 characters, refusing a longer one with `Name is too long. Maximum length is 200 characters.` It trims surrounding whitespace, so a padded name is stored trimmed and the configuration never plans empty.
+- `subscription_id` (String) The subscription ID of this resource. Octopus requires a GUID and refuses anything else with `Subscription ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, and trims the value as it maps the request.
+- `tenant_id` (String) The tenant ID of this resource. Octopus requires a GUID and refuses anything else with `Tenant ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, and trims the value as it maps the request.
 
 ### Optional
 
-- `account_test_subject_keys` (List of String) Keys to include in an account test. Valid options are: `space`, `account`, `type`
-- `audience` (String) Federated credentials audience, this value is used to establish a connection between external workload identities and Microsoft Entra ID.
-- `authentication_endpoint` (String) The authentication endpoint URI for this resource.
-- `azure_environment` (String) The Azure environment associated with this resource. Valid Azure environments are `AzureCloud`, `AzureChinaCloud`, `AzureGermanCloud`, or `AzureUSGovernment`.
+- `account_test_subject_keys` (List of String) Keys to include in an account test. Valid options are: `space`, `account`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted.
+- `audience` (String) Federated credentials audience, this value is used to establish a connection between external workload identities and Microsoft Entra ID. Octopus defaults it to `api://AzureADTokenExchange` when the account names none and always reports a value, so writing an empty string does not clear it - the default comes back.
+- `authentication_endpoint` (String) The authentication endpoint URI for this resource. Octopus requires it whenever an Azure environment is named, refusing its absence with `Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`. It trims the value and accepts any URI, while this provider insists on HTTPS. While the account holds an Azure environment, Octopus also refuses a write that leaves either endpoint out, so both have to stay in the configuration.
+- `azure_environment` (String) The Azure environment associated with this resource. Valid Azure environments are `AzureCloud`, `AzureChinaCloud`, `AzureGermanCloud`, or `AzureUSGovernment`. Naming one makes Octopus require both `authentication_endpoint` and `resource_manager_endpoint`, and contributes `Octopus.Action.Azure.Environment` to deployments; Octopus checks the name against no list of its own, so only this provider rejects a misspelling. Removing it from the configuration changes nothing - Octopus keeps the stored name, which this resource cannot clear - and while it holds one, Octopus refuses a write that names either endpoint as empty.
 - `description` (String) The description of this Azure OpenID Connect account.
 - `environments` (List of String) A list of environment IDs associated with this resource.
-- `execution_subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `environment`, `project`, `tenant`, `runbook`, `account`, `type`
-- `health_subject_keys` (List of String) Keys to include in a health check. Valid options are `space`, `account`, `target`, `type`
+- `execution_subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `environment`, `project`, `tenant`, `runbook`, `account`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted.
+- `health_subject_keys` (List of String) Keys to include in a health check. Valid options are `space`, `account`, `target`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted.
 - `id` (String) The unique ID for this resource.
-- `resource_manager_endpoint` (String) The resource manager endpoint URI for this resource.
+- `resource_manager_endpoint` (String) The resource manager endpoint URI for this resource. Octopus requires it whenever an Azure environment is named, refusing its absence with `Resource Management Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`. It trims the value and accepts any URI, while this provider insists on HTTPS. While the account holds an Azure environment, Octopus also refuses a write that leaves either endpoint out, so both have to stay in the configuration.
 - `space_id` (String) The space ID associated with this resource.
 - `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
+- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. An account scoped to tenants or tenant tags cannot be `Untenanted`: Octopus rewrites the mode to `Tenanted` without reporting an error, so such a configuration never reaches an empty plan. `Tenanted` with neither tenants nor tenant tags is refused with `You must associate this item with tenants to use Tenanted deployment mode.`
 - `tenants` (List of String) A list of tenant IDs associated with this resource.
 
 ## Import
@@ -74,5 +153,14 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# The import ID is the account's own ID, and the account is looked for in the space
+# the provider is configured for, so an account held in another space cannot be
+# imported from here.
+#
+# Import reads back everything Octopus reports about the account: the three GUIDs,
+# the audience - which Octopus defaults to api://AzureADTokenExchange for an account
+# that names none, and always reports - the Azure environment and both endpoints, the
+# subject keys, and the environment, tenant and tenant-tag scope. A configuration
+# that names the same values plans empty straight after the import.
 terraform import [options] octopusdeploy_azure_openid_connect.<name> <account-id>
 ```
