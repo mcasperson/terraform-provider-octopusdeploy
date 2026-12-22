@@ -15,7 +15,18 @@ func resourceAzureCloudServiceDeploymentTarget() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceAzureCloudServiceDeploymentTargetCreate,
 		DeleteContext: resourceAzureCloudServiceDeploymentTargetDelete,
-		Description:   "This resource manages Azure cloud service deployment targets in Octopus Deploy.",
+		Description: "This resource manages Azure cloud service deployment targets in Octopus Deploy.\n" +
+			"\n" +
+			"Octopus Deploy has retired Azure cloud service deployment targets. A current server no longer registers " +
+			"the `AzureCloudService` endpoint type and refuses the create outright; measured on 2027.1.1061, which " +
+			"answers ``Unable to determine type to deserialize. CommunicationStyle `AzureCloudService` does not map " +
+			"to a known type. Valid values: AwsEcsCluster, Kubernetes, AzureServiceFabricCluster, AzureWebApp, None, " +
+			"KubernetesTentacle, TentaclePassive, OfflineDrop, TentacleActive, Ssh, StepPackage``. Nothing re-enables " +
+			"the type: the `azure_cloud_service_legacy_mode` field of `octopusdeploy_deprecations_configuration` is " +
+			"absent where the deprecations configuration feature is off (the API answers 404) and no server code reads " +
+			"it when building the endpoint registry, so this resource works only against a server that still supports " +
+			"the type. The Azure target types a current server accepts are `AzureWebApp`, " +
+			"`AzureServiceFabricCluster` and `AwsEcsCluster`.",
 		Importer:      getImporter(),
 		ReadContext:   resourceAzureCloudServiceDeploymentTargetRead,
 		Schema:        getAzureCloudServiceDeploymentTargetSchema(),

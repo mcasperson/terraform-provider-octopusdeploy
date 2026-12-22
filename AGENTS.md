@@ -810,8 +810,18 @@ paginates at 10, so sweep debris with `?take=500`.
 Server limits, all measured, that are not snippet defects - these are why a few snippets
 can only be validated with `terraform plan`:
 
-- `octopusdeploy_azure_cloud_service_deployment_target` cannot be created at all:
-  `CommunicationStyle 'AzureCloudService' does not map to a known type`.
+- `octopusdeploy_azure_cloud_service_deployment_target` cannot be created at all: the
+  server no longer registers the endpoint type, so the create is refused before any
+  other validation - ``Unable to determine type to deserialize. CommunicationStyle
+  `AzureCloudService` does not map to a known type. Valid values: AwsEcsCluster,
+  Kubernetes, AzureServiceFabricCluster, AzureWebApp, None, KubernetesTentacle,
+  TentaclePassive, OfflineDrop, TentacleActive, Ssh, StepPackage`` (2027.1.1061).
+  Azure Cloud Service targets have been retired: no `IDeploymentTargetTypeProvider` and
+  no `EndpointResource` subclass exist for them, and nothing reads the
+  `AzureCloudServiceLegacyMode` flag of the deprecations configuration, which is itself
+  404 unless `DeprecationsConfigurationFeatureToggle` is on. Only the Azure *account*
+  half survives - the `CloudService` folder of the Sashimi Azure plugin still registers
+  `AzureSubscriptionTypeProvider`.
 - `octopusdeploy_dynamic_worker_pool`: every `worker_type` is rejected with
   `The worker image specified does not exist`, because `GET /api/workertoolslatestimages`
   has no egress and `GET /api/{space}/workerpools/dynamicworkertypes` returns

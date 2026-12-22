@@ -85,38 +85,45 @@ func getAzureCloudServiceDeploymentTargetSchema() map[string]*schema.Schema {
 	azureCloudServiceDeploymentTargetSchema := getDeploymentTargetSchema()
 
 	azureCloudServiceDeploymentTargetSchema["account_id"] = &schema.Schema{
-		Required: true,
-		Type:     schema.TypeString,
+		Description: "The ID of the Azure account that Octopus uses to access the cloud service.",
+		Required:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureCloudServiceDeploymentTargetSchema["cloud_service_name"] = &schema.Schema{
-		Required: true,
-		Type:     schema.TypeString,
+		Description: "The name of the Azure cloud service this target deploys to.",
+		Required:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureCloudServiceDeploymentTargetSchema["default_worker_pool_id"] = &schema.Schema{
-		Optional: true,
-		Type:     schema.TypeString,
+		Description: "The ID of the worker pool that runs steps against this target.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureCloudServiceDeploymentTargetSchema["slot"] = &schema.Schema{
-		Optional: true,
-		Type:     schema.TypeString,
+		Description: "The name of the cloud service deployment slot to deploy to.",
+		Optional:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureCloudServiceDeploymentTargetSchema["storage_account_name"] = &schema.Schema{
-		Required: true,
-		Type:     schema.TypeString,
+		Description: "The name of the Azure storage account that holds the cloud service deployment.",
+		Required:    true,
+		Type:        schema.TypeString,
 	}
 
 	azureCloudServiceDeploymentTargetSchema["swap_if_possible"] = &schema.Schema{
-		Optional: true,
-		Type:     schema.TypeBool,
+		Description: "Whether the deployment may be swapped between slots.",
+		Optional:    true,
+		Type:        schema.TypeBool,
 	}
 
 	azureCloudServiceDeploymentTargetSchema["use_current_instance_count"] = &schema.Schema{
-		Optional: true,
-		Type:     schema.TypeBool,
+		Description: "Whether the instance count the deployment already has is retained.",
+		Optional:    true,
+		Type:        schema.TypeBool,
 	}
 
 	return azureCloudServiceDeploymentTargetSchema
