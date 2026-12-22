@@ -51,8 +51,8 @@ The `main.go` combines both providers using `tf6muxserver`, allowing gradual mig
 - `docs/` - Auto-generated documentation (run `make docs`)
 - `examples/` - Terraform example configurations
 - `templates/` - Documentation templates for tfplugindocs
-  - `guides/resource-comparison.md.tmpl` - Resource / data source coverage comparison,
-    published as a guide
+  - `resource-comparison.md.tmpl` - Resource / data source coverage comparison, rendered to
+    `docs/resource-comparison.md` and linked from `index.md.tmpl`
 
 ### Creating New Resources
 
@@ -115,9 +115,12 @@ provider "octopusdeploy" {
 
 ## Building comparison document
 
-Update the `templates/guides/resource-comparison.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
+Update the `templates/resource-comparison.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
 
-`make docs` renders it to `docs/guides/resource-comparison.md`, which the registry shows as a guide.
+`make docs` renders it to `docs/resource-comparison.md`: tfplugindocs renders any top-level template
+other than `index.md.tmpl` and the reserved names below as a plain document. The Terraform Registry
+only publishes `docs/index.md` and the recognised subdirectories (`guides/`, `resources/`,
+`data-sources/`, ...), so this page is visible on GitHub but not on the registry.
 It is a Go template, so any literal `{{` in it must be escaped.
 
 Do not name it `templates/resources.md.tmpl`: tfplugindocs reserves that name as the fallback
