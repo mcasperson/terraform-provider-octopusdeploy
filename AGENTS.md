@@ -2080,3 +2080,84 @@ apply → empty re-plan → destroy against the seeded entries, and the space mo
 empty re-plan afterwards. Fixtures removed afterwards: both library rows deleted from the database
 (`TotalResults` back to 0), every installed step template deleted, the probe space deleted
 (`GET /api/spaces/Spaces-371` → 404). Regenerating docs changed only the two community step template pages.
+
+## Dashboard configuration: one document per space per user, and which filters Octopus prunes
+
+Notes from validating `octopusdeploy_dashboard_configuration` (and its data source) against
+`2027.1.1061` on `http://localhost:8081`. `GET /api/{space}/dashboardconfiguration` and `PUT` to the same
+path are the only routes, and the document is addressed by its space: the `DashboardConfigurations-N` id
+Octopus allocates is never reported anywhere a client can read it from, so the resource's `id` and its
+import id are the space id - `terraform import octopusdeploy_dashboard_configuration.<name> Spaces-378`
+plans empty.
+
+**It belongs to a user, not to the space.** Octopus keeps one configuration per space for each user who
+filters that space's project dashboard, so this resource and data source only ever see the dashboard of
+the principal the provider authenticates as. There is no second row to compare against and no way to read
+another user's filters.
+
+**A write replaces every filter, and an omission is a clear.** `PUT` names whole lists, so a filter left
+out of the configuration is emptied in Octopus as well - measured through Terraform: dropping
+`included_project_group_ids` and `included_environment_ids` left both `[]` in the document while the tag
+filter survived. `HideInactiveProjects` is the one exception: a write naming no value for it leaves
+whatever the space holds (a write naming only `ProjectLimit` kept `HideInactiveProjects: true`), which is
+why the schema gives it a default and always sends one. A space that has never been filtered answers the
+defaults - no filters, `ProjectLimit: null`, `HideInactiveProjects: false` - rather than a 404, so `Read`
+cannot tell "unfiltered" from "just cleared".
+
+**Octopus validates the tags and no IDs at all.** `IncludedProjectGroupIds`, `IncludedProjectIds`,
+`IncludedEnvironmentIds` and `IncludedTenantIds` are stored verbatim, so `Environments-999999` and
+`ProjectGroups-999999` both store and the dashboard simply ignores them; an id from another space behaves
+the same way, because the filter is a string in a document and never a lookup. Tag filters are resolved,
+with two refusal texts: `'Tags-1' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for
+example 'Region/APAC').` for anything not shaped like a canonical name, and ``Unable to find matching tag
+from canonical tag name `pa-tagset/nobody` `` - the same message - for a well-formed name the space does
+not hold, which includes a tag addressed by its own id (`TagSets-640/Tags-359`). The lookup ignores
+casing but Octopus answers the tag set's spelling (`PA-TAGSET/apac` stored as `pa-tagset/APAC`), and it
+does **not** check the scope of the tag: a Project tag named in `included_environment_tags` is accepted
+and the dashboard then matches nothing. Repeats are collapsed server-side (`ProjectGroups-992` three
+times came back once), so the schema's `listvalidator.UniqueValues` is a provider-side guard rather than
+a mirror of a server refusal - and it has to be, since Terraform cannot report a duplicate as applied.
+
+**Only three of the five filters follow their entity's deletion.** Deleting an environment, a tenant or a
+tag removes it from `IncludedEnvironmentIds`, `IncludedTenantIds` and the tag filters; deleting a project
+or a project group leaves its id sitting in the configuration pointing at nothing. Measured through the
+API (write five filters, delete all five fixtures, read back: `['ProjectGroups-993']` and `['Projects-908']`
+kept, everything else pruned) and through Terraform, which is the part that bites: delete a
+Terraform-managed environment out of band and the next plan reports the environment as deleted *and*
+shows `~ included_environment_ids` on the dashboard configuration, while a dangling project group filter
+is invisible because it still matches the state. The debris this leaves was already on the instance: the
+default space's configuration was filtering on `ProjectGroups-795`, a group that no longer exists, from an
+earlier validation of this snippet. Since `Delete` cannot remove the document - Octopus has nothing that
+removes it - that debris has to be cleared with an explicit `PUT` naming empty lists, which is worth doing
+after validating this resource: a filtered default space makes every later manual look at that instance's
+dashboard wrong.
+
+**`project_limit` is unbounded and literal.** `0` and `-3` both store, leaving the dashboard with nothing
+to show; leaving the attribute out sends `ProjectLimit: null`, which is no limit.
+
+Destroying the resource leaves the document and its last-written filters in place, which
+`testAccCheckDashboardConfigurationRetained` asserts. In practice the filters often end up empty anyway,
+because the fixtures are destroyed in the same run and Octopus prunes the environment, tenant and tag
+filters as they go - the project and project group filters are the ones that survive, and the in-place
+update in the validation round had already emptied those two.
+
+Validation: the snippet ran apply (five resources) → empty re-plan → in-place update → empty re-plan →
+`state rm` and `terraform import … <space>` planning empty → destroy, in a throwaway space created with
+`TaskQueueStopped: true` and deleted afterwards; note the create response and every read spell the field
+`TaskQueueStopped`, not `IsTaskQueueStopped`. `TestAccDashboardConfigurationFilters`, `…Defaults`,
+`…ClearsFilters`, `…ChangesSpace` and `…ValidatesFilters` are green, as are
+`TestAccDataSourceDashboardConfiguration`, `…WithoutConfiguration` and the four unit tests. All five
+acceptance tests in one `go test` invocation hit the instance burst limit (`Rate limit exceeded`) inside
+`NewTestSpace`, and two spaces were left behind by the failed cleanups (deleted afterwards); run them
+singly or in pairs.
+
+The **data source snippet was broken as published**: it named `space_id = "Spaces-2"`, and a space the
+instance does not have has no dashboard configuration either, so the read died with `Octopus API error:
+Resource is not found or it doesn't exist in the current space context.` It now creates the space it
+reads (`octopusdeploy_space` with `is_task_queue_stopped = true` and
+`space_managers_team_members = ["Users-1"]`, a space cannot be created without managers: `Please select
+either teams and/or users as managers of this space.`), and that version applied, re-planned empty and
+destroyed with the space confirmed gone. Related oddity: `GET /api/Spaces-2` answers a space document for
+a space that does not exist while `GET /api/Spaces-2/dashboardconfiguration` is a 404, so the existence
+of a space cannot be probed from that pair.
+

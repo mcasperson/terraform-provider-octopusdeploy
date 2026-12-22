@@ -69,49 +69,49 @@ func (s DashboardConfigurationSchema) GetResourceSchema() resourceSchema.Schema 
 				},
 			},
 			"included_environment_ids": util.ResourceList(types.StringType).
-				Description("The environments the dashboard shows, as a list of environment IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. An empty list shows every environment.").
+				Description("The environments the dashboard shows, as a list of environment IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. It checks none of these IDs against the environments it holds, so an ID it does not have is stored and ignored by the dashboard, and an environment that is deleted later is removed from this filter here - which is not what Octopus does with a project or project group filter. An empty list shows every environment.").
 				Optional().
 				Computed().
 				DefaultEmpty().
 				Validators(listvalidator.UniqueValues()).
 				Build(),
 			"included_environment_tags": util.ResourceList(types.StringType).
-				Description("The environments the dashboard shows, as a list of canonical environment tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. An empty list filters the dashboard by no environment tag.").
+				Description("The environments the dashboard shows, as a list of canonical environment tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so a project tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no environment tag.").
 				Optional().
 				Computed().
 				DefaultEmpty().
 				Validators(listvalidator.UniqueValues()).
 				Build(),
 			"included_project_group_ids": util.ResourceList(types.StringType).
-				Description("The project groups the dashboard shows, as a list of project group IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. An empty list shows every project group.").
+				Description("The project groups the dashboard shows, as a list of project group IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. It checks none of these IDs against the groups it holds, so an ID it does not have is stored and ignored by the dashboard, and a group that is deleted later keeps its ID here - which is not what Octopus does with an environment or tenant filter. An empty list shows every project group.").
 				Optional().
 				Computed().
 				DefaultEmpty().
 				Validators(listvalidator.UniqueValues()).
 				Build(),
 			"included_project_ids": util.ResourceList(types.StringType).
-				Description("The projects the dashboard shows, as a list of project IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it. An empty list shows every project.").
+				Description("The projects the dashboard shows, as a list of project IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it, as is the ID of a project that is deleted later, where an environment or tenant ID is dropped from its filter. An empty list shows every project.").
 				Optional().
 				Computed().
 				DefaultEmpty().
 				Validators(listvalidator.UniqueValues()).
 				Build(),
 			"included_project_tags": util.ResourceList(types.StringType).
-				Description("The projects the dashboard shows, as a list of canonical project tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. An empty list filters the dashboard by no project tag.").
+				Description("The projects the dashboard shows, as a list of canonical project tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so an environment or tenant tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no project tag.").
 				Optional().
 				Computed().
 				DefaultEmpty().
 				Validators(listvalidator.UniqueValues()).
 				Build(),
 			"included_tenant_ids": util.ResourceList(types.StringType).
-				Description("The tenants the dashboard shows, as a list of tenant IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it. An empty list shows every tenant.").
+				Description("The tenants the dashboard shows, as a list of tenant IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it, while a tenant that is deleted later is removed from this filter, where a project or project group ID is left behind. An empty list shows every tenant.").
 				Optional().
 				Computed().
 				DefaultEmpty().
 				Validators(listvalidator.UniqueValues()).
 				Build(),
 			"included_tenant_tags": util.ResourceList(types.StringType).
-				Description("The tenants the dashboard shows, as a list of canonical tenant tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. An empty list filters the dashboard by no tenant tag.").
+				Description("The tenants the dashboard shows, as a list of canonical tenant tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so a project or environment tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no tenant tag.").
 				Optional().
 				Computed().
 				DefaultEmpty().

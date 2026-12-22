@@ -39,11 +39,20 @@ output "current_project_limit" {
   value = data.octopusdeploy_dashboard_configuration.current.project_limit
 }
 
-# A space of its own. A space that has never been filtered has no configuration
-# of its own either, and is reported with the defaults Octopus applies to it: no
-# filters, no limit, and inactive projects shown.
+# A space of its own, so that this names a dashboard that has never been
+# filtered. Such a space has no configuration of its own either, and Octopus
+# reports it with the defaults it applies to it: no filters, no limit, and
+# inactive projects shown. The task queue is stopped so that the space can be
+# deleted again whatever its scheduled jobs have queued for it, and a space
+# cannot be created at all without someone to manage it.
+resource "octopusdeploy_space" "production" {
+  name                        = "Example production space"
+  is_task_queue_stopped       = true
+  space_managers_team_members = ["Users-1"]
+}
+
 data "octopusdeploy_dashboard_configuration" "production" {
-  space_id = "Spaces-2"
+  space_id = octopusdeploy_space.production.id
 }
 
 output "production_dashboard_filters" {
