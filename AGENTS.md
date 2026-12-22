@@ -1023,6 +1023,17 @@ How Octopus behaves, all measured on the source-built server, and what the engin
   configuration naming a blank entry ends with `Provider produced inconsistent result after apply …
   element 1 has vanished`. Such a field is declared `NoBlankItems` and the engine rejects a blank
   element while planning.
+* **Some lists come back rewritten.** `authorization-server` lower-cases the ASCII letters of
+  `AllowedRedirectUriIdnHosts` as it saves them (`AllowedRedirectUriIdnHost.Validate` lower-cases
+  before checking that the host is in canonical IDNA form), so a configuration naming
+  `["Tools.Example.com"]` ends with `Provider produced inconsistent result after apply …
+  .allowed_redirect_uri_idn_hosts[0]: was cty.StringVal("Tools.Example.com"), but now
+  cty.StringVal("tools.example.com")`. Such a field is declared `LowercaseItems` and the engine
+  rejects that element while planning. What the same validator rejects for any other reason does come
+  back as an API error naming the entry, which is actionable: a scheme, port, path, wildcard, space,
+  trailing dot or over-long host, an IP address, a host the list already holds (compared
+  case-insensitively), `localhost` itself, and a domain with non-ASCII letters, for which Octopus
+  names the punycode form it wants.
 * **Connection lists carry server-assigned Ids.** ServiceNow, Jira Service Management and Azure DevOps
   connections have an `Id` Octopus uses to match them, and each holds secrets. The engine matches
   configured items to stored ones by a `Key` field (`connection_name`, or `base_url` for Azure DevOps),

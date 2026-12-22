@@ -541,6 +541,24 @@ func TestAccAuthorizationServerConfiguration(t *testing.T) {
 	})
 }
 
+// Octopus lower-cases the hosts as it saves them, so an upper-case entry would
+// come back differently from the configuration and core would reject the apply.
+func TestAccAuthorizationServerConfigurationRejectsUppercaseHost(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_authorization_server_configuration" "test" {
+  allowed_redirect_uri_idn_hosts = ["tools.example.com", "Tools.Example.com"]
+}`,
+				ExpectError: regexp.MustCompile(`allowed_redirect_uri_idn_hosts\[1\] must be written in lower case`),
+			},
+		},
+	})
+}
+
 func TestAccJiraIntegrationConfiguration(t *testing.T) {
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "jira_integration_configuration",

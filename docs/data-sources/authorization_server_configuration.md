@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_authorization_server_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in.
+  Reads the authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled.
 ---
 
 # octopusdeploy_authorization_server_configuration (Data Source)
 
-Reads the authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in.
+Reads the authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with `Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled.`
 
 ## Example Usage
 
@@ -40,7 +40,7 @@ output "authorization_server_configuration" {
 
 ### Read-Only
 
-- `allow_loopback_redirect_uris` (Boolean) Whether OAuth clients may redirect back to localhost, such as desktop tools and IDE extensions.
-- `allowed_redirect_uri_idn_hosts` (List of String) The exact hosts OAuth clients may redirect to when the allowlist is enforced, in ASCII form. Each entry matches only that host, not its subdomains. Enter internationalised domains in punycode, for example xn--bcher-kva.example.
+- `allow_loopback_redirect_uris` (Boolean) Whether OAuth clients may redirect back to localhost, such as desktop tools and IDE extensions. On by default, and applied whether or not the allowlist is enforced. Only `localhost`, a 127.0.0.0/8 address and `::1` count as localhost: Octopus refuses a redirect to a spelling that merely reaches the machine, such as `http://127.1/` or `app.localhost`, whatever these settings say.
+- `allowed_redirect_uri_idn_hosts` (List of String) The exact hosts OAuth clients may redirect to when the allowlist is enforced, in ASCII form. Each entry matches only that host, not its subdomains. Enter internationalised domains in punycode, for example xn--bcher-kva.example. Keep the list lower case: Octopus lower-cases what it saves, so an upper-case entry would leave the configuration disagreeing with the settings. Octopus rejects anything that is not a bare lower-case host name, naming the entry it disliked: `'…': not a valid host name. Enter the host name only, without spaces, wildcards, a scheme, port, path or trailing dot.` for a scheme, port, path, wildcard, space, trailing dot or a host over 253 characters, `'…': IP addresses are not supported, enter a host name.` for an address, `'…': already in the list.` for a host the list already holds, `'…': loopback hosts are controlled by the localhost setting, not the allowlist.` for `localhost` itself, and `enter the ASCII form '…' instead.` for a domain written with non-ASCII letters. On a new instance Octopus seeds the list with `claude.ai`, `chatgpt.com`, `vscode.dev`, `grok.com`, `console.x.ai` and `www.cursor.com`; the provider writes the list whole, so a configuration naming fewer hosts removes the rest, and `[]` empties the list.
 - `id` (String) The ID of the settings, which is always `authorization-server`.
-- `is_redirect_uri_allowlist_enabled` (Boolean) Whether OAuth clients may only redirect to hosts on the allowlist. Localhost redirects are controlled separately.
+- `is_redirect_uri_allowlist_enabled` (Boolean) Whether OAuth clients may only redirect to hosts on the allowlist. Localhost redirects are controlled separately. On by default. While this is off, Octopus allows any redirect that is not to localhost, and `allowed_redirect_uri_idn_hosts` is not consulted at all.
