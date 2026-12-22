@@ -2,7 +2,9 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/certificates"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -136,10 +138,27 @@ func replaceCertificate(client newclient.Client, spaceID string, certificateID s
 		spaceID = client.GetSpaceID()
 	}
 
-	replacement := certificates.NewReplacementCertificate(plan.CertificateData.ValueString(), plan.Password.ValueString())
+	replacement := certificates.NewReplacementCertificate(replaceableCertificateData(plan.CertificateData.ValueString()), plan.Password.ValueString())
 	path := fmt.Sprintf("/api/%s/certificates/%s/replace", spaceID, certificateID)
 	_, err := newclient.Post[certificates.CertificateResource](client.HttpSession(), path, replacement)
 	return err
+}
+
+// replaceableCertificateData puts the certificate data into the form Octopus's
+// replace endpoint accepts. The create endpoint base64-encodes PEM text for the
+// client (CertificateInputParser.GetCertificateData), the replace endpoint parses
+// what it is given straight from base64, so a PEM bundle has to be encoded here or
+// the replace fails with "Could not parse certificate data. Possible causes: ...
+// Error: Unable to parse certificate '<name>' (id: <id>): The input is not a valid
+// Base-64 string as it contains a non-base 64 character, more than two padding
+// characters, or an illegal character among the padding characters."
+func replaceableCertificateData(certificateData string) string {
+	compact := strings.Join(strings.Fields(certificateData), "")
+	if _, err := base64.StdEncoding.DecodeString(compact); err == nil {
+		return compact
+	}
+
+	return base64.StdEncoding.EncodeToString([]byte(certificateData))
 }
 
 func expandCertificate(ctx context.Context, model schemas.CertificateModel) *certificates.CertificateResource {
@@ -172,7 +191,7 @@ func expandCertificate(ctx context.Context, model schemas.CertificateModel) *cer
 	certificate.SubjectDistinguishedName = model.SubjectDistinguishedName.ValueString()
 	certificate.SubjectOrganization = model.SubjectOrganization.ValueString()
 	certificate.TenantedDeploymentMode = core.TenantedDeploymentMode(model.TenantedDeploymentMode.ValueString())
-	certificate.TenantIDs = expandStringList(model.TenantIDs)
+	certificate.TenantIDs = expandStringSet(model.TenantIDs)
 	certificate.TenantTags = expandStringList(model.TenantTags)
 	certificate.Thumbprint = model.Thumbprint.ValueString()
 	certificate.Version = int(model.Version.ValueInt64())
@@ -185,6 +204,7 @@ func flattenCertificate(ctx context.Context, certificate *certificates.Certifica
 	model.Archived = types.StringValue(certificate.Archived)
 	model.CertificateDataFormat = types.StringValue(certificate.CertificateDataFormat)
 	model.EnvironmentIDs = flattenStringSet(certificate.EnvironmentIDs, model.EnvironmentIDs)
+	model.Name = types.StringValue(certificate.Name)
 	model.HasPrivateKey = types.BoolValue(certificate.HasPrivateKey)
 	model.IsExpired = types.BoolValue(certificate.IsExpired)
 	model.IssuerCommonName = types.StringValue(certificate.IssuerCommonName)
@@ -203,7 +223,7 @@ func flattenCertificate(ctx context.Context, certificate *certificates.Certifica
 	model.SubjectDistinguishedName = types.StringValue(certificate.SubjectDistinguishedName)
 	model.SubjectOrganization = types.StringValue(certificate.SubjectOrganization)
 	model.TenantedDeploymentMode = types.StringValue(string(certificate.TenantedDeploymentMode))
-	model.TenantIDs = flattenStringList(certificate.TenantIDs, model.TenantIDs)
+	model.TenantIDs = flattenStringSet(certificate.TenantIDs, model.TenantIDs)
 	model.TenantTags = flattenStringList(certificate.TenantTags, model.TenantTags)
 	model.Thumbprint = types.StringValue(certificate.Thumbprint)
 	model.Version = types.Int64Value(int64(certificate.Version))

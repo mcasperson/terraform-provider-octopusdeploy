@@ -289,7 +289,7 @@ So the only sound model for a collection whose backend order is unspecified is a
 | `tenant_projects` (`octopusdeploy_tenant_project`) | `environment_ids` | **at risk** — relational |
 | `feature_flag` | `tags`, `tenant_ids`, `values`, plus the containers `environments`, `phases`, `rules`, `conditions`, `triggers` | **at risk** — relational |
 | `amazon_web_services_account`, `azure_subscription_account`, `gcp_openid_connect_account`, `generic_oidc_account`, `username_password_account` | `environments`, `tenants`, `tenant_tags`, `*_subject_keys` | safe — JSON document |
-| `certificate`, `platform_hub_certificate` | `subject_alternative_names`, `tenants`, `tenant_tags` | safe — JSON document |
+| `certificate`, `platform_hub_certificate` | `subject_alternative_names`, `tenants`, `tenant_tags` | **partly at risk** — `tenants` (and `environments`) come back in an order of Octopus's own however they are written, measured on `2027.1.1061`; `tenant_tags` and `subject_alternative_names` round-trip as written. See "Certificate replacement, the archive Octopus keeps, and what the replace endpoint accepts" |
 | `insights_report` | `channel_ids`, `environment_ids`, `environment_groups`, `project_group_ids`, `project_ids`, `tenant_ids`, `tenant_tags` | safe — JSON document |
 | `dashboard_configuration` | `included_environment_ids`, `included_environment_tags`, `included_project_group_ids`, `included_project_ids`, `included_project_tags`, `included_tenant_ids`, `included_tenant_tags` | safe — JSON document (measured) |
 | `deployment_freeze`, `project_deployment_freeze`, `deployment_freeze_project` | `days_of_week`, `environment_ids` | safe — JSON document |
@@ -308,7 +308,9 @@ So the only sound model for a collection whose backend order is unspecified is a
 | `process_steps_order`, `process_child_steps_order` | `steps`, `children` | safe — ordering is the purpose of the resource |
 
 Already sets (not listed above): `argocd_gateway.environment_ids`/`.tenant_ids` (converted in this
-session), `process_step`/`process_child_step` and their templated variants (`environments`,
+session), `certificate.tenants` (converted after the audit, on measurement rather than on the EF
+mapping - `certificate.environments` already came from the shared set helper),
+`process_step`/`process_child_step` and their templated variants (`environments`,
 `excluded_environments`, `channels`, `tenant_tags`), `project.included_library_variable_sets`/
 `.project_tags`/`.protected_branches`, `channel.tenant_tags`, `environment.environment_tags`,
 `space.space_managers_teams`/`_members`, `tenant.tenant_tags`, `team.users`/`.user_role`,
@@ -475,6 +477,14 @@ resource file, one docs page.
 `values`). The containers of a feature flag - `environments`, `phases`, `rules`, `conditions`,
 `triggers` - stay lists on purpose: phase order decides the order the rollout runs in, and the provider
 already carries the phase identifiers through state (`assignFeatureFlagPhaseIDs`).
+
+`octopusdeploy_certificate.tenants` was converted the same way while validating that resource's snippet,
+and it is the one conversion driven by measurement rather than by the EF mapping: the audit had classed
+the certificate as "safe - JSON document", yet a `PUT` writing `EnvironmentIds: [B, A]` and
+`TenantIds: [T2, T1]` was answered `[A, B]` and `[T1, T2]` - by number, lowest first - on every read,
+while the same response echoed `TenantTags` exactly as written. `environments` already came from the
+shared set helper, so only `tenants` moved. The measurements are in
+"Certificate replacement, the archive Octopus keeps, and what the replace endpoint accepts".
 
 Data sources were left as lists. They have no configuration to disagree with and their output is read
 positionally, so the nested object types are split per shape: `ApprovalRuleObjectType` keeps
@@ -1717,3 +1727,100 @@ limits into the human and unauthenticated policies and destroy does not undo the
 then read the `Octopus-RateLimit-Policy` header to confirm the enforcement cache caught up. A restore
 that only writes the rows back through SQL leaves the cache serving the old limits until some later
 policy change rotates the key.
+
+## Certificate replacement, the archive Octopus keeps, and what the replace endpoint accepts
+
+Notes from validating `octopusdeploy_certificate` against `2027.1.1061` (`http://localhost:8081`). It is
+the one resource whose "update" is not an update: Octopus has a separate replace route, and that route
+keeps what it displaced. Everything below was measured through `POST`/`PUT`/`GET` on that instance and
+through `terraform apply`/`destroy` of the resource's snippet (a throwaway space, `Spaces-369`, created
+for the run and deleted with it; every API fixture used for the probes was deleted and the space `Spaces-1`
+was confirmed free of them afterwards).
+
+**Octopus derives everything except the name, the notes and the scope from the certificate itself.** The
+format is read out of the bytes, not from `certificate_data_format`: base64 of a DER file answers
+`Der`, PEM text answers `Pem`, base64 of `openssl pkcs12 -export` answers `Pkcs12`, and a `PUT` naming
+`CertificateDataFormat: "Pem"` over DER bytes still stores `Der`. `has_private_key` follows the same
+route (true for a PEM bundle carrying a `PRIVATE KEY` block or a PKCS#12 archive, false for a bare
+certificate). The identity fields are rendered by Octopus: `thumbprint` in upper-case SHA-1 hex
+(`54BDEFAD72BF0D0CC39905D5EBDBED05735F5939`), `serial_number` in upper-case hex, `signature_algorithm_name`
+as Octopus names it (`SHA-256withECDSA`), `version` 3, `not_before`/`not_after` in Octopus's own layout
+(`2027-12-22T17:59:26.000+00:00`), `subject_alternative_names` rendered as `DNS Name=beta.example.com`,
+`issuer_common_name` equal to the subject CN whenever `self_signed` is true, and only the *first*
+organization of each distinguished name. `certificate_data` and `password` are never returned
+(`{"HasValue": true, "NewValue": null}`), so an import reads the identity of a certificate and nothing of
+the certificate, and the first apply afterwards writes the data back.
+
+**What the certificate itself has to satisfy.** `Certificate data is required.` on create, `The
+CertificateData field is required.` on replace, and anything unparseable is refused with `Unable to parse
+certificate. Please check the certificate data and try again.` The subject common name is capped at 64:
+`Common Name must not exceed 64 characters (RFC 5280). The provided value has 65 characters.` - 64 stores,
+65 is refused, and the same check runs on the replace route. openssl will not even build a longer one
+(`ASN1_mbstring_ncopy: string too long … maxsize=64`), so the 65 and 70 character certificates used to
+measure this were made with Go's `x509.CreateCertificate`. `notes` is capped by
+`The field Notes must be a string or array type with a maximum length of '10240'.`
+
+**The name is hardly validated at all.** It is stored without trimming (`  padded name  ` round-trips
+verbatim through a `GET`), it need not be unique (two certificates named the same were both created, and
+two carrying the same certificate share one thumbprint, which Octopus also allows), `all` is refused
+(`Name value cannot be "all"`), and a name of 201 characters produces no client-actionable message but a
+500 out of SQL: `String or binary data would be truncated in table 'Octopus.Space.Certificate', column
+'Name'. Truncated value: 'LLL…'`.
+
+**Scope ids come back in Octopus's order, tags in the author's.** Writing `EnvironmentIds: [B, A]` and
+`TenantIds: [T2, T1]` answers `[A, B]` and `[T1, T2]` - by number, lowest first - on the create response,
+on every later `GET` and after further writes, while `TenantTags` in the same response came back exactly
+as written. That is what makes `tenants` a set here (see the ordering audit). The refusals: an unknown
+environment or tenant is `The following resources were not found: Environments-…`, a tag that is not
+canonical is `'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for example
+'Region/APAC').` and a canonical name the space does not hold is
+``Unable to find matching tag from canonical tag name `…` ``. A certificate naming a tenant *or* a tenant
+tag cannot be `Untenanted`: create answers `Tenanted` with no message, and a modify asking for
+`Untenanted` on a certificate that already holds a wider mode is answered with that wider mode, so neither
+shape reaches an empty plan. `Tenanted` naming neither is refused (`You must associate this item with
+tenants to use Tenanted deployment mode. …`).
+
+**The replace route takes strings, not the `SensitiveValue` objects the create route takes.**
+`POST /api/{space}/certificates/{id}/replace` wants `{"CertificateData": "<base64>", "Password": "<text>"}`;
+naming objects fails inside the server's JSON conversion - `Unexpected character encountered while parsing
+value: {. Path 'CertificateData', line 1, position 21.` - and its body is base64-decoded straight into a
+certificate. The create route base64-decodes PEM text for the client first
+(`CertificateInputParser.GetCertificateData`), the replace route does not, so PEM text handed to it is
+refused with a wrapped message whose tail names the real cause:
+
+```
+Could not parse certificate data. Possible causes: 1) The certificate format is not supported.
+2) The password is incorrect. 3) The file is corrupt.  Error: Unable to parse certificate
+'<name>' (id: Certificates-173): The input is not a valid Base-64 string as it contains a
+non-base 64 character, more than two padding characters, or an illegal character among the
+padding characters.
+```
+
+That was a provider defect, since fixed: `replaceableCertificateData`
+(`octopusdeploy_framework/resource_certificate.go`) base64-encodes anything that is not already base64
+before calling the route, and the same PEM bundle then replaces cleanly (`CertificateDataFormat` becomes
+`Pem`, `HasPrivateKey` true). Base64 of something that is not a certificate is refused with the same
+wrapper but `Error: … Could not determine certificate format. Error occurred during a cryptographic
+operation.`
+
+**The displaced certificate is kept, and destroy gives it back.** The body of a successful replace is the
+certificate that was displaced: a second document whose id is `<id>-r-XXXXX` (`Certificates-171-r-WYP4C`)
+with `Archived` set and `ReplacedBy` naming the one still held. It does not appear in
+`GET /api/{space}/certificates` but reads fine by id. `DELETE` on the live certificate then *restores*
+that archived copy under the live id (`Archived` set, `ReplacedBy` null), so Octopus still holds a
+certificate when Terraform reports the resource destroyed - which is what
+`testAccCertificateSurvivesDestroy` asserts, and it deletes the survivor so the run leaves nothing
+behind. A certificate that was never replaced simply goes away (the following `GET` is a 404).
+
+**A password can never be changed on its own.** For an encrypted PKCS#12 certificate, a replace naming a
+password that does not open the *stored* archive is refused `Incorrect password (otherwise possible
+corrupt file)`, and one naming no password is refused `Missing password (otherwise possible corrupt
+file)`, while naming the password the stored archive uses succeeds. So `password` only changes in the same
+apply as a `certificate_data` archive already encrypted to the new password.
+
+`octopusdeploy_certificate` is Framework-only (`framework_provider.go:150`); the `octopusdeploy_certificates`
+data source is SDK (`octopusdeploy/provider.go:18`) and still declares `tenants` and `environments` as
+`TypeList` (`octopusdeploy/schema_utilities.go:167,391`), which is fine for a data source - there is no
+configuration for the order to disagree with. Four acceptance tests cover the resource and are green on
+the instance: `TestAccOctopusDeployCertificateBasic`, `TestAccOctopusDeployCertificateReplace`,
+`TestAccCertificateTenantOrderIsNotSignificant` and `TestAccCertificateImportAndPEMReplacement`.
