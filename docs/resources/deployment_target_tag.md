@@ -47,13 +47,23 @@ resource "octopusdeploy_deployment_target_tag" "blue_green" {
   tag = "blue-green"
 }
 
-# The tags one deployment target carries, addressed by its ID.
-data "octopusdeploy_deployment_target_tags" "web_server" {
-  machine_ids = ["Machines-123"]
+# Read the tags created above by their IDs. The dependency ensures the data
+# source runs after the tag resources rather than during the initial plan.
+data "octopusdeploy_deployment_target_tags" "selected_tags" {
+  ids = [
+    octopusdeploy_deployment_target_tag.canary.id,
+    octopusdeploy_deployment_target_tag.eu_west.id,
+    octopusdeploy_deployment_target_tag.blue_green.id,
+  ]
+  depends_on = [
+    octopusdeploy_deployment_target_tag.canary,
+    octopusdeploy_deployment_target_tag.eu_west,
+    octopusdeploy_deployment_target_tag.blue_green,
+  ]
 }
 
-output "web_server_tags" {
-  value = [for tag in data.octopusdeploy_deployment_target_tags.web_server.deployment_target_tags : tag.tag]
+output "selected_tags" {
+  value = [for tag in data.octopusdeploy_deployment_target_tags.selected_tags.deployment_target_tags : tag.tag]
 }
 ```
 

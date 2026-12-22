@@ -28,32 +28,49 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# every tag registered in the space
-data "octopusdeploy_deployment_target_tags" "all" {}
+resource "octopusdeploy_deployment_target_tag" "canary" {
+  tag = "data-canary"
+}
 
-# the tag with exactly this name; Octopus compares tags case-insensitively
+resource "octopusdeploy_deployment_target_tag" "eu_west" {
+  tag = "data-eu-west"
+}
+
+resource "octopusdeploy_deployment_target_tag" "blue_green" {
+  tag = "data-blue-green"
+}
+
+# Every tag registered in the space, after the fixtures above have been created.
+data "octopusdeploy_deployment_target_tags" "all" {
+  depends_on = [
+    octopusdeploy_deployment_target_tag.canary,
+    octopusdeploy_deployment_target_tag.eu_west,
+    octopusdeploy_deployment_target_tag.blue_green,
+  ]
+}
+
+# The tag with exactly this name; Octopus compares tags case-insensitively.
 data "octopusdeploy_deployment_target_tags" "canary" {
-  name = "canary"
+  name       = "DATA-CANARY"
+  depends_on = [octopusdeploy_deployment_target_tag.canary]
 }
 
-# every tag whose name contains "eu"
+# Every tag whose name contains "data-eu".
 data "octopusdeploy_deployment_target_tags" "regional" {
-  partial_name = "eu"
+  partial_name = "data-eu"
+  depends_on   = [octopusdeploy_deployment_target_tag.eu_west]
 }
 
-# specific tags by ID, which for this resource is the tag itself
+# Specific tags by ID, which for this resource is the tag itself.
 data "octopusdeploy_deployment_target_tags" "by_id" {
-  ids = ["canary", "eu-west"]
-}
-
-# the tags one deployment target carries
-data "octopusdeploy_deployment_target_tags" "web_server" {
-  machine_ids = ["Machines-123"]
-}
-
-# tags in a space other than the one the provider is configured with
-data "octopusdeploy_deployment_target_tags" "other_space" {
-  space_id = "Spaces-2"
+  ids = [
+    octopusdeploy_deployment_target_tag.canary.id,
+    octopusdeploy_deployment_target_tag.eu_west.id,
+  ]
+  depends_on = [
+    octopusdeploy_deployment_target_tag.canary,
+    octopusdeploy_deployment_target_tag.eu_west,
+  ]
 }
 
 output "tag_names" {
