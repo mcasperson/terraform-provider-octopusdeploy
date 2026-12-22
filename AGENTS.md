@@ -1824,3 +1824,83 @@ data source is SDK (`octopusdeploy/provider.go:18`) and still declares `tenants`
 configuration for the order to disagree with. Four acceptance tests cover the resource and are green on
 the instance: `TestAccOctopusDeployCertificateBasic`, `TestAccOctopusDeployCertificateReplace`,
 `TestAccCertificateTenantOrderIsNotSignificant` and `TestAccCertificateImportAndPEMReplacement`.
+
+## Channel: rules are references into the deployment process
+
+Notes from validating `octopusdeploy_channel` against `2027.1.1061` (`http://localhost:8081`). Nothing about a
+channel is free text: a rule is a reference into the project's deployment process and Octopus resolves it in
+both directions. The full round measured through Terraform: apply (five resources) → empty re-plan → in-place
+`description` + `version_range` change, with the rule keeping the id Octopus generated → empty re-plan →
+`terraform state rm` then `terraform import octopusdeploy_channel.<name> Channels-…` planning empty → destroy,
+after which `GET …/channels/Channels-…` is 404.
+
+**What every rule has to satisfy.** `Version rules must specify a package step` for a rule with no
+`action_package`, `Channel version rule references step '…' which does not exist in the deployment process.`
+for one naming a step the process does not have (case sensitive - `PLAIN STEP` is refused - though the action
+**id** is accepted and answered back as the step name), and `Version rules must specify either a version-range
+or a pre-release tag` when a rule gives neither `version_range` nor `tag`. A step may hold only one rule per
+channel (`A deployment step can only be defined in one rule per channel`), and that restriction is keyed on the
+step *plus package reference* pair: two rules over a step with named references are accepted when they name
+different references. `version_range` is a NuGet range stored verbatim - `[1.0.0,2.0.0)`, `[1.0,2.0]` and a bare
+`1.0.0` all store, `[bad` and `zzz` answer `Version specification syntax was invalid.`
+
+**`package_reference` is the trap.** Octopus matches it against the step's named package references and, when
+none matches, stores nothing rather than complaining - so the apply dies with
+`Provider produced inconsistent result after apply … .package_reference: was cty.StringVal("nope"), but now null`.
+On an `Octopus.TentaclePackage` step *any* value fails, because the server refuses named references for
+primary-package-only step types at the process level (`This deployment step does not support named package
+references` - `DeploymentActionValidator.cs:52` lists them: TransferPackage, TentaclePackage, IIS, WebApp,
+AzureAppService, ServiceFabric, Docker run/compose, JavaArchive, Tomcat, WildFly, Nginx). A step of type
+`Octopus.Script` given a `packages` map does round-trip them, and one rule may hold several `action_package`
+blocks over different references, in order.
+
+**Fields Octopus holds that this resource does not expose:** rule `VersioningStrategy` (only empty, `SemVer` or
+`MostRecentlyPublished` - `TagAggregate` is refused) and `VersionTagRegex`. A rule built out of band with
+`MostRecentlyPublished` reads back with `VersionRange: ""` and `Tag: ""`, so the channel imports cleanly but the
+next apply through this resource is refused with `Version rules must specify either a version-range or a
+pre-release tag`.
+
+**Names and scope.** 1-200 characters (`'Name' must be between 1 and 200 characters. You entered 201 characters.`),
+unique per project (`A channel with this name already exists for this project. Please choose a different name.`),
+never `all` (`'Name' must not be equal to 'all'.`); the name is stored **verbatim on create** (`  padded  `
+round-trips) but **trimmed by the first modify**, so a padded name only starts sitting in the plan once the
+channel has been updated. The description is trimmed on every write and capped at 10240. `tenant_tags` must name
+tags the space holds (`'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName'`, or
+`Unable to find matching tag from canonical tag name '…'`); the lookup ignores case but Octopus answers the tag
+set's own spelling, so a differently-cased entry plans forever. `custom_field_definitions` caps at ten
+(`A maximum of 10 custom fields can be defined on a channel.`), which the schema already enforces.
+
+**`is_default` is a destroy hazard.** Setting it demotes whichever channel of the project held the flag; Octopus
+refuses to delete a channel while it holds it (`You cannot delete the default channel.`), which fails
+`terraform destroy`; and clearing the flag does not hand it back, so the project ends up with **no** default
+channel at all. The escape hatch for a stuck destroy is deleting the project - a project delete cascades its
+channels, including the undeletable default one.
+
+**Ephemeral channels.** `type = "EphemeralEnvironment"` requires `parent_environment_id` naming a parent
+environment (an ordinary environment id is a bare 404), must not name a `lifecycle_id`
+(`A lifecycle must not be provided for an Ephemeral Environment channel.`), and is limited to one per project
+(`Ephemeral environment channels are limited to one per project.`). A parent environment is made by
+`POST /api/{space}/parentEnvironments` with `Name` + `DeploymentEnvironmentId`, which returns a fresh
+`Environments-####`; there is no resource for that here, but the `octopusdeploy_parent_environments` data source
+does find those documents (it queries environments with `Type: ["Parent"]`), while a plain
+`GET /api/{space}/environments` does not list them and `GET /api/{space}/parentEnvironments` is 405.
+`ephemeral_environment_name_template` on a `Lifecycle` channel is discarded by the server and answered null,
+which fails the apply the same way `package_reference` does.
+
+**Cheapest way to probe rule semantics:** `POST /api/{space}/channels/rule-test/v1` with `deploymentProcessId`,
+`stepName`, `packageReference`, `versionRange` and `version` validates a rule without creating a channel, and
+answers `SatisfiesVersionRange` / `SatisfiesPreReleaseTag` / `SatisfiesVersionTagRegex` plus an `Errors` array -
+note it answers 200 with the errors in the body rather than a 400. `POST /api/{space}/channels` also works
+(project id in the body) and ignores an `Id` naming an existing channel, creating a second one.
+
+Octopus defects worth reporting upstream, all measured: an unmatched `PackageReference` and an
+`EphemeralEnvironmentNameTemplate` on the wrong channel type are both silently dropped instead of refused, which
+lands in this provider as `Provider produced inconsistent result after apply`; a name is trimmed on modify but not
+on create; and `GET /{space}/parentEnvironments` has no collection route (405) although POST and DELETE exist.
+
+Channel tests are green on that instance (`TestAccChannelBasic`, `TestAccChannelRuleRemoval`,
+`TestAccChannelTenantTagRemoval`, and the four unit tests over the update request and the git-rule mapping).
+`TestAccChannelGitReferenceRules` and `TestAccChannelGitResourceRules` skip unless `GIT_URL`, `GIT_USERNAME` and
+`GIT_PASSWORD` (or `GIT_CREDENTIAL`) are set, so the git attributes are only verified through the refusals above;
+`TestChannelResource_UpgradeFromSDK_ToPluginFramework` fails only because `registry.terraform.io` is unreachable
+from this machine.
