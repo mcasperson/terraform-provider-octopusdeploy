@@ -86,6 +86,66 @@ f.Config.EnsureResourceCompatibilityByFeature(resourceName, "FeatureToggleName")
 
 As agents work on the provider, they should document any information that will be useful to future maintainers in this file under the "Detailed knowledge" section.
 
+# Testing against Octopus
+
+You must test any changes against a running Octopus Deploy instance by:
+
+* Create resources via Terraform and verify they are created in Octopus Deploy via the API
+* Modify resources via Terraform and verify they are modified in Octopus Deploy via the API
+* Delete resources via Terraform and verify they are deleted in Octopus Deploy via the API
+* Create sample resources via the Octopus API and import them into Terraform and verify they are imported correctly
+* Create sample resources via the Octopus API and verify the data sources return the correct data
+
+Create an Octopus instance with the following Docker Compose configuration:
+
+```yaml
+services:
+  octopus:
+    platform: linux/amd64
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    privileged: true
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+      - "10943:10943"
+    environment:
+      ADMIN_API_KEY: API-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+      ADMIN_USERNAME: admin
+      ADMIN_EMAIL: email@example.org
+      ADMIN_PASSWORD: Password01!
+      ACCEPT_EULA: Y
+      DB_CONNECTION_STRING: Server=mssql,1433;Database=Octopus;User Id=SA;Password=Password01!;ConnectRetryCount=6
+      CONNSTRING: Server=mssql,1433;Database=Octopus;User Id=SA;Password=Password01!;ConnectRetryCount=6
+      MASTER_KEY: 6EdU6IWsCtMEwk0kPKflQQ==
+      OCTOPUS_SERVER_BASE64_LICENSE: ${OCTOPUS_SERVER_BASE64_LICENSE}
+    image: octopusdeploy/octopusdeploy
+    pull_policy: always
+    restart: always  
+    depends_on:
+      - mssql
+    networks:
+      - octopus
+  mssql:
+    platform: linux/amd64
+    ports:
+      - "1433:1433"
+    pull_policy: always
+    restart: always
+    environment:
+      ACCEPT_EULA: Y
+      MSSQL_SA_PASSWORD: Password01!
+      MSSQL_PID: Express
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    networks:
+      - octopus
+networks:
+  octopus:
+    name: octopus
+```
+
+The API is described at http://localhost:8080/llms.txt.
+
 # Detailed knowledge
 
 ## List-attribute ordering audit
