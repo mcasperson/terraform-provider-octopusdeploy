@@ -837,7 +837,15 @@ answers the opaque `Missing Resource State After Create` when a password is set 
 username; `octopusdeploy_git_commit_signing_configuration.Delete` only removes state, so
 validating it leaves the signing key installed until it is cleared through
 `PUT /api/configuration/git-commit-signing`; and Octopus refuses to delete a team that was
-the only approver of an approval rule even after that rule is gone.
+the only approver of an approval rule even after that rule is gone. `octopusdeploy_artifactory_generic_feed`
+has two of the same shape, both measured on `2027.1.1061`: `package_acquisition_location_options`
+cannot be set, because `ArtifactoryGenericFeedDetails.PackageAcquisitionLocationOptions` is
+hard-coded to `Server` and `ExecutionTarget` and ignores whatever the client sends (even a value
+that is not a member of that enum), so a configuration naming anything else is answered with the
+fixed pair and fails with `Provider produced inconsistent result after apply … new element 1 has
+appeared`; and a `feed_uri` with a trailing slash fails the same way, because `ChangeFeedUri`
+trims it, which is not the value the provider was given. Neither can be fixed by rewriting the
+state, since the configuration would then disagree with it - the attribute would have to go.
 
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
