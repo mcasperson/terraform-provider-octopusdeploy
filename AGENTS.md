@@ -846,6 +846,30 @@ fixed pair and fails with `Provider produced inconsistent result after apply …
 appeared`; and a `feed_uri` with a trailing slash fails the same way, because `ChangeFeedUri`
 trims it, which is not the value the provider was given. Neither can be fixed by rewriting the
 state, since the configuration would then disagree with it - the attribute would have to go.
+`octopusdeploy_aws_account` cannot take a padded string either, measured on `2027.1.1061`: Octopus
+trims `Name`, `AccessKey` and `Region` as it maps the request
+(`AmazonWebServicesAccountDetailsMapper.CreateModel`), so `region = "  us-east-2  "` is stored as
+`us-east-2` and the apply ends with `Provider produced inconsistent result after apply … .region:
+was cty.StringVal("  us-east-2  "), but now cty.StringVal("us-east-2")` (the name and access key
+fail the same way); and `region = ""` fails the same shape, `.region: was cty.StringVal(""), but now
+null`, because `flattenAmazonWebServicesAccount` answers an empty region as null - leave the
+attribute out to have no region. Related Octopus quirk worth knowing before making any account
+secret Optional: the AWS validator requires the secret on modify as well as create, so a modify
+naming no secret is refused `Secret Key is required.` even though `{"HasValue": false}` keeps the
+stored secret for other account types.
+
+An `octopusdeploy_aws_account` scope is validated against the space that holds the account: an
+unknown environment or tenant id is refused with `The following resources were not found:
+Environments-…`, an id belonging to another space with `Resource is not found or it doesn't exist
+in the current space context.`, and a `tenant_tags` entry must be a canonical tag name naming a tag
+that exists - `'x' is not a valid tag. Tags must be in the form 'TagSetName/TagName'` for anything
+else, `Unable to find matching tag from canonical tag name …` for a tag the space does not have.
+The space's own name limit is 200 characters (`Name is too long. Maximum length is 200 characters.`)
+and account names are unique per space (`This account name has already been used. Please choose a
+different name.`). A tag the account references cannot be deleted before the account: `A tag you
+have attempted to remove is in use in the following Tenants: … A tag you have attempted to remove
+is in use in the following Accounts: …`, which the snippet's destroy order already handles because
+the account references the tag.
 
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
