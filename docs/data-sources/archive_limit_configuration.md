@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_archive_limit_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs.
+  Reads the archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target.
 ---
 
 # octopusdeploy_archive_limit_configuration (Data Source)
 
-Reads the archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs.
+Reads the archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target.
 
 ## Example Usage
 
@@ -40,6 +40,6 @@ output "archive_limit_configuration" {
 
 ### Read-Only
 
-- `deployment_package_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on deployment targets.
+- `deployment_package_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on deployment targets. Must be greater than zero; Octopus answers 'Deployment package limit must be greater than zero.' otherwise. Defaults to 1048576.
 - `id` (String) The ID of the settings, which is always `archive-limit`.
-- `octopus_server_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on Octopus server.
+- `octopus_server_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on Octopus server. Must be greater than zero; Octopus answers 'Octopus server limit must be greater than zero.' otherwise. Defaults to 1024.

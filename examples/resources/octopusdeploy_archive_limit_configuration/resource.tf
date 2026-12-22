@@ -14,6 +14,8 @@ provider "octopusdeploy" {
 }
 
 resource "octopusdeploy_archive_limit_configuration" "example" {
+  # These limits are in gigabytes, must be greater than zero, and apply to every space;
+  # a new Octopus Server starts at 1024 (server) and 1048576 (deployment packages).
   octopus_server_gigabytes     = 100
   deployment_package_gigabytes = 500
 }

@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_archive_limit_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+  Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
 ---
 
 # octopusdeploy_archive_limit_configuration (Resource)
 
-Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
 
 ## Example Usage
 
@@ -29,6 +29,8 @@ provider "octopusdeploy" {
 }
 
 resource "octopusdeploy_archive_limit_configuration" "example" {
+  # These limits are in gigabytes, must be greater than zero, and apply to every space;
+  # a new Octopus Server starts at 1024 (server) and 1048576 (deployment packages).
   octopus_server_gigabytes     = 100
   deployment_package_gigabytes = 500
 }
@@ -39,8 +41,8 @@ resource "octopusdeploy_archive_limit_configuration" "example" {
 
 ### Optional
 
-- `deployment_package_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on deployment targets.
-- `octopus_server_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on Octopus server.
+- `deployment_package_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on deployment targets. Must be greater than zero; Octopus answers 'Deployment package limit must be greater than zero.' otherwise. Defaults to 1048576.
+- `octopus_server_gigabytes` (Number) The maximum size (in gigabytes) an archive can decompress to on Octopus server. Must be greater than zero; Octopus answers 'Octopus server limit must be greater than zero.' otherwise. Defaults to 1024.
 
 ### Read-Only
 
