@@ -28,7 +28,17 @@ provider "octopusdeploy" {
 }
 
 # A registry authenticated with the access key pair of an IAM user. Octopus
-# limits a feed name to 44 characters.
+# limits a feed name to 44 characters and trims the access key as it stores it,
+# so a padded access key ends with "Provider produced inconsistent result after
+# apply". It only requires that the region is not empty - it never checks that
+# the region exists - and it never reads the secret key back, so an import needs
+# one apply to write that secret. Name both keys or neither: an access key with
+# no secret key is refused, and dropping the secret from a configuration that
+# names an access key clears the stored secret.
+#
+# Do not set package_acquisition_location_options here. Octopus fixes it for an
+# Elastic Container Registry to ExecutionTarget and NotAcquired, because a
+# container image cannot be staged on the server.
 resource "octopusdeploy_aws_elastic_container_registry" "access_keys" {
   name       = "AWS ECR with access keys"
   region     = "us-east-1"
@@ -36,10 +46,12 @@ resource "octopusdeploy_aws_elastic_container_registry" "access_keys" {
   secret_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
 }
 
-# The same kind of registry reached with the OpenID Connect token Octopus mints,
-# which assumes the role named here. The subject keys are the claims that token
-# carries and are limited to `space` and `feed`, and the session duration is
-# written as a string of seconds.
+# The same kind of registry reached with the OpenID Connect token Octopus mints
+# for a deployment or a runbook run, which assumes the role named here. The
+# subject keys are the claims that token carries and are limited to `space` and
+# `feed`, and the session duration is written as a string of seconds. Octopus
+# checks neither the role ARN nor the subject keys, and ignores this whole block
+# when the registry also names an access key, so use one mode or the other.
 resource "octopusdeploy_aws_elastic_container_registry" "oidc" {
   name   = "AWS ECR with OIDC"
   region = "us-east-1"
@@ -58,14 +70,14 @@ resource "octopusdeploy_aws_elastic_container_registry" "oidc" {
 ### Required
 
 - `name` (String) The name of this resource.
-- `region` (String) The AWS region where the registry resides.
+- `region` (String) The AWS region where the registry resides. Octopus only requires that this is not empty - it is never checked against a list of AWS regions, so a misspelled region is stored and only fails when a step pulls an image.
 
 ### Optional
 
-- `access_key` (String) The AWS access key to use when authenticating against Amazon Web Services.
-- `oidc_authentication` (Attributes) (see [below for nested schema](#nestedatt--oidc_authentication))
-- `package_acquisition_location_options` (List of String)
-- `secret_key` (String, Sensitive) The AWS secret key to use when authenticating against Amazon Web Services.
+- `access_key` (String) The AWS access key to use when authenticating against Amazon Web Services. An access key pair has to name both this and `secret_key` - an access key with no secret key is refused. Octopus trims this as it stores it, so a padded value ends with "Provider produced inconsistent result after apply".
+- `oidc_authentication` (Attributes) Authenticate with the OpenID Connect token Octopus mints for a deployment or a runbook run, which assumes the role named by `role_arn`. Only one mode is used: when `access_key` is set Octopus ignores this block entirely, though it stays in Terraform state. (see [below for nested schema](#nestedatt--oidc_authentication))
+- `package_acquisition_location_options` (List of String) Where Octopus acquires the images of this feed. Octopus fixes this for an Elastic Container Registry to `ExecutionTarget` and `NotAcquired`, because a container image cannot be staged on the server, so any other value ends with "Provider produced inconsistent result after apply … new element 1 has appeared". Leave this out.
+- `secret_key` (String, Sensitive) The AWS secret key to use when authenticating against Amazon Web Services. Octopus never returns a secret, so an import has to write it back with one apply. Leaving this out of a configuration that sets `access_key` clears the stored secret and the apply is then refused, so an access-key registry always names it.
 - `space_id` (String) The space ID associated with this aws elastic container registry.
 
 ### Read-Only
@@ -78,14 +90,16 @@ resource "octopusdeploy_aws_elastic_container_registry" "oidc" {
 Optional:
 
 - `audience` (String) Audience to use when authenticating against Amazon Web Services.
-- `role_arn` (String) The Amazon Resource Name (ARN) of the role that the caller is assuming.
-- `session_duration` (String) Assumed role session duration (in seconds)
-- `subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `feed`.
+- `role_arn` (String) The Amazon Resource Name (ARN) of the role that the caller is assuming. Octopus stores this without checking it, against either AWS or the format 'arn:aws:iam::{sourceAccountId}:role/{roleName}', so a wrong ARN only fails when a step pulls an image.
+- `session_duration` (String) Assumed role session duration (in seconds), written as a string. Octopus does not validate it - a non-numeric value is stored as it was written - and leaving it out leaves the server default of 3600.
+- `subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `feed`. Octopus does not check the names it is given - an unknown key is stored - and answers them in the order they were written.
 
 ## Import
 
 Import is supported using the following syntax:
 
 ```shell
+# Octopus never returns the secret key, so the first plan after an import writes
+# the configured secret back and only the next plan is empty.
 terraform import [options] octopusdeploy_aws_elastic_container_registry.<name> <feed-id>
 ```

@@ -49,6 +49,7 @@ func (r *awsElasticContainerRegistryFeedTypeResource) Create(ctx context.Context
 
 	awsElasticContainerRegistryFeed, err := createAwsElasticContainerRegistryResourceFromData(data, ctx)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create aws elastic container registry", err.Error())
 		return
 	}
 

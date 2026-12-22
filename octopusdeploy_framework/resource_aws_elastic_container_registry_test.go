@@ -89,6 +89,53 @@ func testAwsEcrFeedCheckDestroy(s *terraform.State) error {
 	return nil
 }
 
+func TestAccOctopusDeployAwsEcrFeedWithOIDCDefaultedSubjectKeys(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_aws_elastic_container_registry." + localName
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	// Octopus always answers a list of subject keys, so an OIDC registry naming
+	// only a role ARN used to end with "subject_keys: was null, but now
+	// cty.ListValEmpty(cty.String)".
+	config := fmt.Sprintf(`
+resource "octopusdeploy_aws_elastic_container_registry" "%s" {
+  name   = "%s"
+  region = "us-east-1"
+
+  oidc_authentication = {
+    role_arn = "arn:aws:iam::123456789012:role/octopus-ecr-pull"
+  }
+}
+`, localName, name)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             func(s *terraform.State) error { return testAwsEcrFeedCheckDestroy(s) },
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "name", name),
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.role_arn", "arn:aws:iam::123456789012:role/octopus-ecr-pull"),
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.session_duration", "3600"),
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.subject_keys.#", "0"),
+				),
+			},
+			{
+				Config:   config,
+				PlanOnly: true,
+			},
+			{
+				RefreshState: true,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.subject_keys.#", "0"),
+				),
+			},
+		},
+	})
+}
+
 func TestAccOctopusDeployAwsEcrFeedWithOIDC(t *testing.T) {
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_elastic_container_registry." + localName

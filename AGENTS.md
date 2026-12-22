@@ -893,6 +893,39 @@ have attempted to remove is in use in the following Tenants: … A tag you have 
 is in use in the following Accounts: …`, which the snippet's destroy order already handles because
 the account references the tag.
 
+`octopusdeploy_aws_elastic_container_registry` has the same pair of feed defects, measured on
+`2027.1.1061`. `package_acquisition_location_options` cannot be configured: the server's
+`AwsElasticContainerRegistryFeedDetails.PackageAcquisitionLocationOptions` is a computed override
+returning `ExecutionTarget` and `NotAcquired` ("It makes no sense to acquire a container image on the
+server and then push it"), so any other configuration ends with `… new element 1 has appeared`; and
+Octopus trims `AccessKey` as it maps the request, so a padded `access_key` fails the inconsistent-result
+way. A third is in this repository: go-octopusdeploy's `ToFeed` re-runs
+`NewAwsElasticContainerRegistry` over the **response**, and that constructor rejects an access-key feed
+when the answer's `SecretKey` is null - which it is whenever the registry holds no secret, since Octopus
+answers `{"HasValue": true, "NewValue": null}` for a stored one and nothing at all for none. So a
+configuration naming `access_key` without `secret_key` creates the registry and then dies with
+`the required parameter, secretKey is nil or empty`, leaving a feed Octopus holds and Terraform does
+not. The same refusal on **modify** explains why dropping `secret_key` from an access-key configuration
+is refused *and* clears the stored secret: the provider sends `{"HasValue": false}`,
+`SensitiveValueExtensionMethods.ToSensitiveStringOrExisting` maps that to null, the secret is gone, the
+answer then names no `SecretKey`, and the client refuses it. Two more were fixed while validating the snippet: `Create` returned
+with no diagnostic at all when the client library refused the feed, which surfaced as
+`Missing Resource State After Create` for `region = ""` and for a feed with neither a key pair nor an
+`oidc_authentication` block; and `oidc_authentication.subject_keys` was declared Optional-only while
+the read path always answers a list (`util.FlattenStringList` never answers null), so every OIDC
+registry that omitted it ended with `… .oidc_authentication.subject_keys: was null, but now
+cty.ListValEmpty(cty.String)`. It is now Optional+Computed with `UseStateForUnknown` in
+`schemas.GetAwsElasticContainerRegistryOidcSubjectKeysSchema`; the four schemas still calling
+`GetOidcSubjectKeysSchema` (`azure_container_registry`, `gcs_storage`, `google_container_registry` and
+the Platform Hub feed) have the same defect and have not been changed. Nothing here is validated by
+Octopus: `Region` only has to be non-empty (`not-a-region` stores), and so do `RoleArn`, `SessionDuration`
+and the subject-key names, which are stored verbatim - so a wrong ARN or a nonsense duration only fails
+when a step pulls an image. An `oidc_authentication` block alongside an `access_key` is silently dropped
+(`CreateAwsElasticContainerRegistryFeedCommandHandler` stores OIDC only when the access key is empty),
+which is why the state keeps a block the server ignores. Octopus also supports ECR feeds that use the
+target's own AWS credentials (`UseMachineCredentials`), which this provider cannot express; such a feed
+imports cleanly but a later apply rewrites its credentials.
+
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
 so they render no page and their content is never validated; they should be deleted or
