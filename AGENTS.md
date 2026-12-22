@@ -92,6 +92,27 @@ f.Config.EnsureResourceCompatibilityByFeature(resourceName, "FeatureToggleName")
 
 As agents work on the provider, they should document any information that will be useful to future maintainers in this file under the "Detailed knowledge" section.
 
+## Documentation
+
+Every resource and data source must have an example usage snippet. Every snippet must include these blocks at the top, which ensure the snippet is as self contained as possible and can be copied into a Terraform configuration with minimal modification:
+
+```
+terraform {
+  required_providers {
+    octopusdeploy = {
+	  source  = "mcasperson/octopusdeploy"
+	  version = "~> 2.0"
+    }
+  }
+} 
+
+provider "octopusdeploy" {
+  address = "https://instance.octopus.app"
+  api_key = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+```
+
 ## Building comparison document
 
 Update the `templates/guides/resource-comparison.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
