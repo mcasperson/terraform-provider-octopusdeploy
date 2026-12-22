@@ -1987,3 +1987,96 @@ Validation: 4 framework acceptance tests (`…Basic`, `…Update`, `…Minimal`,
 `TF_ACC=1 Skip_Legacy_Tests=1 TF_ACC_LOCAL=1`) green on the same instance; the snippet itself ran apply →
 empty re-plan → in-place update → empty re-plan → import planning empty → destroy, with the space confirmed
 free of every fixture afterwards. Regenerating docs changed only that page.
+
+## Community step templates: one library copy per instance, ids local to it
+
+Notes from validating `octopusdeploy_community_step_template` (and its data source) against
+`2027.1.1061` on `http://localhost:8081`. The resource looks like CRUD over the community library; it is
+an install/uninstall of one entry from a copy of that library that each instance holds.
+
+**The library is a local store, refreshed from library.octopus.com.** `GET /api/communityactiontemplates`
+reads documents in `dbo.CommunityActionTemplate`, which the scheduled
+`SynchronizeCommunityActionTemplates` task fills by downloading `https://library.octopus.com/api/step-templates`
+(`GetLatestCommunityTemplatesQuery`, `CommunityActionTemplateUpdater`). An instance with no egress therefore
+holds **nothing** (`TotalResults: 0`), and that is the state of this project's test server: the resource
+installs nothing, the data source returns an empty `steps`, and
+`TestAccOctopusCommunityStepTemplate`'s `forceCommunityStepTemplateRefresh` reports
+`Community step template refresh completed with:Failed`. Nothing is deleted by a failed sync - the task stops
+before the synchroniser runs, and templates already installed in a space are protected anyway by
+`GetUsedCommunityActionTemplateIds`.
+
+**Ids are instance-local, and the library GUID is not one of them.** The sync allocates document ids as
+`CommunityActionTemplates-<n>` (`CommunityActionTemplateId` is a `PrefixedNumericStringTinyType`) and keeps the
+library GUID in the relational column `ExternalId`, which the API does not even return.
+`POST /api/communityactiontemplates/{id}/installation/{spaceId}` loads the entry by document id, so the GUID
+from a `library.octopus.com/step-templates/<guid>` address is not accepted - which is what the published
+example used, and why it could never install. An id that resolves to no document is worse than a refusal:
+
+```
+POST /api/communityactiontemplates/04a74a00-967d-496a-a966-1acd17fededf/installation/Spaces-1 -> 500
+{"ErrorMessage":"An exception was thrown while attempting to evaluate a LINQ query parameter expression.
+ See the inner exception for more information. …\nObject reference not set to an instance of an object."}
+```
+
+`CommunityActionTemplateInstaller.Install` (`Octopus.Core/Features/CommunityActionTemplates/`) calls
+`LoadAsync<CommunityActionTemplate>(id)`, ignores the null, and dereferences it in `IsAlreadyInstalled`.
+Worth reporting upstream: it should be a 404, or a domain error naming the entry.
+
+**Install semantics, measured.** A successful install is a 201 whose body is the created `ActionTemplate`, and
+the space goes in the path (the route is system-scoped but the handler switches into that space - "DO NOT
+COPY", per its own comment). One entry can be installed once per space: a second install answers
+`'Print a greeting' is already installed.`, while different spaces each get their own copy (the check is
+`Where(x => x.CommunityActionTemplateId == …)` over the space's action templates). Destroying the resource
+deletes the installed action template, which Octopus allows.
+
+**The installed step template is read-only, and upgrading it is a separate route.** `PUT
+/api/{space}/actiontemplates/{id}` on a community-derived template is refused with
+`Only custom templates can be directly updated`, which is why the provider's `Update` is empty and every
+attribute except `community_action_template_id` and `space_id` is Computed. Bumping the library entry's
+`Version` changes nothing installed: the version only moves when Octopus's own upgrade route `PUT
+/api/communityactiontemplates/{id}/installation/{spaceId}` runs (measured: the installed template went 1 → 4
+and Terraform absorbed the new `version` with no diff). This provider never calls that route, so an installed
+step template stays at the version it was installed at until something else upgrades it.
+
+**Two provider defects found and fixed here.** Changing `space_id` planned an in-place update that the no-op
+`Update` never performs, so the apply died with
+`Provider produced inconsistent result after apply … .space_id: was cty.StringVal("Spaces-371"), but now
+cty.StringVal("Spaces-1")`; `space_id` is now Optional+Computed with `UseStateForUnknown` then
+`RequiresReplace`, which reinstalls the step template in the new space (measured through both Terraform and
+`TestAccOctopusCommunityStepTemplateSpaceAndActionType`, whose plan check fails with `expected Replace, got
+action(s): [update]` without the modifier). And the data source flattened `type` from
+`CommunityActionTemplate.ActionType`, a field only ever *sent* by a client installing an entry - the server
+answers the action type as `Type` (`Type = source.ActionType` in
+`MapFromCommunityActionTemplateToCommunityActionTemplateResource`), so `steps[*].type` was an empty string for
+every entry; it now reads `Type`.
+
+**Data source filters are exact.** `id` is filtered server-side (`?ids=`), `name` is compared character for
+character in the provider (`PRINT A GREETING` and the prefix `Print` return nothing), `website` must equal the
+address Octopus holds for the entry, and filters combine. No match is not an error: `steps` comes back an
+empty list, and `steps[0].id` then fails at plan with `Invalid index … the collection has no elements`. The
+top-level `id` of the data source is only a filter - the read replaces it with
+`"CommunityActionTemplates " + time.Now()` - so the value to install is `steps[*].id`.
+
+**Seeding the library to test this offline.** There is no API that creates a library entry, so a fixture goes
+straight into the database: `dbo.CommunityActionTemplate(Id, Name, ExternalId, JSON)`, where `JSON` is the
+document's `JsonColumn` and `PropertyValue`s are serialized as **plain strings**, not `{"Value":…}` objects
+(`PropertyValueConverter`; the `{"SensitiveValue":…}` form is for stored secrets). The install runs the same
+validator as a custom step template (`ActionTemplateValidator`), so a seeded entry needs a control type on
+every parameter (`Please select a control type for parameter 'Greeting'.`) and a non-empty
+`Octopus.Action.Script.ScriptBody` for an inline script (`Please provide the script body to run.`) - an empty
+body looks like a provider failure but is a validation refusal.
+
+**Import.** `ImportState` passes the installed step template's id through to the read, which uses the state's
+(empty) `space_id` and so looks in the provider's configured space: importing a template installed in another
+space fails with the "check that the id is correct" message. Importing a **custom** step template succeeds and
+reads `community_action_template_id` as `""`, so the next plan replaces it - destroying the custom template and
+installing the community one in its place.
+
+Validation: `TestAccOctopusCommunityStepTemplate` and the new
+`TestAccOctopusCommunityStepTemplateSpaceAndActionType` green on that instance (the second asserts the
+non-empty `steps.0.type`, which fails on the old flatten, and the replace on a space move, which fails on the
+old schema); `TestAccDataSourceStepTemplates` and the step-template unit tests unaffected. Both snippets ran
+apply → empty re-plan → destroy against the seeded entries, and the space move ran as a replacement with an
+empty re-plan afterwards. Fixtures removed afterwards: both library rows deleted from the database
+(`TotalResults` back to 0), every installed step template deleted, the probe space deleted
+(`GET /api/spaces/Spaces-371` → 404). Regenerating docs changed only the two community step template pages.

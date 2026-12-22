@@ -122,19 +122,20 @@ func (s CommunityStepTemplateSchema) GetDatasourceSchema() ds.Schema {
 		Description: util.GetDataSourceDescription(CommunityStepTemplateDatasourceDescription),
 		Attributes: map[string]ds.Attribute{
 			"id": util.ResourceString().
-				Description("Unique identifier of the community step template").
+				Description("Filter by the identifier Octopus gives this entry in its own copy of the library, for example `CommunityActionTemplates-12`. This is a filter only: the data source replaces it with an identifier for the result set, so read the entry's id from `steps[*].id`.").
 				Optional().
 				Build(),
 			"name": util.ResourceString().
-				Description("Name of the Community Step Template").
+				Description("Filter by the exact name of the community step template. The name is matched character for character, so an entry whose name differs only in case or that only starts with this text is not returned.").
 				Optional().
 				Build(),
 			"website": util.ResourceString().
-				Description("Website of the Community Step Template").
+				Description("Filter by the address of the entry's page in the community library, for example `https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf`. The address is compared exactly with the one Octopus holds for the entry.").
 				Optional().
 				Build(),
 			"steps": ds.ListNestedAttribute{
-				Computed: true,
+				Description: "The entries in the copy of the community step template library held by this instance that match the filters. With no filter, every entry the instance holds is read.",
+				Computed:    true,
 				NestedObject: ds.NestedAttributeObject{
 					Attributes: s.GetDataSourceStepsAttributes(),
 				},
@@ -165,11 +166,11 @@ func (s CommunityStepTemplateSchema) GetDataSourceStepsAttributes() map[string]d
 			Computed().
 			Build(),
 		"version": util.ResourceInt32().
-			Description("The version ID url of this " + CommunityStepTemplateResourceDescription + ".").
+			Description("The version of this " + CommunityStepTemplateDatasourceDescription + " within the copy of the library held by this instance.").
 			Computed().
 			Build(),
-		"packages":   GetStepTemplatePackageResourceSchema(CommunityStepTemplateResourceDescription),
-		"parameters": GetStepTemplateParameterResourceSchema(CommunityStepTemplateResourceDescription),
+		"packages":   getCommunityStepTemplatePackageDatasourceSchema(),
+		"parameters": getCommunityStepTemplateParameterDatasourceSchema(),
 		"properties": util.ResourceMap(types.StringType).
 			Description("Properties for the community step template").
 			Computed().
@@ -192,9 +193,14 @@ func (s CommunityStepTemplateSchema) GetResourceSchema() rs.Schema {
 				Computed().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Build(),
-			"space_id": GetSpaceIdResourceSchema(CommunityStepTemplateResourceDescription),
+			"space_id": util.ResourceString().
+				Description("The space the step template is installed into. Octopus keeps one installed copy of a community step template per space, so changing this uninstalls the step template from the old space and installs it in the new one. An installed template can only be imported by a provider configured for the space that holds it.").
+				Optional().
+				Computed().
+				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				Build(),
 			"version": util.ResourceInt32().
-				Description("The version of the step template").
+				Description("The version of the community step template that was installed. Octopus does not upgrade an installed step template when the library entry it came from is upgraded; the installed copy keeps this version until it is updated outside Terraform.").
 				Computed().
 				PlanModifiers(int32planmodifier.UseStateForUnknown()).
 				Build(),
@@ -204,7 +210,7 @@ func (s CommunityStepTemplateSchema) GetResourceSchema() rs.Schema {
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Build(),
 			"community_action_template_id": util.ResourceString().
-				Description("The ID of the community action template").
+				Description("The ID of the community action template within the copy of the community step template library held by this instance, for example `CommunityActionTemplates-12`. This is not the GUID in the address of the entry on library.octopus.com, which the instance does not accept; use the octopusdeploy_community_step_template data source to find it. Installing a template that is already installed in the space is refused, and changing this value uninstalls the current step template and installs the new one.").
 				Required().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
@@ -215,6 +221,107 @@ func (s CommunityStepTemplateSchema) GetResourceSchema() rs.Schema {
 				Computed().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Build(),
+		},
+	}
+}
+
+// getCommunityStepTemplatePackageDatasourceSchema returns the read-only packages
+// attribute of a library entry. The step template resource helpers cannot be
+// reused here because they declare the attributes an author sets when writing a
+// custom step template, which this data source only ever reads.
+func getCommunityStepTemplatePackageDatasourceSchema() ds.ListNestedAttribute {
+	return ds.ListNestedAttribute{
+		Description: "Package information for the " + CommunityStepTemplateDatasourceDescription,
+		Computed:    true,
+		NestedObject: ds.NestedAttributeObject{
+			Attributes: map[string]ds.Attribute{
+				"acquisition_location": util.ResourceString().
+					Description("Acquisition location for the package.").
+					Computed().
+					Build(),
+				"feed_id": util.ResourceString().
+					Description("ID of the feed.").
+					Computed().
+					Build(),
+				"id": GetIdDatasourceSchema(true),
+				"name": util.ResourceString().
+					Description("Package name.").
+					Computed().
+					Build(),
+				"package_id": util.ResourceString().
+					Description("The ID of the package to use.").
+					Computed().
+					Build(),
+				"version": util.ResourceString().
+					Description("The version of the package to use. Only applies when the package's `selection_mode` property is `immediate`. Leave unset to leave the package version unpinned.").
+					Computed().
+					Build(),
+				"properties": ds.SingleNestedAttribute{
+					Description: "Properties for the package.",
+					Computed:    true,
+					Attributes: map[string]ds.Attribute{
+						"extract": util.ResourceString().
+							Description("If the package should extract.").
+							Computed().
+							Build(),
+						"package_parameter_name": util.ResourceString().
+							Description("The name of the package parameter").
+							Computed().
+							Build(),
+						"purpose": util.ResourceString().
+							Description("The purpose of this property.").
+							Computed().
+							Build(),
+						"selection_mode": util.ResourceString().
+							Description("The selection mode.").
+							Computed().
+							Build(),
+					},
+				},
+			},
+		},
+	}
+}
+
+// getCommunityStepTemplateParameterDatasourceSchema returns the read-only
+// parameters attribute of a library entry. Community step templates carry no id
+// for their parameters, so `id` is read as an empty string.
+func getCommunityStepTemplateParameterDatasourceSchema() ds.ListNestedAttribute {
+	return ds.ListNestedAttribute{
+		Description: "List of parameters that can be used in " + CommunityStepTemplateDatasourceDescription,
+		Computed:    true,
+		NestedObject: ds.NestedAttributeObject{
+			Attributes: map[string]ds.Attribute{
+				"default_value": util.ResourceString().
+					Description("A default value for the parameter, if applicable. This can be a hard-coded value or a variable reference.").
+					Computed().
+					Build(),
+				"default_sensitive_value": util.ResourceString().
+					Description("The sensitive default value for the parameter when display settings are set to 'Sensitive'.").
+					Computed().
+					Sensitive().
+					Build(),
+				"display_settings": util.ResourceMap(types.StringType).
+					Description("The display settings for the parameter.").
+					Computed().
+					Build(),
+				"help_text": util.ResourceString().
+					Description("The help presented alongside the parameter input.").
+					Computed().
+					Build(),
+				"id": util.ResourceString().
+					Description("The id for the property.").
+					Computed().
+					Build(),
+				"label": util.ResourceString().
+					Description("The label shown beside the parameter when presented in the deployment process. Example: `Server name`.").
+					Computed().
+					Build(),
+				"name": util.ResourceString().
+					Description("The name of the variable set by the parameter. The name can contain letters, digits, dashes and periods. Example: `ServerName`").
+					Computed().
+					Build(),
+			},
 		},
 	}
 }

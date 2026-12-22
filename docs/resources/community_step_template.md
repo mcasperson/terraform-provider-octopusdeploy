@@ -28,20 +28,26 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# Installing a community step template adds a read-only step template built
-# from the community step template library to the current space.
-#
-# The octopusdeploy_community_step_template data source searches the copy of
-# that library held by the instance, by id, by name, or by the address of the
-# template page on library.octopus.com:
-#
-#   data "octopusdeploy_community_step_template" "library_entry" {
-#     website = "https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf"
-#   }
-#
-# and the id to install is its steps[0].id.
+# Every Octopus instance keeps its own synchronised copy of the community step
+# template library, and each entry in it has an id that is local to that instance,
+# such as "CommunityActionTemplates-12". That id - not the GUID in the address of
+# the entry on library.octopus.com, which the instance does not recognise - is what
+# this resource installs, so the data source is the usual way to find it. The
+# entries an instance actually holds are the ones GET /api/communityactiontemplates
+# returns; an entry that is not among them leaves "steps" empty and the reference
+# below fails with "Invalid index".
+data "octopusdeploy_community_step_template" "library_entry" {
+  website = "https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf"
+}
+
+# Installing writes a read-only step template into the current space. Octopus
+# refuses any later edit of it, so everything except the entry being installed and
+# the space it is installed into is read back. Installing an entry that is already
+# installed in that space is refused; the same entry can be installed in more than
+# one space by setting "space_id", which reinstalls it there. Destroying this
+# resource uninstalls the step template.
 resource "octopusdeploy_community_step_template" "example" {
-  community_action_template_id = "04a74a00-967d-496a-a966-1acd17fededf"
+  community_action_template_id = data.octopusdeploy_community_step_template.library_entry.steps[0].id
 }
 ```
 
@@ -50,11 +56,11 @@ resource "octopusdeploy_community_step_template" "example" {
 
 ### Required
 
-- `community_action_template_id` (String) The ID of the community action template
+- `community_action_template_id` (String) The ID of the community action template within the copy of the community step template library held by this instance, for example `CommunityActionTemplates-12`. This is not the GUID in the address of the entry on library.octopus.com, which the instance does not accept; use the octopusdeploy_community_step_template data source to find it. Installing a template that is already installed in the space is refused, and changing this value uninstalls the current step template and installs the new one.
 
 ### Optional
 
-- `space_id` (String) The space ID associated with this community_step_template.
+- `space_id` (String) The space the step template is installed into. Octopus keeps one installed copy of a community step template per space, so changing this uninstalls the step template from the old space and installs it in the new one. An installed template can only be imported by a provider configured for the space that holds it.
 
 ### Read-Only
 
@@ -65,7 +71,7 @@ resource "octopusdeploy_community_step_template" "example" {
 - `packages` (Attributes List) Package information for the community step template (see [below for nested schema](#nestedatt--packages))
 - `parameters` (Attributes List) List of parameters that can be used in the community step template. (see [below for nested schema](#nestedatt--parameters))
 - `properties` (Map of String) Properties for the step template
-- `version` (Number) The version of the step template
+- `version` (Number) The version of the community step template that was installed. Octopus does not upgrade an installed step template when the library entry it came from is upgraded; the installed copy keeps this version until it is updated outside Terraform.
 
 <a id="nestedatt--packages"></a>
 ### Nested Schema for `packages`

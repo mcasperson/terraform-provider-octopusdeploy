@@ -28,8 +28,29 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+# Searches the copy of the community step template library that this instance
+# holds. Every filter is optional, filters combine, and each is matched exactly:
+#
+#   website = the full address of the entry's page in the community library
+#   name    = the name of the entry, character for character
+#   id      = the entry's id within this instance, such as "CommunityActionTemplates-12"
+#
+# With no filter at all, every entry the instance holds is read. The entry's own
+# id is in "steps[*].id" - the top level "id" of the data source is not the entry's
+# id, and is replaced when the data source is read.
 data "octopusdeploy_community_step_template" "example" {
   website = "https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf"
+}
+
+# "steps[*].id" is the id that octopusdeploy_community_step_template installs.
+resource "octopusdeploy_community_step_template" "example" {
+  community_action_template_id = data.octopusdeploy_community_step_template.example.steps[0].id
+}
+
+# The other attributes of an entry are read-only descriptions of it, so a library
+# entry can also be inspected without installing it:
+output "community_step_template_author" {
+  value = data.octopusdeploy_community_step_template.example.steps[0].author
 }
 ```
 
@@ -38,21 +59,16 @@ data "octopusdeploy_community_step_template" "example" {
 
 ### Optional
 
-- `id` (String) Unique identifier of the community step template
-- `name` (String) Name of the Community Step Template
-- `website` (String) Website of the Community Step Template
+- `id` (String) Filter by the identifier Octopus gives this entry in its own copy of the library, for example `CommunityActionTemplates-12`. This is a filter only: the data source replaces it with an identifier for the result set, so read the entry's id from `steps[*].id`.
+- `name` (String) Filter by the exact name of the community step template. The name is matched character for character, so an entry whose name differs only in case or that only starts with this text is not returned.
+- `website` (String) Filter by the address of the entry's page in the community library, for example `https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf`. The address is compared exactly with the one Octopus holds for the entry.
 
 ### Read-Only
 
-- `steps` (Attributes List) (see [below for nested schema](#nestedatt--steps))
+- `steps` (Attributes List) The entries in the copy of the community step template library held by this instance that match the filters. With no filter, every entry the instance holds is read. (see [below for nested schema](#nestedatt--steps))
 
 <a id="nestedatt--steps"></a>
 ### Nested Schema for `steps`
-
-Required:
-
-- `packages` (Attributes List) Package information for the community_step_template (see [below for nested schema](#nestedatt--steps--packages))
-- `parameters` (Attributes List) List of parameters that can be used in community_step_template (see [below for nested schema](#nestedatt--steps--parameters))
 
 Read-Only:
 
@@ -61,57 +77,47 @@ Read-Only:
 - `history_url` (String) The history url of this community_step_template.
 - `id` (String) The unique ID for this resource.
 - `name` (String) The name of this resource.
+- `packages` (Attributes List) Package information for the community_step_template (see [below for nested schema](#nestedatt--steps--packages))
+- `parameters` (Attributes List) List of parameters that can be used in community_step_template (see [below for nested schema](#nestedatt--steps--parameters))
 - `properties` (Map of String) Properties for the community step template
 - `type` (String) The action type of this community_step_template.
-- `version` (Number) The version ID url of this community_step_template.
+- `version` (Number) The version of this community_step_template within the copy of the library held by this instance.
 - `website` (String) The website of this community_step_template.
 
 <a id="nestedatt--steps--packages"></a>
 ### Nested Schema for `steps.packages`
 
-Required:
-
-- `feed_id` (String) ID of the feed.
-- `name` (String) Package name.
-- `properties` (Attributes) Properties for the package. (see [below for nested schema](#nestedatt--steps--packages--properties))
-
-Optional:
-
-- `acquisition_location` (String) Acquisition location for the package.
-- `package_id` (String) The ID of the package to use.
-- `version` (String) The version of the package to use. Only applies when the package's `selection_mode` property is `immediate`. Leave unset to leave the package version unpinned. If a version is pinned outside of Terraform (e.g. via the web UI), the pinned value is preserved across applies unless this attribute is explicitly changed.
-
 Read-Only:
 
+- `acquisition_location` (String) Acquisition location for the package.
+- `feed_id` (String) ID of the feed.
 - `id` (String) The unique ID for this resource.
+- `name` (String) Package name.
+- `package_id` (String) The ID of the package to use.
+- `properties` (Attributes) Properties for the package. (see [below for nested schema](#nestedatt--steps--packages--properties))
+- `version` (String) The version of the package to use. Only applies when the package's `selection_mode` property is `immediate`. Leave unset to leave the package version unpinned.
 
 <a id="nestedatt--steps--packages--properties"></a>
 ### Nested Schema for `steps.packages.properties`
 
-Required:
-
-- `selection_mode` (String) The selection mode.
-
-Optional:
+Read-Only:
 
 - `extract` (String) If the package should extract.
 - `package_parameter_name` (String) The name of the package parameter
 - `purpose` (String) The purpose of this property.
+- `selection_mode` (String) The selection mode.
 
 
 
 <a id="nestedatt--steps--parameters"></a>
 ### Nested Schema for `steps.parameters`
 
-Required:
+Read-Only:
 
-- `id` (String) The id for the property.
-- `name` (String) The name of the variable set by the parameter. The name can contain letters, digits, dashes and periods. Example: `ServerName`
-
-Optional:
-
-- `default_sensitive_value` (String, Sensitive) Use this attribute to set a sensitive default value for the parameter when display settings are set to 'Sensitive'
+- `default_sensitive_value` (String, Sensitive) The sensitive default value for the parameter when display settings are set to 'Sensitive'.
 - `default_value` (String) A default value for the parameter, if applicable. This can be a hard-coded value or a variable reference.
 - `display_settings` (Map of String) The display settings for the parameter.
 - `help_text` (String) The help presented alongside the parameter input.
+- `id` (String) The id for the property.
 - `label` (String) The label shown beside the parameter when presented in the deployment process. Example: `Server name`.
+- `name` (String) The name of the variable set by the parameter. The name can contain letters, digits, dashes and periods. Example: `ServerName`

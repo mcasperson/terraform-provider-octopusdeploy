@@ -160,7 +160,10 @@ func mapCommunityStepTemplateToCommunityResourceModel(ctx context.Context, data 
 	data.Description = types.StringValue(at.Description)
 	data.Website = types.StringValue(at.Website)
 	data.HistoryUrl = types.StringValue(at.HistoryURL)
-	data.Type = types.StringValue(at.ActionType)
+	// Octopus answers the action type of a community step template as "Type";
+	// "ActionType" is only ever sent by a client installing one, so it is empty
+	// on every entry of the library copy the instance holds.
+	data.Type = types.StringValue(at.Type)
 	data.Author = types.StringValue(at.Author)
 
 	// Parameters

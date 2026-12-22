@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tasks"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
@@ -53,8 +55,8 @@ func testCommunityStepTemplate(website string, name string) string {
 	return fmt.Sprintf(`
 		data "octopusdeploy_community_step_template" "community_step_template" {
 			website = "%s"
-		}	
-		
+		}
+
 		resource "octopusdeploy_community_step_template" "%s" {
 			community_action_template_id=data.octopusdeploy_community_step_template.community_step_template.steps[0].id
 		}
@@ -62,6 +64,96 @@ func testCommunityStepTemplate(website string, name string) string {
 		website,
 		name,
 	)
+}
+
+// TestAccOctopusCommunityStepTemplateSpaceAndActionType covers the two attributes
+// that are not simply read back from the installed step template: the action type,
+// which Octopus answers as "Type" on a library entry, and the space, which decides
+// where the step template is installed - moving it reinstalls it there, because
+// Octopus keeps one installed copy per space.
+func TestAccOctopusCommunityStepTemplateSpaceAndActionType(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_community_step_template." + localName
+	dataSource := "data.octopusdeploy_community_step_template." + localName
+	website := "https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf"
+
+	requireValue := func(message string) func(value string) error {
+		return func(value string) error {
+			if value == "" {
+				return fmt.Errorf("%s", message)
+			}
+			return nil
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy: func(s *terraform.State) error { return testCommunityStepTemplateDestroy(s) },
+		PreCheck: func() {
+			TestAccPreCheck(t)
+			forceCommunityStepTemplateRefresh()
+		},
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testCommunityStepTemplateInSpace(website, localName, ""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrWith(dataSource, "steps.0.type", requireValue("the library entry reported no action type")),
+					resource.TestCheckResourceAttrWith(prefix, "action_type", requireValue("the installed step template reported no action type")),
+				),
+			},
+			{
+				Config: testCommunityStepTemplateInSpace(website, localName, "octopusdeploy_space."+localName+".id"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(prefix, plancheck.ResourceActionReplace),
+					},
+				},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair(prefix, "space_id", "octopusdeploy_space."+localName, "id"),
+					resource.TestCheckResourceAttrWith(prefix, "community_action_template_id", func(value string) error {
+						if !strings.HasPrefix(value, "CommunityActionTemplates-") {
+							return fmt.Errorf("expected an id of the form CommunityActionTemplates-N, got %q", value)
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
+}
+
+// testCommunityStepTemplateInSpace installs the library entry addressed by website
+// into the space named by spaceExpression, or into the space the provider is
+// configured for when that expression is empty.
+func testCommunityStepTemplateInSpace(website string, name string, spaceExpression string) string {
+	space := ""
+	if spaceExpression != "" {
+		space = fmt.Sprintf("space_id = %s", spaceExpression)
+	}
+
+	otherSpace := ""
+	if spaceExpression != "" {
+		otherSpace = fmt.Sprintf(`
+		resource "octopusdeploy_space" "%[1]s" {
+			name                  = "%[1]s"
+			is_default            = false
+			is_task_queue_stopped = true
+			space_managers_teams  = ["teams-administrators"]
+		}
+`, name)
+	}
+
+	return fmt.Sprintf(`
+		%[1]s
+		data "octopusdeploy_community_step_template" "%[2]s" {
+			website = "%[3]s"
+		}
+
+		resource "octopusdeploy_community_step_template" "%[2]s" {
+			community_action_template_id = data.octopusdeploy_community_step_template.%[2]s.steps[0].id
+			%[4]s
+		}
+`, otherSpace, name, website, space)
 }
 
 func forceCommunityStepTemplateRefresh() {
@@ -114,6 +206,7 @@ func testCommunityStepTemplateDestroy(s *terraform.State) error {
 	}
 
 	var actionTemplateID string
+	var spaceID string
 
 	for _, rs := range s.RootModule().Resources {
 		if rs.Type != "octopusdeploy_community_step_template" {
@@ -121,16 +214,23 @@ func testCommunityStepTemplateDestroy(s *terraform.State) error {
 		}
 
 		actionTemplateID = rs.Primary.ID
+		// The step template lives in the space it was installed into, which is
+		// not necessarily the one the client is configured for.
+		spaceID = rs.Primary.Attributes["space_id"]
 		break
 	}
 	if actionTemplateID == "" {
 		return fmt.Errorf("no octopusdeploy_community_step_template resource found")
 	}
 
-	actionTemplate, err := actiontemplates.GetByID(octoClient, octoClient.GetSpaceID(), actionTemplateID)
+	if spaceID == "" {
+		spaceID = octoClient.GetSpaceID()
+	}
+
+	actionTemplate, err := actiontemplates.GetByID(octoClient, spaceID, actionTemplateID)
 	if err == nil {
 		if actionTemplate != nil {
-			return fmt.Errorf("step template (%s) still exists", actionTemplate.Name)
+			return fmt.Errorf("step template (%s) still exists in %s", actionTemplate.Name, spaceID)
 		}
 	}
 
