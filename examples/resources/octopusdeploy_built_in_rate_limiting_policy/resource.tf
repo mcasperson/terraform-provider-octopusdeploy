@@ -13,10 +13,42 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-resource "octopusdeploy_built_in_rate_limiting_policy" "authenticated_user" {
-  slug                = "user"
+# Octopus Server ships exactly three built-in rate limiting policies, so there is one
+# resource per slug. The settings are instance-wide: space_id only selects the space the
+# provider talks to, and every space shares the same three policies.
+
+# Unauthenticated requests. Octopus defaults to 60 requests per minute and a burst of
+# 200, enabled on an instance first installed at 2026.3 or later.
+resource "octopusdeploy_built_in_rate_limiting_policy" "unauthenticated" {
+  slug                = "anon"
   is_enabled          = true
-  requests_per_minute = 1000
-  burst_limit         = 100
+  requests_per_minute = 60
+  burst_limit         = 200
   audit_mode          = false
 }
+
+# Requests from an authenticated human, which is what an API key or a UI session is
+# measured against. Octopus reports the policy it is applying on every response in the
+# Octopus-RateLimit-Policy header as l=<burst_limit>;rpm=<requests_per_minute>, so the
+# header is the quickest way to confirm what a running instance is enforcing.
+resource "octopusdeploy_built_in_rate_limiting_policy" "authenticated_human" {
+  slug                = "user"
+  is_enabled          = true
+  requests_per_minute = 600
+  burst_limit         = 200
+  audit_mode          = false
+}
+
+# Requests from an authenticated AI agent, watched in audit mode: Octopus records the
+# requests the policy would have limited without answering 429, which is how a policy is
+# observed before it is enforced.
+resource "octopusdeploy_built_in_rate_limiting_policy" "authenticated_agent" {
+  slug                = "agent"
+  is_enabled          = true
+  requests_per_minute = 120
+  burst_limit         = 200
+  audit_mode          = true
+}
+
+# Destroying these resources only forgets them. The policies cannot be deleted, so their
+# last-applied settings stay in force on the server after the configuration is removed.

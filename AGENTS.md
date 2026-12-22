@@ -1574,3 +1574,82 @@ maintenance mode.
 Before running these tests against a long-lived server, snapshot the sections
 (`GET /api/configuration/{id}/values` for each) and compare afterwards: every test restores what it
 changed, and the comparison is how that was verified (zero sections differing after the full run).
+
+## Built-in rate limiting policies: three instance-wide settings, adopted rather than created
+
+Notes from validating `octopusdeploy_built_in_rate_limiting_policy` against `2027.1.1061`. The resource
+looks like CRUD over a collection; it is a settings resource for three rows that always exist.
+
+**Three rows, no slugs, one scope each.** Octopus keeps the policies in the `dbo.RateLimitingPolicy`
+table, seeded by `Script0771SeedBuiltInRateLimitingPolicies` as `RateLimitingPolicies-1/2/3`
+(`Unauthenticated requests`, `Authenticated requests`, `AI Agent requests`) and never more: the cache
+builder throws `Multiple enabled rate-limiting policies found for scope '…'. Only one policy per scope
+is currently supported` (`RateLimitingPolicyCacheRefresher.cs`). Nothing stores a slug, so the provider's
+`anon`/`user`/`agent` are pseudo-slugs it maps onto `ScopeType` by listing the policies
+(`findPolicyBySlug`). Import takes the slug, not the id: importing `RateLimitingPolicies-1` fails in the
+read with `'RateLimitingPolicies-1' is not a known policy slug; valid values are: [anon user agent]`.
+
+**Only three routes, and none of them create or delete.** `GET /api/ratelimitingpolicies`,
+`GET /api/ratelimitingpolicies/{id}` and `PUT` to the same path exist; `POST` and `DELETE` answer **405**
+on this build, so there is no API-level delete to wrap - `Delete` correctly only forgets state and warns.
+Consequences measured through Terraform: an apply *adopts and overwrites* - pointing a new resource at a
+policy writes the configured values straight over whatever the instance holds, with nothing in the plan
+saying so - and a destroy leaves the last-applied settings in force.
+
+**Applying it pins the policy.** Every modify ends in `policy.SetUserModified()`
+(`ModifyRateLimitingPolicyCommandHandler`), and `RateLimitingPolicyCacheInitializer.Initialize` only
+brings a built-in policy onto upgraded defaults while `IsUserModified` is false. Verified through
+Terraform: managing the agent policy with values already identical to the server's moved
+`IsUserModified` from 0 to 1. Worth stating on the page, because an author may expect defaults to follow
+upgrades.
+
+**Instance-wide, not space-wide.** The contracts are `ISystemScoped`, so `space_id` selects only the
+space the provider talks to. Verified by creating a second space (`TaskQueueStopped: true`,
+`SpaceManagersTeamMembers: ["Users-1"]` - a space cannot be created without managers:
+`Please select either teams and/or users as managers of this space.`) and pointing the provider at it:
+same `RateLimitingPolicies-1`, same values, and a change made through one space is visible from the other.
+
+**Current defaults, and what gets enabled.** `RateLimitingPolicyCacheInitializer.GetDefaults` is
+60 rpm / 200 burst for unauthenticated, 600 / 200 for authenticated human, 120 / 200 for agent, audit
+mode off. The agent policy is enabled by default everywhere; the other two only when the oldest
+installation record is at or past `2026.3.8070`, so an upgraded instance keeps them disabled. The earlier
+seeds (`Script0771` per hour, `Script0783` converting the column to per minute) explain why an older
+instance can hold values that look nothing like the current defaults.
+
+**Refusals, measured.** Below 1 is refused by Octopus with `Requests per minute cannot be less than 1.`
+and `Burst limit cannot be less than 1.` - the provider's `int64validator.AtLeast(1)` fires first, at
+plan time (`Attribute requests_per_minute value must be at least 1, got: 0`). Renaming or re-scoping a
+built-in is refused (`The name of a built-in rate limiting policy cannot be changed.`,
+`The scope of a built-in rate limiting policy cannot be changed.`), which is what makes `name` and
+`scope_type` Computed-only here. `Name` is required on every PUT (`The Name field is required.`) even
+though it can never change, so the provider always writes back the name it read. An unknown id is a 404
+`Resource is not found or it doesn't exist in the current space context.`
+
+**One resource per policy.** Two resources naming the same slug race, and the loser gets the
+optimistic-concurrency failure - the table carries a `DataVersion` row version:
+
+```
+Error: Failed to create rate limiting policy
+Octopus API error: There was a problem with your request. [Modification
+failed for 'RateLimitingPolicy' document with 'RateLimitingPolicies-1' Id
+because submitted data was out of date. Refresh the document and try again.]
+```
+
+The provider cannot see that at plan time, so the page states one resource per slug rather than guarding.
+
+**The limit is visible on the wire, and it lags.** Every response carries
+`Octopus-RateLimit-Policy: l=<burst_limit>;rpm=<requests_per_minute>` for the policy matching the caller
+(unauthenticated, human, agent), which is the cheapest way to confirm what a change did - and it lags:
+after an apply the header kept the previous pair for a couple of requests, because the server refreshes
+its in-memory copy off a rotated cache key out of the request pipeline
+(`RotateCacheKeyForRateLimitingPolicies`, `RateLimitingPolicyCacheRefresher.TryRefresh`). The
+`RateLimitingV2FeatureToggle` gates all three routes (404 when off); it is on by default on a released
+server and no API writes it, so that requirement is quoted from the controllers, not measured.
+
+**These tests dirty the instance, in a way that can throttle it.** The acceptance tests write real
+limits into the human and unauthenticated policies and destroy does not undo them, so snapshot
+`GET /api/ratelimitingpolicies?take=10` before testing and `PUT` the values back afterwards (`Name`,
+`IsEnabled`, `ScopeType`, `RequestsPerMinute`, `BurstLimit`, `AuditMode` are all required on the PUT),
+then read the `Octopus-RateLimit-Policy` header to confirm the enforcement cache caught up. A restore
+that only writes the rows back through SQL leaves the cache serving the old limits until some later
+policy change rotates the key.
