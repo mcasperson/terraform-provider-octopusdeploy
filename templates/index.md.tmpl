@@ -17,6 +17,8 @@ The versioning used by this provider is not related to the official provider. It
 
 Do not contact Octopus Deploy for support or assistance with this provider.
 
+See the [resource comparison](guides/resource-comparison.md) for the differences in resource and data source coverage between the official provider and this fork.
+
 ## Overview
 
 This provider is used to configure resources in Octopus Deploy.
