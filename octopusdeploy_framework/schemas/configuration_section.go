@@ -1,0 +1,291 @@
+package schemas
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+// ConfigurationFieldKind is the shape of one setting of a server configuration
+// section, which decides both its Terraform attribute and its JSON.
+type ConfigurationFieldKind int
+
+const (
+	// ConfigurationString is a JSON string, or null.
+	ConfigurationString ConfigurationFieldKind = iota
+	// ConfigurationBool is a JSON boolean, or null.
+	ConfigurationBool
+	// ConfigurationInt is a JSON number holding an integer, or null.
+	ConfigurationInt
+	// ConfigurationSecret is an Octopus SensitiveValue. Octopus never answers
+	// its content, only whether it holds one.
+	ConfigurationSecret
+	// ConfigurationStringList is a JSON array of strings.
+	ConfigurationStringList
+	// ConfigurationObject is a nested JSON object with fields of its own.
+	ConfigurationObject
+	// ConfigurationObjectList is a JSON array of objects. Octopus gives each
+	// element an Id of its own, so elements are matched to the ones it holds
+	// by the field marked Key.
+	ConfigurationObjectList
+)
+
+// ConfigurationField is one setting of a configuration section.
+type ConfigurationField struct {
+	// Name is the Terraform attribute name.
+	Name string
+	// JSON is the property name Octopus uses.
+	JSON string
+	Kind ConfigurationFieldKind
+	// Description documents the attribute.
+	Description string
+	// OneOf lists the only values Octopus accepts for a string.
+	OneOf []string
+	// ReadOnly marks a value Octopus reports but ignores when it is written.
+	ReadOnly bool
+	// Sensitive hides a string Octopus does return, such as a licence.
+	Sensitive bool
+	// Required makes a string mandatory, for a section that means nothing without it.
+	Required bool
+	// Key marks the field that identifies an element of a ConfigurationObjectList.
+	Key bool
+	// ReadSubField names the property of a JSON object the value is read from,
+	// for an endpoint that answers {"X": {"Enabled": true}} but takes {"X": true}.
+	ReadSubField string
+	// Fields are the fields of a ConfigurationObject or of the elements of a
+	// ConfigurationObjectList.
+	Fields []ConfigurationField
+}
+
+// ConfigurationSection describes a server-wide settings singleton: where
+// Octopus reads and writes it, and what it holds.
+type ConfigurationSection struct {
+	// ResourceName is the type name without the provider prefix. The data
+	// source has the same name.
+	ResourceName string
+	// Title names the settings in messages, such as "Okta authentication".
+	Title string
+	// Description introduces the resource; the data source reuses it.
+	Description string
+	// ID is the fixed ID Octopus gives the singleton, which the resource uses
+	// as its own ID and is imported by.
+	ID string
+	// Path is the API path the settings are read from.
+	Path string
+	// WritePath is where they are written, when it is not Path.
+	WritePath string
+	// WriteMethod is PUT unless set.
+	WriteMethod string
+	// WriteFieldsOnly sends only the declared fields, for an endpoint whose
+	// write body is shaped differently from what it answers.
+	WriteFieldsOnly bool
+	// FeatureToggle is a toggle Octopus must have enabled for the endpoint to exist.
+	FeatureToggle string
+	// Example is a short HCL body for the documentation example.
+	Example string
+	Fields  []ConfigurationField
+}
+
+// ConfigurationValuesPath is the generic endpoint through which Octopus reads
+// and writes most of its server-wide settings sections.
+func ConfigurationValuesPath(sectionID string) string {
+	return fmt.Sprintf("/api/configuration/%s/values", sectionID)
+}
+
+func (s ConfigurationSection) GetWritePath() string {
+	if s.WritePath != "" {
+		return s.WritePath
+	}
+	return s.Path
+}
+
+func (s ConfigurationSection) GetWriteMethod() string {
+	if s.WriteMethod != "" {
+		return s.WriteMethod
+	}
+	return "PUT"
+}
+
+const configurationSectionSingletonNote = " There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting."
+
+const configurationSecretNote = " Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it."
+
+// GetResourceSchema builds the resource schema from the section's fields.
+func (s ConfigurationSection) GetResourceSchema() resourceSchema.Schema {
+	attributes := configurationResourceAttributes(s.Fields)
+	attributes["id"] = resourceSchema.StringAttribute{
+		Description: fmt.Sprintf("The ID of the settings, which is always `%s`.", s.ID),
+		Computed:    true,
+		PlanModifiers: []planmodifier.String{
+			stringplanmodifier.UseStateForUnknown(),
+		},
+	}
+
+	return resourceSchema.Schema{
+		Description: s.Description + configurationSectionSingletonNote,
+		Attributes:  attributes,
+	}
+}
+
+// GetDatasourceSchema builds the data source schema, which reports every
+// setting except the secrets Octopus never returns.
+func (s ConfigurationSection) GetDatasourceSchema() datasourceSchema.Schema {
+	attributes := configurationDataSourceAttributes(s.Fields)
+	attributes["id"] = datasourceSchema.StringAttribute{
+		Description: fmt.Sprintf("The ID of the settings, which is always `%s`.", s.ID),
+		Computed:    true,
+	}
+
+	return datasourceSchema.Schema{
+		Description: "Reads the " + strings.ToLower(s.Title[:1]) + s.Title[1:] + " settings of the Octopus Server. " + s.Description,
+		Attributes:  attributes,
+	}
+}
+
+func configurationResourceAttributes(fields []ConfigurationField) map[string]resourceSchema.Attribute {
+	attributes := map[string]resourceSchema.Attribute{}
+	for _, field := range fields {
+		attributes[field.Name] = configurationResourceAttribute(field)
+	}
+	return attributes
+}
+
+func configurationResourceAttribute(field ConfigurationField) resourceSchema.Attribute {
+	optional := !field.ReadOnly
+	description := field.Description
+	if field.ReadOnly {
+		description += " Octopus sets this value itself."
+	}
+
+	switch field.Kind {
+	case ConfigurationString:
+		var validators []validator.String
+		if len(field.OneOf) > 0 {
+			validators = append(validators, stringvalidator.OneOf(field.OneOf...))
+			description += " One of " + quotedList(field.OneOf) + "."
+		}
+		return resourceSchema.StringAttribute{
+			Description:   description,
+			Sensitive:     field.Sensitive,
+			Optional:      optional && !field.Key && !field.Required,
+			Required:      field.Key || field.Required,
+			Computed:      !field.Key && !field.Required,
+			Validators:    validators,
+			PlanModifiers: configurationStringPlanModifiers(field),
+		}
+	case ConfigurationBool:
+		return resourceSchema.BoolAttribute{
+			Description:   description,
+			Optional:      optional,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+		}
+	case ConfigurationInt:
+		return resourceSchema.Int64Attribute{
+			Description:   description,
+			Optional:      optional,
+			Computed:      true,
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+		}
+	case ConfigurationSecret:
+		return resourceSchema.StringAttribute{
+			Description: description + configurationSecretNote,
+			Optional:    true,
+			Sensitive:   true,
+		}
+	case ConfigurationStringList:
+		return resourceSchema.ListAttribute{
+			Description:   description,
+			ElementType:   types.StringType,
+			Optional:      optional,
+			Computed:      true,
+			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+		}
+	case ConfigurationObject:
+		return resourceSchema.SingleNestedAttribute{
+			Description:   description,
+			Optional:      optional,
+			Computed:      true,
+			Attributes:    configurationResourceAttributes(field.Fields),
+			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+		}
+	case ConfigurationObjectList:
+		return resourceSchema.ListNestedAttribute{
+			Description: description,
+			Optional:    optional,
+			Computed:    true,
+			NestedObject: resourceSchema.NestedAttributeObject{
+				Attributes: configurationResourceAttributes(field.Fields),
+			},
+			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+		}
+	}
+
+	panic(fmt.Sprintf("unknown configuration field kind %d for %s", field.Kind, field.Name))
+}
+
+func configurationStringPlanModifiers(field ConfigurationField) []planmodifier.String {
+	if field.Key || field.Required {
+		return nil
+	}
+	return []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
+}
+
+func configurationDataSourceAttributes(fields []ConfigurationField) map[string]datasourceSchema.Attribute {
+	attributes := map[string]datasourceSchema.Attribute{}
+	for _, field := range fields {
+		if field.Kind == ConfigurationSecret {
+			continue
+		}
+		attributes[field.Name] = configurationDataSourceAttribute(field)
+	}
+	return attributes
+}
+
+func configurationDataSourceAttribute(field ConfigurationField) datasourceSchema.Attribute {
+	switch field.Kind {
+	case ConfigurationString:
+		return datasourceSchema.StringAttribute{Description: field.Description, Computed: true, Sensitive: field.Sensitive}
+	case ConfigurationBool:
+		return datasourceSchema.BoolAttribute{Description: field.Description, Computed: true}
+	case ConfigurationInt:
+		return datasourceSchema.Int64Attribute{Description: field.Description, Computed: true}
+	case ConfigurationStringList:
+		return datasourceSchema.ListAttribute{Description: field.Description, ElementType: types.StringType, Computed: true}
+	case ConfigurationObject:
+		return datasourceSchema.SingleNestedAttribute{
+			Description: field.Description,
+			Computed:    true,
+			Attributes:  configurationDataSourceAttributes(field.Fields),
+		}
+	case ConfigurationObjectList:
+		return datasourceSchema.ListNestedAttribute{
+			Description: field.Description,
+			Computed:    true,
+			NestedObject: datasourceSchema.NestedAttributeObject{
+				Attributes: configurationDataSourceAttributes(field.Fields),
+			},
+		}
+	}
+
+	panic(fmt.Sprintf("unknown configuration field kind %d for %s", field.Kind, field.Name))
+}
+
+func quotedList(values []string) string {
+	quoted := make([]string, len(values))
+	for i, value := range values {
+		quoted[i] = "`" + value + "`"
+	}
+	return strings.Join(quoted, ", ")
+}

@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"os"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -68,10 +69,11 @@ func (p *octopusDeployFrameworkProvider) Configure(ctx context.Context, req prov
 }
 
 func (p *octopusDeployFrameworkProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{
+	dataSources := []func() datasource.DataSource{
 		NewProjectGroupsDataSource,
 		NewSpaceDataSource,
 		NewSpacesDataSource,
+		NewServerNodesDataSource,
 		NewLifecyclesDataSource,
 		NewEnvironmentsDataSource,
 		NewParentEnvironmentsDataSource,
@@ -137,13 +139,18 @@ func (p *octopusDeployFrameworkProvider) DataSources(ctx context.Context) []func
 		NewPlatformHubVersionControlSettingsDataSource,
 		NewBuiltInFeedDataSource,
 	}
+	for _, section := range schemas.ConfigurationSections {
+		dataSources = append(dataSources, newConfigurationSectionDataSource(section))
+	}
+	return dataSources
 }
 
 func (p *octopusDeployFrameworkProvider) Resources(ctx context.Context) []func() resource.Resource {
-	return []func() resource.Resource{
+	resources := []func() resource.Resource{
 		NewCertificateResource,
 		NewChannelResource,
 		NewSpaceResource,
+		NewServerNodeResource,
 		NewProjectGroupResource,
 		NewMavenFeedResource,
 		NewOCIRegistryFeedResource,
@@ -260,6 +267,10 @@ func (p *octopusDeployFrameworkProvider) Resources(ctx context.Context) []func()
 		NewPlatformHubVersionControlGitHubSettingsResource,
 		NewBuiltInFeedResource,
 	}
+	for _, section := range schemas.ConfigurationSections {
+		resources = append(resources, newConfigurationSectionResource(section))
+	}
+	return resources
 }
 
 func (p *octopusDeployFrameworkProvider) Schema(_ context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {

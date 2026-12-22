@@ -34,12 +34,13 @@ func TestMain(m *testing.M) {
 
 		testFramework := test.OctopusContainerTest{
 			CustomEnvironment: map[string]string{
-				"OCTOPUS__FeatureToggles__DeploymentFreezeByTenantFeatureToggle": "true",
-				"OCTOPUS__FeatureToggles__ExternalOidcFeedsFeatureToggle":        "true",
-				"OCTOPUS__FeatureToggles__OidcClaimConditionsFeatureToggle":      "true",
-				"OCTOPUS__FeatureToggles__RateLimitingV2FeatureToggle":           "true",
-				"OCTOPUS__FeatureToggles__WebhookTriggersFeatureToggle":          "true",
-				"OCTOPUS__FeatureToggles__GitLabIntegrationFeatureToggle":        "true",
+				"OCTOPUS__FeatureToggles__DeploymentFreezeByTenantFeatureToggle":  "true",
+				"OCTOPUS__FeatureToggles__ExternalOidcFeedsFeatureToggle":         "true",
+				"OCTOPUS__FeatureToggles__OidcClaimConditionsFeatureToggle":       "true",
+				"OCTOPUS__FeatureToggles__RateLimitingV2FeatureToggle":            "true",
+				"OCTOPUS__FeatureToggles__WebhookTriggersFeatureToggle":           "true",
+				"OCTOPUS__FeatureToggles__GitLabIntegrationFeatureToggle":         "true",
+				"OCTOPUS__FeatureToggles__DeprecationsConfigurationFeatureToggle": "true",
 				"DISABLE_RATE_LIMITING": "Y",
 			},
 		}

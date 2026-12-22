@@ -17,7 +17,7 @@ through `tf6muxserver`. The type names below are the names Terraform users
 actually write in `.tf` files; the SDK/Framework split is an internal detail and
 does not change them, so it is not shown.
 
-Generated on 2026-12-21 from the working trees listed above (see
+Generated on 2026-12-22 from the working trees listed above (see
 [How this table was generated](#how-this-table-was-generated)).
 
 ## Summary
@@ -25,13 +25,13 @@ Generated on 2026-12-21 from the working trees listed above (see
 | Provider | Resources | Data sources | Total |
 |---|---|---|---|
 | Original (`~/Code/terraform-provider-octopusdeploy`) | 104 | 46 | 150 |
-| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 144 | 88 | 232 |
-| Added in the new provider | 40 | 42 | 82 |
+| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 170 | 114 | 284 |
+| Added in the new provider | 66 | 68 | 134 |
 | Removed from the new provider | 0 | 0 | 0 |
 
 The new provider is a strict superset of the original: every resource and data
 source present in the original provider is still present in the new provider,
-and 40 resources and 42 data sources have been added.
+and 66 resources and 68 data sources have been added.
 
 ## Legend
 
@@ -158,6 +158,32 @@ and 40 resources and 42 data sources have been added.
 | Scoped user role | `octopusdeploy_scoped_user_role` | - | ✅ | ➖ | ✅ | ➖ |
 | Script module | `octopusdeploy_script_module` | `octopusdeploy_script_modules` | ✅ | ✅ | ✅ | ✅ |
 | Server configuration | `octopusdeploy_server_configuration` | `octopusdeploy_server_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server node | `octopusdeploy_server_node` | `octopusdeploy_server_nodes` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Archive limit | `octopusdeploy_archive_limit_configuration` | `octopusdeploy_archive_limit_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Authentication | `octopusdeploy_authentication_configuration` | `octopusdeploy_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Authorization server | `octopusdeploy_authorization_server_configuration` | `octopusdeploy_authorization_server_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Azure DevOps issue tracker | `octopusdeploy_azure_devops_issue_tracker_configuration` | `octopusdeploy_azure_devops_issue_tracker_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Deprecations | `octopusdeploy_deprecations_configuration` | `octopusdeploy_deprecations_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Event retention | `octopusdeploy_event_retention_configuration` | `octopusdeploy_event_retention_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Generic OpenID Connect authentication | `octopusdeploy_generic_oidc_authentication_configuration` | `octopusdeploy_generic_oidc_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - GitHub issue tracker | `octopusdeploy_github_issue_tracker_configuration` | `octopusdeploy_github_issue_tracker_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Google Workspace authentication | `octopusdeploy_google_workspace_authentication_configuration` | `octopusdeploy_google_workspace_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Guest authentication | `octopusdeploy_guest_authentication_configuration` | `octopusdeploy_guest_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Jira integration | `octopusdeploy_jira_integration_configuration` | `octopusdeploy_jira_integration_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Jira Service Management integration | `octopusdeploy_jira_service_management_integration_configuration` | `octopusdeploy_jira_service_management_integration_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - LDAP authentication | `octopusdeploy_ldap_authentication_configuration` | `octopusdeploy_ldap_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - License | `octopusdeploy_license` | `octopusdeploy_license` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Machine | `octopusdeploy_machine_configuration` | `octopusdeploy_machine_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - MCP | `octopusdeploy_mcp_configuration` | `octopusdeploy_mcp_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Microsoft Entra ID authentication | `octopusdeploy_entra_id_authentication_configuration` | `octopusdeploy_entra_id_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Octopus approvals | `octopusdeploy_octopus_approvals_configuration` | `octopusdeploy_octopus_approvals_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Octopus ID authentication | `octopusdeploy_octopus_id_authentication_configuration` | `octopusdeploy_octopus_id_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Okta authentication | `octopusdeploy_okta_authentication_configuration` | `octopusdeploy_okta_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Performance | `octopusdeploy_performance_configuration` | `octopusdeploy_performance_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Retention schedule | `octopusdeploy_retention_schedule_configuration` | `octopusdeploy_retention_schedule_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - ServiceNow integration | `octopusdeploy_servicenow_integration_configuration` | `octopusdeploy_servicenow_integration_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Username and password authentication | `octopusdeploy_username_password_authentication_configuration` | `octopusdeploy_username_password_authentication_configuration` | ➖ | ➖ | ✅ | ✅ |
+| Server settings - Web portal | `octopusdeploy_web_portal_configuration` | `octopusdeploy_web_portal_configuration` | ➖ | ➖ | ✅ | ✅ |
 | Service account OIDC identity | `octopusdeploy_service_account_oidc_identity` | `octopusdeploy_service_account_oidc_identity` | ✅ | ✅ | ✅ | ✅ |
 | Signing key configuration | `octopusdeploy_signing_key_configuration` | `octopusdeploy_signing_key_configuration` | ➖ | ➖ | ✅ | ✅ |
 | SMTP configuration | `octopusdeploy_smtp_configuration` | `octopusdeploy_smtp_configuration` | ➖ | ➖ | ✅ | ✅ |
@@ -203,26 +229,47 @@ and 40 resources and 42 data sources have been added.
 
 ## Added in the new provider
 
-### Resources added in the new provider (40)
+### Resources added in the new provider (66)
 
 * `octopusdeploy_approval_rule`
+* `octopusdeploy_archive_limit_configuration`
 * `octopusdeploy_argocd_gateway`
 * `octopusdeploy_audit_stream_configuration`
+* `octopusdeploy_authentication_configuration`
+* `octopusdeploy_authorization_server_configuration`
 * `octopusdeploy_aws_ecs_cluster_deployment_target`
+* `octopusdeploy_azure_devops_issue_tracker_configuration`
 * `octopusdeploy_build_information`
 * `octopusdeploy_built_in_feed`
 * `octopusdeploy_dashboard_configuration`
 * `octopusdeploy_deployment_target_tag`
+* `octopusdeploy_deprecations_configuration`
+* `octopusdeploy_entra_id_authentication_configuration`
 * `octopusdeploy_environment_sort_order`
+* `octopusdeploy_event_retention_configuration`
 * `octopusdeploy_feature_configuration`
 * `octopusdeploy_feature_flag`
 * `octopusdeploy_gcp_openid_connect_account`
+* `octopusdeploy_generic_oidc_authentication_configuration`
 * `octopusdeploy_git_commit_signing_configuration`
 * `octopusdeploy_github_connection`
+* `octopusdeploy_github_issue_tracker_configuration`
 * `octopusdeploy_gitlab_connection`
+* `octopusdeploy_google_workspace_authentication_configuration`
+* `octopusdeploy_guest_authentication_configuration`
 * `octopusdeploy_insights_report`
+* `octopusdeploy_jira_integration_configuration`
+* `octopusdeploy_jira_service_management_integration_configuration`
+* `octopusdeploy_ldap_authentication_configuration`
+* `octopusdeploy_license`
+* `octopusdeploy_machine_configuration`
 * `octopusdeploy_maintenance_configuration`
+* `octopusdeploy_mcp_configuration`
+* `octopusdeploy_octopus_approvals_configuration`
+* `octopusdeploy_octopus_id_authentication_configuration`
+* `octopusdeploy_okta_authentication_configuration`
 * `octopusdeploy_open_telemetry_trace_file_export_configuration`
+* `octopusdeploy_performance_configuration`
 * `octopusdeploy_platform_hub_azure_subscription_account`
 * `octopusdeploy_platform_hub_certificate`
 * `octopusdeploy_platform_hub_feed`
@@ -233,9 +280,12 @@ and 40 resources and 42 data sources have been added.
 * `octopusdeploy_platform_hub_version_control_library_settings`
 * `octopusdeploy_polling_tentacle_worker`
 * `octopusdeploy_retention_default_configuration`
+* `octopusdeploy_retention_schedule_configuration`
 * `octopusdeploy_rollout_group`
 * `octopusdeploy_runbook_snapshot`
 * `octopusdeploy_server_configuration`
+* `octopusdeploy_server_node`
+* `octopusdeploy_servicenow_integration_configuration`
 * `octopusdeploy_signing_key_configuration`
 * `octopusdeploy_smtp_configuration`
 * `octopusdeploy_ssh_key_git_credential`
@@ -244,30 +294,53 @@ and 40 resources and 42 data sources have been added.
 * `octopusdeploy_telemetry_configuration`
 * `octopusdeploy_upgrade_configuration`
 * `octopusdeploy_user_api_key`
+* `octopusdeploy_username_password_authentication_configuration`
+* `octopusdeploy_web_portal_configuration`
 * `octopusdeploy_worker_pool_sort_order`
 
-### Data sources added in the new provider (42)
+### Data sources added in the new provider (68)
 
 * `octopusdeploy_approval_rules`
+* `octopusdeploy_archive_limit_configuration`
 * `octopusdeploy_argocd_gateways`
 * `octopusdeploy_audit_stream_configuration`
+* `octopusdeploy_authentication_configuration`
+* `octopusdeploy_authorization_server_configuration`
 * `octopusdeploy_aws_ecs_cluster_deployment_targets`
+* `octopusdeploy_azure_devops_issue_tracker_configuration`
 * `octopusdeploy_build_information`
 * `octopusdeploy_built_in_feed`
 * `octopusdeploy_built_in_triggers`
 * `octopusdeploy_dashboard_configuration`
 * `octopusdeploy_deployment_target_tags`
+* `octopusdeploy_deprecations_configuration`
+* `octopusdeploy_entra_id_authentication_configuration`
+* `octopusdeploy_event_retention_configuration`
 * `octopusdeploy_external_feed_create_release_triggers`
 * `octopusdeploy_feature_configuration`
 * `octopusdeploy_feature_flags`
 * `octopusdeploy_gcp_openid_connect_accounts`
+* `octopusdeploy_generic_oidc_authentication_configuration`
 * `octopusdeploy_git_commit_signing_configuration`
 * `octopusdeploy_git_triggers`
 * `octopusdeploy_github_connections`
+* `octopusdeploy_github_issue_tracker_configuration`
 * `octopusdeploy_gitlab_connections`
+* `octopusdeploy_google_workspace_authentication_configuration`
+* `octopusdeploy_guest_authentication_configuration`
 * `octopusdeploy_insights_reports`
+* `octopusdeploy_jira_integration_configuration`
+* `octopusdeploy_jira_service_management_integration_configuration`
+* `octopusdeploy_ldap_authentication_configuration`
+* `octopusdeploy_license`
+* `octopusdeploy_machine_configuration`
 * `octopusdeploy_maintenance_configuration`
+* `octopusdeploy_mcp_configuration`
+* `octopusdeploy_octopus_approvals_configuration`
+* `octopusdeploy_octopus_id_authentication_configuration`
+* `octopusdeploy_okta_authentication_configuration`
 * `octopusdeploy_open_telemetry_trace_file_export_configuration`
+* `octopusdeploy_performance_configuration`
 * `octopusdeploy_platform_hub_azure_subscription_accounts`
 * `octopusdeploy_platform_hub_certificates`
 * `octopusdeploy_platform_hub_feeds`
@@ -279,9 +352,12 @@ and 40 resources and 42 data sources have been added.
 * `octopusdeploy_project_deployment_target_triggers`
 * `octopusdeploy_project_scheduled_triggers`
 * `octopusdeploy_retention_default_configuration`
+* `octopusdeploy_retention_schedule_configuration`
 * `octopusdeploy_rollout_groups`
 * `octopusdeploy_runbook_snapshots`
 * `octopusdeploy_server_configuration`
+* `octopusdeploy_server_nodes`
+* `octopusdeploy_servicenow_integration_configuration`
 * `octopusdeploy_signing_key_configuration`
 * `octopusdeploy_smtp_configuration`
 * `octopusdeploy_ssh_key_git_credentials`
@@ -289,6 +365,8 @@ and 40 resources and 42 data sources have been added.
 * `octopusdeploy_telemetry_configuration`
 * `octopusdeploy_upgrade_configuration`
 * `octopusdeploy_user_api_keys`
+* `octopusdeploy_username_password_authentication_configuration`
+* `octopusdeploy_web_portal_configuration`
 * `octopusdeploy_webhook_triggers`
 
 ## How this table was generated

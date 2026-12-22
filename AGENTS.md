@@ -924,3 +924,71 @@ pass. A long-lived local server needs a fresh database before they can pass agai
 variables in `testing_container_test.go`. A source-built server needs the same variables in its
 environment, or tests such as `TestAccOctopusDeployServiceAccountOIDCIdentityClaimConditions` fail
 with `Claim conditions are not available on this Octopus Server yet`.
+
+**Server node `partialName` filter.** `GET /api/octopusservernodes?partialName=x` answers
+`Parameter count mismatch.` for any value: the query filters correctly, but
+`GetOctopusServerNodesRequestHandler` passes `request.PartialName` to `ToPaginatedCollection` as an
+extra route argument for the page links. `octopusdeploy_server_nodes` lists every node and matches
+`partial_name` itself (case-insensitive substring, as the SQL collation would). Worth reporting
+upstream.
+
+## Server-wide settings: one engine, many resources
+
+Most server-wide settings sections (authentication providers, integrations, retention, web portal,
+MCP and so on) are served by one generic resource and data source, not one file per section:
+
+* `octopusdeploy_framework/schemas/configuration_section.go` - the `ConfigurationSection` /
+  `ConfigurationField` description types and the schema builders.
+* `octopusdeploy_framework/schemas/configuration_sections.go` - the list of sections. Each entry
+  becomes `octopusdeploy_<ResourceName>` as both a resource and a data source
+  (`framework_provider.go` appends them in a loop). Its `Example` is the body of the example snippet.
+* `octopusdeploy_framework/resource_configuration_section.go` - expand/flatten over
+  `map[string]any`, driven by the field list.
+* `octopusdeploy_framework/resource_configuration_section_test.go` - `testAccConfigurationSection`
+  runs set → import → optional update → restore, checking both Terraform state and the raw API.
+
+Adding a section is usually one entry in `configuration_sections.go` plus one test. Fields can be
+drafted from `GET /api/configuration/{id}/metadata`, which lists every property's type, description
+and options; check the names it produces by hand.
+
+How Octopus behaves, all measured on the source-built server, and what the engine does about it:
+
+* **A write replaces the whole section.** `PUT /api/configuration/{id}/values` deserialises the body
+  into the section's full type, so a missing property is reset, and a missing required property is a
+  500. The engine GETs the section, overlays the planned values, and PUTs all of it.
+* **Secrets are `SensitiveValue`s.** `{"HasValue": true, "NewValue": null}` keeps the stored secret,
+  `{"HasValue": false}` clears it, a `NewValue` sets it, and a GET never returns the content. Secret
+  attributes are therefore Optional + Sensitive and not Computed: omitted means "keep", `""` means
+  "clear", and import cannot read them (`ImportStateVerifyIgnore`).
+* **An empty string is stored as null.** The engine sends `""` as null, and on read keeps a
+  configured `""` when the server answers null, so a cleared field plans empty.
+* **Connection lists carry server-assigned Ids.** ServiceNow, Jira Service Management and Azure DevOps
+  connections have an `Id` Octopus uses to match them, and each holds secrets. The engine matches
+  configured items to stored ones by a `Key` field (`connection_name`, or `base_url` for Azure DevOps),
+  so an item keeps its Id and secrets when the list is reordered or grows.
+* **Enum casing is the server's.** `webportal` `XFrameOptions` is answered as `Deny`, not `DENY`;
+  sending another casing is accepted but read back differently, so such fields carry `OneOf`.
+* **Sections outside `/api/configuration`** use `Path`/`WritePath`/`WriteMethod`:
+  `performance_configuration` (`/api/performanceconfiguration`), `license`
+  (`/api/licenses/licenses-current`, validated by the server: an unsigned licence is a 400), and
+  `deprecations_configuration`, which reads `{X: {Enabled, LastEnabledAt}}` but writes a POST of
+  `{X: bool?}` (`ReadSubField`, `WriteFieldsOnly`) and needs the instance toggle
+  `DeprecationsConfigurationFeatureToggle`.
+* **Destroy leaves the settings in place.** There is nothing to delete and no single set of defaults
+  to restore, so tests end with an explicit restore step and a `CheckDestroy` that checks it.
+
+Deliberately not implemented: `server-proxy` and `server-folders` (the API refuses writes: "Setting
+the proxy configuration through the API is not supported"), Let's Encrypt (only enabled by a
+`ConfigureLetsEncrypt` task, which this provider does not run), and Active Directory
+(`authentication-directoryservices` exists only on Windows servers, so it could not be tested here).
+
+`octopusdeploy_server_node` is separate, because nodes are a collection rather than a singleton.
+Nodes register themselves, so the resource adopts a node by name (`RequiresReplace`), the PUT only
+honours `MaxConcurrentTasks` and `IsInMaintenanceMode` (the name is ignored, nulls are left alone),
+and destroy forgets the node rather than calling `DELETE`, which would only remove a registration a
+running node re-creates. `IsInMaintenanceMode` is the per-node "Drain" switch, not the server-wide
+maintenance mode.
+
+Before running these tests against a long-lived server, snapshot the sections
+(`GET /api/configuration/{id}/values` for each) and compare afterwards: every test restores what it
+changed, and the comparison is how that was verified (zero sections differing after the full run).
