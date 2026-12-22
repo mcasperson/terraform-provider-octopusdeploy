@@ -796,6 +796,71 @@ and `*time.Time` values to `schema.Set` fields typed string / int. The existing
 `octopusdeploy_project_scheduled_trigger` tests skip rather than hit them, so the
 defect was invisible.
 
+## Build information: identity, commit links, derived work items
+
+Notes from validating `octopusdeploy_build_information` and its data source against
+`2027.1.1061`. Nothing here is stored the way the Terraform resource is shaped: Octopus keeps
+one document per (space, package id, version) and computes most of what the resource reads.
+
+**The pair `(PackageId, Version)` is the identity, per space, and it is matched case-insensitively.**
+`acme.checkout` is refused as a duplicate of `Acme.Checkout` (`CreateBuildInformationCommandHandler.cs:59`).
+The refusal has two texts, and which one arrives is a race: the handler checks first and answers
+`Metadata for the specified Package ID and version already exists. To proceed anyway, specify an
+overwriteMode of OverwriteExisting or IgnoreIfExists.`, while two applies that overlap both pass that
+check and the loser hits the unique index
+(`BuildInformationPersistenceModel.cs:15`, `(SpaceId, PackageId, Version)`), which answers
+`A build with this package and version already exists in this space. Please choose a different package or version.`
+Measured through `terraform apply` of two identical resources; `TestAccBuildInformationRejectsADuplicatePackageAndVersion`
+matched the first text in four consecutive runs, so it is not reliable in principle. The provider never
+sends `OverwriteExisting` on create, so an author cannot choose the mode the message asks for - importing
+the existing record is the way in.
+
+**Server-side limits the provider does not repeat.** `version` is parsed by Octopus: `1`, `1.0`,
+`1.0.0`, `1.0.0-beta+3`, `1.0.0.0`, `01.0.0` and `v1.0.0` all store, while `not-a-version`, `1.0.0-` and
+`1.0.0-beta+3!` answer `The version is invalid. Please supply a valid semver version number.` and an empty
+version answers `The Version field is required.` A package ID must match `^\w+([/_.:-]+\w+)*$`
+(`PackageIdentityValidator.cs:14`), so `My.Package.Sample`, `with/slash` and `ünïcode` store while
+`has space`, `with:`, ` leading` are refused `The package ID contains invalid characters. Examples of
+valid package IDs include 'MyPackage' and 'MyPackage.Sample'.` Nothing else is checked: `vcs_root` need not
+be a URI, `build_url` need not be one either, `build_number` need not be a number, and a commit ID is never
+looked at.
+
+**Only `Git` and `TFVC` produce commit links**, because those are the only two `ICommitLinkMapper`s that
+are registered (`ReleaseCreationModule.cs:13-14`) and the type is matched with C# string equality, so
+`GitHub`, `GitLab`, `Bitbucket`, `TFSGit` and a lower-case `git` all store and leave `vcs_commit_url` and
+every commit `link_url` null. Measured forms: for `Git`, `<vcs_root>/commit/<sha>`, with a `git@<host>:`
+root taken as `https://<host>/`, a root holding `/scm/` answered in the Bitbucket Server form
+`<scheme>://<host>/projects/<project>/repos/<repo>/commits/<sha>` (null when fewer than three path
+segments follow `scm`), and a root whose host contains `bitbucket` as `<vcs_root>/commits/<sha>`; an empty
+root gives no link, and `not a uri` is joined anyway to `not a uri/commit/<sha>`. For `TFVC` the link needs
+`vcs_root`, `branch` **and** `build_url`; it is the `build_url` up to its `_build` segment plus
+`/_versionControl/changeset/<sha>` with a leading `C` trimmed - `C42` links as `changeset/42` while
+`vcs_commit_number` itself is used untrimmed.
+
+**`work_items`, `issue_tracker_name` and `incomplete_data_warning` are not stored on the record.** The
+mapper (`Octopus.Core/BuildInformation/OctopusBuildInformationMapper.cs:69-103`) derives them on every read
+from the trackers the instance has enabled - Jira, Azure DevOps, GitHub - and the guard is
+`Commits != null && includeWorkItems`, so the collection endpoint answers them empty, and the warning null,
+unless asked with `includeWorkItems=true`, which is what `listBuildInformations`
+(`octopusdeploy_framework/datasource_build_information.go`) sends. Measured by enabling the Jira
+integration through `PUT /api/configuration/jira-integration/values` and restoring it byte-identically
+afterwards: an enabled tracker that cannot be queried answers `Username/password not configured\n` on
+**every** record, including one whose commits name no work item, because the preconditions are checked
+before the commits are parsed; the same record answers null once the tracker is disabled again. So the
+warning tracks the instance's configuration rather than the record, and a refresh can change it with
+nothing about the record having changed. Work items themselves could not be populated here - no reachable
+tracker - so their ordering (`OrderBy` over the link, not the order the commits named them) is read from
+the source, not measured.
+
+**The data source answers in the server's own order**; `ids` filters without reordering, so an assertion
+that takes `build_information[0]` is not stable. `package_id` matches the whole ID case-insensitively and
+`partial_name` a substring, both also applied locally by the provider.
+
+**Snippet trap found here and worth checking on any listing data source:** a data source that names only
+literal filters has no dependency on the records the same configuration creates, so Terraform reads it
+while the plan is being made and it answers empty. `depends_on` over the fixtures - or building the filter
+from a fixture attribute - is what makes the read see them.
+
 ## Validating the example snippets
 
 Every snippet under `examples/` is meant to be runnable, and "runnable" is checked against

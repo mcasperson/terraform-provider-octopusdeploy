@@ -28,49 +28,120 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+# The records this reads, so the snippet stands on its own. Octopus identifies a
+# record by its package ID and version together, so one package with two versions
+# is two records.
+resource "octopusdeploy_build_information" "shipping_1_0_0" {
+  package_id        = "Acme.Shipping"
+  version           = "1.0.0"
+  branch            = "main"
+  vcs_type          = "Git"
+  vcs_root          = "https://github.com/acme/shipping"
+  vcs_commit_number = "6c1f9a4"
+
+  commits = [
+    { id = "b7d2f10", comment = "Add the courier selector" },
+    { id = "6c1f9a4", comment = "Fix the shipping rate lookup" },
+  ]
+}
+
+resource "octopusdeploy_build_information" "shipping_1_1_0" {
+  package_id = "Acme.Shipping"
+  version    = "1.1.0"
+  branch     = "main"
+  vcs_type   = "Git"
+  vcs_root   = "https://github.com/acme/shipping"
+}
+
 # every build information record of the space; the space is the only scope the
 # Octopus endpoint has, so a package with several versions answers with one
-# record per version
+# record per version.
+#
+# A data source that names no reference to another resource is read while the
+# plan is being made, before the records above exist, so each read of this
+# collection depends on them.
 data "octopusdeploy_build_information" "all" {
+  depends_on = [
+    octopusdeploy_build_information.shipping_1_0_0,
+    octopusdeploy_build_information.shipping_1_1_0,
+  ]
 }
 
-# the records of one package, matched on the whole package ID; the provider
-# applies this match itself, so a package ID that is only part of another
-# package ID answers with nothing
-data "octopusdeploy_build_information" "checkout" {
-  package_id = "Acme.Checkout"
+# the records of one package, matched on the whole package ID without regard to
+# case, so the lower-cased ID here finds them; a package ID that is only part of
+# another package ID answers with nothing
+data "octopusdeploy_build_information" "shipping" {
+  package_id = lower(octopusdeploy_build_information.shipping_1_0_0.package_id)
 }
 
-# every record whose package ID contains "Acme", which Octopus matches without
-# regard to case
+# every record whose package ID contains "acme.ship", which Octopus matches
+# without regard to case
 data "octopusdeploy_build_information" "acme" {
-  partial_name = "acme"
+  partial_name = "acme.ship"
+
+  depends_on = [
+    octopusdeploy_build_information.shipping_1_0_0,
+    octopusdeploy_build_information.shipping_1_1_0,
+  ]
 }
 
-# specific records by ID
+# specific records by ID. This does not reorder the answer, which comes back in
+# Octopus's own order, so match a record on its id or package_id rather than
+# taking it by position.
 data "octopusdeploy_build_information" "by_id" {
-  ids = ["BuildInformation-1", "BuildInformation-2"]
+  ids = [
+    octopusdeploy_build_information.shipping_1_0_0.id,
+    octopusdeploy_build_information.shipping_1_1_0.id,
+  ]
 }
 
-# paging over the records of a space
+# paging over the records of a space, which the provider applies after its own
+# filters
 data "octopusdeploy_build_information" "second_page" {
-  skip = 10
-  take = 10
+  skip = 1
+  take = 1
+
+  depends_on = [
+    octopusdeploy_build_information.shipping_1_0_0,
+    octopusdeploy_build_information.shipping_1_1_0,
+  ]
 }
 
 # records in a space other than the one the provider is configured with
-data "octopusdeploy_build_information" "other_space" {
-  space_id = "Spaces-2"
+resource "octopusdeploy_space" "build_records" {
+  name                 = "Build information example space (OK to Delete)"
+  space_managers_teams = ["teams-everyone"]
+
+  # Octopus refuses to delete a space that holds a running task, so a stopped
+  # queue leaves the space nothing to run.
+  is_task_queue_stopped = true
 }
 
-# the commits behind the newest record of a package, which is what a deployment
-# of that version of the package changed
-output "checkout_commits" {
+resource "octopusdeploy_build_information" "tools" {
+  space_id   = octopusdeploy_space.build_records.id
+  package_id = "Acme.Tools"
+  version    = "0.9.0"
+  branch     = "main"
+}
+
+data "octopusdeploy_build_information" "other_space" {
+  space_id = octopusdeploy_space.build_records.id
+
+  # Naming the space is not a dependency on the record held there, so without
+  # this the read can run before the record is written and answer nothing.
+  depends_on = [octopusdeploy_build_information.tools]
+}
+
+# the commits behind each record of a package, which is what a deployment of that
+# version of the package changed. link_url is empty unless the record names a
+# version control system Octopus maps, which is Git and TFVC.
+output "shipping_commits" {
   value = [
-    for record in data.octopusdeploy_build_information.checkout.build_information :
+    for record in data.octopusdeploy_build_information.shipping.build_information :
     {
       version = record.version
       commits = [for commit in record.commits : commit.comment]
+      links   = [for commit in record.commits : commit.link_url]
     }
   ]
 }
@@ -82,7 +153,7 @@ output "checkout_commits" {
 ### Optional
 
 - `ids` (List of String) A filter to search by a list of IDs.
-- `package_id` (String) A filter to search by the whole package ID. Octopus matches it without regard to case, and the provider applies it itself, because the endpoint answers with every version of a package rather than one record per package.
+- `package_id` (String) A filter to search by the whole package ID, matched without regard to case, so `acme.checkout` finds the records of `Acme.Checkout`. A package with several versions answers with one record per version. Use `partial_name` to match part of an ID.
 - `partial_name` (String) A filter to search by part of a package ID, which Octopus matches without regard to case. Use `package_id` to match one package exactly.
 - `skip` (Number) A filter to specify the number of items to skip in the response.
 - `space_id` (String) The space ID associated with this build information record.
@@ -90,7 +161,7 @@ output "checkout_commits" {
 
 ### Read-Only
 
-- `build_information` (Attributes List) Provides information about the build information records of the space. (see [below for nested schema](#nestedatt--build_information))
+- `build_information` (Attributes List) Provides information about the build information records of the space. The records come back in Octopus's own order, which `ids` filters by without reordering, so a configuration that reads a specific record out of this list should match on its `id` or `package_id` rather than on its position. (see [below for nested schema](#nestedatt--build_information))
 - `id` (String) The unique ID for this resource.
 
 <a id="nestedatt--build_information"></a>
@@ -102,19 +173,19 @@ Read-Only:
 - `build_environment` (String) The name of the build server that produced the package.
 - `build_number` (String) The number the build server gave the build that produced the package.
 - `build_url` (String) The URL of the build that produced the package.
-- `commits` (Attributes List) The commits that are in the package. (see [below for nested schema](#nestedatt--build_information--commits))
+- `commits` (Attributes List) The commits that are in the package, in the order they were recorded. (see [below for nested schema](#nestedatt--build_information--commits))
 - `created` (String) The date and time the record was created, in the RFC3339 format Octopus reports it in.
 - `id` (String) The unique ID for this resource.
-- `incomplete_data_warning` (String) The reason Octopus could not read the work items named by the commits.
-- `issue_tracker_name` (String) The issue tracker Octopus read the work items from.
+- `incomplete_data_warning` (String) What went wrong when Octopus asked an issue tracker for the work items behind the commits, worked out afresh from the trackers the instance has enabled rather than stored on the record.
+- `issue_tracker_name` (String) The tracker Octopus read the work items from, which is empty when the instance has no issue tracker enabled or the commits name no work items.
 - `package_id` (String) The name of the package the record describes.
 - `space_id` (String) The space ID associated with this build information record.
 - `vcs_commit_number` (String) The commit the package was built from.
-- `vcs_commit_url` (String) The URL Octopus links the commit named by `vcs_commit_number` to.
-- `vcs_root` (String) The URL of the repository the package was built from.
-- `vcs_type` (String) The version control system the package came from.
+- `vcs_commit_url` (String) The URL Octopus links the commit named by `vcs_commit_number` to, which is empty when the record names a version control system Octopus does not map.
+- `vcs_root` (String) The URL of the repository the package was built from, which Octopus combines with each commit to build its `link_url`.
+- `vcs_type` (String) The version control system the package was built from. Octopus links the commits of a record only when this is `Git` or `TFVC`.
 - `version` (String) The version of the package the record describes.
-- `work_items` (Attributes List) The work items Octopus recognised in the commits of the package. (see [below for nested schema](#nestedatt--build_information--work_items))
+- `work_items` (Attributes List) The work items Octopus recognised in the commits of the package, which are empty until an issue tracker enabled on the instance recognises them. (see [below for nested schema](#nestedatt--build_information--work_items))
 
 <a id="nestedatt--build_information--commits"></a>
 ### Nested Schema for `build_information.commits`
@@ -123,7 +194,7 @@ Read-Only:
 
 - `comment` (String) The commit message.
 - `id` (String) The ID of the commit.
-- `link_url` (String) The URL Octopus links the commit to.
+- `link_url` (String) The URL Octopus links the commit to, which is empty when the record names a version control system Octopus does not map.
 
 
 <a id="nestedatt--build_information--work_items"></a>

@@ -31,6 +31,11 @@ provider "octopusdeploy" {
 # Build information tells Octopus where a package came from, so the releases and
 # deployments that use it can show the branch, the build and the commits behind
 # the package even though the package was built outside Octopus.
+#
+# Octopus identifies a record by its package ID and version together, matched
+# without regard to case, and refuses a pair that already has a record, so a
+# second resource written as "acme.checkout" is refused as a duplicate of this
+# one. Import the record that exists rather than claiming its pair again.
 resource "octopusdeploy_build_information" "checkout_1_0_0" {
   package_id        = "Acme.Checkout"
   version           = "1.0.0"
@@ -38,12 +43,21 @@ resource "octopusdeploy_build_information" "checkout_1_0_0" {
   build_environment = "TeamCity"
   build_number      = "142"
   build_url         = "https://ci.example.com/project/acme-checkout/build/142"
-  vcs_type          = "Git"
+
+  # Octopus has a commit link mapper for exactly two names, Git and TFVC, matched
+  # exactly. GitHub, GitLab, Bitbucket and a lower case git all store, and leave
+  # every link empty.
+  vcs_type = "Git"
+
+  # Nothing checks the repository URL; the Git link is the root joined to the
+  # commit, so this answers https://github.com/acme/checkout/commit/6c1f9a4.
   vcs_root          = "https://github.com/acme/checkout"
   vcs_commit_number = "6c1f9a4"
 
-  # Octopus stores the commits in the order they are declared and builds each
-  # link_url from vcs_root, so declaring them oldest first keeps the list stable.
+  # Octopus stores the commits in the order they are declared and answers them
+  # back in that order, so declaring them oldest first keeps the list stable. An
+  # update replaces the whole record, so a commit left out - like any attribute
+  # left out - is gone afterwards rather than kept.
   commits = [
     {
       id      = "b7d2f10"
@@ -70,13 +84,36 @@ resource "octopusdeploy_build_information" "checkout_1_1_0" {
   vcs_commit_number = "9d3b7c2"
 }
 
+# A record can be written into another space, which is how the build information
+# for a package reaches a space that holds its own copy of a project. Changing
+# space_id replaces the record rather than moving it.
+resource "octopusdeploy_space" "release_tools" {
+  name                 = "Release tools (OK to Delete)"
+  space_managers_teams = ["teams-everyone"]
+
+  # Octopus refuses to delete a space that holds a running task, so a stopped
+  # queue leaves the space nothing to run.
+  is_task_queue_stopped = true
+}
+
+resource "octopusdeploy_build_information" "checkout_in_tools" {
+  space_id   = octopusdeploy_space.release_tools.id
+  package_id = "Acme.Checkout"
+  version    = "1.0.0"
+  branch     = "main"
+  vcs_type   = "Git"
+  vcs_root   = "https://github.com/acme/checkout"
+}
+
 # Octopus reads the work items out of the commit messages itself, through the
-# issue trackers it has installed, and reports which one they came from, so both
-# are read back rather than declared.
+# issue trackers the instance has enabled, and reports which one they came from,
+# so both are read back rather than declared. Both are empty, and empty warnings
+# are normal, on an instance with no issue tracker enabled.
 output "checkout_release_notes" {
   value = {
     "1.0.0" = [for commit in octopusdeploy_build_information.checkout_1_0_0.commits : commit.comment]
     "1.1.0" = octopusdeploy_build_information.checkout_1_1_0.vcs_commit_url
+    "tools" = octopusdeploy_build_information.checkout_in_tools.space_id
   }
 }
 ```
@@ -86,29 +123,29 @@ output "checkout_release_notes" {
 
 ### Required
 
-- `package_id` (String) The name of the package the record describes. Octopus identifies a build information record by its package and version together, so changing this replaces the record.
-- `version` (String) The version of the package the record describes. Octopus rejects a version it cannot parse as a semantic version, and the version is part of the identity of the record, so changing this replaces the record.
+- `package_id` (String) The name of the package the record describes. Octopus identifies a build information record by its package and version together, so changing this replaces the record. The pair is matched without regard to case, so a space that holds `Acme.Checkout` refuses `acme.checkout`. Word characters - letters of any alphabet, digits and underscores - are the name characters, joined by `_`, `.`, `/`, `-` and `:`, so `MyPackage`, `My.Package.Sample` and `ünïcode` store while `My Package`, `MyPackage:` and a leading space are refused `The package ID contains invalid characters. Examples of valid package IDs include 'MyPackage' and 'MyPackage.Sample'.`
+- `version` (String) The version of the package the record describes. Octopus parses it itself and refuses what it cannot parse with `The version is invalid. Please supply a valid semver version number.` - it takes `1`, `1.0`, `1.0.0` and `1.0.0-beta+3`, and refuses `not-a-version` and `1.0.0-`. The version is part of the identity of the record, so changing this replaces the record.
 
 ### Optional
 
-- `branch` (String) The branch the package was built from.
-- `build_environment` (String) The name of the build server that produced the package, which is where Octopus links the package from in the deployment UI.
-- `build_number` (String) The number the build server gave the build that produced the package.
-- `build_url` (String) The URL of the build that produced the package.
-- `commits` (Attributes List) The commits that are in the package. Octopus stores the commits exactly as they are declared here and answers with them in the same order, so declaring them in commit order keeps the list stable. (see [below for nested schema](#nestedatt--commits))
+- `branch` (String) The branch the package was built from. The `TFVC` link mapper will not build a commit link without it.
+- `build_environment` (String) The name of the build server that produced the package, which is where Octopus links the package from in the deployment UI. Nothing checks it against a list of known servers.
+- `build_number` (String) The number the build server gave the build that produced the package. Nothing checks it is a number.
+- `build_url` (String) The URL of the build that produced the package. Nothing checks it as a URL. For `vcs_type = "TFVC"` it is also where Octopus takes the link from: the changeset URL is everything up to the `_build` segment of this URL, so leaving it out leaves the record without links.
+- `commits` (Attributes List) The commits that are in the package. Octopus stores the commits exactly as they are declared here and answers with them in the same order, so declaring them in commit order keeps the list stable. Nothing checks a commit ID, and the list replaces the whole list on every update, so a commit left out is gone. (see [below for nested schema](#nestedatt--commits))
 - `space_id` (String) The space ID associated with this build information record. A record belongs to one space, so changing this replaces it.
-- `vcs_commit_number` (String) The commit the package was built from.
-- `vcs_root` (String) The URL of the repository the package was built from, which Octopus combines with each commit to build its `link_url`.
-- `vcs_type` (String) The version control system the package came from, which decides how Octopus links the branch and the commits. Only a type Octopus has a link mapper for produces a `vcs_commit_url`.
+- `vcs_commit_number` (String) The commit the package was built from, which is what `vcs_commit_url` links. Nothing checks it against a repository; for `TFVC` a leading `C` is dropped from the changeset number of the link.
+- `vcs_root` (String) The URL of the repository the package was built from, which Octopus combines with each commit to build its `link_url`. Nothing checks it as a URL - `not a uri` stores and is answered as `not a uri/commit/<commit>` - but an empty root leaves the record without links. For `Git` the usual link is `<vcs_root>/commit/<commit>`, with a `git@<host>:` root taken as `https://<host>/`; a root holding `/scm/` is answered in the Bitbucket Server form `<host>/projects/<project>/repos/<repo>/commits/<commit>`, and a root whose host holds `bitbucket` as `<vcs_root>/commits/<commit>`.
+- `vcs_type` (String) The version control system the package was built with. Octopus stores any value, but it has a commit link mapper for exactly two names, `Git` and `TFVC`, matched exactly - `GitHub`, `GitLab`, `Bitbucket` and a `git` written in lower case all store and leave `vcs_commit_url` and every `link_url` empty.
 
 ### Read-Only
 
 - `created` (String) The date and time the record was created, in the RFC3339 format Octopus reports it in. Octopus keeps the original value when a record is overwritten, so this does not change when the record is updated.
 - `id` (String) The unique ID for this resource.
-- `incomplete_data_warning` (String) The reason Octopus could not read the work items named by the commits, which it reports when an installed issue tracker fails to parse them. It is empty when every issue tracker parsed the commits or none is installed.
-- `issue_tracker_name` (String) The issue tracker Octopus read the work items from, which is the `source` of the first work item it recognised in the commits. It is empty when the commits name no work items.
-- `vcs_commit_url` (String) The URL Octopus links the commit named by `vcs_commit_number` to, which it builds from `vcs_root` and `vcs_type`.
-- `work_items` (Attributes List) The work items Octopus recognised in the commits of the package. Octopus derives them from the commits through the issue trackers it has installed, so this cannot be set and is empty when no tracker recognised them. (see [below for nested schema](#nestedatt--work_items))
+- `incomplete_data_warning` (String) What went wrong when Octopus asked an issue tracker for the work items behind the commits. It is not stored on the record but worked out from the trackers the instance has enabled every time the record is read, so it appears and disappears as the instance is configured, and a change to it is not a change to the record. An enabled tracker that cannot be queried is reported here even when no commit names a work item - a Jira integration with no credentials answers `Username/password not configured` with a trailing newline - while a tracker that is disabled, or one that found nothing in the commits, leaves this empty.
+- `issue_tracker_name` (String) The tracker Octopus read the work items from, which is the `source` it gave the first work item of the record. It is empty when the commits name no work items, which is the case whenever the instance has no issue tracker enabled.
+- `vcs_commit_url` (String) The URL Octopus links the commit named by `vcs_commit_number` to, which it builds from `vcs_root`, `vcs_type` and that commit. It is empty when `vcs_type` is not `Git` or `TFVC`, or when `vcs_root` is empty.
+- `work_items` (Attributes List) The work items Octopus recognised in the commits of the package. It reads them out of the commit messages - and out of the branch - through the trackers the instance has enabled, and asks each tracker to describe what it recognised, so this cannot be set and is empty when no tracker is enabled or nothing was recognised. The commits are answered in the order they are declared, while the work items are sorted by their own link. (see [below for nested schema](#nestedatt--work_items))
 
 <a id="nestedatt--commits"></a>
 ### Nested Schema for `commits`
@@ -123,7 +160,7 @@ Optional:
 
 Read-Only:
 
-- `link_url` (String) The URL Octopus links the commit to, which it builds from `vcs_root` and `vcs_type`, so it is empty when neither produces a usable link.
+- `link_url` (String) The URL Octopus links the commit to, which it builds from `vcs_root`, `vcs_type` and the commit ID, so it is empty when `vcs_type` names nothing Octopus maps or `vcs_root` is empty.
 
 
 <a id="nestedatt--work_items"></a>
