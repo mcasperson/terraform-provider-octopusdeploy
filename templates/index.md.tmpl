@@ -17,8 +17,6 @@ The versioning used by this provider is not related to the official provider. It
 
 Do not contact Octopus Deploy for support or assistance with this provider.
 
-Use at your own risk.
-
 ## Overview
 
 This provider is used to configure resources in Octopus Deploy.

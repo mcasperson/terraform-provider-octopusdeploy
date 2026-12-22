@@ -10,8 +10,6 @@ The versioning used by this provider is not related to the official provider. It
 
 Do not contact Octopus Deploy for support or assistance with this provider.
 
-Use at your own risk.
-
 ## About
 
 This repository contains the source code for the Terraform Provider for [Octopus Deploy](https://octopus.com). It supports provisioning/configuring of Octopus Deploy instances via [Terraform](https://www.terraform.io/). Documentation and guides for using this provider are located on the Terraform Registry: [Documentation](https://registry.terraform.io/providers/OctopusDeploy/octopusdeploy/latest/docs).

@@ -51,6 +51,8 @@ The `main.go` combines both providers using `tf6muxserver`, allowing gradual mig
 - `docs/` - Auto-generated documentation (run `make docs`)
 - `examples/` - Terraform example configurations
 - `templates/` - Documentation templates for tfplugindocs
+  - `RESOURCES.md` - Resource / data source coverage comparison (no `.tmpl` suffix, so
+    it is copied verbatim rather than rendered)
 
 ### Creating New Resources
 
@@ -92,7 +94,13 @@ As agents work on the provider, they should document any information that will b
 
 ## Building comparison document
 
-Update the RESOURCES.md file with to reflect the resources that are available in the upstream and downstream providers.
+Update the `templates/RESOURCES.md` file to reflect the resources that are available in the upstream and downstream providers.
+
+It lives in the tfplugindocs template directory rather than the repository root. Any
+file under `templates/` whose suffix is not `.tmpl` is copied verbatim into the
+website output, so the next documentation generation publishes it as
+`docs/RESOURCES.md`. Keep the `.md` suffix: renaming it to `.tmpl` would make the
+renderer try to execute it as a template.
 
 # Testing against Octopus
 
