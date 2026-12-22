@@ -66,6 +66,25 @@ Resource pattern:
 
 Use nested attributes instead of blocks (blocks are only for SDK migration compatibility).
 
+### Types of resources
+
+Resources that are eligible for inclusion include everything except:
+
+* Resources that create tasks, such as creating releases or deployments, script console tasks, health checks, runbook runs etc.
+* Resources that store their configuration in Git, such as the deployment processes for projects with config-as-code enabled
+* Platform hub resources that indicate how git based resources are published in spaces, such as:
+  * Process template sharing -  /api/platformhub/{gitRef}/processtemplates/{slug}/share
+  * Project template sharing - /api/platformhub/{gitRef}/projecttemplates/{slug}/share
+  * Compliance policy version activation - /api/platformhub/policies/{slug}/versions/{version}/modify-status
+* Invitations to join an Octopus instance
+* One-off actions, not configuration: signing key rotation, archiving or generating certificates, GitHub app token flows, refreshing or recovering connections, clearing the version control cache.
+* Driven by another system: SCIM (controlled by the identity provider), uploading packages and artifacts, archiving events.
+* Internal to the Octopus web UI: the ephemeral environment setup wizard, which only creates a channel, runbooks and a parent environment that existing resources already cover; project intents; favourite projects.
+* Octopus Cloud internals: hostinglimits and dynamic-extensions.    
+
+Server or space wide settings are eligible for inclusion, such as SMTP settings, known ssh hosts, audit stream configuration, etc.
+
+
 ### Server Compatibility
 
 Enforce version/feature requirements in resource's Configure method:
