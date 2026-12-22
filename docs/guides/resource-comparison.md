@@ -25,13 +25,13 @@ Generated on 2026-12-21 from the working trees listed above (see
 | Provider | Resources | Data sources | Total |
 |---|---|---|---|
 | Original (`~/Code/terraform-provider-octopusdeploy`) | 104 | 46 | 150 |
-| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 138 | 85 | 223 |
-| Added in the new provider | 34 | 39 | 73 |
+| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 144 | 88 | 232 |
+| Added in the new provider | 40 | 42 | 82 |
 | Removed from the new provider | 0 | 0 | 0 |
 
 The new provider is a strict superset of the original: every resource and data
 source present in the original provider is still present in the new provider,
-and 34 resources and 39 data sources have been added.
+and 40 resources and 42 data sources have been added.
 
 ## Legend
 
@@ -105,6 +105,7 @@ and 34 resources and 39 data sources have been added.
 | Deployment target tag | `octopusdeploy_deployment_target_tag` | `octopusdeploy_deployment_target_tags` | ➖ | ➖ | ✅ | ✅ |
 | Environment | `octopusdeploy_environment` | `octopusdeploy_environments` | ✅ | ✅ | ✅ | ✅ |
 | Environment - parent | `octopusdeploy_parent_environment` | `octopusdeploy_parent_environments` | ✅ | ✅ | ✅ | ✅ |
+| Environment sort order | `octopusdeploy_environment_sort_order` | - | ➖ | ➖ | ✅ | ➖ |
 | Feature configuration | `octopusdeploy_feature_configuration` | `octopusdeploy_feature_configuration` | ➖ | ➖ | ✅ | ✅ |
 | Feature flag | `octopusdeploy_feature_flag` | `octopusdeploy_feature_flags` | ➖ | ➖ | ✅ | ✅ |
 | Feed (any type) | - | `octopusdeploy_feeds` | ➖ | ✅ | ➖ | ✅ |
@@ -126,6 +127,8 @@ and 34 resources and 39 data sources have been added.
 | Git commit signing configuration | `octopusdeploy_git_commit_signing_configuration` | `octopusdeploy_git_commit_signing_configuration` | ➖ | ➖ | ✅ | ✅ |
 | Git credential | `octopusdeploy_git_credential` | `octopusdeploy_git_credentials` | ✅ | ✅ | ✅ | ✅ |
 | Git credential - SSH key | `octopusdeploy_ssh_key_git_credential` | `octopusdeploy_ssh_key_git_credentials` | ➖ | ➖ | ✅ | ✅ |
+| GitHub connection | `octopusdeploy_github_connection` | `octopusdeploy_github_connections` | ➖ | ➖ | ✅ | ✅ |
+| GitLab connection | `octopusdeploy_gitlab_connection` | `octopusdeploy_gitlab_connections` | ➖ | ➖ | ✅ | ✅ |
 | Insights report | `octopusdeploy_insights_report` | `octopusdeploy_insights_reports` | ➖ | ➖ | ✅ | ✅ |
 | Kubernetes watch (monitor) | `octopusdeploy_kubernetes_monitor` | - | ✅ | ➖ | ✅ | ➖ |
 | Library variable set | `octopusdeploy_library_variable_set` | `octopusdeploy_library_variable_sets` | ✅ | ✅ | ✅ | ✅ |
@@ -138,6 +141,7 @@ and 34 resources and 39 data sources have been added.
 | Platform Hub feed | `octopusdeploy_platform_hub_feed` | `octopusdeploy_platform_hub_feeds` | ➖ | ➖ | ✅ | ✅ |
 | Platform Hub git credential | `octopusdeploy_platform_hub_git_credential` | - | ✅ | ➖ | ✅ | ➖ |
 | Platform Hub git credential - SSH key | `octopusdeploy_platform_hub_ssh_key_git_credential` | `octopusdeploy_platform_hub_ssh_key_git_credentials` | ➖ | ➖ | ✅ | ✅ |
+| Platform Hub GitHub connection | `octopusdeploy_platform_hub_github_connection` | `octopusdeploy_platform_hub_github_connections` | ➖ | ➖ | ✅ | ✅ |
 | Polling subscription ID | `octopusdeploy_polling_subscription_id` | - | ✅ | ➖ | ✅ | ➖ |
 | Project | `octopusdeploy_project` | `octopusdeploy_projects` | ✅ | ✅ | ✅ | ✅ |
 | Project - auto-create release | `octopusdeploy_project_auto_create_release` | - | ✅ | ➖ | ✅ | ➖ |
@@ -163,6 +167,7 @@ and 34 resources and 39 data sources have been added.
 | Subscription | `octopusdeploy_subscription` | - | ✅ | ➖ | ✅ | ➖ |
 | Tag | `octopusdeploy_tag` | - | ✅ | ➖ | ✅ | ➖ |
 | Tag set | `octopusdeploy_tag_set` | `octopusdeploy_tag_sets` | ✅ | ✅ | ✅ | ✅ |
+| Tag set sort order | `octopusdeploy_tag_set_sort_order` | - | ➖ | ➖ | ✅ | ➖ |
 | Team | `octopusdeploy_team` | `octopusdeploy_teams` | ✅ | ✅ | ✅ | ✅ |
 | Telemetry configuration | `octopusdeploy_telemetry_configuration` | `octopusdeploy_telemetry_configuration` | ➖ | ➖ | ✅ | ✅ |
 | Tenant | `octopusdeploy_tenant` | `octopusdeploy_tenants` | ✅ | ✅ | ✅ | ✅ |
@@ -194,10 +199,11 @@ and 34 resources and 39 data sources have been added.
 | Worker pool | - | `octopusdeploy_worker_pools` | ➖ | ✅ | ➖ | ✅ |
 | Worker pool - dynamic | `octopusdeploy_dynamic_worker_pool` | - | ✅ | ➖ | ✅ | ➖ |
 | Worker pool - static | `octopusdeploy_static_worker_pool` | - | ✅ | ➖ | ✅ | ➖ |
+| Worker pool sort order | `octopusdeploy_worker_pool_sort_order` | - | ➖ | ➖ | ✅ | ➖ |
 
 ## Added in the new provider
 
-### Resources added in the new provider (34)
+### Resources added in the new provider (40)
 
 * `octopusdeploy_approval_rule`
 * `octopusdeploy_argocd_gateway`
@@ -207,10 +213,13 @@ and 34 resources and 39 data sources have been added.
 * `octopusdeploy_built_in_feed`
 * `octopusdeploy_dashboard_configuration`
 * `octopusdeploy_deployment_target_tag`
+* `octopusdeploy_environment_sort_order`
 * `octopusdeploy_feature_configuration`
 * `octopusdeploy_feature_flag`
 * `octopusdeploy_gcp_openid_connect_account`
 * `octopusdeploy_git_commit_signing_configuration`
+* `octopusdeploy_github_connection`
+* `octopusdeploy_gitlab_connection`
 * `octopusdeploy_insights_report`
 * `octopusdeploy_maintenance_configuration`
 * `octopusdeploy_open_telemetry_trace_file_export_configuration`
@@ -218,6 +227,7 @@ and 34 resources and 39 data sources have been added.
 * `octopusdeploy_platform_hub_certificate`
 * `octopusdeploy_platform_hub_feed`
 * `octopusdeploy_platform_hub_gcp_openid_connect_account`
+* `octopusdeploy_platform_hub_github_connection`
 * `octopusdeploy_platform_hub_ssh_key_git_credential`
 * `octopusdeploy_platform_hub_version_control_github_settings`
 * `octopusdeploy_platform_hub_version_control_library_settings`
@@ -230,11 +240,13 @@ and 34 resources and 39 data sources have been added.
 * `octopusdeploy_smtp_configuration`
 * `octopusdeploy_ssh_key_git_credential`
 * `octopusdeploy_ssh_known_host`
+* `octopusdeploy_tag_set_sort_order`
 * `octopusdeploy_telemetry_configuration`
 * `octopusdeploy_upgrade_configuration`
 * `octopusdeploy_user_api_key`
+* `octopusdeploy_worker_pool_sort_order`
 
-### Data sources added in the new provider (39)
+### Data sources added in the new provider (42)
 
 * `octopusdeploy_approval_rules`
 * `octopusdeploy_argocd_gateways`
@@ -251,6 +263,8 @@ and 34 resources and 39 data sources have been added.
 * `octopusdeploy_gcp_openid_connect_accounts`
 * `octopusdeploy_git_commit_signing_configuration`
 * `octopusdeploy_git_triggers`
+* `octopusdeploy_github_connections`
+* `octopusdeploy_gitlab_connections`
 * `octopusdeploy_insights_reports`
 * `octopusdeploy_maintenance_configuration`
 * `octopusdeploy_open_telemetry_trace_file_export_configuration`
@@ -258,6 +272,7 @@ and 34 resources and 39 data sources have been added.
 * `octopusdeploy_platform_hub_certificates`
 * `octopusdeploy_platform_hub_feeds`
 * `octopusdeploy_platform_hub_gcp_openid_connect_accounts`
+* `octopusdeploy_platform_hub_github_connections`
 * `octopusdeploy_platform_hub_ssh_key_git_credentials`
 * `octopusdeploy_platform_hub_version_control_settings`
 * `octopusdeploy_polling_tentacle_workers`

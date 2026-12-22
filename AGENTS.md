@@ -808,3 +808,66 @@ repository sync makes the server queue a sync task at most hourly; the resource 
 without them. Offline unit tests can still be run with `go test -overlay=<json>`, replacing every
 test file that imports those modules with a bare `package` stub. Unit tests that share a file with
 acceptance tests (the built-in feed ones) need a stripped copy in the overlay.
+
+## Space-level connections and sort orders
+
+Notes from adding `octopusdeploy_environment_sort_order`, `octopusdeploy_tag_set_sort_order`,
+`octopusdeploy_worker_pool_sort_order`, `octopusdeploy_github_connection`,
+`octopusdeploy_platform_hub_github_connection` and `octopusdeploy_gitlab_connection`, with the
+`octopusdeploy_github_connections`, `octopusdeploy_platform_hub_github_connections` and
+`octopusdeploy_gitlab_connections` data sources. All call the API directly; go-octopusdeploy
+v2.124.2 has none of them.
+
+**Sort orders** (`resource_sort_order.go`, one implementation parameterised by
+`schemas.SortOrderKind`). `PUT /api/{space}/{environments|tagsets|workerpools}/sortorder` takes a
+bare JSON array of every ID, and the handlers (`Sort*CommandHandler.cs`) throw if any item is
+missing. Extra IDs are ignored silently, so the provider rejects unknown IDs itself, otherwise the
+read-back could not match the plan. The body is the configured IDs followed by every other item in
+its current relative order, read from `GET .../all` and sorted by `SortOrder`. Read compares only
+the first N items, where N is the configured length, so items Terraform does not name can move
+freely; import takes the whole order. Delete only forgets the resource. `environments/all` is
+filtered by the caller's permissions but the sort handler checks every environment, so a key that
+cannot see the whole space cannot sort it. `tagsets/all` and the tag set sort handler apply the
+same `TargetTagSetsFeatureToggle` filter, so their sets agree. The acceptance test runs in a space
+of its own, because an item created concurrently in the same space between the read and the PUT
+makes the sort fail.
+
+**GitHub connections** (`resource_github_connection.go`). Create and modify go through the Octopus
+GitHub App on behalf of the API key's user: `GitHubAppUserTokenService.GetUserToken` needs a GitHub
+token that user stored by authorizing the app in the portal, and refuses service accounts. Read and
+delete use the installation's credentials, so they work for any user. Every endpoint answers 404
+when `IGitHubAppSettings.CanUseGitHubApp` is false (a server without the app), so the data sources
+treat 404 as an empty list. Create answers a bare JSON string ID. Only one connection is allowed per
+installation per space. When Octopus cannot reach GitHub the read answers no repositories, and the
+flatten keeps the configured `repository_ids` then, so an outage does not plan a change.
+`TestAccGitHubConnection` needs `OCTOPUS_TEST_GITHUB_INSTALLATION_ID` and two or more
+`OCTOPUS_TEST_GITHUB_REPOSITORY_IDS`, and skips otherwise.
+
+**GitLab connections** (`resource_gitlab_connection.go`) are system scoped (`/api/gitlab/connections`)
+with a scope covering all spaces, listed spaces and/or Platform Hub, so one resource covers both the
+space and the Platform Hub case. They are gated by the `gitlab-integration` feature toggle.
+`OctopusFeatureToggle`s are listed by slug in `/api/configuration/feature-toggles`; instance toggles
+are listed by class name. Create checks the read token against GitLab (`IGitLabApiClient`), and
+modify checks it again only when the token or URL changed, so the provider always sends both
+secrets. The server stores the base URL as `GetLeftPart(Path).TrimEnd('/') + "/"`, and
+`normalizeGitLabBaseURL` mirrors that so a configured URL differing only that way is kept.
+`TestAccGitLabConnection` needs `OCTOPUS_TEST_GITLAB_TOKEN` (and optionally
+`OCTOPUS_TEST_GITLAB_URL`), and skips otherwise.
+
+**Building and generating docs in the Claude sandbox.** `go.mod` needs Go 1.26 and the shared module
+cache is read-only, so point Go at a writable cache and use the shared one as a local proxy:
+
+```bash
+export GOMODCACHE=$TMPDIR/gomod GOPATH=$TMPDIR/gopath GOCACHE=$TMPDIR/gocache GOTOOLCHAIN=go1.26.0 \
+  GOFLAGS=-buildvcs=false GOPROXY="file://$HOME/go/pkg/mod/cache/download,https://proxy.golang.org"
+```
+
+The sandbox forbids Unix sockets (`listen unix ...: socket: operation not permitted`), so Terraform
+cannot start the provider as a plugin, and both `tfplugindocs generate` and `terraform validate`
+fail. Instead, export the schema in-process (build the mux server as `main.go` does, call
+`GetProviderSchema`, convert each `tfprotov6` schema to `terraform-json`, with attribute types
+going through `tftypes.Type.MarshalJSON` and `cty/json.UnmarshalType`), write it under
+`provider_schemas` keyed `registry.terraform.io/hashicorp/octopusdeploy`, and run
+`tfplugindocs generate --provider-name octopusdeploy --providers-schema <file>`. Done that way, every
+existing page regenerated byte-for-byte identical. Acceptance tests cannot run inside the sandbox
+either, since it cannot reach Docker or a local Octopus.

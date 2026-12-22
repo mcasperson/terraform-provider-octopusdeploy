@@ -39,6 +39,7 @@ func TestMain(m *testing.M) {
 				"OCTOPUS__FeatureToggles__OidcClaimConditionsFeatureToggle":      "true",
 				"OCTOPUS__FeatureToggles__RateLimitingV2FeatureToggle":           "true",
 				"OCTOPUS__FeatureToggles__WebhookTriggersFeatureToggle":          "true",
+				"OCTOPUS__FeatureToggles__GitLabIntegrationFeatureToggle":        "true",
 				"DISABLE_RATE_LIMITING": "Y",
 			},
 		}

@@ -1,0 +1,114 @@
+package schemas
+
+import (
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+const (
+	EnvironmentSortOrderResourceName = "environment_sort_order"
+	TagSetSortOrderResourceName      = "tag_set_sort_order"
+	WorkerPoolSortOrderResourceName  = "worker_pool_sort_order"
+)
+
+// SortOrderKind describes one of the space collections Octopus lets a client
+// reorder with a PUT of every ID to `/api/{spaceId}/<collection>/sortorder`.
+type SortOrderKind struct {
+	// ResourceName is the Terraform type name without the provider prefix.
+	ResourceName string
+	// Collection is the API path segment, e.g. "environments".
+	Collection string
+	// Attribute is the name of the ordered ID list, e.g. "environment_ids".
+	Attribute string
+	// Singular and Plural name the items in descriptions and messages.
+	Singular string
+	Plural   string
+	// Example is a typical ID, used in descriptions.
+	Example string
+}
+
+var (
+	EnvironmentSortOrderKind = SortOrderKind{
+		ResourceName: EnvironmentSortOrderResourceName,
+		Collection:   "environments",
+		Attribute:    "environment_ids",
+		Singular:     "environment",
+		Plural:       "environments",
+		Example:      "Environments-1",
+	}
+	TagSetSortOrderKind = SortOrderKind{
+		ResourceName: TagSetSortOrderResourceName,
+		Collection:   "tagsets",
+		Attribute:    "tag_set_ids",
+		Singular:     "tag set",
+		Plural:       "tag sets",
+		Example:      "TagSets-1",
+	}
+	WorkerPoolSortOrderKind = SortOrderKind{
+		ResourceName: WorkerPoolSortOrderResourceName,
+		Collection:   "workerpools",
+		Attribute:    "worker_pool_ids",
+		Singular:     "worker pool",
+		Plural:       "worker pools",
+		Example:      "WorkerPools-1",
+	}
+)
+
+// SortOrderSchema is shared by the three sort order resources. Their state is
+// read and written by attribute path rather than through a tagged model,
+// because each resource names its ordered list differently.
+type SortOrderSchema struct {
+	Kind SortOrderKind
+}
+
+var _ EntitySchema = SortOrderSchema{}
+
+func (s SortOrderSchema) GetResourceSchema() resourceSchema.Schema {
+	k := s.Kind
+	return resourceSchema.Schema{
+		Description: "Manages the order of the " + k.Plural + " in a space, which is the order Octopus shows " +
+			"them in throughout the portal.\n\n" +
+			"The " + k.Plural + " listed in `" + k.Attribute + "` are placed first, in the order given. Every other " +
+			k.Singular + " in the space follows them, keeping its current relative order, so the list does not " +
+			"have to name every " + k.Singular + ". Only one of these resources should manage a space.\n\n" +
+			"Destroying this resource leaves the " + k.Plural + " in the order they are in.\n\n" +
+			"Octopus rejects a sort order that leaves out any " + k.Singular + " in the space, so the API key must " +
+			"be able to see every " + k.Singular + " in the space.",
+		Attributes: map[string]resourceSchema.Attribute{
+			"id": util.ResourceString().
+				Computed().
+				Description("The ID of this resource, which is the ID of the space.").
+				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				Build(),
+			"space_id": resourceSchema.StringAttribute{
+				Description: "The ID of the space whose " + k.Plural + " are ordered. Defaults to the space the provider is configured with.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			k.Attribute: util.ResourceList(types.StringType).
+				Description("The IDs of the "+k.Plural+" to place first, in order, such as `"+k.Example+"`. "+
+					"Each must be one of the "+k.Plural+" in the space, and none may be listed twice.").
+				Required().
+				Validators(
+					listvalidator.SizeAtLeast(1),
+					listvalidator.UniqueValues(),
+					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+				).
+				Build(),
+		},
+	}
+}
+
+func (s SortOrderSchema) GetDatasourceSchema() datasourceSchema.Schema {
+	return datasourceSchema.Schema{}
+}
