@@ -32,18 +32,26 @@ resource "octopusdeploy_ssh_known_host" "github_over_https_port" {
 }
 
 # An existing known_hosts file can be registered entry by entry rather than
-# transcribed. Blank lines and comments are skipped here because Octopus would
-# refuse them.
+# transcribed. Replace the string below with file("${path.module}/known_hosts")
+# to read a real one. Blank lines and comments are skipped here because Octopus
+# would refuse them, and each entry splits into the three attributes.
 locals {
+  known_hosts_file = join("\n", [
+    "inventory.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIahzxq7QpAJGnsOJJxoR4gCAfuUjc1KHNzTDnsXkCp7",
+    "# a comment, and the blank line after it, are both skipped",
+    "",
+    "build.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII3VzuAicESOz+q8jZgY7WGd8vJoHq7YjV+aI4B24vox",
+  ])
+
   known_hosts = [
-    for entry in split("\n", file("${path.module}/known_hosts")) :
-    trimspace(entry)
+    for entry in split("\n", local.known_hosts_file) :
+    split(" ", trimspace(entry))
     if trimspace(entry) != "" && !startswith(trimspace(entry), "#")
   ]
 }
 
 resource "octopusdeploy_ssh_known_host" "inventory" {
-  for_each = { for entry in local.known_hosts : entry => split(" ", entry) }
+  for_each = { for entry in local.known_hosts : join(" ", entry) => entry }
 
   host       = each.value[0]
   key_type   = each.value[1]

@@ -13,6 +13,29 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = ""
+  skip         = 0
+  take         = 1
+}
+
+# Rollout groups belong to a project, so the example creates the project it
+# reads groups from, together with one group to read back.
+resource "octopusdeploy_project_group" "example" {
+  name = "Example rollout groups project group"
+}
+
+resource "octopusdeploy_project" "billing" {
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  name             = "Example rollout groups billing project"
+  project_group_id = octopusdeploy_project_group.example.id
+}
+
+resource "octopusdeploy_rollout_group" "checkout" {
+  project_id = octopusdeploy_project.billing.id
+  name       = "checkout cohort"
+}
+
 # every rollout group of a project; rollout groups are scoped to a project, so
 # the project is always required
 data "octopusdeploy_rollout_groups" "all" {
@@ -36,7 +59,7 @@ data "octopusdeploy_rollout_groups" "cohorts" {
 # specific groups by ID
 data "octopusdeploy_rollout_groups" "by_id" {
   project_id = octopusdeploy_project.billing.id
-  ids        = ["RolloutGroups-1", "RolloutGroups-2"]
+  ids        = [octopusdeploy_rollout_group.checkout.id]
 }
 
 # paging over the groups of a project, which Octopus returns in name order
@@ -46,10 +69,11 @@ data "octopusdeploy_rollout_groups" "second_page" {
   take       = 10
 }
 
-# groups in a space other than the one the provider is configured with
+# a space other than the one the provider is configured with, which is where the
+# project and therefore its groups live
 data "octopusdeploy_rollout_groups" "other_space" {
   project_id = octopusdeploy_project.billing.id
-  space_id   = "Spaces-2"
+  space_id   = octopusdeploy_rollout_group.checkout.space_id
 }
 
 # the flags that use each group, which is what Octopus refuses to delete a
