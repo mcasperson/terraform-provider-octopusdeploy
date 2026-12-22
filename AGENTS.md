@@ -66,6 +66,13 @@ Resource pattern:
 
 Use nested attributes instead of blocks (blocks are only for SDK migration compatibility).
 
+### Types of resources
+
+Resources that are eligible for inclusion include everything except:
+
+* Resources that create tasks, such as creating releases or deployments, script console tasks, health checks, runbook runs etc.
+* Resources that store their configuration in Git, such as the deployment processes for projects with config-as-code enabled.
+
 ### Server Compatibility
 
 Enforce version/feature requirements in resource's Configure method:
