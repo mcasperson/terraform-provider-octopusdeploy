@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_license Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the license settings of the Octopus Server. Manages the license of the Octopus Server. Octopus checks the license before accepting it, so an invalid or unsigned license is refused.
+  Reads the License settings of the Octopus Server. Manages the license of the Octopus Server. Octopus checks the license before accepting it, so an invalid or unsigned license is refused.
 ---
 
 # octopusdeploy_license (Data Source)
 
-Reads the license settings of the Octopus Server. Manages the license of the Octopus Server. Octopus checks the license before accepting it, so an invalid or unsigned license is refused.
+Reads the License settings of the Octopus Server. Manages the license of the Octopus Server. Octopus checks the license before accepting it, so an invalid or unsigned license is refused.
 
 ## Example Usage
 

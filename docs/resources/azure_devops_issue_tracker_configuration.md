@@ -29,14 +29,24 @@ provider "octopusdeploy" {
 }
 
 resource "octopusdeploy_azure_devops_issue_tracker_configuration" "example" {
+  # These settings belong to the whole Octopus Server, not to one space.
+  # Octopus gives every connection an Id of its own, and the provider matches it
+  # to the configured connection by base_url, so a URL may only be named once and
+  # changing one replaces the connection and loses the token it holds. The list is
+  # written whole: a connection left out of it is removed.
   is_enabled = true
   connections = [
     {
       base_url              = "https://dev.azure.com/example"
+      # Octopus never returns the token, so leaving it out keeps the stored one
+      # rather than clearing it; set it to "" to clear it.
       personal_access_token = "personal-access-token"
       release_note_options = {
         release_note_prefix = "Release note:"
       }
+    },
+    {
+      base_url = "https://dev.azure.com/example/repo"
     }
   ]
 }
@@ -47,7 +57,7 @@ resource "octopusdeploy_azure_devops_issue_tracker_configuration" "example" {
 
 ### Optional
 
-- `connections` (Attributes List) Connect your Octopus instance to one or more Azure DevOps organisations. (see [below for nested schema](#nestedatt--connections))
+- `connections` (Attributes List) Connect your Octopus instance to one or more Azure DevOps organisations. The list is written whole, so a connection left out of it is removed and `[]` removes them all; omitting the list leaves the connections Octopus holds. Octopus gives every connection an Id of its own and the provider matches each configured connection to it by `base_url`. (see [below for nested schema](#nestedatt--connections))
 - `is_enabled` (Boolean) Whether or not this extension is enabled.
 
 ### Read-Only
@@ -59,19 +69,19 @@ resource "octopusdeploy_azure_devops_issue_tracker_configuration" "example" {
 
 Required:
 
-- `base_url` (String) The base URL of the Azure DevOps organization, collection or project, which must be unique. Octopus matches the connections it holds to the configured ones by this URL, so changing it replaces the connection and its personal access token must be given again.
+- `base_url` (String) The base URL of the Azure DevOps organization, collection or project, which must be unique. Octopus accepts two connections naming the same URL but gives each an Id of its own, which the provider cannot match back to the configuration, so it refuses a repeated URL while planning. Nothing else is checked about the URL: an empty string, surrounding spaces and text that is not a URL are all stored as written and only fail when a work item is read. Changing it replaces the connection, so its personal access token must be given again.
 
 Optional:
 
-- `personal_access_token` (String, Sensitive) A Personal Access Token (PAT) authorized to read scopes 'Build' and 'Work items', added under User Settings. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
-- `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. (see [below for nested schema](#nestedatt--connections--release_note_options))
+- `personal_access_token` (String, Sensitive) A Personal Access Token (PAT) authorized to read scopes 'Build' and 'Work items', added under User Settings. Octopus does not contact Azure DevOps while the settings are saved, so a placeholder token is stored and only fails when a work item is read. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. Octopus always answers an object here, so leaving this out keeps the prefix the server holds. (see [below for nested schema](#nestedatt--connections--release_note_options))
 
 <a id="nestedatt--connections--release_note_options"></a>
 ### Nested Schema for `connections.release_note_options`
 
 Optional:
 
-- `release_note_prefix` (String) Specify a prefix or leave blank to use the work item's title in the release note. (Optional).
+- `release_note_prefix` (String) Specify a prefix or leave blank to use the work item's title in the release note. (Optional). Octopus stores a blank prefix as nothing and answers null, while the configuration keeps the empty string.
 
 ## Import
 
@@ -81,5 +91,7 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 # There is one set of these settings per Octopus Server, so the import ID is always "issuetracker-azuredevops-v2".
+# Octopus never returns a personal access token, so importing a connection that
+# holds one takes an apply to write the token back before the plan is empty.
 terraform import [options] octopusdeploy_azure_devops_issue_tracker_configuration.<name> issuetracker-azuredevops-v2
 ```

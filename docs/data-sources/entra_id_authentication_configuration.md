@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_entra_id_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the microsoft Entra ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+  Reads the Microsoft Entra ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 ---
 
 # octopusdeploy_entra_id_authentication_configuration (Data Source)
 
-Reads the microsoft Entra ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+Reads the Microsoft Entra ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 
 ## Example Usage
 

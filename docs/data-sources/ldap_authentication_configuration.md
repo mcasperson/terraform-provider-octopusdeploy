@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_ldap_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the lDAP authentication settings of the Octopus Server. Manages sign-in to the Octopus Server against an LDAP directory. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+  Reads the LDAP authentication settings of the Octopus Server. Manages sign-in to the Octopus Server against an LDAP directory. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 ---
 
 # octopusdeploy_ldap_authentication_configuration (Data Source)
 
-Reads the lDAP authentication settings of the Octopus Server. Manages sign-in to the Octopus Server against an LDAP directory. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+Reads the LDAP authentication settings of the Octopus Server. Manages sign-in to the Octopus Server against an LDAP directory. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 
 ## Example Usage
 

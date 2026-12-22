@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_archive_limit_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target.
+  Reads the Archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target.
 ---
 
 # octopusdeploy_archive_limit_configuration (Data Source)
 
-Reads the archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target.
+Reads the Archive limit settings of the Octopus Server. Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target.
 
 ## Example Usage
 

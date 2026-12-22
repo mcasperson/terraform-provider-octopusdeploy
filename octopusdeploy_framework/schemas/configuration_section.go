@@ -1,6 +1,7 @@
 package schemas
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
@@ -174,7 +175,7 @@ func (s ConfigurationSection) GetDatasourceSchema() datasourceSchema.Schema {
 	}
 
 	return datasourceSchema.Schema{
-		Description: "Reads the " + strings.ToLower(s.Title[:1]) + s.Title[1:] + " settings of the Octopus Server. " + s.Description,
+		Description: "Reads the " + s.Title + " settings of the Octopus Server. " + s.Description,
 		Attributes:  attributes,
 	}
 }
@@ -257,6 +258,10 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 		}
 	case ConfigurationObjectList:
+		var validators []validator.List
+		if keyField, hasKey := configurationKeyField(field.Fields); hasKey {
+			validators = append(validators, configurationUniqueKey{key: keyField.Name})
+		}
 		return resourceSchema.ListNestedAttribute{
 			Description: description,
 			Optional:    optional,
@@ -264,6 +269,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			NestedObject: resourceSchema.NestedAttributeObject{
 				Attributes: configurationResourceAttributes(field.Fields),
 			},
+			Validators:    validators,
 			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 		}
 	}
@@ -324,4 +330,61 @@ func quotedList(values []string) string {
 		quoted[i] = "`" + value + "`"
 	}
 	return strings.Join(quoted, ", ")
+}
+
+// configurationKeyField answers the field that identifies the elements of a
+// list of objects.
+func configurationKeyField(fields []ConfigurationField) (ConfigurationField, bool) {
+	for _, field := range fields {
+		if field.Key {
+			return field, true
+		}
+	}
+	return ConfigurationField{}, false
+}
+
+// configurationUniqueKey rejects two elements of a list of objects naming the
+// same key. Octopus gives every element an Id of its own and accepts the
+// repeat, but the provider matches configured elements to the ones Octopus
+// holds by that key, so a repeated key cannot be read back and core rejects the
+// apply with 'inconsistent values for sensitive attribute'. Refuse it while
+// planning instead.
+type configurationUniqueKey struct {
+	key string
+}
+
+func (v configurationUniqueKey) Description(_ context.Context) string {
+	return "each element must name a unique " + v.key
+}
+
+func (v configurationUniqueKey) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v configurationUniqueKey) ValidateList(_ context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	named := map[string]bool{}
+	for _, element := range req.ConfigValue.Elements() {
+		object, ok := element.(types.Object)
+		if !ok {
+			continue
+		}
+		value, ok := object.Attributes()[v.key].(types.String)
+		if !ok || value.IsNull() || value.IsUnknown() {
+			continue
+		}
+		if named[value.ValueString()] {
+			resp.Diagnostics.AddAttributeError(
+				req.Path,
+				"invalid "+req.Path.String(),
+				fmt.Sprintf("Each element of %s must name a unique %s, and %q is named by more than one element. Octopus gives every element an Id of its own, so the provider cannot match the settings it holds back to them.",
+					req.Path.String(), v.key, value.ValueString()),
+			)
+			return
+		}
+		named[value.ValueString()] = true
+	}
 }

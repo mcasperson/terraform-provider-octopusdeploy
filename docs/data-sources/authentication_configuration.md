@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain. The two API key expiry settings cannot be cleared - Octopus reads a value it is not given as 'leave unchanged' - so putting them back to Octopus's own defaults means writing 180 and 366.
+  Reads the Authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain. The two API key expiry settings cannot be cleared - Octopus reads a value it is not given as 'leave unchanged' - so putting them back to Octopus's own defaults means writing 180 and 366.
 ---
 
 # octopusdeploy_authentication_configuration (Data Source)
 
-Reads the authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain. The two API key expiry settings cannot be cleared - Octopus reads a value it is not given as 'leave unchanged' - so putting them back to Octopus's own defaults means writing 180 and 366.
+Reads the Authentication settings of the Octopus Server. Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain. The two API key expiry settings cannot be cleared - Octopus reads a value it is not given as 'leave unchanged' - so putting them back to Octopus's own defaults means writing 180 and 366.
 
 ## Example Usage
 

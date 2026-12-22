@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_github_issue_tracker_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the gitHub issue tracker settings of the Octopus Server. Manages the GitHub issue tracker integration of the Octopus Server, which links GitHub issues to releases.
+  Reads the GitHub issue tracker settings of the Octopus Server. Manages the GitHub issue tracker integration of the Octopus Server, which links GitHub issues to releases.
 ---
 
 # octopusdeploy_github_issue_tracker_configuration (Data Source)
 
-Reads the gitHub issue tracker settings of the Octopus Server. Manages the GitHub issue tracker integration of the Octopus Server, which links GitHub issues to releases.
+Reads the GitHub issue tracker settings of the Octopus Server. Manages the GitHub issue tracker integration of the Octopus Server, which links GitHub issues to releases.
 
 ## Example Usage
 

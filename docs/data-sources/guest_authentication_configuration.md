@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_guest_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user.
+  Reads the Guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user.
 ---
 
 # octopusdeploy_guest_authentication_configuration (Data Source)
 
-Reads the guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user.
+Reads the Guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user.
 
 ## Example Usage
 

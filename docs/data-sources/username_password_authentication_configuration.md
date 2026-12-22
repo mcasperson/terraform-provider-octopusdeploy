@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_username_password_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the username and password authentication settings of the Octopus Server. Manages whether people can sign in to the Octopus Server with a username and password stored by Octopus. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+  Reads the Username and password authentication settings of the Octopus Server. Manages whether people can sign in to the Octopus Server with a username and password stored by Octopus. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 ---
 
 # octopusdeploy_username_password_authentication_configuration (Data Source)
 
-Reads the username and password authentication settings of the Octopus Server. Manages whether people can sign in to the Octopus Server with a username and password stored by Octopus. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+Reads the Username and password authentication settings of the Octopus Server. Manages whether people can sign in to the Octopus Server with a username and password stored by Octopus. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 
 ## Example Usage
 

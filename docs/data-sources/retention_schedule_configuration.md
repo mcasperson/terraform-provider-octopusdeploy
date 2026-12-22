@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_retention_schedule_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the retention schedule settings of the Octopus Server. Manages when the Octopus Server applies its retention policies.
+  Reads the Retention schedule settings of the Octopus Server. Manages when the Octopus Server applies its retention policies.
 ---
 
 # octopusdeploy_retention_schedule_configuration (Data Source)
 
-Reads the retention schedule settings of the Octopus Server. Manages when the Octopus Server applies its retention policies.
+Reads the Retention schedule settings of the Octopus Server. Manages when the Octopus Server applies its retention policies.
 
 ## Example Usage
 

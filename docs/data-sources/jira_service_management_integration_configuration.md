@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_jira_service_management_integration_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the jira Service Management integration settings of the Octopus Server. Manages the Jira Service Management integration of the Octopus Server, which lets projects and environments require an approved change request before a deployment.
+  Reads the Jira Service Management integration settings of the Octopus Server. Manages the Jira Service Management integration of the Octopus Server, which lets projects and environments require an approved change request before a deployment.
 ---
 
 # octopusdeploy_jira_service_management_integration_configuration (Data Source)
 
-Reads the jira Service Management integration settings of the Octopus Server. Manages the Jira Service Management integration of the Octopus Server, which lets projects and environments require an approved change request before a deployment.
+Reads the Jira Service Management integration settings of the Octopus Server. Manages the Jira Service Management integration of the Octopus Server, which lets projects and environments require an approved change request before a deployment.
 
 ## Example Usage
 

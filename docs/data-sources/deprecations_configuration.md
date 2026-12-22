@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_deprecations_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired.
+  Reads the Deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired.
 ---
 
 # octopusdeploy_deprecations_configuration (Data Source)
 
-Reads the deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired.
+Reads the Deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired.
 
 ## Example Usage
 

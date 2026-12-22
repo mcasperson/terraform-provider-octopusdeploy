@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_octopus_id_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the octopus ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Octopus ID, the identity provider behind octopus.com accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+  Reads the Octopus ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Octopus ID, the identity provider behind octopus.com accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 ---
 
 # octopusdeploy_octopus_id_authentication_configuration (Data Source)
 
-Reads the octopus ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Octopus ID, the identity provider behind octopus.com accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+Reads the Octopus ID authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Octopus ID, the identity provider behind octopus.com accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 
 ## Example Usage
 

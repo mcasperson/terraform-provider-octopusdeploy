@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_performance_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the performance settings of the Octopus Server. Manages how the Octopus Server's dashboard renders.
+  Reads the Performance settings of the Octopus Server. Manages how the Octopus Server's dashboard renders.
 ---
 
 # octopusdeploy_performance_configuration (Data Source)
 
-Reads the performance settings of the Octopus Server. Manages how the Octopus Server's dashboard renders.
+Reads the Performance settings of the Octopus Server. Manages how the Octopus Server's dashboard renders.
 
 ## Example Usage
 

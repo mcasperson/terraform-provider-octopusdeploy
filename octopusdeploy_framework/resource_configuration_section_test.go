@@ -738,6 +738,34 @@ func TestAccAzureDevOpsIssueTrackerConfiguration(t *testing.T) {
 	})
 }
 
+// Octopus accepts two connections naming the same base URL, and gives each an
+// Id of its own. The provider matches connections by URL, so it cannot read a
+// repeated URL back, and the apply used to fail with core's
+// 'inconsistent values for sensitive attribute'. It refuses the repeat while
+// planning instead.
+func TestAccAzureDevOpsIssueTrackerConfigurationRejectsDuplicateBaseUrl(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_azure_devops_issue_tracker_configuration" "test" {
+  connections = [
+    {
+      base_url = "https://dev.azure.com/duplicate"
+    },
+    {
+      base_url = "https://dev.azure.com/duplicate"
+    }
+  ]
+}`,
+				ExpectError: regexp.MustCompile(`Each element of connections must name a unique base_url`),
+			},
+		},
+	})
+}
+
 func TestAccGitHubIssueTrackerConfiguration(t *testing.T) {
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "github_issue_tracker_configuration",

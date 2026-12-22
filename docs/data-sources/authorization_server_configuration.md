@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_authorization_server_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled.
+  Reads the Authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled.
 ---
 
 # octopusdeploy_authorization_server_configuration (Data Source)
 
-Reads the authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with `Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled.`
+Reads the Authorization server settings of the Octopus Server. Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with `Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled.`
 
 ## Example Usage
 

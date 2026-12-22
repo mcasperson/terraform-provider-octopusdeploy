@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_google_workspace_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the google Workspace authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Google Workspace accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+  Reads the Google Workspace authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Google Workspace accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 ---
 
 # octopusdeploy_google_workspace_authentication_configuration (Data Source)
 
-Reads the google Workspace authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Google Workspace accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+Reads the Google Workspace authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Google Workspace accounts. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 
 ## Example Usage
 

@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_servicenow_integration_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the serviceNow integration settings of the Octopus Server. Manages the ServiceNow integration of the Octopus Server, which lets projects and environments require an approved ServiceNow change request before a deployment.
+  Reads the ServiceNow integration settings of the Octopus Server. Manages the ServiceNow integration of the Octopus Server, which lets projects and environments require an approved ServiceNow change request before a deployment.
 ---
 
 # octopusdeploy_servicenow_integration_configuration (Data Source)
 
-Reads the serviceNow integration settings of the Octopus Server. Manages the ServiceNow integration of the Octopus Server, which lets projects and environments require an approved ServiceNow change request before a deployment.
+Reads the ServiceNow integration settings of the Octopus Server. Manages the ServiceNow integration of the Octopus Server, which lets projects and environments require an approved ServiceNow change request before a deployment.
 
 ## Example Usage
 

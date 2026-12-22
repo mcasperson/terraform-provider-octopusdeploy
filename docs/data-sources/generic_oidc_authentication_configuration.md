@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_generic_oidc_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the generic OpenID Connect authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with any OpenID Connect identity provider. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+  Reads the Generic OpenID Connect authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with any OpenID Connect identity provider. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 ---
 
 # octopusdeploy_generic_oidc_authentication_configuration (Data Source)
 
-Reads the generic OpenID Connect authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with any OpenID Connect identity provider. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+Reads the Generic OpenID Connect authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with any OpenID Connect identity provider. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 
 ## Example Usage
 

@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_octopus_approvals_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the octopus approvals settings of the Octopus Server. Manages whether Octopus approvals are enabled on the Octopus Server.
+  Reads the Octopus approvals settings of the Octopus Server. Manages whether Octopus approvals are enabled on the Octopus Server.
 ---
 
 # octopusdeploy_octopus_approvals_configuration (Data Source)
 
-Reads the octopus approvals settings of the Octopus Server. Manages whether Octopus approvals are enabled on the Octopus Server.
+Reads the Octopus approvals settings of the Octopus Server. Manages whether Octopus approvals are enabled on the Octopus Server.
 
 ## Example Usage
 

@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_event_retention_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage.
+  Reads the Event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage.
 ---
 
 # octopusdeploy_event_retention_configuration (Data Source)
 
-Reads the event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage.
+Reads the Event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage.
 
 ## Example Usage
 

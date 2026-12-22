@@ -1204,7 +1204,13 @@ How Octopus behaves, all measured on the source-built server, and what the engin
 * **Connection lists carry server-assigned Ids.** ServiceNow, Jira Service Management and Azure DevOps
   connections have an `Id` Octopus uses to match them, and each holds secrets. The engine matches
   configured items to stored ones by a `Key` field (`connection_name`, or `base_url` for Azure DevOps),
-  so an item keeps its Id and secrets when the list is reordered or grows.
+  so an item keeps its Id and secrets when the list is reordered or grows. The list is written whole: an
+  item left out of the configuration is removed and `[]` removes them all, while naming a key Octopus
+  already holds adopts that item, secrets and all - a configuration naming only the key inherits the rest
+  of what the server holds for it. Octopus accepts two items naming the same key and gives each an Id of
+  its own, which the provider cannot match back to the configuration, so such an apply failed with
+  `Provider produced inconsistent result after apply … .connections: inconsistent values for sensitive
+  attribute`; the engine refuses a repeated key while planning (`configurationUniqueKey`).
 * **Enum casing is the server's.** `webportal` `XFrameOptions` is answered as `Deny`, not `DENY`;
   sending another casing is accepted but read back differently, so such fields carry `OneOf`.
 * **Sections outside `/api/configuration`** use `Path`/`WritePath`/`WriteMethod`:

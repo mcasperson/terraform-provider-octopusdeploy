@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_web_portal_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the web portal settings of the Octopus Server. Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses.
+  Reads the Web portal settings of the Octopus Server. Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses.
 ---
 
 # octopusdeploy_web_portal_configuration (Data Source)
 
-Reads the web portal settings of the Octopus Server. Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses.
+Reads the Web portal settings of the Octopus Server. Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses.
 
 ## Example Usage
 

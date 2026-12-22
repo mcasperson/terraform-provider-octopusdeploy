@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_azure_devops_issue_tracker_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the azure DevOps issue tracker settings of the Octopus Server. Manages the Azure DevOps issue tracker integration of the Octopus Server, which links Azure DevOps work items to releases.
+  Reads the Azure DevOps issue tracker settings of the Octopus Server. Manages the Azure DevOps issue tracker integration of the Octopus Server, which links Azure DevOps work items to releases.
 ---
 
 # octopusdeploy_azure_devops_issue_tracker_configuration (Data Source)
 
-Reads the azure DevOps issue tracker settings of the Octopus Server. Manages the Azure DevOps issue tracker integration of the Octopus Server, which links Azure DevOps work items to releases.
+Reads the Azure DevOps issue tracker settings of the Octopus Server. Manages the Azure DevOps issue tracker integration of the Octopus Server, which links Azure DevOps work items to releases.
 
 ## Example Usage
 
@@ -40,7 +40,7 @@ output "azure_devops_issue_tracker_configuration" {
 
 ### Read-Only
 
-- `connections` (Attributes List) Connect your Octopus instance to one or more Azure DevOps organisations. (see [below for nested schema](#nestedatt--connections))
+- `connections` (Attributes List) Connect your Octopus instance to one or more Azure DevOps organisations. The list is written whole, so a connection left out of it is removed and `[]` removes them all; omitting the list leaves the connections Octopus holds. Octopus gives every connection an Id of its own and the provider matches each configured connection to it by `base_url`. (see [below for nested schema](#nestedatt--connections))
 - `id` (String) The ID of the settings, which is always `issuetracker-azuredevops-v2`.
 - `is_enabled` (Boolean) Whether or not this extension is enabled.
 
@@ -49,12 +49,12 @@ output "azure_devops_issue_tracker_configuration" {
 
 Read-Only:
 
-- `base_url` (String) The base URL of the Azure DevOps organization, collection or project, which must be unique. Octopus matches the connections it holds to the configured ones by this URL, so changing it replaces the connection and its personal access token must be given again.
-- `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. (see [below for nested schema](#nestedatt--connections--release_note_options))
+- `base_url` (String) The base URL of the Azure DevOps organization, collection or project, which must be unique. Octopus accepts two connections naming the same URL but gives each an Id of its own, which the provider cannot match back to the configuration, so it refuses a repeated URL while planning. Nothing else is checked about the URL: an empty string, surrounding spaces and text that is not a URL are all stored as written and only fail when a work item is read. Changing it replaces the connection, so its personal access token must be given again.
+- `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. Octopus always answers an object here, so leaving this out keeps the prefix the server holds. (see [below for nested schema](#nestedatt--connections--release_note_options))
 
 <a id="nestedatt--connections--release_note_options"></a>
 ### Nested Schema for `connections.release_note_options`
 
 Read-Only:
 
-- `release_note_prefix` (String) Specify a prefix or leave blank to use the work item's title in the release note. (Optional).
+- `release_note_prefix` (String) Specify a prefix or leave blank to use the work item's title in the release note. (Optional). Octopus stores a blank prefix as nothing and answers null, while the configuration keeps the empty string.

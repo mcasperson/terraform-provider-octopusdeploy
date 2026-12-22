@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_okta_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the okta authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Okta. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+  Reads the Okta authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Okta. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 ---
 
 # octopusdeploy_okta_authentication_configuration (Data Source)
 
-Reads the okta authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Okta. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
+Reads the Okta authentication settings of the Octopus Server. Manages sign-in to the Octopus Server with Okta. Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one.
 
 ## Example Usage
 

@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_machine_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the machine settings of the Octopus Server. Manages whether the Octopus Server accepts SHA1 certificates from Tentacles.
+  Reads the Machine settings of the Octopus Server. Manages whether the Octopus Server accepts SHA1 certificates from Tentacles.
 ---
 
 # octopusdeploy_machine_configuration (Data Source)
 
-Reads the machine settings of the Octopus Server. Manages whether the Octopus Server accepts SHA1 certificates from Tentacles.
+Reads the Machine settings of the Octopus Server. Manages whether the Octopus Server accepts SHA1 certificates from Tentacles.
 
 ## Example Usage
 

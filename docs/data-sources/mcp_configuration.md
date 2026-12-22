@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_mcp_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the mCP settings of the Octopus Server. Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one.
+  Reads the MCP settings of the Octopus Server. Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one.
 ---
 
 # octopusdeploy_mcp_configuration (Data Source)
 
-Reads the mCP settings of the Octopus Server. Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one.
+Reads the MCP settings of the Octopus Server. Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one.
 
 ## Example Usage
 

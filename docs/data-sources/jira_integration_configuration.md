@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_jira_integration_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the jira integration settings of the Octopus Server. Manages the Jira integration of the Octopus Server, which links work items to releases and sends deployment data to Jira.
+  Reads the Jira integration settings of the Octopus Server. Manages the Jira integration of the Octopus Server, which links work items to releases and sends deployment data to Jira.
 ---
 
 # octopusdeploy_jira_integration_configuration (Data Source)
 
-Reads the jira integration settings of the Octopus Server. Manages the Jira integration of the Octopus Server, which links work items to releases and sends deployment data to Jira.
+Reads the Jira integration settings of the Octopus Server. Manages the Jira integration of the Octopus Server, which links work items to releases and sends deployment data to Jira.
 
 ## Example Usage
 
