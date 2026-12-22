@@ -13,6 +13,21 @@ This resource manages signing key configurations in Octopus Deploy. There is one
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Octopus keeps one signing key configuration for the whole instance, so it
 # belongs to no space, every space shares it, and it governs the keys Octopus
 # signs the tokens it mints for others to verify with: the outbound OpenID

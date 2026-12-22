@@ -30,6 +30,21 @@ Without a defined Step Order, the Steps will be added to the process in the orde
 
 ### Deployment Process
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Example of a Deployment Process with three steps and an explicit Step Order
 resource "octopusdeploy_process" "example" {
   space_id = "Spaces-1"

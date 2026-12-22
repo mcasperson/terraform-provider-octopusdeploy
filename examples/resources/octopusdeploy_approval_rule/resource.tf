@@ -13,63 +13,65 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-resource "octopusdeploy_team" "release_managers" {
-  name = "Release managers"
+resource "octopusdeploy_team" "release_engineering" {
+  name = "Release engineering (OK to Delete)"
 }
 
-resource "octopusdeploy_team" "security_reviewers" {
-  name = "Security reviewers"
+resource "octopusdeploy_team" "security_review_board" {
+  name = "Security review board (OK to Delete)"
 }
 
-resource "octopusdeploy_environment" "production" {
-  name = "Production"
+resource "octopusdeploy_environment" "payments_production" {
+  name = "Payments production (OK to Delete)"
 }
 
 # Octopus only accepts an environment in an ID scope when that environment
 # belongs to a phase of one of the project's lifecycles, so the project below
 # uses the default lifecycle of the space.
 data "octopusdeploy_lifecycles" "default" {
-  partial_name = "Default Lifecycle"
+  partial_name = ""
+  skip         = 0
   take         = 1
 }
 
 resource "octopusdeploy_project_group" "payments" {
-  name = "Payments"
+  name = "Payments platform (OK to Delete)"
 }
 
-resource "octopusdeploy_project" "billing" {
+resource "octopusdeploy_project" "payments_portal" {
   lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
-  name             = "Billing"
+  name             = "Payments portal (OK to Delete)"
   project_group_id = octopusdeploy_project_group.payments.id
 }
 
-# A rule addressed by project and environment IDs. Two approvals from the
-# Release managers team are required before Billing is deployed to Production.
-resource "octopusdeploy_approval_rule" "billing_production" {
-  name                         = "Billing production gate"
-  description                  = "Two approvals before Billing is deployed to Production"
+# A rule addressed by project and environment IDs. Two approvals from the Release
+# engineering team are required before the Payments portal is deployed to
+# Payments production.
+resource "octopusdeploy_approval_rule" "payments_production" {
+  name                         = "Payments production gate (OK to Delete)"
+  description                  = "Two approvals before the Payments portal is deployed to production"
   tenant_approval_strategy     = "PerRelease"
   deployment_approval_strategy = "PerRelease"
   minimum_approvers_required   = 2
   allow_self_approval          = false
   is_disabled                  = false
-  approving_team_ids           = [octopusdeploy_team.release_managers.id]
+  approving_team_ids           = [octopusdeploy_team.release_engineering.id]
 
   id_scopes = [
     {
-      project_id      = octopusdeploy_project.billing.id
-      environment_ids = [octopusdeploy_environment.production.id]
+      project_id      = octopusdeploy_project.payments_portal.id
+      environment_ids = [octopusdeploy_environment.payments_production.id]
     }
   ]
 }
 
 # The same kind of rule addressed by tags. Tags are given as
 # TagSets-{id}/Tags-{id}, which is the ID of an octopusdeploy_tag; Octopus
-# rewrites tag names such as "Criticality/Regulated" into that form. Project
-# tags come from a tag set scoped to Project, environment tags from one scoped
-# to Environment.
+# rewrites tag names such as "Workload criticality/Regulated" into that form.
+# Project tags come from a tag set scoped to Project, environment tags from one
+# scoped to Environment.
 resource "octopusdeploy_tag_set" "criticality" {
-  name   = "Criticality"
+  name   = "Workload criticality (OK to Delete)"
   scopes = ["Project"]
   type   = "MultiSelect"
 }
@@ -81,7 +83,7 @@ resource "octopusdeploy_tag" "regulated" {
 }
 
 resource "octopusdeploy_tag_set" "region" {
-  name   = "Region"
+  name   = "Deployment region (OK to Delete)"
   scopes = ["Environment"]
   type   = "MultiSelect"
 }
@@ -93,13 +95,13 @@ resource "octopusdeploy_tag" "sydney" {
 }
 
 resource "octopusdeploy_approval_rule" "regulated_sydney" {
-  name                       = "Regulated workloads in Sydney"
+  name                       = "Regulated workloads in Sydney (OK to Delete)"
   description                = "Three approvals, and no self-approval, for regulated workloads"
   minimum_approvers_required = 3
   allow_self_approval        = false
   approving_team_ids = [
-    octopusdeploy_team.release_managers.id,
-    octopusdeploy_team.security_reviewers.id
+    octopusdeploy_team.release_engineering.id,
+    octopusdeploy_team.security_review_board.id
   ]
 
   tag_scopes = [
@@ -112,15 +114,15 @@ resource "octopusdeploy_approval_rule" "regulated_sydney" {
 
 # A disabled rule may be kept without scopes, so it can be prepared ahead of the
 # projects it will eventually cover.
+data "octopusdeploy_users" "space_admins" {
+  filter = "admin"
+  take   = 1
+}
+
 resource "octopusdeploy_approval_rule" "future" {
-  name                       = "Future scope"
+  name                       = "Future scope (OK to Delete)"
   description                = "Draft rule, not yet scoped"
   is_disabled                = true
   minimum_approvers_required = 1
   approving_user_ids         = [data.octopusdeploy_users.space_admins.users[0].id]
-}
-
-data "octopusdeploy_users" "space_admins" {
-  filter = "admin"
-  take   = 1
 }

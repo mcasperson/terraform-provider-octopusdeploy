@@ -29,16 +29,18 @@ resource "octopusdeploy_gcp_openid_connect_account" "data_lake" {
   tenanted_deployment_participation = "TenantedOrUntenanted"
 }
 
-# An account that only the deployment targets of one space may use, and that is
-# limited to particular environments, is created in that space and given those
-# environment IDs.
-resource "octopusdeploy_environment" "production" {
-  name = "Production"
+# An account limited to the deployment targets of particular environments is
+# given those environment IDs, which is why this example creates the environment
+# it names. An account with no `space_id` belongs to the space the provider is
+# configured with; naming another one moves it, and because Octopus has no
+# endpoint that moves an account between spaces, changing it replaces the
+# account.
+resource "octopusdeploy_environment" "staging" {
+  name = "GCP OIDC example environment"
 }
 
-resource "octopusdeploy_gcp_openid_connect_account" "production_only" {
-  name         = "GCP production"
-  audience     = "octopus-deploy-production"
-  space_id     = "Spaces-2"
-  environments = [octopusdeploy_environment.production.id]
+resource "octopusdeploy_gcp_openid_connect_account" "staging_only" {
+  name         = "GCP staging"
+  audience     = "octopus-deploy-staging"
+  environments = [octopusdeploy_environment.staging.id]
 }

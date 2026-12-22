@@ -33,8 +33,7 @@ output "upgrade_policy" {
 # available: an instance asking but never showing is the configuration to question
 # when a newer version is known to the instance and nobody on screen has noticed.
 output "anyone_is_told" {
-  value = data.octopusdeploy_upgrade_configuration.current.allow_checking &&
-    data.octopusdeploy_upgrade_configuration.current.notification_mode != "NeverShow"
+  value = data.octopusdeploy_upgrade_configuration.current.allow_checking && data.octopusdeploy_upgrade_configuration.current.notification_mode != "NeverShow"
 }
 
 # Whether this instance still reports usage statistics through the upgrade

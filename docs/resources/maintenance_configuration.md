@@ -13,6 +13,21 @@ This resource manages maintenance configurations in Octopus Deploy. There is one
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # Octopus keeps one maintenance configuration for the whole instance, so it
 # belongs to no space, every space shares it, and it holds the single setting of
 # whether the instance treats itself as being under maintenance. Destroying this

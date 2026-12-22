@@ -19,25 +19,25 @@ data "octopusdeploy_lifecycles" "default" {
 }
 
 resource "octopusdeploy_project_group" "payments" {
-  name = "Payments"
+  name = "Subscription billing"
 }
 
 resource "octopusdeploy_project" "billing" {
   lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
-  name             = "Billing"
+  name             = "Subscription checkout"
   project_group_id = octopusdeploy_project_group.payments.id
 }
 
 resource "octopusdeploy_environment" "beta" {
-  name = "Beta"
+  name = "Checkout beta"
 }
 
 resource "octopusdeploy_environment" "preview" {
-  name = "Preview"
+  name = "Checkout preview"
 }
 
 resource "octopusdeploy_tenant" "acme" {
-  name = "Acme"
+  name = "Acme Subscriptions"
 }
 
 # A rule-based feature flag. Every project created by current versions of

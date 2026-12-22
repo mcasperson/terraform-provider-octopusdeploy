@@ -35,11 +35,38 @@ resource "octopusdeploy_git_commit_signing_configuration" "instance" {
   # address the key carries become the committer of every commit this instance
   # writes, so they are reported rather than configured.
   #
-  # Octopus never reports a private key, so this attribute holds only what was
-  # written to it: leaving it out leaves a key of the instance that this resource
-  # never wrote exactly where it is, and drops a key this resource wrote. Naming
-  # an empty value asks Octopus to drop the key it holds.
-  signing_key = file("${path.module}/keys/octopus-signing-key.asc")
+  # The key below is a throwaway Ed25519 key made for this example with
+  #
+  #   gpg --batch --gen-key  # Key-Type: eddsa, Key-Curve: ed25519, %no-protection
+  #   gpg --armor --export-secret-keys octopus-signing@example.com
+  #
+  # so it is safe to publish: it signs nothing that matters. A real one belongs in
+  # a secret store, and Octopus never reports a private key back, which is why
+  # this attribute holds only what was written to it - leaving it out leaves a key
+  # of the instance that this resource never wrote exactly where it is, and drops
+  # a key this resource wrote. Naming an empty value asks Octopus to drop the key
+  # it holds.
+  signing_key = trimspace(<<-EOT
+    -----BEGIN PGP PRIVATE KEY BLOCK-----
+
+    lFgEayoHbxYJKwYBBAHaRw8BAQdAFaVFn+6tKVa9pi4KWPu8W2Y2zjP2ZoAS5kyL
+    VQqBnQoAAQCcF+EtnjzXxOf5Fur7sEJ7ERWTxfVvXiyJaZzsB2/Q9RGgtDtPY3Rv
+    cHVzIEV4YW1wbGUgKHNpZ25pbmcga2V5KSA8b2N0b3B1cy1zaWduaW5nQGV4YW1w
+    bGUuY29tPoiTBBMWCgA7FiEEarG+TYDH4nin29S/AnqZl+yR4ecFAmsqB28CGyMF
+    CwkIBwICIgIGFQoJCAsCBBYCAwECHgcCF4AACgkQAnqZl+yR4ed0+AD/VORVM36G
+    gNoFtH7GgLxfm9HiW1EpiXeYhuQyB8dXErAA/2Dz4xccAOnd1uZduyj7PZXig9bb
+    k8kaLAe/3Ov+G2kHnFgEayoHbxYJKwYBBAHaRw8BAQdAeg0SB5VVnsFFG0DsmlkG
+    Qzhao956dsnE1Q4OHoZU2vwAAQCltlXYPlTGGholCh8jVGis+ILsC0uqOTZhH74Y
+    UCj7gA0MiO8EGBYKACAWIQRqsb5NgMfieKfb1L8CepmX7JHh5wUCayoHbwIbIgCB
+    CRACepmX7JHh53YgBBkWCgAdFiEExKngt2Mwrtf/hyqt8k+wR7DcXIkFAmsqB28A
+    CgkQ8k+wR7DcXIk6DQEA+K/6qxvR/OVOUH3MehvmjJ2cYKNBZRuaDXBCPnIeHGoB
+    AOXqlLSewH0SFcN0r6PsE3OrGb+qDvx3CAjSkPNcXaoMWeEA/jyDDPdGRH8wFpg9
+    Nj9TeWDJCJc928MS2ZJdeZWbWSduAP0caKWfss+Iy6UHxCE9Is3mZQomhxEk/F6K
+    nMpY0oSuAQ==
+    =qgCA
+    -----END PGP PRIVATE KEY BLOCK-----
+    EOT
+  )
 }
 
 # What Octopus read out of the key, which is everything it will ever tell of one.

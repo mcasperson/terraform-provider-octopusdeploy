@@ -13,14 +13,6 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# The token of the HTTP Event Collector Octopus sends audit events with. Octopus
-# never returns it, so this configuration is the only place it is held.
-variable "splunk_hec_token" {
-  type        = string
-  description = "The token of the Splunk HTTP Event Collector Octopus streams audit events with."
-  sensitive   = true
-}
-
 # Octopus streams the events of its audit log to one external destination through
 # one audit stream configuration, which is system wide, so it belongs to no space
 # and every space shares it. Destroying this resource empties that configuration,
@@ -36,10 +28,14 @@ resource "octopusdeploy_audit_stream_configuration" "audit_log" {
 
   # The Splunk HTTP Event Collector the events go to. Octopus holds one
   # destination, so naming another destination below replaces this one rather than
-  # standing beside it.
+  # standing beside it. The token of that collector is the credential Octopus
+  # sends events with: it never returns one, so this configuration is the only
+  # place it is held. The value here is a placeholder - a real deployment reads it
+  # from wherever its secret store keeps it rather than writing it into the state
+  # of a module that is published as documentation.
   splunk = {
     endpoint              = "https://splunk.example.com:8088/services/collector/event"
-    event_collector_token = var.splunk_hec_token
+    event_collector_token = "00000000-0000-0000-0000-000000000000"
   }
 }
 
@@ -54,7 +50,7 @@ resource "octopusdeploy_audit_stream_configuration" "audit_log" {
 #     headers = {
 #       Authorization = "Bearer #{Secret}"
 #     }
-#     secret = var.otel_token
+#     secret = "the credential that token stands for"
 #   }
 #
 # The URL of a Sumo Logic hosted collector is itself a credential, so Octopus

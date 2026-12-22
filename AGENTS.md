@@ -51,8 +51,8 @@ The `main.go` combines both providers using `tf6muxserver`, allowing gradual mig
 - `docs/` - Auto-generated documentation (run `make docs`)
 - `examples/` - Terraform example configurations
 - `templates/` - Documentation templates for tfplugindocs
-  - `guides/resource-comparison.md.tmpl` - Resource / data source coverage comparison, rendered to
-    `docs/guides/resource-comparison.md` and linked from `index.md.tmpl`
+  - `resource-comparison.md.tmpl` - Resource / data source coverage comparison, rendered to
+    `docs/resource-comparison.md` and linked from `index.md.tmpl`
 
 ### Creating New Resources
 
@@ -65,20 +65,6 @@ Resource pattern:
 4. Create acceptance test: `resource_<name>_test.go`
 
 Use nested attributes instead of blocks (blocks are only for SDK migration compatibility).
-
-### Types of resources
-
-Resources that are eligible for inclusion include everything except:
-
-* Resources that create tasks, such as creating releases or deployments, script console tasks, health checks, runbook runs etc.
-* Resources that store their configuration in Git, such as the deployment processes for projects with config-as-code enabled
-* Platform hub resources that indicate how git based resources are published in spaces, such as:
-  * Process template sharing -  /api/platformhub/{gitRef}/processtemplates/{slug}/share
-  * Project template sharing - /api/platformhub/{gitRef}/projecttemplates/{slug}/share
-  * Compliance policy version activation - /api/platformhub/policies/{slug}/versions/{version}/modify-status
-* Invitations to join an Octopus instance
-
-Server or space wide settings are eligible for inclusion, such as SMTP settings, known ssh hosts, audit stream configuration, etc.
 
 ### Server Compatibility
 
@@ -133,16 +119,13 @@ Every snippet must be validated against a running Octopus Deploy instance to ens
 
 ## Building comparison document
 
-Update `templates/guides/resource-comparison.md.tmpl` to reflect the resources that are available in the upstream and downstream providers.
+Update the `templates/resource-comparison.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
 
-`make docs` renders it to `docs/guides/resource-comparison.md`. Because it lives in `guides/`, the
-Terraform Registry publishes it alongside the other guides (frontmatter `subcategory: "Guides"`).
+`make docs` renders it to `docs/resource-comparison.md`: tfplugindocs renders any top-level template
+other than `index.md.tmpl` and the reserved names below as a plain document. The Terraform Registry
+only publishes `docs/index.md` and the recognised subdirectories (`guides/`, `resources/`,
+`data-sources/`, ...), so this page is visible on GitHub but not on the registry.
 It is a Go template, so any literal `{{` in it must be escaped.
-
-It used to live in `templates/comparison/`, rendered to `docs/Comparison/`, a folder the registry does
-not publish. tfplugindocs only cleans the folders it manages (`resources/`, `data-sources/`,
-`guides/`, ...) and `index.md` before regenerating, so if a template is ever moved out of a managed
-folder, delete the old rendered page by hand or it stays behind as a stale copy.
 
 Do not name it `templates/resources.md.tmpl`: tfplugindocs reserves that name as the fallback
 template for every resource without its own `templates/resources/<name>.md.tmpl`. That mistake
@@ -750,124 +733,89 @@ and `*time.Time` values to `schema.Set` fields typed string / int. The existing
 `octopusdeploy_project_scheduled_trigger` tests skip rather than hit them, so the
 defect was invisible.
 
-## Resource variants added from the server inventory
+## Validating the example snippets
 
-Seven types the server supports but the provider lacked, found by comparing the provider with the
-server's write endpoints (`~/Code/OctopusDeploy/source/ApiDocs`, generated from Swagger, plus the
-`[HttpPost/Put/Delete]` attributes on controllers, because Swagger omits some routes such as
-`argocdgateways`). Each has a Framework resource and data source.
+Every snippet under `examples/` is meant to be runnable, and "runnable" is checked against
+a live server rather than assumed. The loop that does it:
 
-**Where the go-octopusdeploy client (v2.124.2) falls short, call the API directly** with
-`newclient.Get/Post/Put/Delete` and local structs:
+1. Build the provider into a plain directory:
+   `go build -buildvcs=false -o ~/.tfdev/octopusdeploy/terraform-provider-octopusdeploy .`
+2. Point Terraform at it with a dev override for the address the snippets use:
 
-* it has no SSH key Git credential, no Platform Hub Azure Subscription or GCP OIDC account type;
-* `feeds.BuiltInFeed` stores `DeleteUnreleasedPackagesAfterDays` as `int`, so it cannot send the
-  null that means "keep forever";
-* `platformhubversioncontrolsettings` drops `Reference` credentials when unmarshalling
-  (`resource.go:88-89`) and has no protected-branch fields.
+   ```hcl
+   provider_installation {
+     dev_overrides {
+       "mcasperson/octopusdeploy" = "/home/<user>/.tfdev/octopusdeploy"
+     }
+     direct {}
+   }
+   ```
 
-**Platform Hub version control replaces the whole configuration on every PUT.** The Library and
-GitHub settings resources therefore always send `protected_default_branch` and
-`protected_branch_name_patterns`. The older anonymous and username/password resources do not, so
-each apply of those clears branch protection - a known defect, not yet fixed. Inline `SshKey`
-credentials cannot be used here at all: the save path throws `InlineSshNotSupportedMessage` and the
-read path throws as well (`GitPersistenceSettingsExtensionMethods.cs:15,116-117,136`), even though
-the shared enum in the API docs lists `SshKey`.
+   Set it through `TF_CLI_CONFIG_FILE`. No `terraform init` is needed and the registry is
+   never contacted, which matters because `registry.terraform.io` is unreachable from this
+   machine.
+3. Copy the snippet into a temporary module, replacing only the provider block's
+   `address` / `api_key` with the local instance, then `terraform apply -auto-approve`
+   followed by `terraform destroy -auto-approve`. A snippet that creates but does not
+   destroy is still a defect: it leaves fixtures behind.
 
-**Platform Hub accounts are flat on the wire.** Swagger nests the type fields under `Details`, but
-`AccountResourceConverter` / `AccountCommandConverter` (`JsonSerialization.cs:155,163-164`) lift them
-to the top level in both directions. Create answers only `{Id}` and modify an empty body, so the
-resources read back after writing. An Azure Subscription account created without a certificate gets
-one generated by the server; on modify the provider sends `{HasValue: true}` so the stored
-certificate is kept, and never sends the thumbprint (a thumbprint without a certificate overwrites
-the stored one). Platform Hub offers every account type except Token and SSH key pair
-(`frontend/.../platformHub/accounts/PlatformHubAccountsPage.tsx:42`).
+Serialise the runs. Snippets create entities by name (`Example project`,
+`Example environment`), so two concurrent runs collide and report a false failure, and the
+instance accumulates debris from aborted runs that later snippets then trip over
+(`An environment with this name already exists in this space`). `GET /api/{space}/<kind>`
+paginates at 10, so sweep debris with `?take=500`.
 
-**SSH key Git credentials** (`/git-credentials/v2`, space and Platform Hub): reads return only
-`PrivateKeyFingerprint`, and the passphrase is used once to decrypt the key and never stored, so
-both secrets are kept from configuration. Modify rejects a request without the private key, so every
-update resends it; a blank username on modify is ignored, so removing the username replaces the
-credential. With repository restrictions on, every URL must be `ssh://` or SCP-style and its host
-must already be an `octopusdeploy_ssh_known_host`. The space get-by-id v2 response is wrapped in
-`{GitCredential: ...}`; the Platform Hub one is not.
+Server limits, all measured, that are not snippet defects - these are why a few snippets
+can only be validated with `terraform plan`:
 
-**Polling Tentacle workers**: the server stores `new Uri(uri.Trim())` and answers `Uri.ToString()`
-(`PollingTentacleEndpointMapper.cs:22,40-41`), which lowercases the host and adds a trailing slash,
-so the flatten keeps the configured URI when it differs only that way. The URI must start with
-`poll` (case-sensitive, `PollingTentacleEndpointValidator.cs`). Polling endpoints have no proxy.
+- `octopusdeploy_azure_cloud_service_deployment_target` cannot be created at all:
+  `CommunicationStyle 'AzureCloudService' does not map to a known type`.
+- `octopusdeploy_dynamic_worker_pool`: every `worker_type` is rejected with
+  `The worker image specified does not exist`, because `GET /api/workertoolslatestimages`
+  has no egress and `GET /api/{space}/workerpools/dynamicworkertypes` returns
+  `WorkerTypes: []`.
+- Community-library and Platform Hub material need egress: `octopusdeploy_community_step_template`
+  installs nothing while `GET /api/communityactiontemplates` answers `TotalResults: 0`, and
+  `octopusdeploy_platform_hub_certificate` creates but cannot be destroyed
+  (`Remote repository returned an error: The proxy tunnel request ... failed`).
+- No user can be created while the instance's directory is unreachable: every
+  `POST /api/users` fails with `Unable to connect to the LDAP server ... Error code 91`,
+  which blocks every fixture that needs a user.
+- Creating a dedicated space inside a snippet can make the destroy unfixable: Octopus
+  refuses with `Cannot delete a space which contains running tasks`, and a Kubernetes agent
+  target queues exactly such tasks. Create the space with `is_task_queue_stopped = true`
+  (the `space_default_*_retention_policy` snippets do) or use the provider's own space.
 
-**Built-in feed** (`octopusdeploy_built_in_feed`): a per-space singleton found with
-`GET /feeds?feedType=BuiltIn` and re-checked before writing. Delete only removes it from state,
-because the default retention depends on the license, and the license check
-(`ModifyBuiltInFeedCommandHandler.cs:32`) can reject "keep forever" or long retention, so the last
-step of `TestAccBuiltInFeedSettings` fails on a server whose license limits retention. Enabling
-repository sync makes the server queue a sync task at most hourly; the resource itself queues none.
+Validation worth encoding in the snippets: feed names are capped at 44 characters,
+environment names at 50; thumbprints must be hexadecimal; a feed `feed_uri` must be a valid
+URI except for S3 feeds, which name a bucket; a deployment freeze's end date must be in the
+future; a channel `rule` needs a package step and git reference rules need a version
+controlled project; `environment_tags` must name a canonical tag that exists;
+`octopusdeploy_tenant_projects` needs at least one tenant or project filter; the
+`octopusdeploy_space` data source matches on **name** and ignores `id`; and
+`octopusdeploy_service_account_oidc_identity` needs `id`, without which the client calls
+`.../oidcidentities/v1` and the server answers `The Skip field is required.`
 
-**Testing these in a sandbox without network access to the Go proxy**: the test package imports
-`terraform-plugin-testing`, `OctopusTerraformTestFramework` and `testcontainers`, so it cannot compile
-without them. Offline unit tests can still be run with `go test -overlay=<json>`, replacing every
-test file that imports those modules with a bare `package` stub. Unit tests that share a file with
-acceptance tests (the built-in feed ones) need a stripped copy in the overlay.
+Provider defects found while making snippets runnable, still unfixed in code:
+`octopusdeploy_deployment_freeze`'s `recurring_schedule` cannot be configured at all - the
+model declares `utc_offset_in_minutes` but `octopusdeploy_framework/schemas/deployment_freeze.go`
+does not, so any use fails with `mismatch between struct and object: Struct defines fields
+not found in object: utc_offset_in_minutes`; `octopusdeploy_google_container_registry`
+answers the opaque `Missing Resource State After Create` when a password is set without a
+username; `octopusdeploy_git_commit_signing_configuration.Delete` only removes state, so
+validating it leaves the signing key installed until it is cleared through
+`PUT /api/configuration/git-commit-signing`; and Octopus refuses to delete a team that was
+the only approver of an approval rule even after that rule is gone.
 
-## Space-level connections and sort orders
+Two example directories name types the provider does not have -
+`examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
+so they render no page and their content is never validated; they should be deleted or
+renamed to real types.
 
-Notes from adding `octopusdeploy_environment_sort_order`, `octopusdeploy_tag_set_sort_order`,
-`octopusdeploy_worker_pool_sort_order`, `octopusdeploy_github_connection`,
-`octopusdeploy_platform_hub_github_connection` and `octopusdeploy_gitlab_connection`, with the
-`octopusdeploy_github_connections`, `octopusdeploy_platform_hub_github_connections` and
-`octopusdeploy_gitlab_connections` data sources. All call the API directly; go-octopusdeploy
-v2.124.2 has none of them.
-
-**Sort orders** (`resource_sort_order.go`, one implementation parameterised by
-`schemas.SortOrderKind`). `PUT /api/{space}/{environments|tagsets|workerpools}/sortorder` takes a
-bare JSON array of every ID, and the handlers (`Sort*CommandHandler.cs`) throw if any item is
-missing. Extra IDs are ignored silently, so the provider rejects unknown IDs itself, otherwise the
-read-back could not match the plan. The body is the configured IDs followed by every other item in
-its current relative order, read from `GET .../all` and sorted by `SortOrder`. Read compares only
-the first N items, where N is the configured length, so items Terraform does not name can move
-freely; import takes the whole order. Delete only forgets the resource. `environments/all` is
-filtered by the caller's permissions but the sort handler checks every environment, so a key that
-cannot see the whole space cannot sort it. `tagsets/all` and the tag set sort handler apply the
-same `TargetTagSetsFeatureToggle` filter, so their sets agree. The acceptance test runs in a space
-of its own, because an item created concurrently in the same space between the read and the PUT
-makes the sort fail.
-
-**GitHub connections** (`resource_github_connection.go`). Create and modify go through the Octopus
-GitHub App on behalf of the API key's user: `GitHubAppUserTokenService.GetUserToken` needs a GitHub
-token that user stored by authorizing the app in the portal, and refuses service accounts. Read and
-delete use the installation's credentials, so they work for any user. Every endpoint answers 404
-when `IGitHubAppSettings.CanUseGitHubApp` is false (a server without the app), so the data sources
-treat 404 as an empty list. Create answers a bare JSON string ID. Only one connection is allowed per
-installation per space. When Octopus cannot reach GitHub the read answers no repositories, and the
-flatten keeps the configured `repository_ids` then, so an outage does not plan a change.
-`TestAccGitHubConnection` needs `OCTOPUS_TEST_GITHUB_INSTALLATION_ID` and two or more
-`OCTOPUS_TEST_GITHUB_REPOSITORY_IDS`, and skips otherwise.
-
-**GitLab connections** (`resource_gitlab_connection.go`) are system scoped (`/api/gitlab/connections`)
-with a scope covering all spaces, listed spaces and/or Platform Hub, so one resource covers both the
-space and the Platform Hub case. They are gated by the `gitlab-integration` feature toggle.
-`OctopusFeatureToggle`s are listed by slug in `/api/configuration/feature-toggles`; instance toggles
-are listed by class name. Create checks the read token against GitLab (`IGitLabApiClient`), and
-modify checks it again only when the token or URL changed, so the provider always sends both
-secrets. The server stores the base URL as `GetLeftPart(Path).TrimEnd('/') + "/"`, and
-`normalizeGitLabBaseURL` mirrors that so a configured URL differing only that way is kept.
-`TestAccGitLabConnection` needs `OCTOPUS_TEST_GITLAB_TOKEN` (and optionally
-`OCTOPUS_TEST_GITLAB_URL`), and skips otherwise.
-
-**Building and generating docs in the Claude sandbox.** `go.mod` needs Go 1.26 and the shared module
-cache is read-only, so point Go at a writable cache and use the shared one as a local proxy:
-
-```bash
-export GOMODCACHE=$TMPDIR/gomod GOPATH=$TMPDIR/gopath GOCACHE=$TMPDIR/gocache GOTOOLCHAIN=go1.26.0 \
-  GOFLAGS=-buildvcs=false GOPROXY="file://$HOME/go/pkg/mod/cache/download,https://proxy.golang.org"
-```
-
-The sandbox forbids Unix sockets (`listen unix ...: socket: operation not permitted`), so Terraform
-cannot start the provider as a plugin, and both `tfplugindocs generate` and `terraform validate`
-fail. Instead, export the schema in-process (build the mux server as `main.go` does, call
-`GetProviderSchema`, convert each `tfprotov6` schema to `terraform-json`, with attribute types
-going through `tftypes.Type.MarshalJSON` and `cty/json.UnmarshalType`), write it under
-`provider_schemas` keyed `registry.terraform.io/hashicorp/octopusdeploy`, and run
-`tfplugindocs generate --provider-name octopusdeploy --providers-schema <file>`. Done that way, every
-existing page regenerated byte-for-byte identical. Acceptance tests cannot run inside the sandbox
-either, since it cannot reach Docker or a local Octopus.
+Adding an example file is not enough for every page: the `templates/resources/*.md.tmpl`
+overrides pull their examples in themselves, and the working wiring is
+`{{ tffile (printf "%s%s%s" "examples/resources/" .Name "/resource.tf") }}`. The older
+`{{ if .HasExample }} ... {{ printf "{{tffile %q}}" .ExampleFile }}` form renders nothing
+with tfplugindocs v0.25, which is how `team`, `tenant`, `runbook`, `scoped_user_role` and
+`library_variable_set` ended up with pages that had no example even though the example file
+existed.

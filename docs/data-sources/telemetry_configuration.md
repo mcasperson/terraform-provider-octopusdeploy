@@ -13,6 +13,21 @@ Provides information about existing telemetry configuration. There is one teleme
 ## Example Usage
 
 ```terraform
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
+}
+
 # The one telemetry configuration the instance holds. It is system wide, so a
 # space does not narrow it, and Octopus answers with it whether or not anything
 # has ever written to it.

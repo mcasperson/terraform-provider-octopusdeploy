@@ -13,11 +13,19 @@ This resource manages SMTP configurations in Octopus Deploy. There is one SMTP c
 ## Example Usage
 
 ```terraform
-# The password of the account Octopus authenticates as. Octopus never returns
-# it, so this configuration is the only place it is held.
-variable "smtp_password" {
-  type        = string
-  description = "The password of the SMTP account Octopus sends mail as."
+terraform {
+  required_providers {
+    octopusdeploy = {
+      source  = "mcasperson/octopusdeploy"
+      version = "~> 2.0"
+    }
+  }
+}
+
+provider "octopusdeploy" {
+  address  = "https://instance.octopus.app"
+  api_key  = "API-APIKEYGOESHERE"
+  space_id = "Spaces-1"
 }
 
 # Octopus sends mail - subscriptions, alerts and the Octopus.Email step - through
@@ -37,7 +45,11 @@ resource "octopusdeploy_smtp_configuration" "alerts" {
   credentials = {
     credential_type = "UsernamePassword"
     username        = "octopus"
-    password        = var.smtp_password
+
+    # The password of the account Octopus authenticates as. Octopus never
+    # returns it, so this configuration is the only place it is held: read it
+    # from your secret store rather than committing it.
+    password = "S3ndMailAsOctopus"
   }
 }
 
