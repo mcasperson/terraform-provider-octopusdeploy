@@ -37,6 +37,9 @@ var testableSchemas = []EntitySchema{
 	TenantProjectVariableSchema{},
 	TenantSchema{},
 	TenantProjectsSchema{},
+	BuiltInFeedSchema{},
+	SshKeyGitCredentialSchema{},
+	PlatformHubSshKeyGitCredentialSchema{},
 }
 
 func TestDatasourceSchemaDefinitionIsUsingCorrectTypes(t *testing.T) {

@@ -126,6 +126,13 @@ func (p *octopusDeployFrameworkProvider) DataSources(ctx context.Context) []func
 		NewProjectDeploymentTargetTriggersDataSource,
 		NewProjectScheduledTriggersDataSource,
 		NewBuiltInTriggersDataSource,
+		NewPollingTentacleWorkersDataSource,
+		NewSshKeyGitCredentialsDataSource,
+		NewPlatformHubSshKeyGitCredentialsDataSource,
+		NewPlatformHubAzureSubscriptionAccountsDataSource,
+		NewPlatformHubGcpOpenIDConnectAccountsDataSource,
+		NewPlatformHubVersionControlSettingsDataSource,
+		NewBuiltInFeedDataSource,
 	}
 }
 
@@ -235,6 +242,14 @@ func (p *octopusDeployFrameworkProvider) Resources(ctx context.Context) []func()
 		NewServerConfigurationResource,
 		NewOpenTelemetryTraceFileExportConfigurationResource,
 		NewMaintenanceConfigurationResource,
+		NewPollingTentacleWorkerResource,
+		NewSshKeyGitCredentialResource,
+		NewPlatformHubSshKeyGitCredentialResource,
+		NewPlatformHubAzureSubscriptionAccountResource,
+		NewPlatformHubGcpOpenIDConnectAccountResource,
+		NewPlatformHubVersionControlLibrarySettingsResource,
+		NewPlatformHubVersionControlGitHubSettingsResource,
+		NewBuiltInFeedResource,
 	}
 }
 

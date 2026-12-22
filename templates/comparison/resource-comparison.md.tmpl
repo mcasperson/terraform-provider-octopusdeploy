@@ -1,6 +1,6 @@
 ---
 page_title: "Resource Comparison"
-subcategory: ""
+subcategory: "Comparison"
 description: Shows the differences in resource and data source coverage between the original Octopus Deploy Terraform provider and this fork.
 ---
 
@@ -25,13 +25,13 @@ Generated on 2026-12-21 from the working trees listed above (see
 | Provider | Resources | Data sources | Total |
 |---|---|---|---|
 | Original (`~/Code/terraform-provider-octopusdeploy`) | 104 | 46 | 150 |
-| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 130 | 78 | 208 |
-| Added in the new provider | 26 | 32 | 58 |
+| New (`~/Code/mcasperson-terraform-provider-octopusdeploy`) | 138 | 85 | 223 |
+| Added in the new provider | 34 | 39 | 73 |
 | Removed from the new provider | 0 | 0 | 0 |
 
 The new provider is a strict superset of the original: every resource and data
 source present in the original provider is still present in the new provider,
-and 26 resources and 32 data sources have been added.
+and 34 resources and 39 data sources have been added.
 
 ## Legend
 
@@ -62,7 +62,9 @@ and 26 resources and 32 data sources have been added.
 | Account - Platform Hub AWS OpenID Connect | `octopusdeploy_platform_hub_aws_openid_connect_account` | - | ✅ | ➖ | ✅ | ➖ |
 | Account - Platform Hub Azure OpenID Connect | `octopusdeploy_platform_hub_azure_oidc_account` | - | ✅ | ➖ | ✅ | ➖ |
 | Account - Platform Hub Azure service principal | `octopusdeploy_platform_hub_azure_service_principal_account` | - | ✅ | ➖ | ✅ | ➖ |
+| Account - Platform Hub Azure subscription | `octopusdeploy_platform_hub_azure_subscription_account` | `octopusdeploy_platform_hub_azure_subscription_accounts` | ➖ | ➖ | ✅ | ✅ |
 | Account - Platform Hub GCP | `octopusdeploy_platform_hub_gcp_account` | - | ✅ | ➖ | ✅ | ➖ |
+| Account - Platform Hub GCP OpenID Connect | `octopusdeploy_platform_hub_gcp_openid_connect_account` | `octopusdeploy_platform_hub_gcp_openid_connect_accounts` | ➖ | ➖ | ✅ | ✅ |
 | Account - Platform Hub generic OIDC | `octopusdeploy_platform_hub_generic_oidc_account` | - | ✅ | ➖ | ✅ | ➖ |
 | Account - Platform Hub username/password | `octopusdeploy_platform_hub_username_password_account` | - | ✅ | ➖ | ✅ | ➖ |
 | Account - SSH key | `octopusdeploy_ssh_key_account` | - | ✅ | ➖ | ✅ | ➖ |
@@ -109,6 +111,7 @@ and 26 resources and 32 data sources have been added.
 | Feed - Artifactory generic | `octopusdeploy_artifactory_generic_feed` | - | ✅ | ➖ | ✅ | ➖ |
 | Feed - AWS Elastic Container Registry | `octopusdeploy_aws_elastic_container_registry` | - | ✅ | ➖ | ✅ | ➖ |
 | Feed - Azure container registry | `octopusdeploy_azure_container_registry` | - | ✅ | ➖ | ✅ | ➖ |
+| Feed - built-in package repository settings | `octopusdeploy_built_in_feed` | `octopusdeploy_built_in_feed` | ➖ | ➖ | ✅ | ✅ |
 | Feed - Docker container registry | `octopusdeploy_docker_container_registry` | - | ✅ | ➖ | ✅ | ➖ |
 | Feed - GCS storage bucket | `octopusdeploy_gcs_storage_feed` | - | ✅ | ➖ | ✅ | ➖ |
 | Feed - GitHub repository | `octopusdeploy_github_repository_feed` | - | ✅ | ➖ | ✅ | ➖ |
@@ -122,6 +125,7 @@ and 26 resources and 32 data sources have been added.
 | Feed - S3 | `octopusdeploy_s3_feed` | - | ✅ | ➖ | ✅ | ➖ |
 | Git commit signing configuration | `octopusdeploy_git_commit_signing_configuration` | `octopusdeploy_git_commit_signing_configuration` | ➖ | ➖ | ✅ | ✅ |
 | Git credential | `octopusdeploy_git_credential` | `octopusdeploy_git_credentials` | ✅ | ✅ | ✅ | ✅ |
+| Git credential - SSH key | `octopusdeploy_ssh_key_git_credential` | `octopusdeploy_ssh_key_git_credentials` | ➖ | ➖ | ✅ | ✅ |
 | Insights report | `octopusdeploy_insights_report` | `octopusdeploy_insights_reports` | ➖ | ➖ | ✅ | ✅ |
 | Kubernetes watch (monitor) | `octopusdeploy_kubernetes_monitor` | - | ✅ | ➖ | ✅ | ➖ |
 | Library variable set | `octopusdeploy_library_variable_set` | `octopusdeploy_library_variable_sets` | ✅ | ✅ | ✅ | ✅ |
@@ -133,6 +137,7 @@ and 26 resources and 32 data sources have been added.
 | Platform Hub certificate | `octopusdeploy_platform_hub_certificate` | `octopusdeploy_platform_hub_certificates` | ➖ | ➖ | ✅ | ✅ |
 | Platform Hub feed | `octopusdeploy_platform_hub_feed` | `octopusdeploy_platform_hub_feeds` | ➖ | ➖ | ✅ | ✅ |
 | Platform Hub git credential | `octopusdeploy_platform_hub_git_credential` | - | ✅ | ➖ | ✅ | ➖ |
+| Platform Hub git credential - SSH key | `octopusdeploy_platform_hub_ssh_key_git_credential` | `octopusdeploy_platform_hub_ssh_key_git_credentials` | ➖ | ➖ | ✅ | ✅ |
 | Polling subscription ID | `octopusdeploy_polling_subscription_id` | - | ✅ | ➖ | ✅ | ➖ |
 | Project | `octopusdeploy_project` | `octopusdeploy_projects` | ✅ | ✅ | ✅ | ✅ |
 | Project - auto-create release | `octopusdeploy_project_auto_create_release` | - | ✅ | ➖ | ✅ | ➖ |
@@ -176,11 +181,15 @@ and 26 resources and 32 data sources have been added.
 | User API key | `octopusdeploy_user_api_key` | `octopusdeploy_user_api_keys` | ➖ | ➖ | ✅ | ✅ |
 | User role | `octopusdeploy_user_role` | `octopusdeploy_user_roles` | ✅ | ✅ | ✅ | ✅ |
 | Variable | `octopusdeploy_variable` | `octopusdeploy_variables` | ✅ | ✅ | ✅ | ✅ |
+| Version control settings - Platform Hub (any credential type) | - | `octopusdeploy_platform_hub_version_control_settings` | ➖ | ➖ | ➖ | ✅ |
 | Version control settings - Platform Hub anonymous | `octopusdeploy_platform_hub_version_control_anonymous_settings` | - | ✅ | ➖ | ✅ | ➖ |
+| Version control settings - Platform Hub GitHub connection | `octopusdeploy_platform_hub_version_control_github_settings` | - | ➖ | ➖ | ✅ | ➖ |
+| Version control settings - Platform Hub library git credential | `octopusdeploy_platform_hub_version_control_library_settings` | - | ➖ | ➖ | ✅ | ➖ |
 | Version control settings - Platform Hub username/password | `octopusdeploy_platform_hub_version_control_username_password_settings` | - | ✅ | ➖ | ✅ | ➖ |
 | Worker (any type) | - | `octopusdeploy_workers` | ➖ | ✅ | ➖ | ✅ |
 | Worker - Kubernetes agent | `octopusdeploy_kubernetes_agent_worker` | `octopusdeploy_kubernetes_agent_workers` | ✅ | ✅ | ✅ | ✅ |
 | Worker - listening Tentacle | `octopusdeploy_listening_tentacle_worker` | - | ✅ | ➖ | ✅ | ➖ |
+| Worker - polling Tentacle | `octopusdeploy_polling_tentacle_worker` | `octopusdeploy_polling_tentacle_workers` | ➖ | ➖ | ✅ | ✅ |
 | Worker - SSH connection | `octopusdeploy_ssh_connection_worker` | - | ✅ | ➖ | ✅ | ➖ |
 | Worker pool | - | `octopusdeploy_worker_pools` | ➖ | ✅ | ➖ | ✅ |
 | Worker pool - dynamic | `octopusdeploy_dynamic_worker_pool` | - | ✅ | ➖ | ✅ | ➖ |
@@ -188,13 +197,14 @@ and 26 resources and 32 data sources have been added.
 
 ## Added in the new provider
 
-### Resources added in the new provider (26)
+### Resources added in the new provider (34)
 
 * `octopusdeploy_approval_rule`
 * `octopusdeploy_argocd_gateway`
 * `octopusdeploy_audit_stream_configuration`
 * `octopusdeploy_aws_ecs_cluster_deployment_target`
 * `octopusdeploy_build_information`
+* `octopusdeploy_built_in_feed`
 * `octopusdeploy_dashboard_configuration`
 * `octopusdeploy_deployment_target_tag`
 * `octopusdeploy_feature_configuration`
@@ -204,26 +214,34 @@ and 26 resources and 32 data sources have been added.
 * `octopusdeploy_insights_report`
 * `octopusdeploy_maintenance_configuration`
 * `octopusdeploy_open_telemetry_trace_file_export_configuration`
+* `octopusdeploy_platform_hub_azure_subscription_account`
 * `octopusdeploy_platform_hub_certificate`
 * `octopusdeploy_platform_hub_feed`
+* `octopusdeploy_platform_hub_gcp_openid_connect_account`
+* `octopusdeploy_platform_hub_ssh_key_git_credential`
+* `octopusdeploy_platform_hub_version_control_github_settings`
+* `octopusdeploy_platform_hub_version_control_library_settings`
+* `octopusdeploy_polling_tentacle_worker`
 * `octopusdeploy_retention_default_configuration`
 * `octopusdeploy_rollout_group`
 * `octopusdeploy_runbook_snapshot`
 * `octopusdeploy_server_configuration`
 * `octopusdeploy_signing_key_configuration`
 * `octopusdeploy_smtp_configuration`
+* `octopusdeploy_ssh_key_git_credential`
 * `octopusdeploy_ssh_known_host`
 * `octopusdeploy_telemetry_configuration`
 * `octopusdeploy_upgrade_configuration`
 * `octopusdeploy_user_api_key`
 
-### Data sources added in the new provider (32)
+### Data sources added in the new provider (39)
 
 * `octopusdeploy_approval_rules`
 * `octopusdeploy_argocd_gateways`
 * `octopusdeploy_audit_stream_configuration`
 * `octopusdeploy_aws_ecs_cluster_deployment_targets`
 * `octopusdeploy_build_information`
+* `octopusdeploy_built_in_feed`
 * `octopusdeploy_built_in_triggers`
 * `octopusdeploy_dashboard_configuration`
 * `octopusdeploy_deployment_target_tags`
@@ -236,8 +254,13 @@ and 26 resources and 32 data sources have been added.
 * `octopusdeploy_insights_reports`
 * `octopusdeploy_maintenance_configuration`
 * `octopusdeploy_open_telemetry_trace_file_export_configuration`
+* `octopusdeploy_platform_hub_azure_subscription_accounts`
 * `octopusdeploy_platform_hub_certificates`
 * `octopusdeploy_platform_hub_feeds`
+* `octopusdeploy_platform_hub_gcp_openid_connect_accounts`
+* `octopusdeploy_platform_hub_ssh_key_git_credentials`
+* `octopusdeploy_platform_hub_version_control_settings`
+* `octopusdeploy_polling_tentacle_workers`
 * `octopusdeploy_project_deployment_target_triggers`
 * `octopusdeploy_project_scheduled_triggers`
 * `octopusdeploy_retention_default_configuration`
@@ -246,6 +269,7 @@ and 26 resources and 32 data sources have been added.
 * `octopusdeploy_server_configuration`
 * `octopusdeploy_signing_key_configuration`
 * `octopusdeploy_smtp_configuration`
+* `octopusdeploy_ssh_key_git_credentials`
 * `octopusdeploy_ssh_known_hosts`
 * `octopusdeploy_telemetry_configuration`
 * `octopusdeploy_upgrade_configuration`

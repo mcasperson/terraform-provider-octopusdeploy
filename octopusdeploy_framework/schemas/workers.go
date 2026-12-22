@@ -125,6 +125,11 @@ func FlattenWorker(worker *machines.Worker) attr.Value {
 		proxyId = util.StringOrNull(endpoint.ProxyID)
 		uri = util.StringOrNull(endpoint.URI.String())
 		thumbprint = util.StringOrNull(endpoint.Thumbprint)
+	case *machines.PollingTentacleEndpoint:
+		if endpoint.URI != nil {
+			uri = util.StringOrNull(endpoint.URI.String())
+		}
+		thumbprint = util.StringOrNull(endpoint.Thumbprint)
 	case *machines.SSHEndpoint:
 		proxyId = util.StringOrNull(endpoint.ProxyID)
 		accountId = util.StringOrNull(endpoint.AccountID)
