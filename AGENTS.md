@@ -51,8 +51,8 @@ The `main.go` combines both providers using `tf6muxserver`, allowing gradual mig
 - `docs/` - Auto-generated documentation (run `make docs`)
 - `examples/` - Terraform example configurations
 - `templates/` - Documentation templates for tfplugindocs
-  - `RESOURCES.md` - Resource / data source coverage comparison (no `.tmpl` suffix, so
-    it is copied verbatim rather than rendered)
+  - `guides/resource-comparison.md.tmpl` - Resource / data source coverage comparison,
+    published as a guide
 
 ### Creating New Resources
 
@@ -94,13 +94,15 @@ As agents work on the provider, they should document any information that will b
 
 ## Building comparison document
 
-Update the `templates/resources.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
+Update the `templates/guides/resource-comparison.md.tmpl` file to reflect the resources that are available in the upstream and downstream providers.
 
-It lives in the tfplugindocs template directory rather than the repository root. Any
-file under `templates/` whose suffix is not `.tmpl` is copied verbatim into the
-website output, so the next documentation generation publishes it as
-`docs/RESOURCES.md`. Keep the `.md` suffix: renaming it to `.tmpl` would make the
-renderer try to execute it as a template.
+`make docs` renders it to `docs/guides/resource-comparison.md`, which the registry shows as a guide.
+It is a Go template, so any literal `{{` in it must be escaped.
+
+Do not name it `templates/resources.md.tmpl`: tfplugindocs reserves that name as the fallback
+template for every resource without its own `templates/resources/<name>.md.tmpl`. That mistake
+once replaced 72 resource pages with copies of the comparison. `templates/data-sources.md.tmpl`
+is reserved the same way for data sources.
 
 # Testing against Octopus
 
