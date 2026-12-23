@@ -145,7 +145,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_s3_feed` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: fmt/validate, apply → empty re-plan → in-place update → empty re-plan → import `Feeds-1387` → one apply restored the write-only `secret_key` → empty re-plan → destroy; API read-back confirmed creation/update and 404 after cleanup. Canonicalised the example formatting and regenerated `docs/resources/s3_feed.md`. `TestAccOctopusDeployS3Feed` passed. |
 | `octopusdeploy_scoped_user_role` | | |
 | `octopusdeploy_script_module` | ✓ | Validated against live Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied → empty re-plan → in-place update → empty re-plan → destroy; an API-created module imported with an empty plan and was destroyed. API read-back confirmed the script variables and 404s for `LibraryVariableSets-26` and `LibraryVariableSets-27`. No example or generated-doc changes were needed. |
-| `octopusdeploy_server_configuration` | | |
+| `octopusdeploy_server_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, apply → empty re-plan → in-place update → import → empty plan → destroy, with API read-back after each step. Destroy left the URI in place as documented; the original empty URI was restored. `TestAccServerConfiguration` and `TestAccServerConfigurationDataSource` passed; no example or generated-doc changes were needed. |
 | `octopusdeploy_server_node` | | |
 | `octopusdeploy_service_account_oidc_identity` | | |
 | `octopusdeploy_servicenow_integration_configuration` | | |
