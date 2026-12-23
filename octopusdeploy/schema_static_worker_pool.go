@@ -37,21 +37,26 @@ func expandStaticWorkerPool(d *schema.ResourceData) *workerpools.StaticWorkerPoo
 }
 
 func getStaticWorkerPoolSchema() map[string]*schema.Schema {
+	nameSchema := getNameSchema(true)
+	nameSchema.Description = "The name of this static worker pool."
+
 	return map[string]*schema.Schema{
 		"can_add_workers": {
-			Computed: true,
-			Type:     schema.TypeBool,
+			Computed:    true,
+			Description: "Whether workers can be added to this worker pool. Octopus reports `true` for a static worker pool, and it cannot be set from Terraform.",
+			Type:        schema.TypeBool,
 		},
 		"description": getDescriptionSchema("static worker pool"),
 		"id":          getIDSchema(),
 		"is_default": {
-			Optional: true,
-			Type:     schema.TypeBool,
+			Description: "Whether this is the default worker pool of the space. Setting it to `true` makes this pool the default and sets the previous default to `false`. Octopus refuses to set the default pool to `false` (the default can only move to another pool), and refuses to delete the default pool, so a pool that is the default cannot be destroyed through this resource.",
+			Optional:    true,
+			Type:        schema.TypeBool,
 		},
-		"name": getNameSchema(true),
+		"name": nameSchema,
 		"sort_order": {
 			Computed:    true,
-			Description: "The order number to sort a dynamic worker pool.",
+			Description: "The order number to sort a static worker pool. Octopus only stores it when the pool is created: an update that changes it is accepted, but Octopus keeps the stored value, so the next plan shows the same difference again. Use `octopusdeploy_worker_pool_sort_order` to reorder pools.",
 			Optional:    true,
 			Type:        schema.TypeInt,
 		},
