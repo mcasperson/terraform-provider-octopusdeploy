@@ -17,6 +17,8 @@ func resourceProjectDeploymentTargetTrigger() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceProjectDeploymentTargetTriggerCreate,
 		DeleteContext: resourceProjectDeploymentTargetTriggerDelete,
+		Description: "Deploys a project automatically to a deployment target when an event about that target matches the filters. " +
+			"Import takes the trigger ID (for example `ProjectTriggers-123`), which the project's triggers list in Octopus returns.",
 		Importer:      getImporter(),
 		ReadContext:   resourceProjectDeploymentTargetTriggerRead,
 		Schema:        getProjectDeploymentTargetTriggerSchema(),
@@ -136,6 +138,7 @@ func resourceProjectDeploymentTargetTriggerRead(ctx context.Context, d *schema.R
 	d.Set("event_groups", filter.EventGroups)
 	d.Set("event_categories", filter.EventCategories)
 	d.Set("name", resource.Name)
+	d.Set("project_id", resource.ProjectID)
 	d.Set("roles", filter.Roles)
 	d.Set("should_redeploy", action.ShouldRedeploy)
 

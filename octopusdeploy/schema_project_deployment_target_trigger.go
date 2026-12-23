@@ -19,13 +19,13 @@ func getProjectDeploymentTargetTriggerSchema() map[string]*schema.Schema {
 			Type:        schema.TypeBool,
 		},
 		"event_groups": {
-			Description: "Apply event group filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.",
+			Description: "Apply event group filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are Machine, MachineCritical, MachineAvailableForDeployment, MachineUnavailableForDeployment and MachineHealthChanged.",
 			Elem:        &schema.Schema{Type: schema.TypeString},
 			Optional:    true,
 			Type:        schema.TypeList,
 		},
 		"event_categories": {
-			Description: "Apply event category filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.",
+			Description: "Apply event category filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are MachineCleanupFailed, MachineAdded, MachineDeploymentRelatedPropertyWasUpdated, MachineDisabled, MachineEnabled, MachineHealthy, MachineUnavailable, MachineUnhealthy and MachineHasWarnings.",
 			Elem:        &schema.Schema{Type: schema.TypeString},
 			Optional:    true,
 			Type:        schema.TypeList,

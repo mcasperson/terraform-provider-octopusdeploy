@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_project_deployment_target_trigger Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  
+  Deploys a project automatically to a deployment target when an event about that target matches the filters. Import takes the trigger ID (for example ProjectTriggers-123), which the project's triggers list in Octopus returns.
 ---
 
 # octopusdeploy_project_deployment_target_trigger (Resource)
 
-
+Deploys a project automatically to a deployment target when an event about that target matches the filters. Import takes the trigger ID (for example `ProjectTriggers-123`), which the project's triggers list in Octopus returns.
 
 ## Example Usage
 
@@ -28,10 +28,31 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+resource "octopusdeploy_lifecycle" "example" {
+  name = "Example lifecycle"
+}
+
+resource "octopusdeploy_project_group" "example" {
+  name = "Example project group"
+}
+
+resource "octopusdeploy_project" "example" {
+  name             = "Example project"
+  lifecycle_id     = octopusdeploy_lifecycle.example.id
+  project_group_id = octopusdeploy_project_group.example.id
+}
+
+resource "octopusdeploy_environment" "example" {
+  name = "Example environment"
+}
+
+# Deploys the project to a target that becomes unhealthy in the environment.
 resource "octopusdeploy_project_deployment_target_trigger" "example" {
-  name             = "[deployment_target_trigger_name]"
-  project_id       = "Projects-123"
+  name             = "Example deployment target trigger"
+  project_id       = octopusdeploy_project.example.id
   event_categories = ["MachineUnhealthy"]
+  roles            = ["web-server"]
+  environment_ids  = [octopusdeploy_environment.example.id]
 }
 ```
 
@@ -46,8 +67,8 @@ resource "octopusdeploy_project_deployment_target_trigger" "example" {
 ### Optional
 
 - `environment_ids` (List of String) Apply environment id filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.
-- `event_categories` (List of String) Apply event category filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.
-- `event_groups` (List of String) Apply event group filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.
+- `event_categories` (List of String) Apply event category filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are MachineCleanupFailed, MachineAdded, MachineDeploymentRelatedPropertyWasUpdated, MachineDisabled, MachineEnabled, MachineHealthy, MachineUnavailable, MachineUnhealthy and MachineHasWarnings.
+- `event_groups` (List of String) Apply event group filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are Machine, MachineCritical, MachineAvailableForDeployment, MachineUnavailableForDeployment and MachineHealthChanged.
 - `roles` (List of String) Apply event role filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.
 - `should_redeploy` (Boolean) Enable to re-deploy to the deployment targets even if they are already up-to-date with the current deployment.
 

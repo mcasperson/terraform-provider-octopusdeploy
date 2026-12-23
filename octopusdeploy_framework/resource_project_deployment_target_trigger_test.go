@@ -154,7 +154,6 @@ func TestAccOctopusDeployProjectDeploymentTargetTriggerImport(t *testing.T) {
 				ResourceName:            resourceName,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"project_id"},
 				ImportStateIdFunc:       testAccProjectDeploymentTargetTriggerImportStateIdFunc(resourceName),
 			},
 		},
