@@ -160,6 +160,8 @@ You must test any changes against a running Octopus Deploy instance by:
 * Delete resources via Terraform and verify they are deleted in Octopus Deploy via the API
 * Create sample resources via the Octopus API and import them into Terraform and verify they are imported correctly
 * Create sample resources via the Octopus API and verify the data sources return the correct data
+* Resources respect the provider's `space_id` configuration and are created in the correct space
+* Resource level `space_id` configuration is respected and resources are created in the correct space
 
 Create an Octopus instance with the following Docker Compose configuration:
 
