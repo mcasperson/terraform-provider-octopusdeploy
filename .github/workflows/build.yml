@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - '**'
+    paths-ignore:
+      - '**/AGENTS*.md'
   #schedule:
   #  - cron: '0 19 * * *'
   workflow_dispatch:  
