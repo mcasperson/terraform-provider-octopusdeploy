@@ -133,7 +133,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_project_auto_create_release` | | |
 | `octopusdeploy_project_deployment_freeze` | | |
 | `octopusdeploy_project_deployment_target_trigger` | | |
-| `octopusdeploy_project_group` | | |
+| `octopusdeploy_project_group` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: corrected the example to canonical `terraform fmt` formatting and regenerated docs; apply → empty re-plan → in-place description update → empty re-plan → API-created import → empty plan → destroy. API 404s confirmed cleanup for `ProjectGroups-348` and `ProjectGroups-349`; all five focused project-group acceptance tests passed. |
 | `octopusdeploy_project_scheduled_trigger` | | |
 | `octopusdeploy_project_versioning_strategy` | | |
 | `octopusdeploy_pypi_feed` | | |
