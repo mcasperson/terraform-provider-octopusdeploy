@@ -53,11 +53,11 @@ resource "octopusdeploy_platform_hub_feed" "charts" {
 # An Amazon Elastic Container Registry feed has no URI, because Octopus builds it
 # from the region. It authenticates with either a key pair or OIDC.
 resource "octopusdeploy_platform_hub_feed" "elastic_container_registry" {
-  name        = "Elastic Container Registry"
-  feed_type   = "AwsElasticContainerRegistry"
-  region      = "ap-southeast-2"
-  access_key  = local.registry_access_key
-  secret_key  = local.registry_secret_key
+  name       = "Elastic Container Registry"
+  feed_type  = "AwsElasticContainerRegistry"
+  region     = "ap-southeast-2"
+  access_key = local.registry_access_key
+  secret_key = local.registry_secret_key
 }
 
 resource "octopusdeploy_platform_hub_feed" "oidc_registry" {
@@ -149,12 +149,12 @@ locals {
 
   # The JSON key of the service account that reads the Google Cloud Storage buckets.
   service_account_json_key = jsonencode({
-      type         = "service_account",
-      project_id   = "example-project",
-      private_key  = "-----BEGIN PRIVATE KEY-----\\nMIIB_placeholder\\n-----END PRIVATE KEY-----\\n",
-      client_email = "octopus@example-project.iam.gserviceaccount.com",
-      token_uri    = "https://oauth2.googleapis.com/token",
-    })
+    type         = "service_account",
+    project_id   = "example-project",
+    private_key  = "-----BEGIN PRIVATE KEY-----\\nMIIB_placeholder\\n-----END PRIVATE KEY-----\\n",
+    client_email = "octopus@example-project.iam.gserviceaccount.com",
+    token_uri    = "https://oauth2.googleapis.com/token",
+  })
 
   # The personal access token used to read the GitHub feed.
   github_token = "ghp_000000000000000000000000000000000000"
