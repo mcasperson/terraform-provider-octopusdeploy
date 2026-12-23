@@ -11,7 +11,6 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -120,78 +119,18 @@ func (r *processTemplatedChildStepResource) ModifyPlan(ctx context.Context, requ
 		return
 	}
 
-	spaceId := plan.SpaceID.ValueString()
-	templateId := plan.TemplateID.ValueString()
-	templateVersion := plan.TemplateVersion.ValueInt32()
-
-	var template *actiontemplates.ActionTemplate
-	template, diags = loadActionTemplate(r.Config.Client, spaceId, templateId, templateVersion)
-	if diags.HasError() {
-		response.Diagnostics.Append(diags...)
-		return
-	}
-
-	// Explicitly set computed attributes to avoid "state drift",
-	// because terraform complains about differences between plan and state after apply
-
-	// Set unmanaged parameters
-	unmanagedParameters := make(map[string]attr.Value)
-	var managedParameters map[string]types.String
-	managedParameters, diags = util.ConvertMapToStringMap(ctx, plan.Parameters)
-	if diags.HasError() {
-		response.Diagnostics.Append(diags...)
-		return
-	}
-
-	for _, parameter := range template.Parameters {
-		if _, configured := managedParameters[parameter.Name]; configured {
-			continue
-		}
-
-		// Not configured - add to unmanaged only if default value is not empty
-		if defaultValue := parameter.DefaultValue; defaultValue != nil {
-			if defaultValue.Value != "" {
-				unmanagedParameters[parameter.Name] = types.StringValue(defaultValue.Value)
-				continue
-			}
-
-			if defaultValue.IsSensitive && defaultValue.SensitiveValue.HasValue {
-				unmanagedParameters[parameter.Name] = types.StringValue(defaultValue.Value)
-				continue
-			}
-		}
-	}
-
-	plan.UnmanagedParameters, diags = types.MapValue(types.StringType, unmanagedParameters)
-	if diags.HasError() {
-		response.Diagnostics.Append(diags...)
-		return
-	}
-
-	// Set template properties
-	templateProperties := make(map[string]attr.Value)
-	var executionProperties map[string]types.String
-	executionProperties, diags = util.ConvertMapToStringMap(ctx, plan.ExecutionProperties)
-	if diags.HasError() {
-		response.Diagnostics.Append(diags...)
-		return
-	}
-
-	for key, property := range template.Properties {
-		if _, overridden := executionProperties[key]; overridden {
-			continue
-		}
-
-		templateProperties[key] = types.StringValue(property.Value)
-	}
-
-	plan.TemplateProperties, diags = types.MapValue(types.StringType, templateProperties)
-	if diags.HasError() {
-		response.Diagnostics.Append(diags...)
-		return
-	}
-
-	response.Diagnostics.Append(response.Plan.Set(ctx, &plan)...)
+	response.Diagnostics.Append(modifyTemplatedStepUpdatePlan(ctx, r.Config.Client, request.State, &response.Plan, plan, templatedStepPlan{
+		SpaceID:             plan.SpaceID,
+		TemplateID:          plan.TemplateID,
+		TemplateVersion:     plan.TemplateVersion,
+		Parameters:          plan.Parameters,
+		ExecutionProperties: plan.ExecutionProperties,
+		Type:                &plan.Type,
+		GitDependencies:     &plan.GitDependencies,
+		Packages:            &plan.Packages,
+		UnmanagedParameters: &plan.UnmanagedParameters,
+		TemplateProperties:  &plan.TemplateProperties,
+	})...)
 }
 
 func (r *processTemplatedChildStepResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -210,6 +149,11 @@ func (r *processTemplatedChildStepResource) Create(ctx context.Context, req reso
 	template, templateDiags := loadActionTemplate(r.Config.Client, spaceId, templateId, templateVersion)
 	if templateDiags.HasError() {
 		resp.Diagnostics.Append(templateDiags...)
+		return
+	}
+
+	resp.Diagnostics.Append(validateTemplatedStepParameters(template, data.Parameters)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -337,6 +281,11 @@ func (r *processTemplatedChildStepResource) Update(ctx context.Context, req reso
 	template, templateDiags := loadActionTemplate(r.Config.Client, spaceId, templateId, templateVersion)
 	if templateDiags.HasError() {
 		resp.Diagnostics.Append(templateDiags...)
+		return
+	}
+
+	resp.Diagnostics.Append(validateTemplatedStepParameters(template, data.Parameters)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 

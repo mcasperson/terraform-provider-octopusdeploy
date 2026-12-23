@@ -2356,3 +2356,20 @@ Measured on `2027.1.1061` (issue #300).
 * Converting to a repository that already has OCL under the base path keeps the repository's values, not the project's.
 * Still open: selecting a protected branch that holds other values than the configured ones moves the default branch
   before Octopus refuses the settings write.
+
+## Templated steps: what the plan can know about the template
+
+Measured on `2027.1.1061` (issue #343). `octopusdeploy_process_templated_step` and its child step share
+`process_templated_step_plan.go`.
+
+* `template_version` is unknown whenever the step template changes in the same apply. An unknown `Int32` reads as `0`, and
+  `GET …/actiontemplates/{id}/versions/0` answers the first version rather than an error. Check `IsUnknown()` before
+  loading anything while planning.
+* Everything copied from the template (`type`, `packages`, `git_dependencies`, `template_properties`,
+  `unmanaged_parameters`) follows its version, so `UseStateForUnknown` alone is wrong for it. `packages` and
+  `git_dependencies` are planned as unknown only when an update is coming and the template differs from the state.
+  Doing it without an update would never reach an empty plan.
+* Octopus does not store an action or step property whose value is empty. `keepConfiguredEmptyValues` keeps the configured
+  `""` or null, and still shows a value that was changed or removed in Octopus as drift.
+* A step template can't be deleted while a step uses it. Removing a template from the configuration in the same apply that
+  moves its steps to another one fails, so move the steps in an apply of their own first.
