@@ -173,3 +173,55 @@ func TestValidateStepTemplateParameters_NonSensitiveWithSensitiveValue(t *testin
 		t.Error("expected diagnostic detail to mention Octopus.ControlType, default_sensitive_value, and default_value")
 	}
 }
+
+func TestValidateStepTemplateParameterDefaultValue(t *testing.T) {
+	sensitive := types.MapValueMust(types.StringType, map[string]attr.Value{"Octopus.ControlType": types.StringValue("Sensitive")})
+	text := types.MapValueMust(types.StringType, map[string]attr.Value{"Octopus.ControlType": types.StringValue("SingleLineText")})
+	unknownControl := types.MapValueMust(types.StringType, map[string]attr.Value{"Octopus.ControlType": types.StringUnknown()})
+	none := types.StringNull()
+
+	tests := map[string]struct {
+		settings       types.Map
+		defaultValue   types.String
+		sensitiveValue types.String
+		expectedError  string
+	}{
+		"binding":                              {sensitive, types.StringValue("#{Password}"), none, ""},
+		"value containing a binding":           {sensitive, types.StringValue("prefix-#{Password}"), none, ""},
+		"unknown value":                        {sensitive, types.StringUnknown(), none, ""},
+		"no default":                           {sensitive, none, none, ""},
+		"secret":                               {sensitive, none, types.StringValue("secret"), ""},
+		"secret with an empty default":         {sensitive, types.StringValue(""), types.StringValue("secret"), ""},
+		"literal":                              {sensitive, types.StringValue("secret"), none, "instead of 'default_sensitive_value'"},
+		"white space":                          {sensitive, types.StringValue(" "), none, "instead of 'default_sensitive_value'"},
+		"binding and secret":                   {sensitive, types.StringValue("#{Password}"), types.StringValue("secret"), "sets both"},
+		"binding and empty secret":             {sensitive, types.StringValue("#{Password}"), types.StringValue(""), "sets both"},
+		"text control with a secret":           {text, none, types.StringValue("secret"), "has non-sensitive display setting"},
+		"unknown control with a secret":        {unknownControl, none, types.StringValue("secret"), ""},
+		"unknown control with a literal":       {unknownControl, types.StringValue("literal"), none, ""},
+		"unknown settings with a secret":       {types.MapUnknown(types.StringType), none, types.StringValue("secret"), ""},
+		"unknown settings with both defaults":  {types.MapUnknown(types.StringType), types.StringValue("a"), types.StringValue("b"), "sets both"},
+		"settings without a control, a secret": {types.MapNull(types.StringType), none, types.StringValue("secret"), "has non-sensitive display setting"},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			diags := validateStepTemplateParameterDefaultValue(schemas.StepTemplateParameterType{
+				Name:                  types.StringValue("Password"),
+				DisplaySettings:       test.settings,
+				DefaultValue:          test.defaultValue,
+				DefaultSensitiveValue: test.sensitiveValue,
+			})
+
+			if test.expectedError == "" {
+				if diags.HasError() {
+					t.Fatalf("expected no error, got: %v", diags)
+				}
+				return
+			}
+			if diags.ErrorsCount() != 1 || !strings.Contains(diags[0].Detail(), test.expectedError) {
+				t.Fatalf("expected one error containing %q, got: %v", test.expectedError, diags)
+			}
+		})
+	}
+}

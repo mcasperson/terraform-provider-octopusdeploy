@@ -65,6 +65,18 @@ resource "octopusdeploy_step_template" "example" {
       # deployment supplies it from a secret store rather than in the template.
       default_sensitive_value = "an-example-secret-value"
     },
+    {
+      name      = "My.Bound.Secret"
+      id = "10001000-0000-0000-0000-100010001003"
+      label     = "Secret value from a variable"
+      help_text = "Defaults to a sensitive variable of the project"
+      display_settings = {
+        "Octopus.ControlType" : "Sensitive"
+      }
+      # A variable reference names a secret without being one, so it belongs in
+      # default_value. Octopus keeps it as plain text.
+      default_value = "#{DefaultPasswordVariable}"
+    },
   ]
 
   properties = {

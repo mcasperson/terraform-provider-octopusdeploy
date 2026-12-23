@@ -80,6 +80,18 @@ resource "octopusdeploy_step_template" "example" {
       # deployment supplies it from a secret store rather than in the template.
       default_sensitive_value = "an-example-secret-value"
     },
+    {
+      name      = "My.Bound.Secret"
+      id = "10001000-0000-0000-0000-100010001003"
+      label     = "Secret value from a variable"
+      help_text = "Defaults to a sensitive variable of the project"
+      display_settings = {
+        "Octopus.ControlType" : "Sensitive"
+      }
+      # A variable reference names a secret without being one, so it belongs in
+      # default_value. Octopus keeps it as plain text.
+      default_value = "#{DefaultPasswordVariable}"
+    },
   ]
 
   properties = {
@@ -158,8 +170,8 @@ Required:
 
 Optional:
 
-- `default_sensitive_value` (String, Sensitive) Use this attribute to set a sensitive default value for the parameter when display settings are set to 'Sensitive'
-- `default_value` (String) A default value for the parameter, if applicable. This can be a hard-coded value or a variable reference.
+- `default_sensitive_value` (String, Sensitive) Use this attribute to set a sensitive default value for the parameter when display settings are set to 'Sensitive'. Octopus encrypts it and never returns it. For a variable reference such as `#{MyVariable}`, use `default_value` instead.
+- `default_value` (String) A default value for the parameter, if applicable. This can be a hard-coded value or a variable reference such as `#{MyVariable}`. When display settings are set to 'Sensitive', only a variable reference is accepted: Octopus stores it as plain text, so it can be read back. Use `default_sensitive_value` for the secret itself. Only one of the two can be set.
 - `display_settings` (Map of String) The display settings for the parameter.
 - `help_text` (String) The help presented alongside the parameter input.
 - `label` (String) The label shown beside the parameter when presented in the deployment process. Example: `Server name`.

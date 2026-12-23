@@ -558,14 +558,14 @@ func GetStepTemplateParameterResourceSchema(resourceType string) resourceSchema.
 		NestedObject: resourceSchema.NestedAttributeObject{
 			Attributes: map[string]resourceSchema.Attribute{
 				"default_value": util.ResourceString().
-					Description("A default value for the parameter, if applicable. This can be a hard-coded value or a variable reference.").
+					Description("A default value for the parameter, if applicable. This can be a hard-coded value or a variable reference such as `#{MyVariable}`. When display settings are set to 'Sensitive', only a variable reference is accepted: Octopus stores it as plain text, so it can be read back. Use `default_sensitive_value` for the secret itself. Only one of the two can be set.").
 					Optional().
 					Computed().
-					Default(stringdefault.StaticString("")).
+					Default("").
 					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 					Build(),
 				"default_sensitive_value": util.ResourceString().
-					Description("Use this attribute to set a sensitive default value for the parameter when display settings are set to 'Sensitive'").
+					Description("Use this attribute to set a sensitive default value for the parameter when display settings are set to 'Sensitive'. Octopus encrypts it and never returns it. For a variable reference such as `#{MyVariable}`, use `default_value` instead.").
 					Optional().
 					Sensitive().
 					Build(),

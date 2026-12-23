@@ -2388,3 +2388,16 @@ Measured on `2027.1.1061` (issue #261).
   white space differs.
 * A channel can have only one Git trigger. Two created at the same time can both pass that check, so a fixture that breaks
   the rule sometimes works.
+
+## Step template parameters: one default, two attributes
+
+Measured on `2027.1.1061` (issue #160). Octopus holds one `DefaultValue` for each parameter, either plain text or a secret.
+
+* A `Sensitive` parameter bound to a variable holds the binding as plain text, so it belongs in `default_value`. The portal
+  treats every value containing `#{` as bound (`isBound.ts`).
+* An empty secret (`{"HasValue": false}`) means "keep the default" on an update, even when that default is plain text
+  (`PropertyValueMapping.ToModel`). Send an empty plain value to clear it.
+* `AttributeBuilder.Default` takes a Go value for strings, booleans and numbers. It ignores `stringdefault.StaticString(...)`
+  and the like without an error, which leaves the attribute without a default. `schemas/lifecycle.go` still passes six of
+  them; correcting those changes what the retention blocks plan, so test that first.
+* Octopus trims the template's name and description and a parameter's name and label, but not its help text or default.

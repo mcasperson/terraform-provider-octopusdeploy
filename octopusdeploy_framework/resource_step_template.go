@@ -3,6 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/gitdependencies"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actiontemplates"
@@ -155,9 +157,9 @@ func mapStepTemplateToResourceModel(ctx context.Context, data *schemas.StepTempl
 
 	data.ID = types.StringValue(at.ID)
 	data.SpaceID = types.StringValue(at.SpaceID)
-	data.Name = types.StringValue(at.Name)
+	data.Name = keepUntrimmedValue(data.Name, at.Name)
 	data.Version = types.Int32Value(at.Version)
-	data.Description = types.StringValue(at.Description)
+	data.Description = keepUntrimmedValue(data.Description, at.Description)
 	data.CommunityActionTemplateId = types.StringValue(at.CommunityActionTemplateID)
 	data.ActionType = types.StringValue(at.ActionType)
 
@@ -170,6 +172,11 @@ func mapStepTemplateToResourceModel(ctx context.Context, data *schemas.StepTempl
 	stringProps := make(map[string]attr.Value, len(at.Properties))
 	for keys, value := range at.Properties {
 		stringProps[keys] = types.StringValue(value.Value)
+	}
+	if !data.Properties.IsNull() && !data.Properties.IsUnknown() {
+		configuredProps := make(map[string]types.String, len(data.Properties.Elements()))
+		resp.Append(data.Properties.ElementsAs(ctx, &configuredProps, false)...)
+		keepConfiguredEmptyValues(stringProps, configuredProps)
 	}
 	props, dg := types.MapValue(types.StringType, stringProps)
 	resp.Append(dg...)
@@ -287,6 +294,9 @@ func mapStepTemplateParametersFromState(stateParameters []schemas.StepTemplatePa
 
 	paramIDMap := make(map[string]bool, len(stateParameters))
 	for i, val := range stateParameters {
+		// Values that were unknown while planning have not been through ValidateConfig.
+		diags.Append(validateStepTemplateParameterDefaultValue(val)...)
+
 		templateParameter := actiontemplates.ActionTemplateParameter{
 			Name:            val.Name.ValueString(),
 			Label:           val.Label.ValueString(),
@@ -297,8 +307,9 @@ func mapStepTemplateParametersFromState(stateParameters []schemas.StepTemplatePa
 		// Determine default value
 		defaultValue := val.DefaultValue.ValueString()
 		isSensitive := false
-		if !val.DefaultSensitiveValue.IsUnknown() && !val.DefaultSensitiveValue.IsNull() {
-			// Is sensitive
+		if val.DefaultSensitiveValue.ValueString() != "" {
+			// An empty sensitive value tells Octopus to keep the default it holds, so clearing the secret has
+			// to be sent as an empty plain value instead.
 			defaultValue = val.DefaultSensitiveValue.ValueString()
 			isSensitive = true
 		}
@@ -423,15 +434,31 @@ func convertStepTemplateParameterAttribute(atp actiontemplates.ActionTemplatePar
 	if atp.DefaultValue == nil {
 		defaultValue = types.StringValue("")
 	} else if atp.DefaultValue.IsSensitive && stateParameter != nil {
-		defaultSensitiveValue = stateParameter.DefaultSensitiveValue
+		// Octopus holds a secret, so an empty value in the state is out of date: leave it null to plan the change
+		if stateParameter.DefaultSensitiveValue.ValueString() != "" {
+			defaultSensitiveValue = stateParameter.DefaultSensitiveValue
+		}
 	} else {
 		defaultValue = types.StringValue(atp.DefaultValue.Value)
 	}
 
+	name := types.StringValue(atp.Name)
+	label := types.StringValue(atp.Label)
+	if stateParameter != nil {
+		// Octopus doesn't distinguish an empty secret from no default
+		hasNoDefault := atp.DefaultValue == nil || (!atp.DefaultValue.IsSensitive && atp.DefaultValue.Value == "")
+		if hasNoDefault && stateParameter.DefaultSensitiveValue.Equal(types.StringValue("")) {
+			defaultSensitiveValue = stateParameter.DefaultSensitiveValue
+		}
+
+		name = keepUntrimmedValue(stateParameter.Name, atp.Name)
+		label = keepUntrimmedValue(stateParameter.Label, atp.Label)
+	}
+
 	return types.ObjectValue(schemas.GetStepTemplateParameterTypeAttributes(), map[string]attr.Value{
 		"id":                      types.StringValue(atp.ID),
-		"name":                    types.StringValue(atp.Name),
-		"label":                   types.StringValue(atp.Label),
+		"name":                    name,
+		"label":                   label,
 		"help_text":               types.StringValue(atp.HelpText),
 		"default_value":           defaultValue,
 		"default_sensitive_value": defaultSensitiveValue,
@@ -545,29 +572,26 @@ func validateStepTemplateParameters(ctx context.Context, data *schemas.StepTempl
 func validateStepTemplateParameterDefaultValue(param schemas.StepTemplateParameterType) diag.Diagnostics {
 	diags := diag.Diagnostics{}
 
-	isSensitive := false
-	if !param.DisplaySettings.IsNull() && !param.DisplaySettings.IsUnknown() {
-		displaySettings := param.DisplaySettings.Elements()
-		if controlTypeValue, exists := displaySettings["Octopus.ControlType"]; exists {
-			if ctrlTypeStr, ok := controlTypeValue.(types.String); ok {
-				isSensitive = ctrlTypeStr.ValueString() == "Sensitive"
-			}
-		}
+	diags.Append(validateStepTemplateParameterHasOneDefault(param)...)
+	if diags.HasError() {
+		return diags
 	}
 
-	hasPlainValue := !param.DefaultValue.IsNull() && !param.DefaultValue.IsUnknown() && param.DefaultValue.ValueString() != ""
-	hasSensitiveValue := !param.DefaultSensitiveValue.IsNull() && !param.DefaultSensitiveValue.IsUnknown()
+	isSensitive, isKnown := isSensitiveStepTemplateParameter(param)
+	if !isKnown {
+		return diags
+	}
 
-	if isSensitive && hasPlainValue {
+	if isSensitive && hasPlainDefaultValue(param) && !isVariableBinding(param.DefaultValue.ValueString()) {
 		diags.AddError(
 			"Invalid step template parameter configuration",
-			fmt.Sprintf("Parameter '%s' has display setting 'Octopus.ControlType=Sensitive' but uses 'default_value' instead of 'default_sensitive_value'. Sensitive parameters should use the 'default_sensitive_value' attribute.", param.Name.ValueString()),
+			fmt.Sprintf("Parameter '%s' has display setting 'Octopus.ControlType=Sensitive' but uses 'default_value' instead of 'default_sensitive_value'. Sensitive parameters should use the 'default_sensitive_value' attribute, unless the default is a variable binding such as '#{MyVariable}', which belongs in 'default_value'.", param.Name.ValueString()),
 		)
 
 		return diags
 	}
 
-	if !isSensitive && hasSensitiveValue {
+	if !isSensitive && hasSensitiveDefaultValue(param) {
 		diags.AddError(
 			"Invalid step template parameter configuration",
 			fmt.Sprintf("Parameter '%s' has non-sensitive display setting 'Octopus.ControlType', but uses 'default_sensitive_value'. Non-sensitive parameters should use the 'default_value' attribute.", param.Name.ValueString()),
@@ -575,4 +599,49 @@ func validateStepTemplateParameterDefaultValue(param schemas.StepTemplateParamet
 	}
 
 	return diags
+}
+
+// validateStepTemplateParameterHasOneDefault refuses a parameter that sets both defaults. Octopus holds a
+// single default for each parameter, so one of the two would be dropped.
+func validateStepTemplateParameterHasOneDefault(param schemas.StepTemplateParameterType) diag.Diagnostics {
+	diags := diag.Diagnostics{}
+
+	if hasPlainDefaultValue(param) && hasSensitiveDefaultValue(param) {
+		diags.AddError(
+			"Invalid step template parameter configuration",
+			fmt.Sprintf("Parameter '%s' sets both 'default_value' and 'default_sensitive_value', but Octopus holds one default for each parameter. Use 'default_value' for a variable binding such as '#{MyVariable}', or 'default_sensitive_value' for a secret.", param.Name.ValueString()),
+		)
+	}
+
+	return diags
+}
+
+// isSensitiveStepTemplateParameter reports whether the parameter uses the Sensitive control type, and whether
+// the control type is known yet.
+func isSensitiveStepTemplateParameter(param schemas.StepTemplateParameterType) (isSensitive bool, isKnown bool) {
+	if param.DisplaySettings.IsUnknown() {
+		return false, false
+	}
+
+	controlType, ok := param.DisplaySettings.Elements()["Octopus.ControlType"].(types.String)
+	if !ok {
+		return false, true
+	}
+
+	return controlType.ValueString() == "Sensitive", !controlType.IsUnknown()
+}
+
+func hasPlainDefaultValue(param schemas.StepTemplateParameterType) bool {
+	return param.DefaultValue.ValueString() != ""
+}
+
+func hasSensitiveDefaultValue(param schemas.StepTemplateParameterType) bool {
+	return !param.DefaultSensitiveValue.IsNull() && !param.DefaultSensitiveValue.IsUnknown()
+}
+
+// isVariableBinding reports whether Octopus treats a value as bound to a variable. This is the check the
+// Octopus portal makes, so a value that only contains a binding ("prefix-#{MyVariable}") counts as well.
+// Octopus keeps a binding as plain text, even for a Sensitive control: it names a secret, but isn't one.
+func isVariableBinding(value string) bool {
+	return strings.Contains(value, "#{")
 }
