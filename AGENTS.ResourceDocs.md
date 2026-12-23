@@ -74,7 +74,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_helm_feed` | ✓ | Validated on live local Octopus 0.0.0-local (`http://localhost:8081`) in throwaway `Spaces-169`: fmt/validate, apply → empty re-plan → in-place name/username update → empty re-plan → import `Feeds-1348` (one apply restored the write-only password) → empty re-plan → destroy. API confirmed creation/update and 404 after destroy; the space was deleted. The existing self-contained example and generated page needed no changes. |
 | `octopusdeploy_insights_report` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: fmt/validate, apply (8 resources) → empty re-plan → in-place description update → empty re-plan → import of API-created `InsightsReports-23` → empty plan → data source read-back → destroy; API confirmed creation/update and all fixture IDs returned 404 afterwards. Changed the lifecycle lookup to `partial_name = "Default Lifecycle"` so it cannot select another lifecycle, revalidated apply → empty re-plan → destroy, and regenerated `docs/resources/insights_report.md`. |
 | `octopusdeploy_jira_integration_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied → empty re-plan → in-place update of all Jira settings → empty re-plan → import `jira-integration` → one apply wrote the write-only passwords → empty re-plan → destroy. API read-back confirmed every change and that destroy left the settings in place as documented; the original disabled/null configuration was restored and read back unchanged. No example or generated-doc changes were needed. |
-| `octopusdeploy_jira_service_management_integration_configuration` | | |
+| `octopusdeploy_jira_service_management_integration_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied → empty re-plan → in-place update → empty re-plan → destroy. API read-back confirmed creation/update and the original settings were restored afterward. The focused acceptance test, including import and data-source read-back, also passed. No example or generated-doc changes were needed. |
 | `octopusdeploy_kubernetes_agent_deployment_target` | | |
 | `octopusdeploy_kubernetes_agent_worker` | | |
 | `octopusdeploy_kubernetes_cluster_deployment_target` | | |
@@ -232,7 +232,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_guest_authentication_configuration` | | |
 | `octopusdeploy_insights_reports` | | |
 | `octopusdeploy_jira_integration_configuration` | | |
-| `octopusdeploy_jira_service_management_integration_configuration` | | |
+| `octopusdeploy_jira_service_management_integration_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081` while the resource example was applied: the existing self-contained example returned the configured connection, enabled flags and singleton ID. No example or generated-doc changes were needed. |
 | `octopusdeploy_kubernetes_agent_deployment_targets` | | |
 | `octopusdeploy_kubernetes_agent_workers` | | |
 | `octopusdeploy_kubernetes_cluster_deployment_targets` | | |
