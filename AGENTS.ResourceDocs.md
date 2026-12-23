@@ -119,7 +119,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_platform_hub_version_control_github_settings` | | |
 | `octopusdeploy_platform_hub_version_control_library_settings` | | |
 | `octopusdeploy_platform_hub_version_control_username_password_settings` | | |
-| `octopusdeploy_polling_subscription_id` | | |
+| `octopusdeploy_polling_subscription_id` | ✓ | Validated against live Octopus 0.0.0-local: replaced undefined target references with a self-contained environment dependency; apply → empty re-plan → in-place update → empty re-plan → destroy, with API read-back and 404 after destroy. All three acceptance tests passed; docs regenerated. |
 | `octopusdeploy_polling_tentacle_deployment_target` | | |
 | `octopusdeploy_polling_tentacle_worker` | | |
 | `octopusdeploy_process` | | |
