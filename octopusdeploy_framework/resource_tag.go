@@ -70,12 +70,19 @@ func (r *tagTypeResource) Read(ctx context.Context, req resource.ReadRequest, re
 	tagSet, err := tagsets.GetByID(r.Config.Client, tagSetSpaceID, tagSetID)
 	if err != nil {
 		processUnknownTagSetError(ctx, data, err, &resp.Diagnostics)
-		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+		if !resp.Diagnostics.HasError() {
+			resp.State.RemoveResource(ctx)
+		}
 		return
 	}
 
 	tag := schemas.MapFromStateToTag(data)
 	findByIdOrNameAndSetTag(ctx, data, tag, tagSet)
+	if data.ID.ValueString() == "" {
+		// The tag was deleted outside of Terraform, so the next apply has to create it again.
+		resp.State.RemoveResource(ctx)
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("Tag read (%s)", tag.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -209,38 +216,48 @@ func (t *tagTypeResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	// find and update the tag that matches the one updated in configuration
-	var updatedTag *tagsets.Tag
-	for i := 0; i < len(tagSet.Tags); i++ {
-		if tagSet.Tags[i].ID == state.ID.ValueString() || tagSet.Tags[i].Name == data.Name.ValueString() {
-			tagSet.Tags[i] = schemas.MapFromStateToTag(data)
-
-			updatedTagSet, err := tagsets.Update(t.Client, tagSet)
-			if err != nil {
-				resp.Diagnostics.AddError("Failed to update tag set", err.Error())
-				return
-			}
-
-			// Find the updated tag in the updatedTagSet
-			for _, t := range updatedTagSet.Tags {
-				if t.ID == state.ID.ValueString() || t.Name == data.Name.ValueString() {
-					updatedTag = t
-					break
-				}
-			}
-
-			if updatedTag == nil {
-				resp.Diagnostics.AddError("Updated tag not found", "The updated tag was not found in the response from the API")
-				return
-			}
-
-			schemas.MapFromTagToState(data, updatedTag, updatedTagSet)
-			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
-			return
-		}
+	index := findTagIndex(tagSet.Tags, state.ID.ValueString(), state.Name.ValueString())
+	if index < 0 {
+		resp.Diagnostics.AddError("Unable to update tag", "Tag not found in tag set")
+		return
 	}
 
-	resp.Diagnostics.AddError("Unable to update tag", "Tag not found in tag set")
+	// The computed ID is unknown in an update plan, so it has to come from the tag Octopus holds. Octopus
+	// reads a tag without an ID as a new tag, and the tag it replaces as removed, which it refuses when the
+	// tag is in use.
+	existingTag := tagSet.Tags[index]
+	tag := schemas.MapFromStateToTag(data)
+	tag.ID = existingTag.ID
+	if data.SortOrder.IsUnknown() {
+		tag.SortOrder = existingTag.SortOrder
+	}
+	tagSet.Tags[index] = tag
+
+	updatedTagSet, err := tagsets.Update(t.Client, tagSet)
+	if err != nil {
+		resp.Diagnostics.AddError("Failed to update tag set", err.Error())
+		return
+	}
+
+	updatedIndex := findTagIndex(updatedTagSet.Tags, tag.ID, name)
+	if updatedIndex < 0 {
+		resp.Diagnostics.AddError("Updated tag not found", "The updated tag was not found in the response from the API")
+		return
+	}
+
+	schemas.MapFromTagToState(data, updatedTagSet.Tags[updatedIndex], updatedTagSet)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+// findTagIndex returns the position of the tag with the given ID. Only when no tag has that ID does it fall
+// back to the name, which finds a tag that was recreated outside of Terraform. Every ID is checked before any
+// name, so that another tag holding the name is never mistaken for the tag being looked up.
+func findTagIndex(tags []*tagsets.Tag, id string, name string) int {
+	if index := slices.IndexFunc(tags, func(tag *tagsets.Tag) bool { return tag.ID == id }); index >= 0 {
+		return index
+	}
+
+	return slices.IndexFunc(tags, func(tag *tagsets.Tag) bool { return tag.Name == name })
 }
 
 func (r *tagTypeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

@@ -2297,4 +2297,18 @@ Its acceptance tests verify `execution_subject_keys` through the API and import 
 ignore. The self-contained example was validated through apply, an in-place update, an API-created import and
 destroy on the live `0.0.0-local` instance.
 
+## Tags: the ID is the identity, and a tag set is written whole
 
+`octopusdeploy_tag` has no endpoint of its own: every write is a `PUT` of the whole tag set. Octopus matches
+the tags in it by `Id`. A tag sent without one is a new tag, and the one it replaces is removed, which is
+refused while anything uses it and needs view permission on everything that could. Measured on `2027.1.1061`
+(issue #304).
+
+* A computed attribute is unknown in an update plan, so `ID.ValueString()` on the plan is `""`. Take the ID
+  from the tag Octopus holds.
+* Look a tag up by ID first and by name only when no tag has that ID (`findTagIndex`). Matching either one in
+  a single pass lets a rename overwrite the sibling that already has the new name.
+* Do not put `UseStateForUnknown` on `canonical_tag_name`, as the issue suggests. The name contains the tag
+  set's name, so renaming the tag set and editing the tag in one apply would end in `Provider produced
+  inconsistent result after apply`.
+* Octopus renumbers the sort order only when every tag in the set has 0.

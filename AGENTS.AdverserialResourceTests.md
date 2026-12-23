@@ -163,7 +163,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_static_worker_pool` | | |
 | `octopusdeploy_step_template` | | |
 | `octopusdeploy_subscription` | | |
-| `octopusdeploy_tag` | | |
+| `octopusdeploy_tag` | x | 2026-12-23, `2027.1.1061`, OpenTofu v1.13.12, with the fix for #304. IDs stay the same through colour, description, sort order, name and case-only edits, alone and in parallel, on tags used by a tenant, environment, project and deployment target. Also tried: omitted and zero `sort_order`, renaming the tag set in the same apply, transfer to another tag set, a tag set in another space, import then edit, import of an unknown ID, and rename, recreate and delete outside Terraform. Bad colours, names with `/`, empty names and duplicate names are refused by Octopus and change nothing. Swapping two names in one apply is refused, because tags are written one at a time; go through a temporary name. Not tried: an API key with restricted permissions. |
 | `octopusdeploy_tag_set` | | |
 | `octopusdeploy_tag_set_sort_order` | | |
 | `octopusdeploy_team` | | |
