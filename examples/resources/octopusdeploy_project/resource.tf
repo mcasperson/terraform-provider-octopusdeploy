@@ -30,8 +30,8 @@ resource "octopusdeploy_library_variable_set" "example" {
   name = "Example library variable set"
 }
 
-# Project tags are tag IDs, and the tag set holding them must be scoped to
-# projects.
+# Project tags are canonical names in the form TagSetName/TagName, not tag IDs,
+# and the tag set holding them must be scoped to projects.
 resource "octopusdeploy_tag_set" "example" {
   name   = "Example tag set"
   scopes = ["Project"]
@@ -44,7 +44,6 @@ resource "octopusdeploy_tag" "example" {
 }
 
 resource "octopusdeploy_project" "example" {
-  auto_create_release                  = false
   default_guided_failure_mode          = "EnvironmentDefault"
   default_to_skip_if_already_installed = false
   description                          = "An example project."
@@ -56,7 +55,7 @@ resource "octopusdeploy_project" "example" {
   project_group_id                     = octopusdeploy_project_group.example.id
   tenanted_deployment_participation    = "TenantedOrUntenanted"
   included_library_variable_sets       = [octopusdeploy_library_variable_set.example.id]
-  project_tags                         = [octopusdeploy_tag.example.id]
+  project_tags                         = ["${octopusdeploy_tag_set.example.name}/${octopusdeploy_tag.example.name}"]
 
   connectivity_policy {
     allow_deployments_to_no_targets = false

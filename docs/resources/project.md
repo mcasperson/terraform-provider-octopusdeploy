@@ -46,8 +46,8 @@ resource "octopusdeploy_library_variable_set" "example" {
   name = "Example library variable set"
 }
 
-# Project tags are tag IDs, and the tag set holding them must be scoped to
-# projects.
+# Project tags are canonical names in the form TagSetName/TagName, not tag IDs,
+# and the tag set holding them must be scoped to projects.
 resource "octopusdeploy_tag_set" "example" {
   name   = "Example tag set"
   scopes = ["Project"]
@@ -60,7 +60,6 @@ resource "octopusdeploy_tag" "example" {
 }
 
 resource "octopusdeploy_project" "example" {
-  auto_create_release                  = false
   default_guided_failure_mode          = "EnvironmentDefault"
   default_to_skip_if_already_installed = false
   description                          = "An example project."
@@ -72,7 +71,7 @@ resource "octopusdeploy_project" "example" {
   project_group_id                     = octopusdeploy_project_group.example.id
   tenanted_deployment_participation    = "TenantedOrUntenanted"
   included_library_variable_sets       = [octopusdeploy_library_variable_set.example.id]
-  project_tags                         = [octopusdeploy_tag.example.id]
+  project_tags                         = ["${octopusdeploy_tag_set.example.name}/${octopusdeploy_tag.example.name}"]
 
   connectivity_policy {
     allow_deployments_to_no_targets = false
@@ -137,7 +136,7 @@ resource "octopusdeploy_project" "example" {
 - `is_discrete_channel_release` (Boolean) Treats releases of different channels to the same environment as a separate deployment dimension
 - `is_version_controlled` (Boolean)
 - `jira_service_management_extension_settings` (Block List) Provides extension settings for the Jira Service Management (JSM) integration for this project. (see [below for nested schema](#nestedblock--jira_service_management_extension_settings))
-- `project_tags` (Set of String) A list of project tags associated with this resource.
+- `project_tags` (Set of String) A list of project tags associated with this resource, as canonical names in the form `TagSetName/TagName`.
 - `provisioning_runbook_id` (String) The ID of the runbook to run when provisioning an ephemeral environment for this project.
 - `release_creation_strategy` (Block List, Deprecated) (see [below for nested schema](#nestedblock--release_creation_strategy))
 - `release_notes_template` (String)
