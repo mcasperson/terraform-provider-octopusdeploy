@@ -51,6 +51,7 @@ func flattenKubernetesAgentWorker(Worker *machines.Worker) map[string]interface{
 	flattenedWorker["thumbprint"] = endpoint.TentacleEndpointConfiguration.Thumbprint
 	flattenedWorker["uri"] = endpoint.TentacleEndpointConfiguration.URI.String()
 	flattenedWorker["communication_mode"] = endpoint.TentacleEndpointConfiguration.CommunicationMode
+	flattenedWorker["upgrade_locked"] = endpoint.UpgradeLocked
 	flattenedWorker["worker_pool_ids"] = Worker.WorkerPoolIDs
 
 	if endpoint.KubernetesAgentDetails != nil {
@@ -69,7 +70,12 @@ func getKubernetesAgentWorkerSchemaForDataSource() map[string]*schema.Schema {
 }
 
 func getKubernetesAgentWorkerSchemaForResource() map[string]*schema.Schema {
-	return getKubernetesAgentWorkerSchema(getPollingURIDiffSuppressFunc())
+	resourceSchema := getKubernetesAgentWorkerSchema(getPollingURIDiffSuppressFunc())
+	// Octopus stores worker pool membership without an ordering guarantee. Keep the
+	// data source's positional list, but make the configurable collection a set.
+	resourceSchema["worker_pool_ids"].Type = schema.TypeSet
+	resourceSchema["worker_pool_ids"].Description = "A set of worker pool Ids specifying the pools in which this worker belongs; Octopus does not guarantee their order."
+	return resourceSchema
 }
 
 func getKubernetesAgentWorkerSchema(uriDiffSuppress schema.SchemaDiffSuppressFunc) map[string]*schema.Schema {
@@ -105,6 +111,7 @@ func getKubernetesAgentWorkerSchema(uriDiffSuppress schema.SchemaDiffSuppressFun
 		"upgrade_locked": {
 			Description: "If enabled the Kubernetes agent will not automatically upgrade and will stay on the currently installed version, even if the associated machine policy is configured to automatically upgrade.",
 			Optional:    true,
+			Default:     false,
 			Type:        schema.TypeBool,
 		},
 		"is_disabled": {

@@ -486,6 +486,12 @@ while the same response echoed `TenantTags` exactly as written. `environments` a
 shared set helper, so only `tenants` moved. The measurements are in
 "Certificate replacement, the archive Octopus keeps, and what the replace endpoint accepts".
 
+`octopusdeploy_kubernetes_agent_worker.worker_pool_ids` was converted to `TypeSet` in the SDK resource
+schema while validating its example on the live `0.0.0-local` instance; the data source retains its
+list. The same validation found that `upgrade_locked` was missing from the read flatten and had no
+default, so it now reads `Endpoint.UpgradeLocked` and defaults to `false`. The update regression
+reverses two pools and asserts an empty plan.
+
 Data sources were left as lists. They have no configuration to disagree with and their output is read
 positionally, so the nested object types are split per shape: `ApprovalRuleObjectType` keeps
 `ListType`, `ApprovalRuleResourceObjectType`-style helpers carry the `SetType` versions, and the feature

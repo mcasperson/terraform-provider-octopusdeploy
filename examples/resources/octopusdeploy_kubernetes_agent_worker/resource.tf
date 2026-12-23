@@ -41,12 +41,12 @@ resource "octopusdeploy_kubernetes_agent_worker" "minimal" {
 }
 
 resource "octopusdeploy_kubernetes_agent_worker" "optionals" {
-  name                = "kubernetes-agent-worker-optionals"
-  thumbprint          = "96203ED84246201C26A2F4360D7CBC36AC1D232D"
-  uri                 = "poll://kcxzcv2fpsxkn6tk9u6d/"
-  worker_pool_ids     = [octopusdeploy_static_worker_pool.kubernetes_agents.id, octopusdeploy_static_worker_pool.kubernetes_agent_backups.id]
-  machine_policy_id   = octopusdeploy_machine_policy.kubernetes_agents.id
-  upgrade_locked      = true
-  is_disabled         = true
-  communication_mode  = "Polling"
+  name               = "kubernetes-agent-worker-optionals"
+  thumbprint         = "96203ED84246201C26A2F4360D7CBC36AC1D232D"
+  uri                = "poll://kcxzcv2fpsxkn6tk9u6d/"
+  worker_pool_ids    = [octopusdeploy_static_worker_pool.kubernetes_agents.id, octopusdeploy_static_worker_pool.kubernetes_agent_backups.id]
+  machine_policy_id  = octopusdeploy_machine_policy.kubernetes_agents.id
+  upgrade_locked     = true
+  is_disabled        = true
+  communication_mode = "Polling"
 }

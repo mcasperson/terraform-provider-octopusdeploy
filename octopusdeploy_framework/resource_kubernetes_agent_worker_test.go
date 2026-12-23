@@ -18,7 +18,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerBasic(t *testing.T) {
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	uri := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -84,6 +84,11 @@ func TestAccOctopusDeployKubernetesAgentWorkerUpdate(t *testing.T) {
 				),
 				Config: testAccKubernetesAgentWorkerUpdate(localName, workerPoolLocalName, workerPoolName, workerPool2LocalName, workerPool2Name, newName, newUri, newThumbprint),
 			},
+			{
+				Config:             testAccKubernetesAgentWorkerUpdate(localName, workerPoolLocalName, workerPoolName, workerPool2LocalName, workerPool2Name, newName, newUri, newThumbprint),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
@@ -95,7 +100,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerWithUpgradeLocked(t *testing.T) {
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	uri := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -166,7 +171,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerImport(t *testing.T) {
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	uri := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -230,7 +235,7 @@ func testAccKubernetesAgentWorkerUpdate(localName, workerPoolLocalName, workerPo
 		is_disabled     = true
 		machine_policy_id = "MachinePolicies-1"
 		communication_mode = "Polling"
-	}`, workerPoolLocalName, workerPoolName, workerPool2LocalName, workerPool2Name, localName, name, uri, thumbprint, workerPoolLocalName, workerPool2LocalName)
+	}`, workerPoolLocalName, workerPoolName, workerPool2LocalName, workerPool2Name, localName, name, uri, thumbprint, workerPool2LocalName, workerPoolLocalName)
 }
 
 func testAccKubernetesAgentWorkerWithUpgradeLocked(localName, workerPoolLocalName, workerPoolName, name, uri, thumbprint string) string {
