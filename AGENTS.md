@@ -189,7 +189,6 @@ services:
     networks:
       - octopus
   mssql:
-    platform: linux/amd64
     ports:
       - "1433:1433"
     pull_policy: always
@@ -197,8 +196,7 @@ services:
     environment:
       ACCEPT_EULA: Y
       MSSQL_SA_PASSWORD: Password01!
-      MSSQL_PID: Express
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/azure-sql-edge:latest
     networks:
       - octopus
 networks:
