@@ -1,8 +1,12 @@
 package schemas
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -34,10 +38,11 @@ func (t TeamSchema) GetResourceSchema() resourceSchema.Schema {
 			"description": GetDescriptionResourceSchema(TeamResourceDescription),
 			"space_id":    GetSpaceIdResourceSchema(TeamResourceDescription),
 			"users": resourceSchema.SetAttribute{
-				Description: "A list of user IDs designated to be members of this team.",
+				Description: "The IDs of the users who are members of this team. Set it to `[]` to remove every member. When it is left out, Terraform does not manage the membership and leaves the team's current members in place.",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
+				Validators:  []validator.Set{noNullElementsValidator{}},
 			},
 			"can_be_deleted": resourceSchema.BoolAttribute{
 				DeprecationMessage: "This field cannot be changed and will be marked read-only in a future release.",
@@ -125,5 +130,29 @@ func GetSecurityGroupSchema() resourceSchema.ListNestedBlock {
 				},
 			},
 		},
+	}
+}
+
+// noNullElementsValidator rejects a null inside a set. Octopus cannot hold one, so it could never be applied.
+type noNullElementsValidator struct{}
+
+func (noNullElementsValidator) Description(context.Context) string {
+	return "elements must not be null"
+}
+
+func (v noNullElementsValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (noNullElementsValidator) ValidateSet(_ context.Context, req validator.SetRequest, resp *validator.SetResponse) {
+	for _, element := range req.ConfigValue.Elements() {
+		if element.IsNull() {
+			resp.Diagnostics.AddAttributeError(
+				req.Path,
+				"Null Set Element",
+				fmt.Sprintf("Attribute %s must not contain null elements. Use compact() or a for expression to remove them.", req.Path),
+			)
+			return
+		}
 	}
 }

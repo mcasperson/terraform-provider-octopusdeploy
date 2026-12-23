@@ -62,7 +62,7 @@ resource "octopusdeploy_team" "example" {
 - `external_security_group` (Block List) (see [below for nested schema](#nestedblock--external_security_group))
 - `space_id` (String) The space ID associated with this team.
 - `user_role` (Block Set) User roles associated with this team. (see [below for nested schema](#nestedblock--user_role))
-- `users` (Set of String) A list of user IDs designated to be members of this team.
+- `users` (Set of String) The IDs of the users who are members of this team. Set it to `[]` to remove every member. When it is left out, Terraform does not manage the membership and leaves the team's current members in place.
 
 ### Read-Only
 

@@ -2,11 +2,14 @@ package octopusdeploy_framework
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
@@ -467,6 +470,178 @@ func testAccTeamValidateProperties(expectedName string, expectedDescription stri
 			return fmt.Errorf("Expected team description to be %s but was %s", expectedDescription, team.Description)
 		}
 
+		return nil
+	}
+}
+
+// Regression test for #319: users = [] failed with "inconsistent result after apply" on create and on update.
+func TestAccOctopusDeployTeamUsersCanBeEmptied(t *testing.T) {
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_team.team"
+	me := testAccTeamCurrentUserID(t)
+	expectAction := func(action plancheck.ResourceActionType) resource.ConfigPlanChecks {
+		return resource.ConfigPlanChecks{
+			PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(prefix, action)},
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccTeamCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccTeamWithUsers(name, "created empty", `users = []`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "users.#", "0"),
+					testAccCheckTeamMembers(prefix),
+				),
+			},
+			{
+				ResourceName:      prefix,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccTeamWithUsers(name, "created empty", fmt.Sprintf(`users = [%q]`, me)),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckTypeSetElemAttr(prefix, "users.*", me),
+					testAccCheckTeamMembers(prefix, me),
+				),
+			},
+			{
+				Config:           testAccTeamWithUsers(name, "created empty", `users = []`),
+				ConfigPlanChecks: expectAction(plancheck.ResourceActionUpdate),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "users.#", "0"),
+					testAccCheckTeamMembers(prefix),
+				),
+			},
+			{
+				Config:           testAccTeamWithUsers(name, "created empty", `users = []`),
+				ConfigPlanChecks: expectAction(plancheck.ResourceActionNoop),
+			},
+		},
+	})
+}
+
+// The scenario reported in #319: the last member goes away in Octopus, and only then does the configuration say [].
+func TestAccOctopusDeployTeamUsersEmptiedOutsideTerraform(t *testing.T) {
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_team.team"
+	me := testAccTeamCurrentUserID(t)
+	var teamID string
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccTeamCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccTeamWithUsers(name, "", fmt.Sprintf(`users = [%q]`, me)),
+				Check: func(s *terraform.State) error {
+					teamID = s.RootModule().Resources[prefix].Primary.ID
+					return nil
+				},
+			},
+			{
+				PreConfig: func() { testAccSetTeamMembers(t, teamID) },
+				Config:    testAccTeamWithUsers(name, "", `users = []`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(prefix, plancheck.ResourceActionNoop)},
+				},
+				Check: resource.TestCheckResourceAttr(prefix, "users.#", "0"),
+			},
+		},
+	})
+}
+
+// Leaving users out means the membership is unmanaged, so changing another attribute must not remove the members.
+// Octopus is asked for them, because the member is added after the state was last written.
+func TestAccOctopusDeployTeamOmittedUsersAreKept(t *testing.T) {
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_team.team"
+	me := testAccTeamCurrentUserID(t)
+	var teamID string
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccTeamCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccTeamWithUsers(name, "before", ""),
+				Check: func(s *terraform.State) error {
+					teamID = s.RootModule().Resources[prefix].Primary.ID
+					return testAccCheckTeamMembers(prefix)(s)
+				},
+			},
+			{
+				PreConfig: func() { testAccSetTeamMembers(t, teamID, me) },
+				Config:    testAccTeamWithUsers(name, "after", ""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(prefix, "description", "after"),
+					resource.TestCheckTypeSetElemAttr(prefix, "users.*", me),
+					testAccCheckTeamMembers(prefix, me),
+				),
+			},
+		},
+	})
+}
+
+// A null element used to be sent as no members at all, which emptied the team.
+func TestAccOctopusDeployTeamRejectsNullUser(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccTeamWithUsers("null-user", "", `users = ["Users-1", null]`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile("must not contain null elements"),
+			},
+		},
+	})
+}
+
+func testAccTeamWithUsers(name, description, users string) string {
+	return fmt.Sprintf(`resource "octopusdeploy_team" "team" {
+		name        = %q
+		description = %q
+		%s
+	}`, name, description, users)
+}
+
+func testAccTeamCurrentUserID(t *testing.T) string {
+	t.Helper()
+	me, err := octoClient.Users.GetMe()
+	if err != nil {
+		t.Fatalf("failed to get the current user: %s", err)
+	}
+	return me.GetID()
+}
+
+func testAccSetTeamMembers(t *testing.T, teamID string, userIDs ...string) {
+	t.Helper()
+	team, err := octoClient.Teams.GetByID(teamID)
+	if err != nil {
+		t.Fatalf("failed to read team %s: %s", teamID, err)
+	}
+	team.MemberUserIDs = nonNilStrings(userIDs)
+	if _, err := octoClient.Teams.Update(team); err != nil {
+		t.Fatalf("failed to change the members of team %s: %s", teamID, err)
+	}
+}
+
+func testAccCheckTeamMembers(prefix string, expected ...string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		team, err := octoClient.Teams.GetByID(s.RootModule().Resources[prefix].Primary.ID)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(team.MemberUserIDs, expected) {
+			return fmt.Errorf("expected team members %v in Octopus, got %v", expected, team.MemberUserIDs)
+		}
 		return nil
 	}
 }

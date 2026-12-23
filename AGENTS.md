@@ -2312,3 +2312,14 @@ refused while anything uses it and needs view permission on everything that coul
   set's name, so renaming the tag set and editing the tag in one apply would end in `Provider produced
   inconsistent result after apply`.
 * Octopus renumbers the sort order only when every tag in the set has 0.
+
+## Team members: `[]` empties the team, leaving `users` out does not manage it
+
+Measured on `2027.1.1061` (issue #319). `PUT /api/teams/{id}` replaces the membership, and takes null as "no members".
+
+* An Optional+Computed attribute the configuration leaves out is unknown in every update plan. Expanding that to
+  null or `[]` empties the collection in Octopus when something unrelated changes. `octopusdeploy_team` reads the team and
+  sends its current members back instead. Check for the same trap in any resource whose write replaces a collection.
+* `UseStateForUnknown` is not a safe alternative for `users`: the Everyone team answers every user of the instance, so a
+  user created in the same apply would end it in `Provider produced inconsistent result after apply`.
+* `expandStringSet` returns nil for a set holding a null element, because `ElementsAs` fails and the error is dropped.

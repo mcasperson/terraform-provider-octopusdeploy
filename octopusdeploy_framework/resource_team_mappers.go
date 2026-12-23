@@ -40,7 +40,7 @@ func mapTeamStateToResource(ctx context.Context, model schemas.TeamModel) *teams
 
 	team.Description = model.Description.ValueString()
 	team.SpaceID = model.SpaceID.ValueString()
-	team.MemberUserIDs = expandStringSet(model.Users)
+	team.MemberUserIDs = expandStringSetOrEmpty(model.Users)
 
 	if !model.ExternalSecurityGroup.IsNull() && !model.ExternalSecurityGroup.IsUnknown() {
 		team.ExternalSecurityGroups = mapExternalSecurityGroupsStateToResource(ctx, model.ExternalSecurityGroup)
@@ -73,11 +73,8 @@ func mapTeamResourceToState(ctx context.Context, team *teams.Team, model schemas
 	model.Description = types.StringValue(team.Description)
 	model.SpaceID = types.StringValue(team.SpaceID)
 
-	if len(team.MemberUserIDs) > 0 {
-		model.Users = flattenStringSet(team.MemberUserIDs, model.Users)
-	} else {
-		model.Users = types.SetNull(types.StringType)
-	}
+	// A team without members is an empty set, never null: null does not match a configured `users = []` (#319).
+	model.Users = flattenTeamMembers(team.MemberUserIDs)
 
 	if len(team.ExternalSecurityGroups) > 0 {
 		model.ExternalSecurityGroup = mapExternalSecurityGroupsResourceToState(ctx, team.ExternalSecurityGroups)
@@ -117,6 +114,15 @@ func mapTeamResourceToState(ctx context.Context, team *teams.Team, model schemas
 	}
 
 	return model
+}
+
+func flattenTeamMembers(userIDs []string) types.Set {
+	members := make([]attr.Value, len(userIDs))
+	for i, userID := range userIDs {
+		members[i] = types.StringValue(userID)
+	}
+
+	return types.SetValueMust(types.StringType, members)
 }
 
 func mapExternalSecurityGroupsStateToResource(ctx context.Context, securityGroups types.List) []core.NamedReferenceItem {
