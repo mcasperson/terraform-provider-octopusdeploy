@@ -95,7 +95,7 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 				},
 			},
 		},
-		Description: "This resource manages manages OIDC service account for the associated user",
+		Description: "This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token. Import is not supported.",
 	}
 }
 

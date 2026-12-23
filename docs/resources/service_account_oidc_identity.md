@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_service_account_oidc_identity Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages manages OIDC service account for the associated user
+  This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token. Import is not supported.
 ---
 
 # octopusdeploy_service_account_oidc_identity (Resource)
 
-This resource manages manages OIDC service account for the associated user
+This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token. Import is not supported.
 
 ## Example Usage
 
