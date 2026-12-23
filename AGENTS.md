@@ -146,11 +146,6 @@ only publishes `docs/index.md` and the recognised subdirectories (`guides/`, `re
 `data-sources/`, ...), so this page is visible on GitHub but not on the registry.
 It is a Go template, so any literal `{{` in it must be escaped.
 
-Do not name it `templates/resources.md.tmpl`: tfplugindocs reserves that name as the fallback
-template for every resource without its own `templates/resources/<name>.md.tmpl`. That mistake
-once replaced 72 resource pages with copies of the comparison. `templates/data-sources.md.tmpl`
-is reserved the same way for data sources.
-
 # Testing against Octopus
 
 You must test any changes against a running Octopus Deploy instance by:
