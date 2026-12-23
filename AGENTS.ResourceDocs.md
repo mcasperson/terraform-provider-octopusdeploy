@@ -189,7 +189,7 @@ A name that appears in both tables is a separate resource and data source, each 
 
 | Data source | Verified | Notes |
 |---|---|---|
-| `octopusdeploy_accounts` | | |
+| `octopusdeploy_accounts` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the self-contained token-account example applied → empty re-plan → destroyed; the data source returned `Accounts-116` and the API confirmed creation and deletion. Replaced the hard-coded IDs and regenerated `docs/data-sources/accounts.md`. |
 | `octopusdeploy_approval_rules` | | |
 | `octopusdeploy_archive_limit_configuration` | | |
 | `octopusdeploy_argocd_gateways` | | |

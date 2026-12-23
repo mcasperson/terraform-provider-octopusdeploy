@@ -13,10 +13,15 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+resource "octopusdeploy_token_account" "example" {
+  name  = "Accounts data source example (OK to Delete)"
+  token = "example-token"
+}
+
 data "octopusdeploy_accounts" "example" {
-  account_type = "UsernamePassword"
-  ids          = ["Accounts-123", "Accounts-321"]
-  partial_name = "Defau"
-  skip         = 5
+  account_type = "Token"
+  ids          = [octopusdeploy_token_account.example.id]
   take         = 100
+
+  depends_on = [octopusdeploy_token_account.example]
 }
