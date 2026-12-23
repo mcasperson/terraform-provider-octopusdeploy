@@ -283,7 +283,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_space_default_lifecycle_release_retention_policy` | | |
 | `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | |
 | `octopusdeploy_space_default_runbook_retention_policy` | | |
-| `octopusdeploy_spaces` | | |
+| `octopusdeploy_spaces` | ✓ | Validated against the live local Octopus instance on `http://localhost:8081`: the self-contained example creates a task-queue-stopped space, applies → empty re-plan → destroys, with API read-back confirming the space and filtered data-source result before deletion. Replaced the nonexistent hard-coded IDs and `skip = 5`; regenerated `docs/data-sources/spaces.md`. `TestAccDataSourceSpaces` passed. |
 | `octopusdeploy_ssh_connection_deployment_targets` | | |
 | `octopusdeploy_ssh_key_git_credentials` | | |
 | `octopusdeploy_ssh_known_hosts` | | |
