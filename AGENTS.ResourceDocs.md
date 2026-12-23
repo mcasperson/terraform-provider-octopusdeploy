@@ -144,7 +144,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_runbook_snapshot` | | |
 | `octopusdeploy_s3_feed` | | |
 | `octopusdeploy_scoped_user_role` | | |
-| `octopusdeploy_script_module` | | |
+| `octopusdeploy_script_module` | ✓ | Validated against live Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied → empty re-plan → in-place update → empty re-plan → destroy; an API-created module imported with an empty plan and was destroyed. API read-back confirmed the script variables and 404s for `LibraryVariableSets-26` and `LibraryVariableSets-27`. No example or generated-doc changes were needed. |
 | `octopusdeploy_server_configuration` | | |
 | `octopusdeploy_server_node` | | |
 | `octopusdeploy_service_account_oidc_identity` | | |
