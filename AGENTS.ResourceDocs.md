@@ -71,7 +71,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_google_container_registry` | ✓ | Validated against Octopus 2027.1.1061 on `http://localhost:8081`: the existing self-contained example applied → empty re-plan → in-place update → empty re-plan → import of an API-created OIDC feed with an empty plan → destroy; API read-back confirmed both Terraform feeds and all three fixture IDs returned 404 afterwards. No example or generated-doc changes were needed. The update probe also confirmed Octopus accepts `download_attempts` only in the range 1–5. |
 | `octopusdeploy_google_workspace_authentication_configuration` | | |
 | `octopusdeploy_guest_authentication_configuration` | | |
-| `octopusdeploy_helm_feed` | | |
+| `octopusdeploy_helm_feed` | ✓ | Validated on live local Octopus 0.0.0-local (`http://localhost:8081`) in throwaway `Spaces-169`: fmt/validate, apply → empty re-plan → in-place name/username update → empty re-plan → import `Feeds-1348` (one apply restored the write-only password) → empty re-plan → destroy. API confirmed creation/update and 404 after destroy; the space was deleted. The existing self-contained example and generated page needed no changes. |
 | `octopusdeploy_insights_report` | | |
 | `octopusdeploy_jira_integration_configuration` | | |
 | `octopusdeploy_jira_service_management_integration_configuration` | | |
