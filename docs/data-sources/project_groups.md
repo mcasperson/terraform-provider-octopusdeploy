@@ -28,11 +28,14 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+resource "octopusdeploy_project_group" "example" {
+  description = "The development project group."
+  name        = "Development Project Group (OK to Delete)"
+}
+
 data "octopusdeploy_project_groups" "example" {
-  ids          = ["ProjectGroups-123", "ProjectGroups-321"]
-  partial_name = "Defau"
-  skip         = 5
-  take         = 100
+  ids        = [octopusdeploy_project_group.example.id]
+  depends_on = [octopusdeploy_project_group.example]
 }
 ```
 

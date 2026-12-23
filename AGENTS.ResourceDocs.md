@@ -264,7 +264,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_polling_tentacle_deployment_targets` | | |
 | `octopusdeploy_polling_tentacle_workers` | | |
 | `octopusdeploy_project_deployment_target_triggers` | | |
-| `octopusdeploy_project_groups` | | |
+| `octopusdeploy_project_groups` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: replaced hard-coded IDs with a project-group fixture and `depends_on`; fixed the data source's quoted-ID filter bug and added a regression assertion. Apply → empty re-plan → in-place description update → empty re-plan → destroy, with API read-back confirming creation/update and 404 after deletion. `TestAccDataSourceProjectGroups` passed; regenerated `docs/data-sources/project_groups.md`. |
 | `octopusdeploy_project_scheduled_triggers` | | |
 | `octopusdeploy_projects` | | |
 | `octopusdeploy_retention_default_configuration` | | |
