@@ -121,7 +121,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_platform_hub_version_control_username_password_settings` | | |
 | `octopusdeploy_polling_subscription_id` | ✓ | Validated against live Octopus 0.0.0-local: replaced undefined target references with a self-contained environment dependency; apply → empty re-plan → in-place update → empty re-plan → destroy, with API read-back and 404 after destroy. All three acceptance tests passed; docs regenerated. |
 | `octopusdeploy_polling_tentacle_deployment_target` | ✓ | Validated against live Octopus 0.0.0-local: replaced hard-coded IDs and the placeholder thumbprint with environment and machine-policy dependencies; apply → empty re-plan → in-place update → empty re-plan → API-created import → destroy, with API 404s. Docs regenerated. |
-| `octopusdeploy_polling_tentacle_worker` | | |
+| `octopusdeploy_polling_tentacle_worker` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: changed the example to use the existing `Default Worker Pool` through `octopusdeploy_worker_pools` instead of creating a pool; apply → empty re-plan → in-place update → empty re-plan → API-created `Workers-46` import → empty plan and data-source read-back → destroy. API 404s confirmed `Workers-44`, `Workers-45`, `Workers-46` and `MachinePolicies-185` were deleted; `WorkerPools-1` remained unchanged. |
 | `octopusdeploy_process` | | |
 | `octopusdeploy_process_child_step` | | |
 | `octopusdeploy_process_child_steps_order` | | |
