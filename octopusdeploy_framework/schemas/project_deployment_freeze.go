@@ -15,14 +15,14 @@ func (d ProjectDeploymentFreezeSchema) GetResourceSchema() resourceSchema.Schema
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": GetIdResourceSchema(),
 			"owner_id": resourceSchema.StringAttribute{
-				Description: "The Owner ID of the freeze",
+				Description: "The ID of the project the freeze belongs to. The freeze covers only this project.",
 				Required:    true,
 			},
 			"name":  GetNameResourceSchema(true),
 			"start": GetDateTimeResourceSchema("The start time of the freeze, must be RFC3339 format", true),
 			"end":   GetDateTimeResourceSchema("The end time of the freeze, must be RFC3339 format", true),
 			"environment_ids": resourceSchema.ListAttribute{
-				Description: "The environment IDs associated with this project deployment freeze scope",
+				Description: "The environment IDs the freeze covers for the owner project. Set at least one: Octopus accepts a freeze without them, but the apply then fails with an inconsistent result. Octopus keeps them in the order written, so reordering them is an update in place.",
 				Optional:    true,
 				ElementType: types.StringType,
 			},
