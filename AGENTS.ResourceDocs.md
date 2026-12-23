@@ -90,7 +90,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_machine_proxy` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the self-contained example passed fmt/validate, applied (`Proxys-22`) → empty re-plan → in-place update of host/name/port/username/password → empty re-plan → destroy; API read-back confirmed creation/update and `Proxys-22` returned 404 afterwards. No example or generated-doc changes needed. |
 | `octopusdeploy_maintenance_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied → empty re-plan → in-place update → empty re-plan → import with an empty plan → destroy. API read-back confirmed each mode change and that destroy left the mode in place as documented; the original `false` setting was restored. `TestAccMaintenanceConfiguration` passed. No example or generated-doc changes were needed. |
 | `octopusdeploy_maven_feed` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: fmt/validate, apply → empty re-plan → in-place update → empty re-plan → API-created `Feeds-1361` import (one apply restored the write-only password) → empty re-plan → destroy; API 404s confirmed both feeds. The existing self-contained example needed no changes; Maven accepted `download_attempts = 10`. |
-| `octopusdeploy_mcp_configuration` | | |
+| `octopusdeploy_mcp_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: fmt/validate, apply → empty re-plan → in-place false/false update → empty re-plan → import `mcp-controls` → empty plan → destroy; API read-back confirmed both flags and restoration to `true/true`. `TestAccMcpConfiguration` passed. Existing self-contained examples required no changes. |
 | `octopusdeploy_npm_feed` | | |
 | `octopusdeploy_nuget_feed` | ✓ | Validated against live local Octopus on `http://localhost:8081`: the existing self-contained example passed fmt/validate; apply → empty re-plan → in-place update → empty re-plan → import `Feeds-1357` → one apply restored the write-only password → empty re-plan → destroy. API read-back confirmed creation and update, and `Feeds-1357` returned 404 after destroy. No example or generated-doc changes were needed. |
 | `octopusdeploy_oci_registry_feed` | | |
@@ -246,7 +246,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_machine_policies` | | |
 | `octopusdeploy_machine_proxies` | | |
 | `octopusdeploy_maintenance_configuration` | | |
-| `octopusdeploy_mcp_configuration` | | |
+| `octopusdeploy_mcp_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the standalone self-contained example passed fmt/validate, applied and re-planned empty, returning `id=mcp-controls` and both flags `true`, matching `GET /api/configuration/mcp-controls/values`. A combined resource/data-source validation needed `depends_on` to observe updates; the published snippet needed no change. |
 | `octopusdeploy_octopus_approvals_configuration` | | |
 | `octopusdeploy_octopus_id_authentication_configuration` | | |
 | `octopusdeploy_offline_package_drop_deployment_targets` | | |
