@@ -15,7 +15,7 @@ provider "octopusdeploy" {
 
 # Example of a Deployment Process with three steps and an explicit Step Order
 data "octopusdeploy_lifecycles" "default" {
-  partial_name = ""
+  partial_name = "Default Lifecycle"
   skip         = 0
   take         = 1
 }
