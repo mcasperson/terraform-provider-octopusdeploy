@@ -214,7 +214,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_deployment_targets` | | |
 | `octopusdeploy_deprecations_configuration` | | |
 | `octopusdeploy_entra_id_authentication_configuration` | | |
-| `octopusdeploy_environments` | | |
+| `octopusdeploy_environments` | ✓ | Replaced hard-coded IDs with two environment fixtures and `depends_on`; validated against live local Octopus 0.0.0-local on `http://localhost:8081`: fmt/validate, apply → empty re-plan → in-place description update → empty re-plan → destroy, with API 404s for `Environments-451` and `Environments-452`. `TestAccDataSourceEnvironments` passed; regenerated `docs/data-sources/environments.md`. |
 | `octopusdeploy_event_retention_configuration` | ✓ | Validated against the live local Octopus instance on `http://localhost:8081`: the existing self-contained data-source example returned `event_retention_days=90` and `id=eventretention` after the original setting was restored. No example changes were needed. |
 | `octopusdeploy_external_feed_create_release_triggers` | | |
 | `octopusdeploy_feature_configuration` | | |
