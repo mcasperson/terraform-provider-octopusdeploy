@@ -1,6 +1,8 @@
 package schemas
 
 import (
+	"context"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -8,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -33,20 +34,21 @@ func (p ProjectVersioningStrategySchema) GetResourceSchema() resourceSchema.Sche
 				Optional().
 				Build(),
 			"donor_package_step_id": util.ResourceString().
-				Description("The associated donor package step ID.").
+				Description("The donor package step ID. Octopus also reports it for a `donor_package`. Cannot be combined with `donor_package` or `template`.").
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.RequiresReplace()).
+				PlanModifiers(
+					keepStateWhenOmitted{},
+					stringplanmodifier.RequiresReplace(),
+				).
 				Build(),
 			"template": util.ResourceString().
+				Description("The version template, such as `#{Octopus.Version.LastMajor}.#{Octopus.Version.NextMinor}-alpha`. Cannot be combined with `donor_package` or `donor_package_step_id`.").
 				Optional().
-				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Build(),
 			"donor_package": resourceSchema.SingleNestedAttribute{
 				Optional:    true,
-				Computed:    true,
-				Description: "Donor Packages.",
+				Description: "Donor Packages. Cannot be combined with `template` or `donor_package_step_id`.",
 				Attributes: map[string]resourceSchema.Attribute{
 					"deployment_action": util.ResourceString().
 						Description("Deployment action.").
@@ -57,11 +59,47 @@ func (p ProjectVersioningStrategySchema) GetResourceSchema() resourceSchema.Sche
 						Required().
 						Build(),
 				},
-				PlanModifiers: []planmodifier.Object{
-					objectplanmodifier.UseStateForUnknown(),
-				},
 			},
 		},
+	}
+}
+
+// keepStateWhenOmitted plans donor_package_step_id when the configuration leaves it out. Octopus derives the step
+// from donor_package, so the value follows that attribute:
+//   - no donor_package configured: null, which is what Octopus holds for a template;
+//   - donor_package unchanged from state: the value already in state, which may be null;
+//   - donor_package changed: unknown, because Octopus derives a new step.
+//
+// The framework's UseStateForUnknown skips a null prior value, so a template strategy planned the attribute unknown,
+// and RequiresReplace treated that as a change on every template edit.
+type keepStateWhenOmitted struct{}
+
+func (m keepStateWhenOmitted) Description(_ context.Context) string {
+	return "Follows donor_package when the configuration leaves the attribute out."
+}
+
+func (m keepStateWhenOmitted) MarkdownDescription(_ context.Context) string {
+	return "Follows donor_package when the configuration leaves the attribute out."
+}
+
+func (m keepStateWhenOmitted) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.ConfigValue.IsNull() || req.State.Raw.IsNull() {
+		return
+	}
+
+	var donorConfig, donorState types.Object
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("donor_package"), &donorConfig)...)
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("donor_package"), &donorState)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if donorConfig.IsNull() {
+		resp.PlanValue = types.StringNull()
+		return
+	}
+	if donorConfig.Equal(donorState) {
+		resp.PlanValue = req.StateValue
 	}
 }
 

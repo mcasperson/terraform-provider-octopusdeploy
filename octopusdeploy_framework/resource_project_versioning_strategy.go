@@ -218,9 +218,19 @@ func mapProjectVersioningStrategyToState(versioningStrategy *projects.Versioning
 	}
 
 	// Template and Donor Package are mutually exclusive options. We won't always have DonorPackage information.
-	state.Template = types.StringValue(versioningStrategy.Template)
+	// Octopus answers an empty template when the strategy uses a donor package, and the attribute is only set when configured.
+	if versioningStrategy.Template == "" {
+		state.Template = types.StringNull()
+	} else {
+		state.Template = types.StringValue(versioningStrategy.Template)
+	}
 
-	if versioningStrategy.DonorPackage != nil {
+	// Octopus also fills in a donor package for a strategy that names a donor step, which the configuration never
+	// writes. The donor package is only taken from Octopus when state already holds one, so that answer is not
+	// reported as drift, and a configured donor package is reported as Octopus stores it.
+	if versioningStrategy.DonorPackage == nil || state.DonorPackage.IsNull() {
+		state.DonorPackage = types.ObjectNull(schemas.ProjectVersioningStrategyDonorPackageAttributeTypes())
+	} else {
 		state.DonorPackage = types.ObjectValueMust(
 			schemas.ProjectVersioningStrategyDonorPackageAttributeTypes(),
 			map[string]attr.Value{
@@ -228,7 +238,5 @@ func mapProjectVersioningStrategyToState(versioningStrategy *projects.Versioning
 				"package_reference": types.StringValue(versioningStrategy.DonorPackage.PackageReference),
 			},
 		)
-	} else {
-		state.DonorPackage = types.ObjectNull(schemas.ProjectVersioningStrategyDonorPackageAttributeTypes())
 	}
 }
