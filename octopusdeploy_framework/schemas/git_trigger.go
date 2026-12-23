@@ -2,9 +2,12 @@ package schemas
 
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -33,8 +36,19 @@ func (d GitTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 			"id":          GetIdResourceSchema(),
 			"name":        GetNameResourceSchema(true),
 			"description": GetDescriptionResourceSchema("Git trigger."),
-			"space_id":    GetSpaceIdResourceSchema("Git trigger"),
-			"project_id":  GetRequiredStringResourceSchema("The ID of the project to attach the trigger."),
+			"space_id": util.ResourceString().
+				Optional().
+				Computed().
+				Description("The space ID associated with this Git trigger. Octopus cannot move a trigger to another space, so changing this replaces the trigger.").
+				Validators(stringvalidator.LengthAtLeast(1)).
+				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				Build(),
+			"project_id": util.ResourceString().
+				Required().
+				Description("The ID of the project to attach the trigger. Octopus cannot move a trigger to another project, so changing this replaces the trigger.").
+				Validators(stringvalidator.LengthAtLeast(1)).
+				PlanModifiers(stringplanmodifier.RequiresReplace()).
+				Build(),
 			"channel_id":  GetRequiredStringResourceSchema("The ID of the channel in which the release will be created if the action type is CreateRelease."),
 			"sources":     GetSourcesAttributeSchema(),
 			"is_disabled": GetOptionalBooleanResourceAttribute("Disables the trigger from being run when set.", false),
@@ -53,11 +67,13 @@ func GetSourcesAttributeSchema() datasourceSchema.ListNestedAttribute {
 					Required:    true,
 					ElementType: types.StringType,
 					Description: "The file paths to include.",
+					Validators:  []validator.List{noNullListElementsValidator{}},
 				},
 				"exclude_file_paths": resourceSchema.ListAttribute{
 					Required:    true,
 					ElementType: types.StringType,
 					Description: "The file paths to exclude.",
+					Validators:  []validator.List{noNullListElementsValidator{}},
 				},
 			},
 		},
@@ -115,11 +131,13 @@ func (d GitTriggerSchema) GetDatasourceSchema() datasourceSchema.Schema {
 									},
 									"include_file_paths": datasourceSchema.ListAttribute{
 										Description: "The file paths to include.",
+										Validators:  []validator.List{noNullListElementsValidator{}},
 										ElementType: types.StringType,
 										Computed:    true,
 									},
 									"exclude_file_paths": datasourceSchema.ListAttribute{
 										Description: "The file paths to exclude.",
+										Validators:  []validator.List{noNullListElementsValidator{}},
 										ElementType: types.StringType,
 										Computed:    true,
 									},

@@ -145,6 +145,12 @@ resource "octopusdeploy_channel" "%[1]s" {
   project_id = octopusdeploy_project.%[1]s.id
 }
 
+# Octopus allows a channel only one Git trigger.
+resource "octopusdeploy_channel" "%[1]s_second" {
+  name       = "%[1]s-second-channel"
+  project_id = octopusdeploy_project.%[1]s.id
+}
+
 resource "octopusdeploy_project" "%[1]s_other" {
   lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
   name             = "%[1]s-other"
@@ -212,7 +218,7 @@ resource "octopusdeploy_git_trigger" "%[1]s_first" {
 resource "octopusdeploy_git_trigger" "%[1]s_second" {
   name        = "%[1]s second"
   project_id  = octopusdeploy_project.%[1]s.id
-  channel_id  = octopusdeploy_channel.%[1]s.id
+  channel_id  = octopusdeploy_channel.%[1]s_second.id
   is_disabled = true
 
   sources = [

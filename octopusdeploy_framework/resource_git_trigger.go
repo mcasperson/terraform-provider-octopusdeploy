@@ -3,11 +3,15 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/filters"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/triggers"
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -16,6 +20,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
+
+const gitTriggerTemplate = "/api/{spaceId}/projecttriggers/{id}"
 
 type gitTriggerResource struct {
 	*Config
@@ -39,8 +45,22 @@ func (r *gitTriggerResource) Configure(_ context.Context, req resource.Configure
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// ImportState takes the ID of a trigger in the provider's space, or the ID of its
+// space and its own ID separated by a colon.
 func (r *gitTriggerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	triggerID := req.ID
+	if spaceID, id, hasSpace := strings.Cut(req.ID, ":"); hasSpace {
+		if spaceID == "" || id == "" || strings.Contains(id, ":") {
+			resp.Diagnostics.AddError(
+				"Incorrect Import Identifier",
+				fmt.Sprintf("Expected import identifier with format: TriggerId or SpaceId:TriggerId (e.g. ProjectTriggers-1 or Spaces-2:ProjectTriggers-1). Got: %q", req.ID),
+			)
+			return
+		}
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("space_id"), spaceID)...)
+		triggerID = id
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), triggerID)...)
 }
 
 func (r *gitTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -50,15 +70,7 @@ func (r *gitTriggerResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 
-	gitTriggerSources := convertListToGitTriggerSources(data.Sources)
-
-	action := actions.NewCreateReleaseAction(data.ChannelId.ValueString())
-	filter := filters.NewGitTriggerFilter(gitTriggerSources)
-
-	client := r.Config.Client
-
-	project, err := projects.GetByID(client, data.SpaceId.ValueString(), data.ProjectId.ValueString())
-
+	gitTrigger, err := r.expandGitTrigger(data)
 	if err != nil {
 		resp.Diagnostics.AddError("error finding project", err.Error())
 		return
@@ -66,21 +78,16 @@ func (r *gitTriggerResource) Create(ctx context.Context, req resource.CreateRequ
 
 	tflog.Info(ctx, fmt.Sprintf("creating Git trigger: %s", data.Name.ValueString()))
 
-	projectTrigger := triggers.NewProjectTrigger(data.Name.ValueString(), data.Description.ValueString(), data.IsDisabled.ValueBool(), project, action, filter)
-
-	createdGitTrigger, err := client.ProjectTriggers.Add(projectTrigger)
-
+	createdGitTrigger, err := triggers.Add(r.Client, gitTrigger)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to create Git trigger", err.Error())
 		return
 	}
 
-	data.ID = types.StringValue(createdGitTrigger.GetID())
-	data.Name = types.StringValue(createdGitTrigger.Name)
-	data.ProjectId = types.StringValue(createdGitTrigger.ProjectID)
-	data.SpaceId = types.StringValue(createdGitTrigger.SpaceID)
-	data.IsDisabled = types.BoolValue(createdGitTrigger.IsDisabled)
-	data.Sources = convertGitTriggerSourcesToList(createdGitTrigger.Filter.(*filters.GitTriggerFilter).Sources)
+	if err := flattenGitTrigger(createdGitTrigger, data); err != nil {
+		resp.Diagnostics.AddError("unable to create Git trigger", err.Error())
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("Git trigger created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -95,64 +102,61 @@ func (r *gitTriggerResource) Read(ctx context.Context, req resource.ReadRequest,
 
 	tflog.Info(ctx, fmt.Sprintf("reading Git Trigger (%s)", data.ID))
 
-	client := r.Config.Client
-
-	gitTrigger, err := client.ProjectTriggers.GetByID(data.ID.ValueString())
+	gitTrigger, err := triggers.GetById(r.Client, data.SpaceId.ValueString(), data.ID.ValueString())
 	if err != nil {
-		if err := errors.ProcessApiErrorV2(ctx, resp, data, err, "error retrieving Git Trigger"); err != nil {
-			resp.Diagnostics.AddError("unable to load Git Trigger", err.Error())
+		// errors.ProcessApiErrorV2 drops every error that is not a 404, which would
+		// report a trigger that could not be read as unchanged.
+		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+			tflog.Info(ctx, fmt.Sprintf("Git Trigger (%s) not found; deleting from state", data.ID))
+			resp.State.RemoveResource(ctx)
+			return
 		}
+		resp.Diagnostics.AddError("unable to load Git Trigger", err.Error())
 		return
 	}
 
-	data.ID = types.StringValue(gitTrigger.GetID())
-	data.Name = types.StringValue(gitTrigger.Name)
-	data.Description = types.StringValue(gitTrigger.Description)
-	data.ProjectId = types.StringValue(gitTrigger.ProjectID)
-	data.SpaceId = types.StringValue(gitTrigger.SpaceID)
-	data.IsDisabled = types.BoolValue(gitTrigger.IsDisabled)
-	if action, ok := gitTrigger.Action.(*actions.CreateReleaseAction); ok {
-		data.ChannelId = types.StringValue(action.ChannelID)
+	if err := flattenGitTrigger(gitTrigger, data); err != nil {
+		resp.Diagnostics.AddError("unable to load Git Trigger", err.Error())
+		return
 	}
-	data.Sources = convertGitTriggerSourcesToList(gitTrigger.Filter.(*filters.GitTriggerFilter).Sources)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
 func (r *gitTriggerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data, state *schemas.GitTriggerResourceModel
+	var data *schemas.GitTriggerResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("updating Git Trigger '%s'", data.ID.ValueString()))
 
-	client := r.Config.Client
-
-	gitTrigger, err := client.ProjectTriggers.GetByID(data.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("unable to load Git Trigger", err.Error())
-		return
-	}
-
-	gitTriggerSources := convertListToGitTriggerSources(data.Sources)
-	action := actions.NewCreateReleaseAction(data.ChannelId.ValueString())
-	filter := filters.NewGitTriggerFilter(gitTriggerSources)
-	project, err := projects.GetByID(client, data.SpaceId.ValueString(), data.ProjectId.ValueString())
-
+	gitTrigger, err := r.expandGitTrigger(data)
 	if err != nil {
 		resp.Diagnostics.AddError("error finding project", err.Error())
 		return
 	}
+	gitTrigger.ID = data.ID.ValueString()
 
-	updatedGitTrigger := triggers.NewProjectTrigger(data.Name.ValueString(), data.Description.ValueString(), data.IsDisabled.ValueBool(), project, action, filter)
-	updatedGitTrigger.ID = gitTrigger.ID
+	updatedGitTrigger, err := newclient.Update[triggers.ProjectTrigger](
+		r.Client,
+		gitTriggerTemplate,
+		gitTrigger.SpaceID,
+		gitTrigger.ID,
+		gitTriggerUpdateRequest{ProjectTrigger: gitTrigger, Description: gitTrigger.Description},
+	)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update Git Trigger", err.Error())
+		return
+	}
 
-	updatedGitTrigger, err = client.ProjectTriggers.Update(updatedGitTrigger)
+	if err := flattenGitTrigger(updatedGitTrigger, data); err != nil {
+		resp.Diagnostics.AddError("unable to update Git Trigger", err.Error())
+		return
+	}
+
 	tflog.Info(ctx, fmt.Sprintf("Git Trigger updated (%s)", data.ID))
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
@@ -164,16 +168,75 @@ func (r *gitTriggerResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 
-	client := r.Config.Client
-
-	if err := client.ProjectTriggers.DeleteByID(data.ID.ValueString()); err != nil {
+	if err := triggers.DeleteById(r.Client, data.SpaceId.ValueString(), data.ID.ValueString()); err != nil {
 		resp.Diagnostics.AddError("unable to delete Git Trigger", err.Error())
 		return
 	}
 }
 
+// gitTriggerUpdateRequest sends the description even when it is empty. Octopus
+// keeps the stored description when a request leaves it out, and the client
+// leaves an empty one out.
+type gitTriggerUpdateRequest struct {
+	*triggers.ProjectTrigger
+	Description string `json:"Description"`
+}
+
+// expandGitTrigger loads the project of the trigger, because the trigger takes
+// its space from it.
+func (r *gitTriggerResource) expandGitTrigger(data *schemas.GitTriggerResourceModel) (*triggers.ProjectTrigger, error) {
+	project, err := projects.GetByID(r.Client, data.SpaceId.ValueString(), data.ProjectId.ValueString())
+	if err != nil {
+		return nil, err
+	}
+
+	return triggers.NewProjectTrigger(
+		data.Name.ValueString(),
+		data.Description.ValueString(),
+		data.IsDisabled.ValueBool(),
+		project,
+		actions.NewCreateReleaseAction(data.ChannelId.ValueString()),
+		filters.NewGitTriggerFilter(convertListToGitTriggerSources(data.Sources)),
+	), nil
+}
+
+// flattenGitTrigger writes what Octopus answered into data, which holds the
+// planned or the prior values. Every kind of trigger lives in one collection, so
+// an imported ID can name a trigger of another kind.
+func flattenGitTrigger(gitTrigger *triggers.ProjectTrigger, data *schemas.GitTriggerResourceModel) error {
+	filter, ok := gitTrigger.Filter.(*filters.GitTriggerFilter)
+	if !ok {
+		return fmt.Errorf("project trigger %s in space %s is not a Git trigger", gitTrigger.GetID(), gitTrigger.SpaceID)
+	}
+	action, ok := gitTrigger.Action.(*actions.CreateReleaseAction)
+	if !ok {
+		return fmt.Errorf("the Git trigger %s in space %s does not create a release, which this resource cannot manage", gitTrigger.GetID(), gitTrigger.SpaceID)
+	}
+
+	data.ID = types.StringValue(gitTrigger.GetID())
+	data.Name = keepUntrimmedValue(data.Name, gitTrigger.Name)
+	data.Description = keepUntrimmedValue(data.Description, gitTrigger.Description)
+	data.ProjectId = types.StringValue(gitTrigger.ProjectID)
+	data.SpaceId = types.StringValue(gitTrigger.SpaceID)
+	data.IsDisabled = types.BoolValue(gitTrigger.IsDisabled)
+	data.ChannelId = types.StringValue(action.ChannelID)
+	data.Sources = convertGitTriggerSourcesToList(filter.Sources)
+	return nil
+}
+
+// keepUntrimmedValue returns current when it differs from the value Octopus
+// answered only in the surrounding white space. Octopus trims the name and the
+// description, so a heredoc description would otherwise never match its
+// configuration.
+func keepUntrimmedValue(current types.String, answered string) types.String {
+	if !current.IsNull() && !current.IsUnknown() && strings.TrimSpace(current.ValueString()) == answered {
+		return current
+	}
+	return types.StringValue(answered)
+}
+
 func convertListToGitTriggerSources(list types.List) []filters.GitTriggerSource {
-	var gitTriggerSources []filters.GitTriggerSource
+	gitTriggerSources := make([]filters.GitTriggerSource, 0, len(list.Elements()))
 
 	for _, elem := range list.Elements() {
 		obj := elem.(types.Object)

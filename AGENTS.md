@@ -2373,3 +2373,18 @@ Measured on `2027.1.1061` (issue #343). `octopusdeploy_process_templated_step` a
   `""` or null, and still shows a value that was changed or removed in Octopus as drift.
 * A step template can't be deleted while a step uses it. Removing a template from the configuration in the same apply that
   moves its steps to another one fails, so move the steps in an apply of their own first.
+
+## Git triggers: what Octopus does with a write
+
+Measured on `2027.1.1061` (issue #261).
+
+* `client.ProjectTriggers.GetByID` and `DeleteByID` always use the provider's space. Use `triggers.GetById` and
+  `triggers.DeleteById`, which take the space.
+* `PUT` keeps the description when the request leaves it out, and go-octopusdeploy leaves out an empty one
+  (`omitempty`), hence `gitTriggerUpdateRequest`. The same client type serves every other kind of trigger, and those
+  resources have not been checked for it.
+* `PUT` refuses to move a trigger to another project, so `project_id` and `space_id` replace the trigger.
+* Octopus trims the name and the description. `keepUntrimmedValue` keeps the configured value when only the surrounding
+  white space differs.
+* A channel can have only one Git trigger. Two created at the same time can both pass that check, so a fixture that breaks
+  the rule sometimes works.

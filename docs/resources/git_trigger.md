@@ -113,14 +113,14 @@ resource "octopusdeploy_git_trigger" "example" {
 
 - `channel_id` (String) The ID of the channel in which the release will be created if the action type is CreateRelease.
 - `name` (String) The name of this resource.
-- `project_id` (String) The ID of the project to attach the trigger.
+- `project_id` (String) The ID of the project to attach the trigger. Octopus cannot move a trigger to another project, so changing this replaces the trigger.
 - `sources` (Attributes List) (see [below for nested schema](#nestedatt--sources))
 
 ### Optional
 
 - `description` (String) The description of this Git trigger..
 - `is_disabled` (Boolean) Disables the trigger from being run when set.
-- `space_id` (String) The space ID associated with this Git trigger.
+- `space_id` (String) The space ID associated with this Git trigger. Octopus cannot move a trigger to another space, so changing this replaces the trigger.
 
 ### Read-Only
 
@@ -143,5 +143,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# A trigger in the space the provider is configured for
 terraform import [options] octopusdeploy_git_trigger.<name> <trigger-id>
+
+# A trigger in another space
+terraform import [options] octopusdeploy_git_trigger.<name> <space-id>:<trigger-id>
 ```
