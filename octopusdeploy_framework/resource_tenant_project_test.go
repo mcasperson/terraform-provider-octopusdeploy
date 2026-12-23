@@ -72,6 +72,13 @@ func TestAccTenantProjectEnvironmentOrderIsNotSignificant(t *testing.T) {
 					resource.TestCheckTypeSetElemAttrPair(prefix, "environment_ids.*", firstEnvironment, "id"),
 				),
 			},
+			{
+				// An import reads the tenant and project back from the composite ID.
+				// Both are required attributes, so leaving them unset replaces the resource.
+				ResourceName:      prefix,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }

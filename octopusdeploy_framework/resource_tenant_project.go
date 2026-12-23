@@ -99,6 +99,10 @@ func (t *tenantProjectResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
+	// The tenant and project are the two halves of the composite ID. An import
+	// only knows the ID, so both must be written back or the plan replaces the resource.
+	data.TenantID = types.StringValue(tenantID)
+	data.ProjectID = types.StringValue(projectID)
 	data.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[projectID], data.EnvironmentIDs)
 	data.SpaceID = types.StringValue(spaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
