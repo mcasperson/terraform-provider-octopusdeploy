@@ -10,6 +10,7 @@ import (
 const (
 	PlatformHubGenericOidcAccountResourceName   = "platform_hub_generic_oidc_account"
 	PlatformHubGenericOidcAccountDatasourceName = "platform_hub_generic_oidc_accounts"
+	PlatformHubGenericOidcAccountType           = "GenericOidcAccount"
 )
 
 type PlatformHubGenericOidcAccountSchema struct{}

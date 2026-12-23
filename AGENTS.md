@@ -2291,4 +2291,15 @@ scopes on one freeze → rename of the freeze → destroy, each step read throug
 `GET /api/deploymentfreezes/{id}`, plus API-level probes for the refusals above. Every fixture was deleted;
 the only freezes left on the instance are still the two `repro-freeze-*` documents from earlier sessions.
 
+## Platform Hub Generic OIDC account subject keys
+
+Validating `octopusdeploy_platform_hub_generic_oidc_account` showed that its example could converge while
+Octopus stored an empty subject-key list. Octopus's Platform Hub wire document calls the field
+`DeploymentSubjectKeys`, but go-octopusdeploy v2.124.2's `PlatformHubGenericOidcAccount` serializes and
+converts `ExecutionSubjectKeys` instead. The resource now uses the direct Platform Hub account helpers with
+local request/response types so create, read, update and import all use the field Octopus actually stores.
+Its acceptance tests verify `execution_subject_keys` through the API and import verifies them without an
+ignore. The self-contained example was validated through apply, an in-place update, an API-created import and
+destroy on the live `0.0.0-local` instance.
+
 

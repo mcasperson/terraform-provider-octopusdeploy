@@ -1,6 +1,7 @@
 package octopusdeploy_framework
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -236,6 +237,48 @@ func TestFlattenPlatformHubGcpOpenIDConnectAccountForDataSource(t *testing.T) {
 	attributes := value.(types.Object).Attributes()
 	require.Len(t, attributes, len(schemas.PlatformHubGcpOpenIDConnectAccountObjectType()))
 	require.Equal(t, types.Int64Value(600), attributes["token_lifetime_seconds"])
+}
+
+func TestExpandPlatformHubGenericOidcAccountUsesDeploymentSubjectKeys(t *testing.T) {
+	model := schemas.PlatformHubGenericOidcAccountModel{
+		Name:                 types.StringValue("Generic"),
+		Description:          types.StringValue("Generic OIDC"),
+		ExecutionSubjectKeys: types.SetValueMust(types.StringType, []attr.Value{types.StringValue("space"), types.StringValue("project")}),
+		Audience:             types.StringValue("api://default"),
+	}
+	model.ID = types.StringUnknown()
+
+	request, diags := expandPlatformHubGenericOidcAccount(context.Background(), &model, false)
+	require.False(t, diags.HasError())
+	body := toJSONMap(t, request)
+
+	require.Equal(t, "GenericOidcAccount", body["AccountType"])
+	require.Equal(t, []any{"space", "project"}, body["DeploymentSubjectKeys"])
+	require.NotContains(t, body, "ExecutionSubjectKeys")
+	require.NotContains(t, body, "Id")
+
+	model.ID = types.StringValue("Accounts-10")
+	request, diags = expandPlatformHubGenericOidcAccount(context.Background(), &model, true)
+	require.False(t, diags.HasError())
+	require.Equal(t, "Accounts-10", toJSONMap(t, request)["Id"])
+}
+
+func TestFlattenPlatformHubGenericOidcAccountReadsDeploymentSubjectKeys(t *testing.T) {
+	document := `{
+		"Id": "Accounts-10", "Name": "Generic", "Description": "Generic OIDC",
+		"AccountType": "GenericOidcAccount", "Audience": "api://default",
+		"DeploymentSubjectKeys": ["space", "project"]
+	}`
+	var account platformHubGenericOidcAccount
+	require.NoError(t, json.Unmarshal([]byte(document), &account))
+
+	var model schemas.PlatformHubGenericOidcAccountModel
+	flattenPlatformHubGenericOidcAccount(context.Background(), &account, &model)
+
+	require.Equal(t, "Accounts-10", model.ID.ValueString())
+	require.Equal(t, "GenericOidcAccount", account.AccountType)
+	require.Equal(t, types.SetValueMust(types.StringType, []attr.Value{types.StringValue("space"), types.StringValue("project")}), model.ExecutionSubjectKeys)
+	require.Equal(t, "api://default", model.Audience.ValueString())
 }
 
 func TestFilterAndPagePlatformHubAccounts(t *testing.T) {

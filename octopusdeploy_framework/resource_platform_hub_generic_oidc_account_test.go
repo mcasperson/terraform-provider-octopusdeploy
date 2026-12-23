@@ -2,11 +2,13 @@ package octopusdeploy_framework
 
 import (
 	"fmt"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
+	"slices"
+	"testing"
+
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"testing"
 )
 
 func TestAccPlatformHubGenericOidcAccountCreate(t *testing.T) {
@@ -25,10 +27,11 @@ func TestAccPlatformHubGenericOidcAccountCreate(t *testing.T) {
 			{
 				Config: testPlatformHubGenericOidcAccountBasic(localName, name, description, audience),
 				Check: resource.ComposeTestCheckFunc(
-					testPlatformHubGenericOidcAccountExists(resourceName),
+					testPlatformHubGenericOidcAccountExists(resourceName, "space", "project"),
 					resource.TestCheckResourceAttrSet(resourceName, "id"),
 					resource.TestCheckResourceAttr(resourceName, "name", name),
 					resource.TestCheckResourceAttr(resourceName, "description", description),
+					resource.TestCheckResourceAttr(resourceName, "execution_subject_keys.#", "2"),
 					resource.TestCheckResourceAttr(resourceName, "audience", audience),
 				),
 			},
@@ -56,18 +59,24 @@ func TestAccPlatformHubGenericOidcAccountUpdate(t *testing.T) {
 			{
 				Config: testPlatformHubGenericOidcAccountBasic(localName, name, description, audience),
 				Check: resource.ComposeTestCheckFunc(
-					testPlatformHubGenericOidcAccountExists(resourceName),
+					testPlatformHubGenericOidcAccountExists(resourceName, "space", "project"),
 					resource.TestCheckResourceAttr(resourceName, "name", name),
 					resource.TestCheckResourceAttr(resourceName, "description", description),
 					resource.TestCheckResourceAttr(resourceName, "audience", audience),
 				),
 			},
 			{
-				Config: testPlatformHubGenericOidcAccountBasic(localName, updatedName, updatedDescription, updatedAudience),
+				Config: fmt.Sprintf(`resource "octopusdeploy_platform_hub_generic_oidc_account" "%s" {
+					name                   = "%s"
+					description            = "%s"
+					execution_subject_keys = ["space", "environment", "project"]
+					audience               = "%s"
+				}`, localName, updatedName, updatedDescription, updatedAudience),
 				Check: resource.ComposeTestCheckFunc(
-					testPlatformHubGenericOidcAccountExists(resourceName),
+					testPlatformHubGenericOidcAccountExists(resourceName, "space", "environment", "project"),
 					resource.TestCheckResourceAttr(resourceName, "name", updatedName),
 					resource.TestCheckResourceAttr(resourceName, "description", updatedDescription),
+					resource.TestCheckResourceAttr(resourceName, "execution_subject_keys.#", "3"),
 					resource.TestCheckResourceAttr(resourceName, "audience", updatedAudience),
 				),
 			},
@@ -91,14 +100,13 @@ func TestAccPlatformHubGenericOidcAccountImport(t *testing.T) {
 			{
 				Config: testPlatformHubGenericOidcAccountBasic(localName, name, description, audience),
 				Check: resource.ComposeTestCheckFunc(
-					testPlatformHubGenericOidcAccountExists(resourceName),
+					testPlatformHubGenericOidcAccountExists(resourceName, "space", "project"),
 				),
 			},
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"execution_subject_keys"},
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
 			},
 		},
 	})
@@ -113,7 +121,7 @@ func testPlatformHubGenericOidcAccountBasic(localName string, name string, descr
 	}`, localName, name, description, audience)
 }
 
-func testPlatformHubGenericOidcAccountExists(resourceName string) resource.TestCheckFunc {
+func testPlatformHubGenericOidcAccountExists(resourceName string, expectedSubjectKeys ...string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[resourceName]
 		if !ok {
@@ -124,14 +132,24 @@ func testPlatformHubGenericOidcAccountExists(resourceName string) resource.TestC
 			return fmt.Errorf("No Platform Hub Generic OIDC Account ID is set")
 		}
 
-		client := octoClient
-		account, err := platformhubaccounts.GetByID(client, rs.Primary.ID)
+		account, err := getPlatformHubAccount[platformHubGenericOidcAccount](octoClient, rs.Primary.ID)
 		if err != nil {
 			return fmt.Errorf("error retrieving Platform Hub Generic OIDC Account: %s", err)
 		}
 
-		if account.GetID() != rs.Primary.ID {
+		if account.ID != rs.Primary.ID {
 			return fmt.Errorf("Platform Hub Generic OIDC Account not found")
+		}
+		if account.AccountType != schemas.PlatformHubGenericOidcAccountType {
+			return fmt.Errorf("Platform Hub Generic OIDC Account has account type %s", account.AccountType)
+		}
+		if len(account.ExecutionSubjectKeys) != len(expectedSubjectKeys) {
+			return fmt.Errorf("Platform Hub Generic OIDC Account has execution subject keys %v, expected %v", account.ExecutionSubjectKeys, expectedSubjectKeys)
+		}
+		for _, expected := range expectedSubjectKeys {
+			if !slices.Contains(account.ExecutionSubjectKeys, expected) {
+				return fmt.Errorf("Platform Hub Generic OIDC Account is missing execution subject key %s", expected)
+			}
 		}
 
 		return nil
@@ -144,8 +162,7 @@ func testPlatformHubGenericOidcAccountCheckDestroy(s *terraform.State) error {
 			continue
 		}
 
-		client := octoClient
-		account, err := platformhubaccounts.GetByID(client, rs.Primary.ID)
+		account, err := getPlatformHubAccount[platformHubGenericOidcAccount](octoClient, rs.Primary.ID)
 		if err == nil && account != nil {
 			return fmt.Errorf("Platform Hub Generic OIDC Account (%s) still exists", rs.Primary.ID)
 		}
