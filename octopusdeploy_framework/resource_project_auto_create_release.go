@@ -234,6 +234,10 @@ func (r *projectAutoCreateReleaseResource) Update(ctx context.Context, req resou
 	// Map any computed values back to state
 	r.mapProjectToData(ctx, updatedProject, &data)
 
+	// The ID is computed and the plan leaves it unknown on an update, so it must be set here
+	// as Create does, or Terraform rejects the result with "provider still indicated an unknown value".
+	data.ID = types.StringValue(fmt.Sprintf("%s-auto-create-release", projectID))
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, data)...)
 }
 
