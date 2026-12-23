@@ -83,7 +83,7 @@ resource "octopusdeploy_step_template" "example" {
   ]
 
   properties = {
-    "Octopus.Action.Script.ScriptBody" : "echo '1.#{Text.Plan}'"
+    "Octopus.Action.Script.ScriptBody" : "echo '1.#{Text.Plain}'"
     "Octopus.Action.Script.ScriptSource" : "Inline"
     "Octopus.Action.Script.Syntax" : "Bash"
   }
