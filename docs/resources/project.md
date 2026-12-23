@@ -123,7 +123,7 @@ resource "octopusdeploy_project" "example" {
 - `connectivity_policy` (Block List) (see [below for nested schema](#nestedblock--connectivity_policy))
 - `default_guided_failure_mode` (String)
 - `default_to_skip_if_already_installed` (Boolean)
-- `deployment_changes_template` (String)
+- `deployment_changes_template` (String) The template Octopus uses to render the deployment changes of a deployment. Set it to an empty string to clear it; leaving it out keeps the value Octopus holds. For a version controlled project it is stored in the repository, so a configured value is written to the default branch, and an omitted one is read from it.
 - `deprovisioning_runbook_id` (String) The ID of the runbook to run when deprovisioning an ephemeral environment for this project.
 - `description` (String) The description of this project.
 - `discrete_channel_release` (Boolean, Deprecated) Treats releases of different channels to the same environment as a separate deployment dimension
@@ -139,7 +139,7 @@ resource "octopusdeploy_project" "example" {
 - `project_tags` (Set of String) A list of project tags associated with this resource, as canonical names in the form `TagSetName/TagName`.
 - `provisioning_runbook_id` (String) The ID of the runbook to run when provisioning an ephemeral environment for this project.
 - `release_creation_strategy` (Block List, Deprecated) (see [below for nested schema](#nestedblock--release_creation_strategy))
-- `release_notes_template` (String)
+- `release_notes_template` (String) The template Octopus uses for the release notes of a new release. Set it to an empty string to clear it; leaving it out keeps the value Octopus holds. For a version controlled project it is stored in the repository, so a configured value is written to the default branch, and an omitted one is read from it.
 - `servicenow_extension_settings` (Block List) Provides extension settings for the ServiceNow integration for this project. (see [below for nested schema](#nestedblock--servicenow_extension_settings))
 - `slug` (String) A human-readable, unique identifier, used to identify a project.
 - `space_id` (String) The space ID associated with this project.

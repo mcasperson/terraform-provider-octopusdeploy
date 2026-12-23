@@ -2340,3 +2340,19 @@ Measured on `2027.1.1061` (issue #247). Octopus answers `DisplaySettings: {}`, `
   result after apply`.
 * An acceptance test must not end on an `ExpectError` step with an invalid configuration: the final destroy uses the last
   configuration, fails on it, and leaves the fixtures behind.
+
+## Project deployment settings: where they live, and what each endpoint does with an empty value
+
+Measured on `2027.1.1061` (issue #300).
+
+* A version controlled project keeps its templates, guided failure mode, skip flag, connectivity policy and versioning
+  strategy in the repository. The state describes one branch, so it says nothing about another: compare a plan with
+  what the target branch holds (`writeGitDeploymentSettings`), and plan omitted values as unknown when the location changes.
+* `PUT /projects/{id}` keeps a template that is null or left out and clears it on `""`; go-octopusdeploy's `omitempty`
+  drops `""`, hence `projectUpdateRequest`. For a version controlled project it refuses any template that is not null, even `""`.
+* `PUT /projects/{id}/{gitRef}/deploymentsettings` replaces the document. Send back what Octopus answered with the changes
+  applied, because the client does not model `ForcePackageDownload` or `FailTargetDiscovery`. Null clears a template; `""`
+  leaves an empty attribute in the user's repository.
+* Converting to a repository that already has OCL under the base path keeps the repository's values, not the project's.
+* Still open: selecting a protected branch that holds other values than the configured ones moves the default branch
+  before Octopus refuses the settings write.

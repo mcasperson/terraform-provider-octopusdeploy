@@ -8,22 +8,18 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deployments"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/services"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 )
 
 var _ resource.Resource = &projectResource{}
 var _ resource.ResourceWithImportState = &projectResource{}
+var _ resource.ResourceWithModifyPlan = &projectResource{}
 
 type projectResource struct {
 	*Config
@@ -90,9 +86,17 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	deploymentDiags := r.updateStateWithDeploymentSettings(createdProject, flattenedProject, &plan)
-	if deploymentDiags.HasError() {
-		return
+	// Converting to a repository that already holds this project's configuration
+	// keeps what the repository says, so the planned settings may still need writing.
+	if isGitProject(createdProject) {
+		err = r.writeGitDeploymentSettings(ctx, createdProject, plan)
+	}
+	if err == nil {
+		err = r.updateStateWithDeploymentSettings(createdProject, flattenedProject, &plan)
+	}
+	if err != nil {
+		// The project exists by now, so it is still recorded in the state below.
+		resp.Diagnostics.AddError("Error applying deployment settings to created project", err.Error())
 	}
 
 	diags = resp.State.Set(ctx, flattenedProject)
@@ -131,9 +135,14 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
-	diagFromUpdate := r.updateStateWithDeploymentSettings(project, flattenedProject, &state)
-	if diagFromUpdate.HasError() {
-		return
+	if err := r.updateStateWithDeploymentSettings(project, flattenedProject, &state); err != nil {
+		// Not an error, because that would also block the plan that repairs it,
+		// such as one that selects another default branch.
+		keepDeploymentSettings(flattenedProject, state)
+		resp.Diagnostics.AddWarning(
+			"Could not read the project's deployment settings",
+			fmt.Sprintf("The deployment settings of project %q were not refreshed, so the state keeps their last known values: %s", project.Name, err),
+		)
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, flattenedProject)...)
@@ -186,8 +195,9 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	// For CaC projects, the server rejects these deployment settings fields on the
 	// base project endpoint. Clear them here; they get updated separately via
 	// PUT /projects/{id}/{gitRef}/deploymentsettings after the project update.
-	isCaC := existingProject.IsVersionControlled ||
-		(existingProject.PersistenceSettings != nil && existingProject.PersistenceSettings.Type() == projects.PersistenceSettingsTypeVersionControlled)
+	// This includes a project that was converted to version control just above.
+	wasCaC := isGitProject(existingProject)
+	isCaC := wasCaC || isGitProject(updatedProject)
 	if isCaC {
 		updatedProject.DefaultGuidedFailureMode = "EnvironmentDefault"
 		updatedProject.DeploymentChangesTemplate = ""
@@ -199,7 +209,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	// A default-branch change is a pointer update on the Project document. Read
 	// the target's DeploymentSettings before updating the Project so a missing or
 	// invalid OCL configuration cannot partially persist the new pointer.
-	if isCaC {
+	if wasCaC {
 		currentBranch, err := gitDefaultBranch(existingProject.PersistenceSettings)
 		if err != nil {
 			resp.Diagnostics.AddError(
@@ -229,7 +239,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		}
 	}
 
-	updatedProject, err = projects.Update(r.Client, updatedProject)
+	updatedProject, err = r.updateProject(updatedProject, plan, isCaC)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating project", err.Error())
 		return
@@ -237,8 +247,8 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	preserveGitPassword(updatedProject.PersistenceSettings, persistenceSettings)
 
-	if isCaC && caCDeploymentSettingsChanged(plan, state) {
-		if err := r.updateDeploymentSettingsForCaC(ctx, updatedProject, plan); err != nil {
+	if isCaC {
+		if err := r.writeGitDeploymentSettings(ctx, updatedProject, plan); err != nil {
 			resp.Diagnostics.AddError("Error updating deployment settings for CaC project", err.Error())
 			return
 		}
@@ -256,8 +266,8 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	diagFromUpdate := r.updateStateWithDeploymentSettings(updatedProject, flattenedProject, &plan)
-	if diagFromUpdate.HasError() {
+	if err := r.updateStateWithDeploymentSettings(updatedProject, flattenedProject, &plan); err != nil {
+		resp.Diagnostics.AddError("Error reading updated project", err.Error())
 		return
 	}
 
@@ -361,71 +371,12 @@ func (*projectResource) ImportState(ctx context.Context, req resource.ImportStat
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-func (r *projectResource) updateStateWithDeploymentSettings(project *projects.Project, newState *projectResourceModel, originalState *projectResourceModel) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	var gitRef string
-	if project.IsVersionControlled {
-		if gitSettings, ok := project.PersistenceSettings.(projects.GitPersistenceSettings); ok {
-			gitRef = gitSettings.DefaultBranch()
-		}
-		if gitRef == "" {
-			gitRef = "main"
-		}
-	}
-
-	deploymentSettings, err := r.Client.Deployments.GetDeploymentSettings(project, gitRef)
+func (r *projectResource) updateStateWithDeploymentSettings(project *projects.Project, newState *projectResourceModel, originalState *projectResourceModel) error {
+	settings, err := r.readDeploymentSettings(project)
 	if err != nil {
-		return diag.FromErr(fmt.Errorf("error reading deployment settings: %w", err))
+		return err
 	}
 
-	// Update the state with the deployment settings
-	if deploymentSettings.ConnectivityPolicy != nil && !originalState.ConnectivityPolicy.IsNull() {
-		newState.ConnectivityPolicy = flattenConnectivityPolicy(deploymentSettings.ConnectivityPolicy)
-	}
-	newState.DefaultGuidedFailureMode = types.StringValue(string(deploymentSettings.DefaultGuidedFailureMode))
-	newState.DefaultToSkipIfAlreadyInstalled = types.BoolValue(deploymentSettings.DefaultToSkipIfAlreadyInstalled)
-	newState.DeploymentChangesTemplate = types.StringValue(deploymentSettings.DeploymentChangesTemplate)
-	newState.ReleaseNotesTemplate = types.StringValue(deploymentSettings.ReleaseNotesTemplate)
-	if deploymentSettings.VersioningStrategy != nil && !originalState.VersioningStrategy.IsNull() {
-		newState.VersioningStrategy = flattenVersioningStrategy(deploymentSettings.VersioningStrategy)
-	}
-
-	return diags
-}
-
-func (r *projectResource) updateDeploymentSettingsForCaC(ctx context.Context, project *projects.Project, plan projectResourceModel) error {
-	gitRef := ""
-	if gitSettings, ok := project.PersistenceSettings.(projects.GitPersistenceSettings); ok {
-		gitRef = gitSettings.DefaultBranch()
-	}
-	if gitRef == "" {
-		gitRef = "main"
-	}
-
-	existing, err := r.Client.Deployments.GetDeploymentSettings(project, gitRef)
-	if err != nil {
-		return fmt.Errorf("error reading deployment settings: %w", err)
-	}
-
-	existing.DefaultGuidedFailureMode = core.GuidedFailureMode(plan.DefaultGuidedFailureMode.ValueString())
-	existing.DefaultToSkipIfAlreadyInstalled = plan.DefaultToSkipIfAlreadyInstalled.ValueBool()
-	existing.DeploymentChangesTemplate = plan.DeploymentChangesTemplate.ValueString()
-	existing.ReleaseNotesTemplate = plan.ReleaseNotesTemplate.ValueString()
-
-	// Only overwrite complex blocks when present in the plan; when absent,
-	// preserve whatever the server already has.
-	if !plan.ConnectivityPolicy.IsNull() {
-		existing.ConnectivityPolicy = expandConnectivityPolicy(ctx, plan.ConnectivityPolicy)
-	}
-	if !plan.VersioningStrategy.IsNull() {
-		existing.VersioningStrategy = expandVersioningStrategy(ctx, plan.VersioningStrategy)
-	}
-
-	_, err = services.ApiUpdate(r.Client.Deployments.GetClient(), existing, new(deployments.DeploymentSettings), existing.Links["Self"])
-	if err != nil {
-		return fmt.Errorf("error updating deployment settings: %w", err)
-	}
-
+	applyDeploymentSettings(settings, newState, originalState)
 	return nil
 }
