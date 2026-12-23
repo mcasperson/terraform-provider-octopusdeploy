@@ -25,10 +25,10 @@ resource "octopusdeploy_ssh_known_host" "git_server" {
 
 # A host reached on a port other than 22 is written the way a known_hosts file
 # writes it, with the host bracketed and the port appended.
-resource "octopusdeploy_ssh_known_host" "github_over_https_port" {
-  host       = "[ssh.github.com]:443"
+resource "octopusdeploy_ssh_known_host" "git_server_custom_port" {
+  host       = "[git.example.com]:2222"
   key_type   = "ssh-ed25519"
-  public_key = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+  public_key = "AAAAC3NzaC1lZDI1NTE5AAAAIAupiup/wxseHvU4LiKXE0p2p1F5GPk5ZACDxHsIs891"
 }
 
 # An existing known_hosts file can be registered entry by entry rather than
@@ -61,4 +61,6 @@ resource "octopusdeploy_ssh_known_host" "inventory" {
 # A host key Octopus already holds - because an administrator added it, or
 # because a deployment scanned the host - is adopted rather than duplicated, and
 # changing any attribute replaces the known host, because Octopus has no modify
-# endpoint for it.
+# endpoint for it. Destroy deletes the known host even when it was adopted, so
+# do not declare a host key that Octopus ships with (such as github.com's), or
+# destroying this configuration removes that built-in entry.
