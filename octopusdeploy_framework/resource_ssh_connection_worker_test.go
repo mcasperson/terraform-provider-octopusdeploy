@@ -60,6 +60,11 @@ func TestAccOctopusDeploySSHConnectionWorker(t *testing.T) {
 				Config: testSSHConnectionWorkerUpdate(updateData, localName),
 				Check:  testAssertSSHConnectionWorkerUpdate(updateData, prefix),
 			},
+			{
+				ResourceName:      prefix,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }

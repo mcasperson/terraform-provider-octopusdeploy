@@ -165,6 +165,7 @@ func updateDataFromSSHConnectionWorker(ctx context.Context, data *schemas.SSHCon
 	data.Host = types.StringValue(endpoint.Host)
 	data.Port = types.Int64Value(int64(endpoint.Port))
 	data.Fingerprint = types.StringValue(endpoint.Fingerprint)
+	data.DotnetPlatform = types.StringValue(endpoint.DotNetCorePlatform)
 	if endpoint.ProxyID != "" {
 		data.ProxyID = types.StringValue(endpoint.ProxyID)
 	}

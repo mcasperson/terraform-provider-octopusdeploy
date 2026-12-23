@@ -109,7 +109,7 @@ resource "octopusdeploy_ssh_connection_worker" "optionals" {
 
 - `is_disabled` (Boolean) When disabled, worker will not be included in any deployments
 - `proxy_id` (String) Specify the connection type for the Tentacle: direct(when not set) or via a proxy server.
-- `space_id` (String) The space ID associated with this Listening tentacle worker.
+- `space_id` (String) The space ID associated with this SSH connection worker.
 
 ### Read-Only
 
