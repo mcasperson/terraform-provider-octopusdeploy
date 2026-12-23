@@ -145,3 +145,13 @@ Required:
 
 - `deployment_action` (String) The name of the deployment action that contains the package reference.
 - `package_reference` (String) The name of the package reference within the deployment action.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# The import ID is the ID of the project, not of the resource. The deployment process and
+# the automatic release creation settings are read from that project.
+terraform import [options] octopusdeploy_project_auto_create_release.<name> <project-id>
+```

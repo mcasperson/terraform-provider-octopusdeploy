@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_platform_hub_version_control_anonymous_settings Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Platform Hub version control settings with anonymous authentication in Octopus Deploy.
+  This resource manages Platform Hub version control settings with anonymous authentication in Octopus Deploy. Platform Hub has one set of version control settings per Octopus instance, and the API cannot return it to "not version controlled", so destroying this resource only removes it from Terraform state and leaves the settings on the server.
 ---
 
 # octopusdeploy_platform_hub_version_control_anonymous_settings (Resource)
 
-This resource manages Platform Hub version control settings with anonymous authentication in Octopus Deploy.
+This resource manages Platform Hub version control settings with anonymous authentication in Octopus Deploy. Platform Hub has one set of version control settings per Octopus instance, and the API cannot return it to "not version controlled", so destroying this resource only removes it from Terraform state and leaves the settings on the server.
 
 ## Example Usage
 
@@ -39,12 +39,18 @@ resource "octopusdeploy_platform_hub_version_control_anonymous_settings" "exampl
 
 ### Required
 
-- `base_path` (String) The base path within the repository.
-- `default_branch` (String) The default branch of the git repository.
-- `url` (String) The URL of the git repository.
+- `base_path` (String) The base path within the repository. Octopus stores this value verbatim, so surrounding whitespace, absolute paths and `..` segments are all accepted without any check.
+- `default_branch` (String) The default branch of the git repository. Octopus refuses a name that is not a valid git branch name, such as one containing a space (`'my branch' is not a valid branch name.`), and it refuses surrounding whitespace rather than trimming it. Names containing a slash, such as `feature/x`, are accepted.
+- `url` (String) The URL of the git repository. Octopus must be able to parse it as a URI (`Url must be a valid Uri.`), and it accepts the `git@host:path` SSH form and `http://` URLs as written. Octopus trims surrounding whitespace from the stored value without reporting an error, so a padded URL applies cleanly but then shows a permanent change in every later plan. Octopus does not contact the repository when these settings are saved, so an unreachable repository is accepted.
 
 ### Read-Only
 
 - `id` (String) The unique ID for this resource.
 
+## Import
 
+Import is supported using the following syntax:
+
+```shell
+terraform import [options] octopusdeploy_platform_hub_version_control_anonymous_settings.<name> platform-hub-version-control-settings
+```
