@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_token_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  
+  This resource manages token accounts in Octopus Deploy. Octopus never returns the token, so an imported account needs one apply to write the token back before its plan is empty.
 ---
 
 # octopusdeploy_token_account (Resource)
 
-
+This resource manages token accounts in Octopus Deploy. Octopus never returns the token, so an imported account needs one apply to write the token back before its plan is empty.
 
 ## Example Usage
 
@@ -37,8 +37,8 @@ resource "octopusdeploy_token_account" "example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
-- `token` (String, Sensitive) The token of this resource.
+- `name` (String) The name of this token account. Account names are unique within a space, and Octopus trims surrounding white space as it saves them, so a name written with leading or trailing spaces keeps showing a change in every plan.
+- `token` (String, Sensitive) The token of this token account. Octopus never returns it, and an empty value is refused while planning.
 
 ### Optional
 

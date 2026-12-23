@@ -15,6 +15,7 @@ func resourceTokenAccount() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceTokenAccountCreate,
 		DeleteContext: resourceTokenAccountDelete,
+		Description:   "This resource manages token accounts in Octopus Deploy. Octopus never returns the token, so an imported account needs one apply to write the token back before its plan is empty.",
 		Importer:      getImporter(),
 		ReadContext:   resourceTokenAccountRead,
 		Schema:        getTokenAccountSchema(),

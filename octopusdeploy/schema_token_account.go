@@ -44,7 +44,7 @@ func expandTokenAccount(d *schema.ResourceData) *accounts.TokenAccount {
 }
 
 func getTokenAccountSchema() map[string]*schema.Schema {
-	return map[string]*schema.Schema{
+	resourceSchema := map[string]*schema.Schema{
 		"description":                       getDescriptionSchema("token account"),
 		"environments":                      getEnvironmentsSchema(),
 		"id":                                getIDSchema(),
@@ -55,6 +55,11 @@ func getTokenAccountSchema() map[string]*schema.Schema {
 		"tenant_tags":                       getTenantTagsSchema(),
 		"token":                             getTokenSchema(true),
 	}
+
+	resourceSchema["name"].Description = "The name of this token account. Account names are unique within a space, and Octopus trims surrounding white space as it saves them, so a name written with leading or trailing spaces keeps showing a change in every plan."
+	resourceSchema["token"].Description = "The token of this token account. Octopus never returns it, and an empty value is refused while planning."
+
+	return resourceSchema
 }
 
 func setTokenAccount(ctx context.Context, d *schema.ResourceData, account *accounts.TokenAccount) error {
