@@ -14,6 +14,8 @@ Child Step Order explicitly controls the order of Child Steps within a Parent St
 
 The Parent Step will always be the first action in the group, followed by the child steps in the order declared in the `children` attribute.
 
+Destroying this resource only removes it from Terraform state. The child steps and their order are left as they are in Octopus.
+
 ## Example Usage
 
 ```terraform
@@ -33,33 +35,30 @@ provider "octopusdeploy" {
 }
 
 # Deployment Process with a Child Step and explicit Child Step Order
-resource "octopusdeploy_environment" "development" {
-  name = "Development"
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = "Default Lifecycle"
+  skip         = 0
+  take         = 1
 }
 
-resource "octopusdeploy_environment" "production" {
-  name = "Production"
+resource "octopusdeploy_project_group" "example" {
+  name = "Example child steps order process group"
 }
 
 resource "octopusdeploy_project" "example" {
-  project_group_id = "ProjectGroups-1"
-  lifecycle_id = "Lifecycles-1"
-  name = "Example"
-}
-
-resource "octopusdeploy_channel" "example" {
-  name       = "Example Channel"
-  project_id = octopusdeploy_project.example.id
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  name             = "Example child steps order project"
+  project_group_id = octopusdeploy_project_group.example.id
 }
 
 resource "octopusdeploy_process" "example" {
-  project_id  = octopusdeploy_project.example.id
+  project_id = octopusdeploy_project.example.id
 }
 
 resource "octopusdeploy_process_step" "example" {
-  process_id  = octopusdeploy_process.example.id
-  name = "Example Step"
-  type = "Octopus.Script"
+  process_id = octopusdeploy_process.example.id
+  name       = "Example Step"
+  type       = "Octopus.Script"
   properties = {
     "Octopus.Action.TargetRoles" = "role-1"
   }
@@ -69,28 +68,30 @@ resource "octopusdeploy_process_step" "example" {
 }
 
 resource "octopusdeploy_process_child_step" "child_one" {
-  process_id  = octopusdeploy_process.example.id
-  parent_id = octopusdeploy_process_step.example.id
-  name = "Child One"
-  type = "Octopus.Script"
+  process_id = octopusdeploy_process.example.id
+  parent_id  = octopusdeploy_process_step.example.id
+  name       = "Child One"
+  type       = "Octopus.Script"
   execution_properties = {
     "Octopus.Action.Script.ScriptBody" = "Write-Host 'Child 1...'"
   }
 }
 
 resource "octopusdeploy_process_child_step" "child_two" {
-  process_id  = octopusdeploy_process.example.id
-  parent_id = octopusdeploy_process_step.example.id
-  name = "Child Two"
-  type = "Octopus.Script"
+  process_id = octopusdeploy_process.example.id
+  parent_id  = octopusdeploy_process_step.example.id
+  name       = "Child Two"
+  type       = "Octopus.Script"
   execution_properties = {
-    "Octopus.Action.Script.ScriptBody" = "Write-Host 'Child 3...'"
+    "Octopus.Action.Script.ScriptBody" = "Write-Host 'Child 2...'"
   }
 }
 
+# The children run in the order listed here, after the parent step.
+# Reversing the list changes the order of execution.
 resource "octopusdeploy_process_child_steps_order" "example" {
   process_id = octopusdeploy_process.example.id
-  parent_id = octopusdeploy_process_step.example.id
+  parent_id  = octopusdeploy_process_step.example.id
   children = [
     octopusdeploy_process_child_step.child_one.id,
     octopusdeploy_process_child_step.child_two.id,
