@@ -151,7 +151,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_servicenow_integration_configuration` | | |
 | `octopusdeploy_signing_key_configuration` | | |
 | `octopusdeploy_smtp_configuration` | ✓ | Validated against the live `0.0.0-local` instance at `http://localhost:8081`: apply → empty re-plan → in-place update → empty re-plan → import → apply → empty re-plan → destroy, with the API confirming each step and the original empty SMTP configuration after destroy. Import required one apply to write back the write-only password. The existing self-contained example and generated page were retained. |
-| `octopusdeploy_space` | | |
+| `octopusdeploy_space` | ✓ | Validated against live Octopus 0.0.0-local on `http://localhost:8081`: replaced placeholder manager IDs with built-in `Users-1` and `teams-managers`, set `is_task_queue_stopped = true`, and passed apply → empty re-plan → in-place update → API-created import → empty plan → destroy. API read-back confirmed each step and 404s for `Spaces-177` and `Spaces-178`; regenerated `docs/resources/space.md`. |
 | `octopusdeploy_space_default_lifecycle_release_retention_policy` | | |
 | `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | |
 | `octopusdeploy_space_default_runbook_retention_policy` | | |

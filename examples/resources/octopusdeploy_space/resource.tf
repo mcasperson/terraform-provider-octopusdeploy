@@ -14,10 +14,12 @@ provider "octopusdeploy" {
 }
 
 resource "octopusdeploy_space" "example" {
-  description                 = "A space for the development team."
-  name                        = "Dev Team Space"
-  is_default                  = false
-  is_task_queue_stopped       = false
-  space_managers_team_members = ["Users-123", "Users-321"]
-  space_managers_teams        = ["teams-everyone"]
+  description           = "A space for the development team."
+  name                  = "Dev Team Space"
+  is_default            = false
+  is_task_queue_stopped = true
+
+  # Users-1 is the built-in administrator and teams-managers is a built-in system team.
+  space_managers_team_members = ["Users-1"]
+  space_managers_teams        = ["teams-managers"]
 }
