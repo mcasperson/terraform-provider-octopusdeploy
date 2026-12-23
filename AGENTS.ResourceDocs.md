@@ -178,7 +178,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_user` | | |
 | `octopusdeploy_user_api_key` | | |
 | `octopusdeploy_user_role` | | |
-| `octopusdeploy_username_password_account` | | |
+| `octopusdeploy_username_password_account` | ✓ | Validated against the live local Octopus instance (`0.0.0-local`, `http://localhost:8081`): the existing self-contained example applied as `Accounts-150`, re-planned empty, updated in place, re-planned empty, and destroyed with API 404. An API-created account (`Accounts-151`) imported successfully; the first plan only restored the write-only password and empty scope lists, then re-planned empty, and destroy returned API 404. No example changes were needed. |
 | `octopusdeploy_username_password_authentication_configuration` | | |
 | `octopusdeploy_variable` | | |
 | `octopusdeploy_web_portal_configuration` | | |
@@ -242,7 +242,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_lifecycles` | | |
 | `octopusdeploy_listening_tentacle_deployment_targets` | | |
 | `octopusdeploy_machine` | | |
-| `octopusdeploy_machine_configuration` | | |
+| `octopusdeploy_machine_configuration` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the standalone self-contained example passed fmt/validate, applied and re-planned empty, returning `id=machines` and `allow_sha1_certificates=true`, matching `GET /api/configuration/machines/values`. Destroy removed only the Terraform output/state; the API setting remained `true`. No example or generated-doc changes were needed. |
 | `octopusdeploy_machine_policies` | | |
 | `octopusdeploy_machine_proxies` | | |
 | `octopusdeploy_maintenance_configuration` | | |
