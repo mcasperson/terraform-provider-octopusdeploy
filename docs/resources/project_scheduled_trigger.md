@@ -27,74 +27,60 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = "Default Lifecycle"
+  skip         = 0
+  take         = 1
+}
+
+resource "octopusdeploy_project_group" "example" {
+  name = "Example scheduled trigger group"
+}
+
+resource "octopusdeploy_environment" "example" {
+  name = "Example scheduled trigger environment"
+}
+
+resource "octopusdeploy_project" "example" {
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  name             = "Example scheduled trigger project"
+  project_group_id = octopusdeploy_project_group.example.id
+}
+
+# Deploys a new release to the environment at 06:00 on weekdays, as set by the
+# cron expression.
+resource "octopusdeploy_project_scheduled_trigger" "cron_example" {
+  name        = "Cron example"
+  description = "Creates and deploys a new release on weekday mornings"
+  project_id  = octopusdeploy_project.example.id
+  space_id    = octopusdeploy_project.example.space_id
+
+  deploy_new_release_action {
+    destination_environment_id = octopusdeploy_environment.example.id
+  }
+
+  cron_expression_schedule {
+    cron_expression = "0 0 06 * * Mon-Fri"
+  }
+}
+
+# Runs once a day on the listed days. Octopus returns days_of_week from Sunday to
+# Saturday, so list the days in that order; any other order is planned as a
+# change on every plan.
 resource "octopusdeploy_project_scheduled_trigger" "once_daily_example" {
-  name        = "Once Daily example"
-  description = "This is a once daily schedule"
-  project_id  = "projects-123"
-  space_id    = "spaces-123"
+  name        = "Once daily example"
+  description = "Creates and deploys a new release once a day"
+  project_id  = octopusdeploy_project.example.id
+  space_id    = octopusdeploy_project.example.space_id
+  timezone    = "UTC"
+
   deploy_new_release_action {
-    destination_environment_id = "environments-123"
+    destination_environment_id = octopusdeploy_environment.example.id
   }
+
   once_daily_schedule {
-    start_time   = "2024-03-22T09:00:00"
-    days_of_week = ["Tuesday", "Wednesday", "Monday"]
-  }
-}
-
-resource "octopusdeploy_project_scheduled_trigger" "continuous_example" {
-  name        = "Continuous"
-  description = "This is a continuous daily schedule"
-  project_id  = "projects-123"
-  space_id    = "spaces-123"
-  deploy_new_release_action {
-    destination_environment_id = "environments-123"
-  }
-  continuous_daily_schedule {
-    interval      = "OnceHourly"
-    hour_interval = 3
-    run_after     = "2024-03-22T09:00:00"
-    run_until     = "2024-03-29T13:00:00"
-    days_of_week  = ["Monday", "Tuesday", "Friday"]
-  }
-}
-
-resource "octopusdeploy_project_scheduled_trigger" "deploy_latest_example" {
-  name       = "Deploy Latest"
-  project_id  = "projects-123"
-  space_id    = "spaces-123"
-  deploy_latest_release_action {
-    source_environment_id      = "environments-321"
-    destination_environment_id = "environments-123"
-    should_redeploy            = true
-  }
-  cron_expression_schedule {
-    cron_expression = "0 0 06 * * Mon-Fri"
-  }
-}
-
-resource "octopusdeploy_project_scheduled_trigger" "deploy_new_example" {
-  name       = "Deploy New"
-  project_id  = "projects-123"
-  space_id    = "spaces-123"
-  deploy_new_release_action {
-    destination_environment_id = "environments-123"
-  }
-  cron_expression_schedule {
-    cron_expression = "0 0 06 * * Mon-Fri"
-  }
-}
-
-resource "octopusdeploy_project_scheduled_trigger" "runbook_example" {
-  name        = "Runbook"
-  description = "This is a Cron schedule"
-  project_id  = "projects-123"
-  space_id    = "spaces-123"
-  run_runbook_action {
-    target_environment_ids = ["environments-123", "environments-321"]
-    runbook_id             = "runbooks-123"
-  }
-  cron_expression_schedule {
-    cron_expression = "0 0 06 * * Mon-Fri"
+    start_time   = "2026-01-01T09:00:00"
+    days_of_week = ["Monday", "Tuesday", "Wednesday"]
   }
 }
 ```
@@ -195,7 +181,7 @@ Optional:
 
 Required:
 
-- `days_of_week` (List of String) The days of the week to run the trigger.
+- `days_of_week` (List of String) The days of the week to run the trigger. Octopus returns them from Sunday to Saturday whatever order they were written in, so list them in that order: any other order is planned as a change on every plan.
 - `start_time` (String) The time of day to start the trigger.
 
 

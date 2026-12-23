@@ -467,10 +467,12 @@ func getOnceDailyScheduleSchema() map[string]*schema.Schema {
 			Type:        schema.TypeString,
 		},
 		"days_of_week": {
-			Required:    true,
-			Description: "The days of the week to run the trigger.",
-			Type:        schema.TypeList,
-			Elem:        &schema.Schema{Type: schema.TypeString},
+			Required: true,
+			Description: "The days of the week to run the trigger. Octopus returns them from Sunday to " +
+				"Saturday whatever order they were written in, so list them in that order: any other order " +
+				"is planned as a change on every plan.",
+			Type: schema.TypeList,
+			Elem: &schema.Schema{Type: schema.TypeString},
 		},
 	}
 }
