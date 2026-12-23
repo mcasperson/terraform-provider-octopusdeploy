@@ -140,7 +140,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_retention_default_configuration` | | |
 | `octopusdeploy_retention_schedule_configuration` | | |
 | `octopusdeploy_rollout_group` | | |
-| `octopusdeploy_runbook` | | |
+| `octopusdeploy_runbook` | ✓ | Validated against live Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied (4 resources) → empty re-plan → in-place description/retention update → empty re-plan → API-created `Runbooks-42` import → one converging apply → empty re-plan → destroy. API reads confirmed creation/update and 404s for `Runbooks-41`, `Runbooks-42`, `Projects-234`, `Environments-447` and `ProjectGroups-347` after destroy. No example or generated-doc changes were needed. Import initially omitted `retention_policy_with_strategy` from state, so one apply was needed before the empty plan. |
 | `octopusdeploy_runbook_snapshot` | | |
 | `octopusdeploy_s3_feed` | | |
 | `octopusdeploy_scoped_user_role` | | |
