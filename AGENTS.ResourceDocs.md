@@ -150,7 +150,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_service_account_oidc_identity` | | |
 | `octopusdeploy_servicenow_integration_configuration` | | |
 | `octopusdeploy_signing_key_configuration` | | |
-| `octopusdeploy_smtp_configuration` | | |
+| `octopusdeploy_smtp_configuration` | ✓ | Validated against the live `0.0.0-local` instance at `http://localhost:8081`: apply → empty re-plan → in-place update → empty re-plan → import → apply → empty re-plan → destroy, with the API confirming each step and the original empty SMTP configuration after destroy. Import required one apply to write back the write-only password. The existing self-contained example and generated page were retained. |
 | `octopusdeploy_space` | | |
 | `octopusdeploy_space_default_lifecycle_release_retention_policy` | | |
 | `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | |
