@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_platform_hub_version_control_username_password_settings Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Platform Hub version control settings with username and password authentication in Octopus Deploy.
+  This resource manages Platform Hub version control settings with username and password authentication in Octopus Deploy. Platform Hub has one set of version control settings per Octopus instance, so declare only one Platform Hub version control settings resource. Destroying this resource only removes it from Terraform state and leaves the settings on the server.
 ---
 
 # octopusdeploy_platform_hub_version_control_username_password_settings (Resource)
 
-This resource manages Platform Hub version control settings with username and password authentication in Octopus Deploy.
+This resource manages Platform Hub version control settings with username and password authentication in Octopus Deploy. Platform Hub has one set of version control settings per Octopus instance, so declare only one Platform Hub version control settings resource. Destroying this resource only removes it from Terraform state and leaves the settings on the server.
 
 ~> Credentials are stored in state as plaintext. [Read more about sensitive data in state.](https://www.terraform.io/language/state/sensitive-data)
 
@@ -45,7 +45,7 @@ resource "octopusdeploy_platform_hub_version_control_username_password_settings"
 
 - `base_path` (String) The base path within the repository.
 - `default_branch` (String) The default branch of the git repository.
-- `password` (String, Sensitive) The password for authentication.
+- `password` (String, Sensitive) The password for authentication. Octopus never returns it, so an imported resource needs one apply to write it back.
 - `url` (String) The URL of the git repository.
 - `username` (String, Sensitive) The username for authentication.
 
@@ -53,4 +53,10 @@ resource "octopusdeploy_platform_hub_version_control_username_password_settings"
 
 - `id` (String) The unique ID for this resource.
 
+## Import
 
+Import is supported using the following syntax:
+
+```shell
+terraform import [options] octopusdeploy_platform_hub_version_control_username_password_settings.<name> platform-hub-version-control-settings
+```

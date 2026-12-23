@@ -17,14 +17,14 @@ func (p PlatformHubVersionControlUsernamePasswordSettingsSchema) GetDatasourceSc
 
 func (p PlatformHubVersionControlUsernamePasswordSettingsSchema) GetResourceSchema() schema.Schema {
 	return schema.Schema{
-		Description: "This resource manages Platform Hub version control settings with username and password authentication in Octopus Deploy.",
+		Description: "This resource manages Platform Hub version control settings with username and password authentication in Octopus Deploy. Platform Hub has one set of version control settings per Octopus instance, so declare only one Platform Hub version control settings resource. Destroying this resource only removes it from Terraform state and leaves the settings on the server.",
 		Attributes: map[string]schema.Attribute{
 			"id":             GetIdResourceSchema(),
 			"url":            util.ResourceString().Required().Description("The URL of the git repository.").Build(),
 			"default_branch": util.ResourceString().Required().Description("The default branch of the git repository.").Build(),
 			"base_path":      util.ResourceString().Required().Description("The base path within the repository.").Build(),
 			"username":       util.ResourceString().Required().Sensitive().Description("The username for authentication.").Build(),
-			"password":       util.ResourceString().Required().Sensitive().Description("The password for authentication.").Build(),
+			"password":       util.ResourceString().Required().Sensitive().Description("The password for authentication. Octopus never returns it, so an imported resource needs one apply to write it back.").Build(),
 		},
 	}
 }
