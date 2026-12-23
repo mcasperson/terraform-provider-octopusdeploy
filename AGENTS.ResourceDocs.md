@@ -89,7 +89,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_machine_policy` | | |
 | `octopusdeploy_machine_proxy` | | |
 | `octopusdeploy_maintenance_configuration` | | |
-| `octopusdeploy_maven_feed` | | |
+| `octopusdeploy_maven_feed` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: fmt/validate, apply → empty re-plan → in-place update → empty re-plan → API-created `Feeds-1361` import (one apply restored the write-only password) → empty re-plan → destroy; API 404s confirmed both feeds. The existing self-contained example needed no changes; Maven accepted `download_attempts = 10`. |
 | `octopusdeploy_mcp_configuration` | | |
 | `octopusdeploy_npm_feed` | | |
 | `octopusdeploy_nuget_feed` | ✓ | Validated against live local Octopus on `http://localhost:8081`: the existing self-contained example passed fmt/validate; apply → empty re-plan → in-place update → empty re-plan → import `Feeds-1357` → one apply restored the write-only password → empty re-plan → destroy. API read-back confirmed creation and update, and `Feeds-1357` returned 404 after destroy. No example or generated-doc changes were needed. |
