@@ -32,7 +32,7 @@ provider "octopusdeploy" {
 # approvers and an enabled rule that has no scopes, so the example creates the
 # team, the project and the environment the rule names.
 data "octopusdeploy_lifecycles" "default" {
-  partial_name = ""
+  partial_name = "Default Lifecycle"
   skip         = 0
   take         = 1
 }
@@ -83,6 +83,7 @@ output "production_gate_id" {
 # Every rule whose name contains a word, regardless of case.
 data "octopusdeploy_approval_rules" "production" {
   partial_name = "production"
+  depends_on   = [octopusdeploy_approval_rule.production_gate]
 
   skip = 0
   take = 10

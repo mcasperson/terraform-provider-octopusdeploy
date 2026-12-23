@@ -190,7 +190,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | Data source | Verified | Notes |
 |---|---|---|
 | `octopusdeploy_accounts` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the self-contained token-account example applied → empty re-plan → destroyed; the data source returned `Accounts-116` and the API confirmed creation and deletion. Replaced the hard-coded IDs and regenerated `docs/data-sources/accounts.md`. |
-| `octopusdeploy_approval_rules` | | |
+| `octopusdeploy_approval_rules` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: apply → empty re-plan → in-place update → API-created import with an empty plan → destroy, with API read-back confirming creation, update and deletion. The example now selects `Default Lifecycle` by name and orders the partial-name read after rule creation. |
 | `octopusdeploy_archive_limit_configuration` | | |
 | `octopusdeploy_argocd_gateways` | | |
 | `octopusdeploy_audit_stream_configuration` | | |
