@@ -164,7 +164,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_step_template` | | |
 | `octopusdeploy_subscription` | | |
 | `octopusdeploy_tag` | | |
-| `octopusdeploy_tag_set` | | |
+| `octopusdeploy_tag_set` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied (3 resources) → empty re-plan → in-place description update → empty re-plan → import `TagSets-196` → empty plan → destroy. API read-back confirmed the tag set and both tags; `TagSets-196` returned 404 after destroy and only `TagSets-1 Default Target Tags` remained. No example or generated-doc changes were needed. |
 | `octopusdeploy_tag_set_sort_order` | | |
 | `octopusdeploy_team` | | |
 | `octopusdeploy_telemetry_configuration` | | |
