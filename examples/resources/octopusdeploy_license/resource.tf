@@ -13,6 +13,11 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+variable "license_text" {
+  type      = string
+  sensitive = true
+}
+
 resource "octopusdeploy_license" "example" {
-  license_text = file("${path.module}/octopus-license.xml")
+  license_text = var.license_text
 }

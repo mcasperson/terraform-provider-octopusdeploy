@@ -400,7 +400,7 @@ var ConfigurationSections = []ConfigurationSection{
 		Description:  "Manages the license of the Octopus Server. Octopus checks the license before accepting it, so an invalid or unsigned license is refused.",
 		ID:           "license",
 		Path:         "/api/licenses/licenses-current",
-		Example:      "  license_text = file(\"${path.module}/octopus-license.xml\")",
+		Example:      "  license_text = var.license_text",
 		Fields: []ConfigurationField{
 			{Name: "license_text", JSON: "LicenseText", Kind: ConfigurationString, Sensitive: true, Required: true, Description: "The license, as the XML document Octopus issued, including its signature."},
 			{Name: "serial_number", JSON: "SerialNumber", Kind: ConfigurationString, ReadOnly: true, Description: "The serial number of the license."},
