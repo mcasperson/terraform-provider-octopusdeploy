@@ -806,6 +806,12 @@ and `*time.Time` values to `schema.Set` fields typed string / int. The existing
 `octopusdeploy_project_scheduled_trigger` tests skip rather than hit them, so the
 defect was invisible.
 
+**Git trigger import read-back.** Validating the resource example found that `Read`
+populated the trigger identity and sources but not `description` or `channel_id`, so an
+import planned an update even though Octopus held both values. The read now copies the
+description and the `CreateReleaseAction.ChannelID`; `TestAccGitTriggerImport` verifies
+that an imported trigger matches its configuration.
+
 ## Built-in trigger: one Automatic Release Creation setting per project
 
 Notes from validating `octopusdeploy_built_in_trigger` against `2027.1.1061`. It is not a record of its

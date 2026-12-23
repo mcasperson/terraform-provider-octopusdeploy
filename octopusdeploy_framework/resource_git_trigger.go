@@ -107,9 +107,13 @@ func (r *gitTriggerResource) Read(ctx context.Context, req resource.ReadRequest,
 
 	data.ID = types.StringValue(gitTrigger.GetID())
 	data.Name = types.StringValue(gitTrigger.Name)
+	data.Description = types.StringValue(gitTrigger.Description)
 	data.ProjectId = types.StringValue(gitTrigger.ProjectID)
 	data.SpaceId = types.StringValue(gitTrigger.SpaceID)
 	data.IsDisabled = types.BoolValue(gitTrigger.IsDisabled)
+	if action, ok := gitTrigger.Action.(*actions.CreateReleaseAction); ok {
+		data.ChannelId = types.StringValue(action.ChannelID)
+	}
 	data.Sources = convertGitTriggerSourcesToList(gitTrigger.Filter.(*filters.GitTriggerFilter).Sources)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
