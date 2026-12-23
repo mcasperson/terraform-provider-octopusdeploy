@@ -114,7 +114,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_platform_hub_git_credential` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied → empty re-plan → in-place update → empty re-plan → destroy; an API-created `GitCredentials-45` imported with an empty plan after restoring the write-only password. API 404s confirmed both validation credentials were removed. All four Platform Hub Git credential acceptance tests passed; no example or generated-doc changes were needed. |
 | `octopusdeploy_platform_hub_github_connection` | | |
 | `octopusdeploy_platform_hub_ssh_key_git_credential` | ✓ | Self-contained example now uses an inline throwaway key and `git.example.com`; validated on live Octopus 0.0.0-local with apply, empty re-plan, in-place update, import/private-key write-back, empty re-plan and destroy. API cleanup confirmed and both focused acceptance tests passed; regenerated the resource page. |
-| `octopusdeploy_platform_hub_username_password_account` | | |
+| `octopusdeploy_platform_hub_username_password_account` | ✓ | Validated on live Octopus 0.0.0-local: the existing self-contained example passed fmt/validate; apply, empty re-plan, in-place description/username update, import (one apply restored the write-only password), empty re-plan and destroy all succeeded. API read-back confirmed creation/update and a 404 after deletion; no example or generated-doc changes were needed. |
 | `octopusdeploy_platform_hub_version_control_anonymous_settings` | | |
 | `octopusdeploy_platform_hub_version_control_github_settings` | | |
 | `octopusdeploy_platform_hub_version_control_library_settings` | | |
