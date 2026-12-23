@@ -45,23 +45,16 @@ resource "octopusdeploy_runbook_snapshot" "before_upgrade" {
 }
 
 # Snapshot names are unique within a project without regard to case, so a second
-# snapshot of the same name is refused rather than quietly renamed. Octopus also
-# trims the surrounding whitespace from a name.
+# snapshot of the same name is refused rather than quietly renamed. Octopus stores
+# a name trimmed of surrounding whitespace, so write it trimmed: a padded name
+# fails the apply with an inconsistent result.
 resource "octopusdeploy_runbook_snapshot" "monthly_drill" {
   name       = "Cache restart drill"
   project_id = octopusdeploy_project.billing.id
   runbook_id = octopusdeploy_runbook.restart_cache.id
 }
 
-# Publishing a snapshot - naming it as the one that runbook triggers and
-# 'published' runs use - is a property of the runbook, which carries
-# published_runbook_snapshot_id, so it is set there rather than here.
-resource "octopusdeploy_runbook" "scheduled_restart" {
-  name       = "Scheduled restart"
-  project_id = octopusdeploy_project.billing.id
-
-  # Uncomment to publish the snapshot. This cannot be written next to the
-  # snapshots above without forming a cycle, because those snapshots already
-  # name this runbook.
-  # published_runbook_snapshot_id = octopusdeploy_runbook_snapshot.before_upgrade.id
-}
+# Publishing a snapshot (making it the one that triggers and 'published' runs use)
+# is not available from this provider: published_runbook_snapshot_id is read-only
+# on octopusdeploy_runbook, so it cannot be set in configuration even though Octopus
+# accepts it on a runbook update.

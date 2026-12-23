@@ -101,7 +101,7 @@ func (r RunbookSnapshotSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"name": resourceSchema.StringAttribute{
-				Description: "The name of this " + RunbookSnapshotResourceDescription + ". Octopus trims the surrounding whitespace from it and requires it to be unique among the snapshots of a project without regard to case, so a name that differs only by case or padding is refused rather than renamed.",
+				Description: "The name of this " + RunbookSnapshotResourceDescription + ". Octopus trims the surrounding whitespace from it and requires it to be unique among the snapshots of a project without regard to case, so a name that differs only by case is refused rather than renamed. Because Octopus stores the trimmed name, write the name already trimmed: a name with surrounding whitespace is stored trimmed and the apply fails with an inconsistent result.",
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
