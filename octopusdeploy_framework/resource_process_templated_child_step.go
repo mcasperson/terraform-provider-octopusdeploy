@@ -498,6 +498,8 @@ func mapProcessTemplatedChildStepActionToState(ctx context.Context, process proc
 	state.SpaceID = types.StringValue(process.GetSpaceID())
 	state.ProcessID = types.StringValue(process.GetID())
 	state.ParentID = types.StringValue(parent.GetID())
+	state.Name = types.StringValue(action.Name)
+	state.Condition = types.StringValue(action.Condition)
 	state.Type = types.StringValue(action.ActionType)
 	state.Slug = types.StringValue(action.Slug)
 	state.IsRequired = types.BoolValue(action.IsRequired)
