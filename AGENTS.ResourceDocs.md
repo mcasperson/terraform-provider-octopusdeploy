@@ -165,7 +165,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_subscription` | | |
 | `octopusdeploy_tag` | | |
 | `octopusdeploy_tag_set` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied (3 resources) → empty re-plan → in-place description update → empty re-plan → import `TagSets-196` → empty plan → destroy. API read-back confirmed the tag set and both tags; `TagSets-196` returned 404 after destroy and only `TagSets-1 Default Target Tags` remained. No example or generated-doc changes were needed. |
-| `octopusdeploy_tag_set_sort_order` | | |
+| `octopusdeploy_tag_set_sort_order` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081` in temporary `Spaces-175`: the existing self-contained example passed fmt/validate, applied (3 resources) → empty re-plan → import `Spaces-175` → convergence apply → empty re-plan → in-place reorder → empty re-plan → destroy. API read-back confirmed the requested order and 404 for both tag sets and the space after cleanup. Import initially planned removal of the unmanaged default tag set because the whole current order is imported; applying converged before the empty re-plan. No example or generated-doc changes were needed. |
 | `octopusdeploy_team` | | |
 | `octopusdeploy_telemetry_configuration` | | |
 | `octopusdeploy_tenant` | | |
