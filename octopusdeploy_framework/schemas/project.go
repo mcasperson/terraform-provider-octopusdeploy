@@ -51,7 +51,7 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 			"deployment_process_id":                util.ResourceString().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
 			"variable_set_id":                      util.ResourceString().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
 			"project_tags": resourceSchema.SetAttribute{
-				Description: "A list of project tags associated with this resource.",
+				Description: "A list of project tags associated with this resource, as canonical names in the form `TagSetName/TagName`.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
