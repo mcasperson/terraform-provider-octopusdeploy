@@ -82,7 +82,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_ldap_authentication_configuration` | | |
 | `octopusdeploy_library_variable_set` | | |
 | `octopusdeploy_license` | | |
-| `octopusdeploy_lifecycle` | | |
+| `octopusdeploy_lifecycle` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example passed fmt/validate, applied (two environments and a lifecycle) → empty re-plan → in-place description/retention update → empty re-plan → import `Lifecycles-210` → empty re-plan → destroy. API reads confirmed creation and the update, and all three IDs (`Lifecycles-210`, `Environments-420`, `Environments-421`) returned 404 afterwards. No example or generated-doc changes were needed. `TestAccLifecycleComplex_usingNewRetention` and `TestAccDataSourceLifecycles` passed. |
 | `octopusdeploy_listening_tentacle_deployment_target` | | |
 | `octopusdeploy_listening_tentacle_worker` | | |
 | `octopusdeploy_machine_configuration` | | |
