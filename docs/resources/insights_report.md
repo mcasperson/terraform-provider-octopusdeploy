@@ -62,7 +62,7 @@ resource "octopusdeploy_insights_report" "delivery" {
 
 # A report can be narrowed to specific projects, project groups and channels.
 data "octopusdeploy_lifecycles" "default" {
-  partial_name = ""
+  partial_name = "Default Lifecycle"
   skip         = 0
   take         = 1
 }
