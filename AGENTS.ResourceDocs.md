@@ -52,7 +52,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_entra_id_authentication_configuration` | ✓ | Validated against the live local Octopus instance on `http://localhost:8081`: the existing self-contained resource example applied → empty re-plan → in-place `client_id`/`role_claim_type` update → empty re-plan → import with ID `authentication-aad` → one apply to write `client_secret` back (Octopus never returns it) → empty re-plan → destroy. The data source example returned the updated settings. Destroy leaves the settings; the original configuration snapshot was restored and matched after the run. `TestAccEntraIDAuthenticationConfiguration` passed. No example changes were needed. |
 | `octopusdeploy_environment` | ✓ | Validated against the live local Octopus instance: apply → empty re-plan → in-place description/sort-order update → empty re-plan → import → one converging apply → empty re-plan → destroy. API reads confirmed the environment, tag set and tag after each stage and confirmed all three were absent after destroy. Import initially planned changes for the two boolean default attributes, so one apply was needed before the empty plan. |
 | `octopusdeploy_environment_sort_order` | ✓ | Validated against the live local Octopus instance on `http://localhost:8081`: the existing self-contained example applied → empty re-plan → in-place reorder → empty re-plan → import by space ID → empty re-plan → destroy. API reads confirmed the requested environment order after each apply and confirmed all fixtures were absent afterwards; `TestAccEnvironmentSortOrder` passed. The temporary validation space was deleted. No example changes were needed. |
-| `octopusdeploy_event_retention_configuration` | | |
+| `octopusdeploy_event_retention_configuration` | ✓ | Validated against the live local Octopus instance on `http://localhost:8081`: the existing self-contained example applied → empty re-plan → in-place update (`365` → `120`) → empty re-plan → an API-created `180` imported with ID `eventretention` → empty re-plan → destroy. Destroy left the singleton settings in place as documented; the original `EventRetentionDays=90` was restored through the API. The companion data source returned `90`, and `TestAccEventRetentionConfiguration` passed. No example changes were needed. |
 | `octopusdeploy_external_feed_create_release_trigger` | | |
 | `octopusdeploy_feature_configuration` | | |
 | `octopusdeploy_feature_flag` | | |
@@ -215,7 +215,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_deprecations_configuration` | | |
 | `octopusdeploy_entra_id_authentication_configuration` | | |
 | `octopusdeploy_environments` | | |
-| `octopusdeploy_event_retention_configuration` | | |
+| `octopusdeploy_event_retention_configuration` | ✓ | Validated against the live local Octopus instance on `http://localhost:8081`: the existing self-contained data-source example returned `event_retention_days=90` and `id=eventretention` after the original setting was restored. No example changes were needed. |
 | `octopusdeploy_external_feed_create_release_triggers` | | |
 | `octopusdeploy_feature_configuration` | | |
 | `octopusdeploy_feature_flags` | | |
