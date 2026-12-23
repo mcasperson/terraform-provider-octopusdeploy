@@ -62,6 +62,7 @@ func flattenKubernetesAgentDeploymentTarget(deploymentTarget *machines.Deploymen
 	flattenedDeploymentTarget["uri"] = endpoint.TentacleEndpointConfiguration.URI.String()
 	flattenedDeploymentTarget["communication_mode"] = endpoint.TentacleEndpointConfiguration.CommunicationMode
 	flattenedDeploymentTarget["default_namespace"] = endpoint.DefaultNamespace
+	flattenedDeploymentTarget["upgrade_locked"] = endpoint.UpgradeLocked
 
 	if endpoint.KubernetesAgentDetails != nil {
 		flattenedDeploymentTarget["agent_version"] = endpoint.KubernetesAgentDetails.AgentVersion

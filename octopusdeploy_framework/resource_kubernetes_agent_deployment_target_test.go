@@ -17,7 +17,7 @@ func TestAccOctopusDeployKubernetesAgentDeploymentTargetBasic(t *testing.T) {
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	uri := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -36,6 +36,7 @@ func TestAccOctopusDeployKubernetesAgentDeploymentTargetBasic(t *testing.T) {
 					resource.TestCheckResourceAttr(prefix, "roles.#", "1"),
 					resource.TestCheckResourceAttr(prefix, "roles.0", "k8s-agent"),
 					resource.TestCheckResourceAttr(prefix, "communication_mode", "Polling"),
+					resource.TestCheckResourceAttr(prefix, "upgrade_locked", "true"),
 				),
 				Config: testAccKubernetesAgentDeploymentTargetBasic(localName, environmentLocalName, environmentName, name, uri, thumbprint),
 			},
@@ -94,7 +95,7 @@ func TestAccOctopusDeployKubernetesAgentDeploymentTargetWithTenants(t *testing.T
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	uri := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tenantLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -125,7 +126,7 @@ func TestAccOctopusDeployKubernetesAgentDeploymentTargetImport(t *testing.T) {
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	uri := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -170,6 +171,7 @@ func testAccKubernetesAgentDeploymentTargetBasic(localName, environmentLocalName
 		environments = [octopusdeploy_environment.%s.id]
 		roles        = ["k8s-agent"]
 		communication_mode = "Polling"
+		upgrade_locked = true
 		tenanted_deployment_participation = "Untenanted"
 		tenants = []
 		tenant_tags = []
