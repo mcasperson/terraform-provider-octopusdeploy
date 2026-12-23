@@ -209,5 +209,5 @@ Optional:
 Import is supported using the following syntax:
 
 ```shell
-terraform import [options] octopusdeploy_ssh_connection_deployment_target.<name> <account-id>
+terraform import [options] octopusdeploy_ssh_connection_deployment_target.<name> <machine-id>
 ```
