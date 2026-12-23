@@ -31,9 +31,6 @@ resource "octopusdeploy_offline_package_drop_deployment_target" "example" {
   roles                             = ["Development Team", "System Administrators"]
   tenanted_deployment_participation = "Untenanted"
 
-  # the X509 thumbprint of the Tentacle installed in offline mode; hex digits only
-  thumbprint = "00112233445566778899AABBCCDDEEFF00112233"
-
   working_directory = "/tmp/working"
 
   # write-only: Octopus Server uses this to encrypt sensitive variables in the
