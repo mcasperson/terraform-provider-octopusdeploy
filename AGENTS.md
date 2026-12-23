@@ -2323,3 +2323,20 @@ Measured on `2027.1.1061` (issue #319). `PUT /api/teams/{id}` replaces the membe
 * `UseStateForUnknown` is not a safe alternative for `users`: the Everyone team answers every user of the instance, so a
   user created in the same apply would end it in `Provider produced inconsistent result after apply`.
 * `expandStringSet` returns nil for a set holding a null element, because `ElementsAs` fails and the error is dropped.
+
+## Project templates: Octopus cannot tell an omitted value from an empty one
+
+Measured on `2027.1.1061` (issue #247). Octopus answers `DisplaySettings: {}`, `Label: ""`, `HelpText: null` and
+`DefaultValue: ""` whether a template leaves the value out or names it empty.
+
+* An Optional attribute that is not Computed must end the apply as the configuration writes it: null stays null, `""`
+  stays `""` and `{}` stays `{}`. Writing always-null or always-empty breaks one of the two shapes, so
+  `matchTemplatesToConfiguration` takes the shape from the plan, or from the state on a read. It matches templates by
+  name, not position, because removing or reordering `template` blocks moves the positions.
+* `ElementsAs` into a `map[string]string` fails on a null value and the expand drops that error, so one null in
+  `display_settings` sent an empty map to Octopus, losing even `Octopus.ControlType = "Sensitive"`.
+  `noNullMapValuesValidator` refuses it while planning.
+* Still broken: Octopus trims a template's `name` and `label`, so a padded value ends in `Provider produced inconsistent
+  result after apply`.
+* An acceptance test must not end on an `ExpectError` step with an invalid configuration: the final destroy uses the last
+  configuration, fails on it, and leaves the fixtures behind.

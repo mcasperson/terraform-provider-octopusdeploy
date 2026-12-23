@@ -305,6 +305,61 @@ func flattenTemplates(templates []actiontemplates.ActionTemplateParameter) types
 	return types.ListValueMust(types.ObjectType{AttrTypes: getTemplateAttrTypes()}, templateList)
 }
 
+// matchTemplatesToConfiguration writes each empty optional value of the templates read from
+// Octopus the way prior, the plan or the previous state, writes it. Octopus answers an omitted
+// value and an empty one identically, while Terraform rejects an apply that turns null into
+// "" or {} and the reverse. Templates are matched by name, which Octopus keeps unique within a
+// project. A template prior does not hold, as on import, has its empty values written as null.
+func matchTemplatesToConfiguration(ctx context.Context, templates types.List, prior types.List) (types.List, diag.Diagnostics) {
+	if templates.IsNull() || templates.IsUnknown() {
+		return templates, nil
+	}
+
+	var models, priorModels []templateModel
+	diags := templates.ElementsAs(ctx, &models, false)
+	if !prior.IsNull() && !prior.IsUnknown() {
+		diags.Append(prior.ElementsAs(ctx, &priorModels, false)...)
+	}
+	if diags.HasError() {
+		return templates, diags
+	}
+
+	priorByName := make(map[string]templateModel, len(priorModels))
+	for _, model := range priorModels {
+		priorByName[model.Name.ValueString()] = model
+	}
+
+	for i := range models {
+		model := &models[i]
+		// The zero value of every field is null.
+		configured := priorByName[model.Name.ValueString()]
+
+		model.Label = emptyStringAsConfigured(model.Label, configured.Label)
+		model.HelpText = emptyStringAsConfigured(model.HelpText, configured.HelpText)
+		model.DefaultValue = emptyStringAsConfigured(model.DefaultValue, configured.DefaultValue)
+
+		if len(model.DisplaySettings.Elements()) == 0 {
+			model.DisplaySettings = types.MapNull(types.StringType)
+			if !configured.DisplaySettings.IsNull() && !configured.DisplaySettings.IsUnknown() {
+				model.DisplaySettings = types.MapValueMust(types.StringType, map[string]attr.Value{})
+			}
+		}
+	}
+
+	matched, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: getTemplateAttrTypes()}, models)
+	diags.Append(d...)
+	return matched, diags
+}
+
+// emptyStringAsConfigured returns "" for a value Octopus holds nothing for when the
+// configuration names "", and the value as it was read otherwise.
+func emptyStringAsConfigured(value, configured types.String) types.String {
+	if value.ValueString() == "" && configured.Equal(types.StringValue("")) {
+		return configured
+	}
+	return value
+}
+
 func flattenAutoDeployReleaseOverrides(overrides []projects.AutoDeployReleaseOverride) types.List {
 	if len(overrides) == 0 {
 		return types.ListValueMust(types.ObjectType{AttrTypes: getAutoDeployReleaseOverrideAttrTypes()}, []attr.Value{})

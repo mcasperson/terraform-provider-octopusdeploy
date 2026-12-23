@@ -84,6 +84,12 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
+	flattenedProject.Template, diags = matchTemplatesToConfiguration(ctx, flattenedProject.Template, plan.Template)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	deploymentDiags := r.updateStateWithDeploymentSettings(createdProject, flattenedProject, &plan)
 	if deploymentDiags.HasError() {
 		return
@@ -114,6 +120,12 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	preserveGitPassword(project.PersistenceSettings, persistenceSettings)
 
 	flattenedProject, diags := flattenProject(ctx, project, &state)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	flattenedProject.Template, diags = matchTemplatesToConfiguration(ctx, flattenedProject.Template, state.Template)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -233,6 +245,12 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	flattenedProject, diags := flattenProject(ctx, updatedProject, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	flattenedProject.Template, diags = matchTemplatesToConfiguration(ctx, flattenedProject.Template, plan.Template)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
