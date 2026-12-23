@@ -33,8 +33,9 @@ resource "octopusdeploy_team" "example" {
 }
 
 # This role is scoped to one environment; omit the _ids attributes to apply the
-# role to every environment in the space. A space-scoped role has to name its
-# space, so it repeats the space the provider is configured with.
+# role to every environment in the space. Project viewer is a space-level role,
+# which Octopus refuses at the system level, so space_id must name the space the
+# provider is configured with.
 resource "octopusdeploy_scoped_user_role" "example" {
   environment_ids = [octopusdeploy_environment.example.id]
   space_id        = "Spaces-1"

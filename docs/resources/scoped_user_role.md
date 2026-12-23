@@ -55,8 +55,9 @@ resource "octopusdeploy_team" "example" {
 }
 
 # This role is scoped to one environment; omit the _ids attributes to apply the
-# role to every environment in the space. A space-scoped role has to name its
-# space, so it repeats the space the provider is configured with.
+# role to every environment in the space. Project viewer is a space-level role,
+# which Octopus refuses at the system level, so space_id must name the space the
+# provider is configured with.
 resource "octopusdeploy_scoped_user_role" "example" {
   environment_ids = [octopusdeploy_environment.example.id]
   space_id        = "Spaces-1"
@@ -84,3 +85,14 @@ resource "octopusdeploy_scoped_user_role" "example" {
 ### Read-Only
 
 - `id` (String) The unique ID for this resource.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# A scoped user role is imported by its own identifier. The team, user role,
+# space and scopes are read back from Octopus, so no configuration is needed
+# beyond the resource block.
+terraform import [options] octopusdeploy_scoped_user_role.<name> <scoped-user-role-id>
+```
