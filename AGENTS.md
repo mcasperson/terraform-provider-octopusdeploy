@@ -146,7 +146,7 @@ only publishes `docs/index.md` and the recognised subdirectories (`guides/`, `re
 `data-sources/`, ...), so this page is visible on GitHub but not on the registry.
 It is a Go template, so any literal `{{` in it must be escaped.
 
-# Testing against Octopus
+# Validating resources against a running Octopus Deploy instance
 
 You must test any changes against a running Octopus Deploy instance by:
 
