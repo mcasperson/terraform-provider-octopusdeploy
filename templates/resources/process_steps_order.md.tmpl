@@ -9,6 +9,9 @@ description: |-
 
 {{ .Description | trimspace }}
 
+### Remarks
+Destroying this resource only removes it from Terraform state. The steps and their order are left as they are in Octopus.
+
 ## Example Usage
 
 {{ tffile (printf "%s%s%s" "examples/resources/" .Name "/resource.tf") }}

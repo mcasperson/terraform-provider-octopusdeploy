@@ -9,6 +9,9 @@ description: |-
 
 This resource manages order of Steps of a Runbook or Deployment Process in Octopus Deploy.
 
+### Remarks
+Destroying this resource only removes it from Terraform state. The steps and their order are left as they are in Octopus.
+
 ## Example Usage
 
 ```terraform
