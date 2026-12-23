@@ -168,7 +168,7 @@ A name that appears in both tables is a separate resource and data source, each 
 | `octopusdeploy_tag_set_sort_order` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081` in temporary `Spaces-175`: the existing self-contained example passed fmt/validate, applied (3 resources) → empty re-plan → import `Spaces-175` → convergence apply → empty re-plan → in-place reorder → empty re-plan → destroy. API read-back confirmed the requested order and 404 for both tag sets and the space after cleanup. Import initially planned removal of the unmanaged default tag set because the whole current order is imported; applying converged before the empty re-plan. No example or generated-doc changes were needed. |
 | `octopusdeploy_team` | | |
 | `octopusdeploy_telemetry_configuration` | | |
-| `octopusdeploy_tenant` | | |
+| `octopusdeploy_tenant` | ✓ | Validated against live local Octopus 0.0.0-local on `http://localhost:8081`: the existing self-contained example applied → empty re-plan → in-place description update → empty re-plan → import `Tenants-126` and API-created `Tenants-127` → empty plans → destroy, with API read-back and 404 after cleanup. No example or generated-doc changes were needed. The fixed admin API key became invalid during validation, so an admin-session access token was used. |
 | `octopusdeploy_tenant_common_variable` | | |
 | `octopusdeploy_tenant_project` | | |
 | `octopusdeploy_tenant_project_variable` | | |
