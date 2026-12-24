@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_teams Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Provides information about existing users.
+  Provides information about existing teams.
 ---
 
 # octopusdeploy_teams (Data Source)
 
-Provides information about existing users.
+Provides information about existing teams.
 
 ## Example Usage
 
@@ -28,13 +28,15 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# An empty `partial_name` matches every team, so this lists what the space
-# holds, paged with `skip` and `take`. Teams that exist in every space - the
-# built-in Administrators and Guests teams - are included by `include_system`.
-# Narrow the result with `partial_name`, `ids` or `spaces`.
+# An empty `partial_name` matches every team, paged with `skip` and `take`.
+# `spaces` limits the result to teams that belong to the listed spaces, and
+# `include_system` adds the teams that belong to no space, such as Everyone,
+# Octopus Administrators and Octopus Managers. Without `spaces`, only the
+# system teams are returned. Narrow the result further with `partial_name` or `ids`.
 data "octopusdeploy_teams" "example" {
   include_system = true
   partial_name   = ""
+  spaces         = ["Spaces-1"]
   skip           = 0
   take           = 10
 }

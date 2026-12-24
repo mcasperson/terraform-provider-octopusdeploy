@@ -12,7 +12,7 @@ import (
 
 func dataSourceTeams() *schema.Resource {
 	return &schema.Resource{
-		Description: "Provides information about existing users.",
+		Description: "Provides information about existing teams.",
 		ReadContext: dataSourceTeamsRead,
 		Schema:      getTeamDataSchema(),
 	}
