@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_space_default_lifecycle_tentacle_retention_policy Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages a space's default retention policy for how files on tentacles are retained.
+  Provides information about a space's default retention policy for how files on tentacles are retained.
 ---
 
 # octopusdeploy_space_default_lifecycle_tentacle_retention_policy (Data Source)
 
-Manages a space's default retention policy for how files on tentacles are retained.
+Provides information about a space's default retention policy for how files on tentacles are retained.
 
 ## Example Usage
 
