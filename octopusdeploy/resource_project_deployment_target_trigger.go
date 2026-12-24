@@ -3,12 +3,14 @@ package octopusdeploy
 import (
 	"context"
 	"fmt"
-	"log"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/filters"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/triggers"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
@@ -18,158 +20,143 @@ func resourceProjectDeploymentTargetTrigger() *schema.Resource {
 		CreateContext: resourceProjectDeploymentTargetTriggerCreate,
 		DeleteContext: resourceProjectDeploymentTargetTriggerDelete,
 		Description: "Deploys a project automatically to a deployment target when an event about that target matches the filters. " +
-			"Import takes the trigger ID (for example `ProjectTriggers-123`), which the project's triggers list in Octopus returns.",
-		Importer:      getImporter(),
+			"Import takes the trigger ID (for example `ProjectTriggers-123`), which the project's triggers list in Octopus returns. " +
+			"For a trigger outside the provider's space, put the space ID in front of it (`Spaces-2:ProjectTriggers-123`).",
+		Importer:      &schema.ResourceImporter{StateContext: importProjectTrigger},
 		ReadContext:   resourceProjectDeploymentTargetTriggerRead,
 		Schema:        getProjectDeploymentTargetTriggerSchema(),
 		UpdateContext: resourceProjectDeploymentTargetTriggerUpdate,
 	}
 }
 
-func buildProjectDeploymentTargetTriggerResource(d *schema.ResourceData, client *client.Client) (*triggers.ProjectTrigger, error) {
-	name := d.Get("name").(string)
-	projectID := d.Get("project_id").(string)
-	shouldRedeploy := d.Get("should_redeploy").(bool)
-
-	action := actions.NewAutoDeployAction(shouldRedeploy)
-	filter := filters.NewDeploymentTargetFilter([]string{}, []string{}, []string{}, []string{})
-
-	if attr, ok := d.GetOk("event_groups"); ok {
-		eventGroups := getSliceFromTerraformTypeList(attr)
-
-		// need to validate here "ValidateFunc is not yet supported on lists or sets."
-		validValues := []string{
-			"Machine",
-			"MachineCritical",
-			"MachineAvailableForDeployment",
-			"MachineUnavailableForDeployment",
-			"MachineHealthChanged",
-		}
-
-		if invalidValue, ok := validateAllSliceItemsInSlice(eventGroups, validValues); !ok {
-			return nil, fmt.Errorf("invalid value for event_groups. %s not in %v", invalidValue, validValues)
-		}
-
-		filter.EventGroups = append(filter.EventGroups, eventGroups...)
-	}
-
-	if attr, ok := d.GetOk("event_categories"); ok {
-		eventCategories := getSliceFromTerraformTypeList(attr)
-
-		// need to validate here "ValidateFunc is not yet supported on lists or sets."
-		validValues := []string{
-			"MachineCleanupFailed",
-			"MachineAdded",
-			"MachineDeploymentRelatedPropertyWasUpdated",
-			"MachineDisabled",
-			"MachineEnabled",
-			"MachineHealthy",
-			"MachineUnavailable",
-			"MachineUnhealthy",
-			"MachineHasWarnings",
-		}
-
-		if invalidValue, ok := validateAllSliceItemsInSlice(eventCategories, validValues); !ok {
-			return nil, fmt.Errorf("invalid value for event_categories. %s not in %v", invalidValue, validValues)
-		}
-
-		filter.EventCategories = append(filter.EventCategories, eventCategories...)
-	}
-
-	if attr, ok := d.GetOk("roles"); ok {
-		filter.Roles = getSliceFromTerraformTypeList(attr)
-	}
-
-	if attr, ok := d.GetOk("environment_ids"); ok {
-		filter.Environments = getSliceFromTerraformTypeList(attr)
-	}
-
-	project, err := client.Projects.GetByID(projectID)
-	if err != nil {
-		return nil, err
-	}
-
-	deploymentTargetTrigger := triggers.NewProjectTrigger(name, "", false, project, action, filter)
-
-	return deploymentTargetTrigger, nil
+func expandDeploymentTargetTrigger(d *schema.ResourceData) (*actions.AutoDeployAction, *filters.DeploymentTargetFilter) {
+	return actions.NewAutoDeployAction(d.Get("should_redeploy").(bool)),
+		filters.NewDeploymentTargetFilter(
+			getSliceFromTerraformTypeList(d.Get("environment_ids")),
+			getSliceFromTerraformTypeList(d.Get("event_categories")),
+			getSliceFromTerraformTypeList(d.Get("event_groups")),
+			getSliceFromTerraformTypeList(d.Get("roles")),
+		)
 }
 
 func resourceProjectDeploymentTargetTriggerCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*client.Client)
 
-	projectTrigger, err := buildProjectDeploymentTargetTriggerResource(d, client)
+	project, err := projects.GetByID(client, d.Get("space_id").(string), d.Get("project_id").(string))
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	resource, err := client.ProjectTriggers.Add(projectTrigger)
+	action, filter := expandDeploymentTargetTrigger(d)
+	createdTrigger, err := triggers.Add(client, triggers.NewProjectTrigger(d.Get("name").(string), "", false, project, action, filter))
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	if isEmpty(resource.GetID()) {
-		log.Println("ID is nil")
-	} else {
-		d.SetId(resource.GetID())
-	}
-
-	return nil
+	d.SetId(createdTrigger.GetID())
+	return diag.FromErr(setProjectDeploymentTargetTrigger(d, createdTrigger))
 }
 
 func resourceProjectDeploymentTargetTriggerRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	id := d.Id()
-
 	client := m.(*client.Client)
-	resource, err := client.ProjectTriggers.GetByID(id)
+
+	projectTrigger, err := triggers.GetById(client, d.Get("space_id").(string), d.Id())
 	if err != nil {
-		return diag.FromErr(err)
-	}
-	if resource == nil {
-		d.SetId("")
-		return nil
+		return errors.ProcessApiError(ctx, d, err, "project deployment target trigger")
 	}
 
-	logResource("project_trigger", m)
-
-	action := resource.Action.(*actions.AutoDeployAction)
-	filter := resource.Filter.(*filters.DeploymentTargetFilter)
-
-	d.Set("environment_ids", filter.Environments)
-	d.Set("event_groups", filter.EventGroups)
-	d.Set("event_categories", filter.EventCategories)
-	d.Set("name", resource.Name)
-	d.Set("project_id", resource.ProjectID)
-	d.Set("roles", filter.Roles)
-	d.Set("should_redeploy", action.ShouldRedeploy)
-
-	return nil
+	return diag.FromErr(setProjectDeploymentTargetTrigger(d, projectTrigger))
 }
 
 func resourceProjectDeploymentTargetTriggerUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*client.Client)
-	projectTrigger, err := buildProjectDeploymentTargetTriggerResource(d, client)
+
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
+	// Start from what Octopus holds: a write that does not say that the trigger is
+	// disabled enables it, and this resource has no attribute for that.
+	projectTrigger, err := triggers.GetById(client, d.Get("space_id").(string), d.Id())
 	if err != nil {
 		return diag.FromErr(err)
 	}
-	projectTrigger.ID = d.Id() // set ID so Octopus API knows which project trigger to update
 
-	resource, err := client.ProjectTriggers.Update(projectTrigger)
+	projectTrigger.Name = d.Get("name").(string)
+	projectTrigger.Action, projectTrigger.Filter = expandDeploymentTargetTrigger(d)
+
+	updatedTrigger, err := triggers.Update(client, projectTrigger)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	d.SetId(resource.GetID())
-
-	return nil
+	d.Partial(false)
+	return diag.FromErr(setProjectDeploymentTargetTrigger(d, updatedTrigger))
 }
 
 func resourceProjectDeploymentTargetTriggerDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*client.Client)
-	err := client.ProjectTriggers.DeleteByID(d.Id())
-	if err != nil {
-		return diag.FromErr(err)
+
+	if err := triggers.DeleteById(client, d.Get("space_id").(string), d.Id()); err != nil {
+		// A trigger that is already gone, for example with its project, is deleted.
+		return errors.ProcessApiError(ctx, d, err, "project deployment target trigger")
 	}
 
 	d.SetId("")
 	return nil
+}
+
+// setProjectDeploymentTargetTrigger writes what Octopus answered to the state.
+// Every kind of trigger lives in one collection, so an imported ID can name a
+// trigger of another kind.
+func setProjectDeploymentTargetTrigger(d *schema.ResourceData, projectTrigger *triggers.ProjectTrigger) error {
+	filter, ok := projectTrigger.Filter.(*filters.DeploymentTargetFilter)
+	if !ok {
+		return fmt.Errorf("project trigger %s in space %s is not a deployment target trigger", projectTrigger.GetID(), projectTrigger.SpaceID)
+	}
+	action, ok := projectTrigger.Action.(*actions.AutoDeployAction)
+	if !ok {
+		return fmt.Errorf("the deployment target trigger %s in space %s does not deploy automatically, which this resource cannot manage", projectTrigger.GetID(), projectTrigger.SpaceID)
+	}
+
+	for key, value := range map[string]interface{}{
+		"name":             projectTrigger.Name,
+		"space_id":         projectTrigger.SpaceID,
+		"project_id":       projectTrigger.ProjectID,
+		"should_redeploy":  action.ShouldRedeploy,
+		"environment_ids":  keepOrderOfEqualSet(d.Get("environment_ids"), filter.Environments),
+		"event_categories": keepOrderOfEqualSet(d.Get("event_categories"), filter.EventCategories),
+		"event_groups":     keepOrderOfEqualSet(d.Get("event_groups"), filter.EventGroups),
+		"roles":            keepOrderOfEqualSet(d.Get("roles"), filter.Roles),
+	} {
+		if err := d.Set(key, value); err != nil {
+			return fmt.Errorf("error setting %s: %w", key, err)
+		}
+	}
+	return nil
+}
+
+// keepOrderOfEqualSet returns the current list when Octopus holds the same members.
+// Octopus keeps the filters of a trigger as sets that ignore case: it answers them
+// in an order of its own and without repeats, which a list shows as a change on
+// every plan.
+func keepOrderOfEqualSet(current interface{}, actual []string) []string {
+	members := func(values []string) map[string]bool {
+		set := make(map[string]bool, len(values))
+		for _, value := range values {
+			set[strings.ToLower(value)] = true
+		}
+		return set
+	}
+
+	configured := getSliceFromTerraformTypeList(current)
+	currentMembers, actualMembers := members(configured), members(actual)
+	if len(currentMembers) != len(actualMembers) {
+		return actual
+	}
+	for member := range actualMembers {
+		if !currentMembers[member] {
+			return actual
+		}
+	}
+	return configured
 }

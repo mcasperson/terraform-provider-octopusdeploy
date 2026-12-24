@@ -39,27 +39,6 @@ func flattenArray(values []string) []interface{} {
 	return s
 }
 
-// validateStringInSlice checks if a string is in the given slice
-func validateStringInSlice(str string, list []string) bool {
-	for _, v := range list {
-		if v == str {
-			return true
-		}
-	}
-
-	return false
-}
-
-func validateAllSliceItemsInSlice(givenSlice, validationSlice []string) (string, bool) {
-	for _, v := range givenSlice {
-		if !validateStringInSlice(v, validationSlice) {
-			return v, false
-		}
-	}
-
-	return "", true
-}
-
 func getSliceFromTerraformTypeList(list interface{}) []string {
 	if list == nil {
 		return nil

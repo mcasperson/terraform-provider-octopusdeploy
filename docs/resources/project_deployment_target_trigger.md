@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_project_deployment_target_trigger Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Deploys a project automatically to a deployment target when an event about that target matches the filters. Import takes the trigger ID (for example ProjectTriggers-123), which the project's triggers list in Octopus returns.
+  Deploys a project automatically to a deployment target when an event about that target matches the filters. Import takes the trigger ID (for example ProjectTriggers-123), which the project's triggers list in Octopus returns. For a trigger outside the provider's space, put the space ID in front of it (Spaces-2:ProjectTriggers-123).
 ---
 
 # octopusdeploy_project_deployment_target_trigger (Resource)
 
-Deploys a project automatically to a deployment target when an event about that target matches the filters. Import takes the trigger ID (for example `ProjectTriggers-123`), which the project's triggers list in Octopus returns.
+Deploys a project automatically to a deployment target when an event about that target matches the filters. Import takes the trigger ID (for example `ProjectTriggers-123`), which the project's triggers list in Octopus returns. For a trigger outside the provider's space, put the space ID in front of it (`Spaces-2:ProjectTriggers-123`).
 
 ## Example Usage
 
@@ -61,16 +61,17 @@ resource "octopusdeploy_project_deployment_target_trigger" "example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
-- `project_id` (String) The ID of the project to attach the trigger.
+- `name` (String) The name of the trigger. Octopus removes white space around it.
+- `project_id` (String) The ID of the project to attach the trigger. Changing it replaces the trigger, because Octopus can't move a trigger to another project.
 
 ### Optional
 
 - `environment_ids` (List of String) Apply environment id filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.
-- `event_categories` (List of String) Apply event category filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are MachineCleanupFailed, MachineAdded, MachineDeploymentRelatedPropertyWasUpdated, MachineDisabled, MachineEnabled, MachineHealthy, MachineUnavailable, MachineUnhealthy and MachineHasWarnings.
-- `event_groups` (List of String) Apply event group filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are Machine, MachineCritical, MachineAvailableForDeployment, MachineUnavailableForDeployment and MachineHealthChanged.
+- `event_categories` (List of String) Apply event category filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are MachineCleanupFailed, MachineAdded, MachineDeploymentRelatedPropertyWasUpdated, MachineDisabled, MachineEnabled, MachineHealthy, MachineUnavailable, MachineUnhealthy and MachineHasWarnings. A trigger needs at least one event group or event category.
+- `event_groups` (List of String) Apply event group filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to. Valid values are Machine, MachineCritical, MachineAvailableForDeployment, MachineUnavailableForDeployment and MachineHealthChanged. A trigger needs at least one event group or event category.
 - `roles` (List of String) Apply event role filters to restrict which deployment targets will actually cause the trigger to fire, and consequently, which deployment targets will be automatically deployed to.
 - `should_redeploy` (Boolean) Enable to re-deploy to the deployment targets even if they are already up-to-date with the current deployment.
+- `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing it replaces the trigger.
 
 ### Read-Only
 
@@ -83,5 +84,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-terraform import [options] octopusdeploy_project_deployment_target_trigger.<name> <project_deployment_target_trigger-id>
+# A trigger in the space the provider is configured for
+terraform import [options] octopusdeploy_project_deployment_target_trigger.<name> <trigger-id>
+
+# A trigger in another space
+terraform import [options] octopusdeploy_project_deployment_target_trigger.<name> <space-id>:<trigger-id>
 ```

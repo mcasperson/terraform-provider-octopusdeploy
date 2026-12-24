@@ -2407,11 +2407,16 @@ Measured on `2027.1.1061` (issue #160). Octopus holds one `DefaultValue` for eac
 Measured while fixing `octopusdeploy_external_feed_create_release_trigger` (issue #25).
 
 * `client.ProjectTriggers.GetByID` and `DeleteByID` use the provider's space. Pass `d.Get("space_id")` to `triggers.GetById` and
-  `triggers.DeleteById`; an empty value falls back to the provider's space. `octopusdeploy_project_deployment_target_trigger` still
-  has this problem (issue #262).
+  `triggers.DeleteById`; an empty value falls back to the provider's space.
 * `space_id` must be Optional, Computed and ForceNew. Without Computed, leaving it out is a change on every plan.
 * Octopus accepts IDs in any case and answers its own spelling. Give a ForceNew ID `suppressCaseDifference`, or a configuration that
   uses another case replaces the resource on every apply.
 * A nested block whose values are all empty arrives as `nil` in the list from `d.Get`, so check the type assertion.
 * When an update fails, SDK v2 writes the planned values to the state unless `d.Partial(true)` was called.
 * Octopus keeps a feed trigger's packages as a set and ignores the case of the package reference, so a repeated package disappears.
+* `octopusdeploy_project_deployment_target_trigger` (issue #262): Octopus keeps event groups and categories in a set ordered by enum
+  value, and roles and environment IDs in sets that ignore case. `keepOrderOfEqualSet` keeps the configured list while the members are
+  the same, which avoids turning a released list attribute into a set.
+* A trigger `PUT` without `IsDisabled: true` enables the trigger. A resource with no attribute for it must read the trigger first and
+  change only what it manages.
+* `importProjectTrigger` handles `<space-id>:<trigger-id>` for the SDK trigger resources.
