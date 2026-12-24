@@ -36,8 +36,10 @@ output "runbook_retention" {
 }
 
 # This is the policy applied to runbook runs in a runbook that names no retention
-# policy of its own. "Forever" means runs are kept whatever else happens, which
-# is what a space that has never had a policy set answers with.
+# policy of its own. A space that has never had a policy set answers Count, 100
+# Items, as this space does. "Forever" is only answered once a policy has been
+# set to it, and keeps runs whatever else happens. This output is true when a
+# count of runs is kept and older runs are retired.
 output "runbook_runs_are_retired_by_default" {
   value = data.octopusdeploy_space_default_runbook_retention_policy.example.strategy == "Count"
 }
