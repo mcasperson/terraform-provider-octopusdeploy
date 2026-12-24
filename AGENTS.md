@@ -2688,3 +2688,15 @@ Measured on `0.0.0-local` (issue #311). `resource_project_project_template.go` h
   pool parameter before it can be published, and a managed one also an `Environments` parameter, a lifecycle and a channel. Two writes to Platform
   Hub at the same time can fail with a 404. The acceptance tests skip when they could not put the Platform Hub settings back.
 * The default branch of a new version controlled project cannot be protected, with or without a template: the conversion has to commit to it.
+
+## Dependencies: scanners, and the container libraries of the tests
+
+Measured on 2026-12-24 (issue #281).
+
+* `github.com/docker/docker` has open advisories and gets no fixed version. Its client moved to `github.com/moby/moby/client`, which
+  `testcontainers-go` uses since v0.42.0. `internal/dependencies_test.go` fails when the old module comes back.
+* The `exclude` in `go.mod` is there because `OctopusTerraformTestFramework` v2.0.3 names the module without using it. Remove it when a release of the
+  framework no longer does. `go install <module>@<version>` refuses a module with an `exclude`; building from a checkout and the released binaries are not affected.
+* Only `golang.org/x/crypto`, `exp`, `net`, `sys` and `text` of the updated modules are in the provider binary. Compare `go version -m` of two builds to see what
+  an update changes for users.
+* Set `OCTOTESTIMAGEURL`, `OCTOTESTVERSION` and `OCTO_MSSQLTAG` to test the container path with other images. The real ones do not run on arm64.
