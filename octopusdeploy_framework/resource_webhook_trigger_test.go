@@ -65,6 +65,13 @@ func TestAccResourceWebhookTrigger(t *testing.T) {
 					resource.TestCheckResourceAttr(prefix, "require_api_key", "false"),
 				),
 			},
+			{
+				// Octopus never returns the secret, so it is the one attribute an import cannot read.
+				ResourceName:            prefix,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"secret"},
+			},
 		},
 	})
 }

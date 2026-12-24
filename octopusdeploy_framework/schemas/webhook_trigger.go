@@ -43,7 +43,7 @@ func (w WebhookTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 				Build(),
 			"is_disabled": GetOptionalBooleanResourceAttribute("Disables the trigger from being run when set.", false),
 			"secret": GetSensitiveResourceSchema(
-				"The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set.", false),
+				"The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set. Octopus never returns the secret, so an import cannot read it and the first apply after an import writes it back.", false),
 			"require_api_key": GetOptionalBooleanResourceAttribute(
 				"Authenticate using an Octopus API key, sent in the 'X-Octopus-ApiKey' header.", false),
 			"webhook_id": resourceSchema.StringAttribute{

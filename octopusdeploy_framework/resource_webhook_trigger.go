@@ -129,6 +129,7 @@ func (r *webhookTriggerResource) Create(ctx context.Context, req resource.Create
 
 	data.ID = types.StringValue(createdWebhookTrigger.GetID())
 	data.Name = types.StringValue(createdWebhookTrigger.Name)
+	data.Description = keepUntrimmedValue(data.Description, createdWebhookTrigger.Description)
 	data.ProjectId = types.StringValue(createdWebhookTrigger.ProjectID)
 	data.SpaceId = types.StringValue(createdWebhookTrigger.SpaceID)
 	data.IsDisabled = types.BoolValue(createdWebhookTrigger.IsDisabled)
@@ -174,6 +175,8 @@ func (r *webhookTriggerResource) Read(ctx context.Context, req resource.ReadRequ
 
 	data.ID = types.StringValue(webhookTrigger.GetID())
 	data.Name = types.StringValue(webhookTrigger.Name)
+	// Read the description too, or an import plans an update that sets it again.
+	data.Description = keepUntrimmedValue(data.Description, webhookTrigger.Description)
 	data.ProjectId = types.StringValue(webhookTrigger.ProjectID)
 	data.SpaceId = types.StringValue(webhookTrigger.SpaceID)
 	data.IsDisabled = types.BoolValue(webhookTrigger.IsDisabled)
