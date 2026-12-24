@@ -2653,3 +2653,15 @@ Measured on `0.0.0-local` (issue #265).
 * A nested list with `Required` attributes that is Optional and Computed is planned as removed when the configuration leaves it out. `ModifyPlan` of
   `octopusdeploy_insights_report` puts back what the state holds, except the tenants of a report that becomes untenanted.
 * A model field for an attribute that can be unknown must be a `types.List`. A Go slice ends in `Value Conversion Error`.
+
+## Script modules: a library variable set with two variables
+
+Measured on `0.0.0-local` (issue #341).
+
+* A script module is a library variable set with `ContentType: ScriptModule`. The script and its language are the variables
+  `Octopus.Script.Module[<name>]` and `Octopus.Script.Module.Language[<name>]`, so creating or renaming one takes two writes.
+* `scriptmodules.Add` and `Update` do not say which write failed, and `Update` skips a variable that is missing. The provider sends the requests
+  itself, and stores the script with `writeVariableSet`.
+* Library variable sets and script modules share a collection. Check `ContentType` when reading one by ID.
+* Octopus ignores case and surrounding white space when it compares names, across both kinds. It trims the name of the module but not the name
+  inside the brackets, so take that from the answer to the first write.

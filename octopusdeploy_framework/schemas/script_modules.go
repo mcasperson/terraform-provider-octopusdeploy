@@ -9,6 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -138,11 +140,18 @@ func (s ScriptModuleSchema) GetResourceSchema() resourceSchema.Schema {
 			"description": GetDescriptionResourceSchema("script module"),
 			"id":          GetIdResourceSchema(),
 			"name":        GetNameResourceSchema(true),
-			"space_id":    GetSpaceIdResourceSchema("Script Module"),
+			"space_id": resourceSchema.StringAttribute{
+				Description:   "The ID of the space that holds the script module. Defaults to the space the provider is configured for. Changing this replaces the script module.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
+			},
 			"variable_set_id": resourceSchema.StringAttribute{
-				Computed:    true,
-				Description: "The variable set ID for this script module.",
-				Optional:    true,
+				Computed:      true,
+				Description:   "The variable set ID for this script module. Octopus assigns it, so any other value is refused.",
+				Optional:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 		Blocks: map[string]resourceSchema.Block{
@@ -216,8 +225,6 @@ func MapToScriptModuleFromState(data *ScriptModuleResourceModel, scriptModule *v
 	data.SpaceID = types.StringValue(scriptModule.SpaceID)
 	data.VariableSetId = types.StringValue(scriptModule.VariableSetID)
 	data.ID = types.StringValue(scriptModule.ID)
-
-	flattenScript(scriptModule)
 
 	var script, _ = types.ListValue(ScriptObjectType(), flattenScript(scriptModule))
 	data.Script = script

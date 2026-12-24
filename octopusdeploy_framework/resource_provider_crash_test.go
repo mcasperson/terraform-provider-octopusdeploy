@@ -206,6 +206,8 @@ resource "octopusdeploy_project_group" "test" {
 			http.MethodGet, `/apikeys/`},
 		"feature flag that is on by default": {"octopusdeploy_feature_flag", "project_id = octopusdeploy_project.test.id\n  default_is_enabled = true\n  environments = [{\n    environment_id = octopusdeploy_environment.test.id\n    is_enabled = true\n    phases = []\n  }]",
 			projectSettingsConfig(name, "") + fmt.Sprintf("\nresource \"octopusdeploy_environment\" \"test\" {\n  name = %q\n}", name), http.MethodPut, `/feature-flags/`},
+		"script module": {"octopusdeploy_script_module", "script {\n    body   = \"echo\"\n    syntax = \"Bash\"\n  }", "",
+			http.MethodPut, `/variables/variableset-LibraryVariableSets-\d+$`},
 		"parent environment": {"octopusdeploy_parent_environment", "space_id = \"Spaces-1\"\n  automatic_deprovisioning_rule = {\n    days  = 3\n    hours = 0\n  }", "",
 			http.MethodGet, `/parentenvironments/`},
 		"cloned tenant": {"octopusdeploy_tenant", `cloned_from_tenant_id = octopusdeploy_tenant.source.id`,

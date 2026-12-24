@@ -50,8 +50,8 @@ resource "octopusdeploy_script_module" "example" {
 
 - `description` (String) The description of this script module.
 - `script` (Block List) The script associated with this script module. (see [below for nested schema](#nestedblock--script))
-- `space_id` (String) The space ID associated with this Script Module.
-- `variable_set_id` (String) The variable set ID for this script module.
+- `space_id` (String) The ID of the space that holds the script module. Defaults to the space the provider is configured for. Changing this replaces the script module.
+- `variable_set_id` (String) The variable set ID for this script module. Octopus assigns it, so any other value is refused.
 
 ### Read-Only
 
@@ -72,5 +72,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# A script module in the space the provider is configured for
 terraform import [options] octopusdeploy_script_module.<name> <script-module-id>
+
+# A script module in another space
+terraform import [options] octopusdeploy_script_module.<name> <space-id>:<script-module-id>
 ```
