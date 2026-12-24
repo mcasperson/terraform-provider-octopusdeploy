@@ -19,7 +19,7 @@ var _ EntitySchema = TenantProjectVariableSchema{}
 
 func (t TenantProjectVariableSchema) GetDatasourceSchema() datasourceSchema.Schema {
 	return datasourceSchema.Schema{
-		Description: "Provides information about existing tenants.",
+		Description: "Provides information about existing tenant projects.",
 		Attributes: map[string]datasourceSchema.Attribute{
 			"tenant_ids":      GetQueryIDsDatasourceSchema(),
 			"project_ids":     GetQueryIDsDatasourceSchema(),

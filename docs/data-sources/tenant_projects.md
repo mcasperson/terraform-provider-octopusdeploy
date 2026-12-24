@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_tenant_projects Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Provides information about existing tenants.
+  Provides information about existing tenant projects.
 ---
 
 # octopusdeploy_tenant_projects (Data Source)
 
-Provides information about existing tenants.
+Provides information about existing tenant projects.
 
 ## Example Usage
 
