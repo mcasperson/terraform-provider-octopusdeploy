@@ -329,7 +329,7 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 
 func (f FeatureFlagSchema) GetDatasourceSchema() datasourceSchema.Schema {
 	return datasourceSchema.Schema{
-		Description: util.GetDataSourceDescription(FeatureFlagResourceDescription + "s of a project. Every flag is returned with the phases, rules and conditions it currently holds, which the collection endpoint does not provide, so each flag on the returned page is read individually."),
+		Description: util.GetDataSourceDescription(FeatureFlagResourceDescription + "s of a project. Every flag is returned with the phases, rules and conditions it currently holds, which the collection endpoint does not provide, so each flag on the returned page is read individually"),
 		Attributes: map[string]datasourceSchema.Attribute{
 			"id":           GetIdDatasourceSchema(true),
 			"ids":          GetQueryIDsDatasourceSchema(),
