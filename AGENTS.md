@@ -1015,6 +1015,11 @@ controlled project; `environment_tags` must name a canonical tag that exists;
 `octopusdeploy_service_account_oidc_identity` needs `id`, without which the client calls
 `.../oidcidentities/v1` and the server answers `The Skip field is required.`
 
+Two snippet traps found on `octopusdeploy_user_api_keys`: Terraform's `<` only compares numbers, so an expiry
+compared as a string (`key.expires < "2027-06-01T00:00:00Z"`) passes the first apply and then fails every later
+plan once a key exists; use `timecmp(a, b) < 0`. And a snippet that declares no fixtures must declare them
+itself - `octopusdeploy_user.ci` referenced without a definition is not runnable.
+
 An `octopusdeploy_approval_rule` ID scope is validated against the project's lifecycles: Octopus
 rejects an environment that is not a deployment target of a lifecycle phase with
 `Invalid approval rule scope: EnvironmentId(s) Environments-… are not valid for project '…'`, an
