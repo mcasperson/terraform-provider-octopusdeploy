@@ -107,15 +107,21 @@ This warning can be ignored if the passphrase value is expected`,
 }
 
 func setSSHKeyAccount(ctx context.Context, d *schema.ResourceData, account *accounts.SSHKeyAccount) error {
-	d.Set("description", account.GetDescription())
+	if err := d.Set("description", account.GetDescription()); err != nil {
+		return err
+	}
 
 	if err := d.Set("environments", account.GetEnvironmentIDs()); err != nil {
 		return fmt.Errorf("error setting environments: %s", err)
 	}
 
-	d.Set("name", account.GetName())
-	d.Set("space_id", account.GetSpaceID())
-	d.Set("tenanted_deployment_participation", account.GetTenantedDeploymentMode())
+	if err := setAttributes(d, map[string]interface{}{
+		"name":                              account.GetName(),
+		"space_id":                          account.GetSpaceID(),
+		"tenanted_deployment_participation": account.GetTenantedDeploymentMode(),
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("tenants", account.GetTenantIDs()); err != nil {
 		return fmt.Errorf("error setting tenants: %s", err)
@@ -125,7 +131,9 @@ func setSSHKeyAccount(ctx context.Context, d *schema.ResourceData, account *acco
 		return fmt.Errorf("error setting tenant_tags: %s", err)
 	}
 
-	d.Set("username", account.Username)
+	if err := d.Set("username", account.Username); err != nil {
+		return err
+	}
 
 	return nil
 }

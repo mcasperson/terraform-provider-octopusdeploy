@@ -34,11 +34,12 @@ func resourceAwsEcsClusterDeploymentTargetCreate(ctx context.Context, d *schema.
 		return diag.FromErr(err)
 	}
 
+	// Set first, so a failure below cannot leave the created entity out of the state.
+	d.SetId(createdDeploymentTarget.GetID())
+
 	if err := setAwsEcsClusterDeploymentTarget(ctx, d, createdDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(createdDeploymentTarget.GetID())
 
 	log.Printf("[INFO] Amazon ECS cluster deployment target created (%s)", d.Id())
 	return nil

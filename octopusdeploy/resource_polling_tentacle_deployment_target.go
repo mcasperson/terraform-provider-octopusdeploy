@@ -34,11 +34,12 @@ func resourcePollingTentacleDeploymentTargetCreate(ctx context.Context, d *schem
 		return diag.FromErr(err)
 	}
 
+	// Set first, so a failure below cannot leave the created entity out of the state.
+	d.SetId(createdDeploymentTarget.GetID())
+
 	if err := setPollingTentacleDeploymentTarget(ctx, d, createdDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(createdDeploymentTarget.GetID())
 
 	log.Printf("[INFO] polling tentacle deployment target created (%s)", d.Id())
 	return nil

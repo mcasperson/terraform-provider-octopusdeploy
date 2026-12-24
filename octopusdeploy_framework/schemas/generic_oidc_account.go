@@ -30,6 +30,7 @@ func (a GenericOidcAccountSchema) GetResourceSchema() resourceSchema.Schema {
 			"environments": util.ResourceList(types.StringType).
 				Optional().
 				Computed().
+				Validators(noNullListElementsValidator{}).
 				Description("A list of environment IDs associated with this resource.").
 				Build(),
 			"id": GetIdResourceSchema(),
@@ -52,11 +53,13 @@ func (a GenericOidcAccountSchema) GetResourceSchema() resourceSchema.Schema {
 			"tenants": util.ResourceList(types.StringType).
 				Optional().
 				Computed().
+				Validators(noNullListElementsValidator{}).
 				Description("A list of tenant IDs associated with this resource.").
 				Build(),
 			"tenant_tags": util.ResourceList(types.StringType).
 				Optional().
 				Computed().
+				Validators(noNullListElementsValidator{}).
 				Description("A list of tenant tags associated with this resource.").
 				Build(),
 			"execution_subject_keys": util.ResourceList(types.StringType).

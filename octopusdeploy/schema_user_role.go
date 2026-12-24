@@ -151,9 +151,13 @@ func getUserRoleSchema() map[string]*schema.Schema {
 }
 
 func setUserRole(ctx context.Context, d *schema.ResourceData, userRole *userroles.UserRole) error {
-	d.Set("can_be_deleted", userRole.CanBeDeleted)
-	d.Set("description", userRole.Description)
-	d.Set("id", userRole.GetID())
+	if err := setAttributes(d, map[string]interface{}{
+		"can_be_deleted": userRole.CanBeDeleted,
+		"description":    userRole.Description,
+		"id":             userRole.GetID(),
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("granted_space_permissions", userRole.GrantedSpacePermissions); err != nil {
 		return fmt.Errorf("error setting granted_space_permissions: %s", err)
@@ -163,7 +167,9 @@ func setUserRole(ctx context.Context, d *schema.ResourceData, userRole *userrole
 		return fmt.Errorf("error setting granted_system_permissions: %s", err)
 	}
 
-	d.Set("name", userRole.Name)
+	if err := d.Set("name", userRole.Name); err != nil {
+		return err
+	}
 
 	if err := d.Set("space_permission_descriptions", userRole.SpacePermissionDescriptions); err != nil {
 		return fmt.Errorf("error setting space_permission_descriptions: %s", err)

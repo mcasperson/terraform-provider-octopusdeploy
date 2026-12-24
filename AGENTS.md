@@ -2523,3 +2523,21 @@ Measured on `0.0.0-local` (issue #286).
 * A version controlled project has no `VersioningStrategy` in the database, so `octopusdeploy_project_versioning_strategy` refuses it. The
   `versioning_strategy` of `octopusdeploy_project` writes to the repository.
 * A validator must skip unknown values. Terraform validates again during the apply, when they are known.
+
+## Values that never reach Octopus, or are removed by an update
+
+Measured on `0.0.0-local` (issue #277).
+
+* An Optional and Computed attribute without a default is unknown in every update plan when the configuration leaves it out. Octopus
+  replaces the whole document, so send back the value it holds: from the entity the update has read, or with `keepUnmanagedList` from the state.
+  `TestAccUpdateKeepsWhatTheConfigurationLeavesOut` covers eight resources; add a new one to its list.
+* Write SDK v2 state with `setAttributes`, or check the error of `d.Set`. A failed write is only logged, and panics when `TF_ACC` is set.
+  Call `d.SetId` before it in a create, so a failed write does not lose the entity.
+* `util.StringElements` reads a list or set of strings and survives a null element. Pair it with `noNullElementsValidator` or
+  `noNullListElementsValidator`, because Octopus cannot store the null.
+* Use `ignoreConfiguredValues` for an SDK attribute that Octopus reports and never reads. Removing it from the schema would break configurations.
+* `allow_deployments_to_no_targets` and `discrete_channel_release` of `octopusdeploy_project` are old names for other attributes.
+  `resource_project_deprecated_attributes.go` keeps both names equal. The first changes only its own value in the connectivity policy.
+* Octopus has no step package ID on a step template. `step_package_id` is kept for old configurations and does nothing.
+* Octopus accepts an empty slug and answers one of its own, so `GetSlugResourceSchema` refuses it while planning.
+* A tag assigned outside Terraform has no edge in the graph. Now that updates keep it, destroying its tag set fails until it is unassigned.

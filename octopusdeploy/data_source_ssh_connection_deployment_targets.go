@@ -48,7 +48,9 @@ func dataSourceSSHConnectionDeploymentTargetsRead(ctx context.Context, d *schema
 		flattenedSSHConnectionDeploymentTargets = append(flattenedSSHConnectionDeploymentTargets, flattenSSHConnectionDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("ssh_connection_deployment_targets", flattenedSSHConnectionDeploymentTargets)
+	if err := d.Set("ssh_connection_deployment_targets", flattenedSSHConnectionDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("SSHConnectionDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

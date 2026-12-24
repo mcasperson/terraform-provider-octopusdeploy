@@ -74,6 +74,7 @@ func (a AzureSubscriptionAccountSchema) GetResourceSchema() resourceSchema.Schem
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
+				Validators:  []validator.List{noNullListElementsValidator{}},
 			},
 			"management_endpoint": resourceSchema.StringAttribute{
 				Description: "The service management endpoint base URI of the isolated Azure cloud named by `azure_environment`. Nothing checks it as a URI - neither this provider nor Octopus, which stores `not a uri` without complaint and never contacts Azure when the account is saved, so a wrong endpoint only fails when a step uses the account. Octopus trims it as it maps the request, so a padded value never reaches an empty plan.",
@@ -115,12 +116,14 @@ func (a AzureSubscriptionAccountSchema) GetResourceSchema() resourceSchema.Schem
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
+				Validators:  []validator.List{noNullListElementsValidator{}},
 			},
 			"tenant_tags": resourceSchema.ListAttribute{
 				Description: "A list of tenant tags associated with this Azure subscription account, each written as the canonical name of a tag the space holds: `<tag set name>/<tag name>`. Anything else is refused (`'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for example 'Region/APAC').`) as is a tag the space does not have (`Unable to find matching tag from canonical tag name '…'`). The tag set of a tag the account uses cannot be deleted before the account (`A tag you have attempted to remove is in use in the following Accounts: …`).",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
+				Validators:  []validator.List{noNullListElementsValidator{}},
 			},
 		},
 	}

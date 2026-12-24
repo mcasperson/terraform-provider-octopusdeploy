@@ -96,11 +96,15 @@ func (r *usernamePasswordAccountResource) Read(ctx context.Context, req resource
 }
 
 func (r *usernamePasswordAccountResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan schemas.UsernamePasswordAccountResourceModel
+	var plan, state schemas.UsernamePasswordAccountResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	keepUnmanagedList(&plan.Environments, state.Environments)
+	keepUnmanagedList(&plan.Tenants, state.Tenants)
+	keepUnmanagedList(&plan.TenantTags, state.TenantTags)
 
 	account, err := expandUsernamePasswordAccount(ctx, plan)
 	if err != nil {
@@ -120,8 +124,8 @@ func (r *usernamePasswordAccountResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	state := flattenUsernamePasswordAccount(ctx, typedAccount, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	updated := flattenUsernamePasswordAccount(ctx, typedAccount, plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, updated)...)
 }
 
 func (r *usernamePasswordAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -214,8 +218,7 @@ func expandStringList(list types.List) []string {
 		return nil
 	}
 
-	var result []string
-	list.ElementsAs(context.Background(), &result, false)
+	result := util.StringElements(list)
 	if len(result) == 0 {
 		return nil
 	}
@@ -244,8 +247,7 @@ func expandStringSet(set types.Set) []string {
 		return nil
 	}
 
-	var result []string
-	set.ElementsAs(context.Background(), &result, false)
+	result := util.StringElements(set)
 	if len(result) == 0 {
 		return nil
 	}

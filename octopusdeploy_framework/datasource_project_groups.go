@@ -100,8 +100,9 @@ func (p *projectGroupsDataSource) Read(ctx context.Context, req datasource.ReadR
 
 	util.DatasourceResultCount(ctx, "project groups", len(newGroups))
 
-	g, _ := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: getNestedGroupAttributes()}, newGroups)
+	g, diags := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: getNestedGroupAttributes()}, newGroups)
 
+	resp.Diagnostics.Append(diags...)
 	data.ProjectGroups = g
 	data.ID = types.StringValue("ProjectGroups " + time.Now().UTC().String())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

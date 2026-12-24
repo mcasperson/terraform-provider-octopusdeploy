@@ -241,11 +241,18 @@ func GetSlugDatasourceSchema(resourceDescription string, isReadOnly bool) dataso
 	return s
 }
 
+// slugPattern is the rule Octopus applies. Octopus also takes an empty slug, but answers one
+// of its own for it, so an empty value can never match the state.
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
 func GetSlugResourceSchema(resourceDescription string) resourceSchema.Attribute {
 	return resourceSchema.StringAttribute{
 		Description: fmt.Sprintf("The unique slug of this %s", resourceDescription),
 		Optional:    true,
 		Computed:    true,
+		Validators: []validator.String{
+			stringvalidator.RegexMatches(slugPattern, "must contain only lowercase letters, numbers and single dashes between them; leave it out to have Octopus choose one"),
+		},
 	}
 }
 

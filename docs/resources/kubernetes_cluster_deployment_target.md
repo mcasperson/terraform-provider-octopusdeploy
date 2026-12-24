@@ -75,26 +75,26 @@ resource "octopusdeploy_kubernetes_cluster_deployment_target" "k8s-target" {
 - `default_worker_pool_id` (String)
 - `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
 - `gcp_account_authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--gcp_account_authentication))
-- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean)
 - `machine_policy_id` (String)
 - `namespace` (String)
-- `operating_system` (String)
+- `operating_system` (String, Deprecated)
 - `pod_authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--pod_authentication))
 - `proxy_id` (String)
 - `running_in_container` (Boolean)
-- `shell_name` (String)
-- `shell_version` (String)
+- `shell_name` (String, Deprecated)
+- `shell_version` (String, Deprecated)
 - `skip_tls_verification` (Boolean)
 - `space_id` (String) The space ID associated with this resource.
-- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String) A summary elaborating on the status of this resource.
+- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `tenant_tags` (List of String) A list of tenant tags associated with this resource.
 - `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
 - `tenants` (List of String) A list of tenant IDs associated with this resource.
-- `thumbprint` (String)
-- `uri` (String)
+- `thumbprint` (String, Deprecated)
+- `uri` (String, Deprecated)
 
 ### Read-Only
 

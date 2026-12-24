@@ -48,7 +48,9 @@ func dataSourceCloudRegionDeploymentTargetsRead(ctx context.Context, d *schema.R
 		flattenedCloudRegionDeploymentTargets = append(flattenedCloudRegionDeploymentTargets, flattenCloudRegionDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("cloud_region_deployment_targets", flattenedCloudRegionDeploymentTargets)
+	if err := d.Set("cloud_region_deployment_targets", flattenedCloudRegionDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("CloudRegionDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

@@ -40,10 +40,9 @@ data "octopusdeploy_lifecycles" "default" {
 
 # Template
 resource "octopusdeploy_step_template" "my_script" {
-  action_type     = "Octopus.Script"
-  name            = "Example templated child step template"
-  description     = "Template maintained by Terraform"
-  step_package_id = "Octopus.Script"
+  action_type = "Octopus.Script"
+  name        = "Example templated child step template"
+  description = "Template maintained by Terraform"
 
   # Package-less steps leave this empty; when a package is declared its
   # feed_id must name an existing feed.
@@ -70,9 +69,9 @@ resource "octopusdeploy_step_template" "my_script" {
   ]
 
   properties = {
-    "Octopus.Action.Script.ScriptBody"   : "echo '1.#{Parameter.One} ... 2.#{Parameter.Two} ...'"
+    "Octopus.Action.Script.ScriptBody" : "echo '1.#{Parameter.One} ... 2.#{Parameter.Two} ...'"
     "Octopus.Action.Script.ScriptSource" : "Inline"
-    "Octopus.Action.Script.Syntax"       : "Bash"
+    "Octopus.Action.Script.Syntax" : "Bash"
   }
 }
 

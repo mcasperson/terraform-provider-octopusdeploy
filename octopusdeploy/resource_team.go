@@ -43,11 +43,12 @@ func resourceTeamCreate(ctx context.Context, d *schema.ResourceData, m interface
 		return diag.FromErr(err)
 	}
 
+	// Set first, so a failure below cannot leave the created entity out of the state.
+	d.SetId(createdTeam.GetID())
+
 	if err := setTeam(ctx, d, createdTeam); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(createdTeam.GetID())
 
 	log.Printf("[INFO] team created (%s)", d.Id())
 	return resourceTeamRead(ctx, d, m)
@@ -81,7 +82,9 @@ func resourceTeamRead(ctx context.Context, d *schema.ResourceData, m interface{}
 		return diag.FromErr(err)
 	}
 	remoteUserRoles := flattenScopedUserRoles(userRoles.Items)
-	d.Set("user_role", remoteUserRoles)
+	if err := d.Set("user_role", remoteUserRoles); err != nil {
+		return diag.FromErr(err)
+	}
 
 	if err := setTeam(ctx, d, team); err != nil {
 		return diag.FromErr(err)

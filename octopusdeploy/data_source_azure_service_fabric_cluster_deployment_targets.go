@@ -48,7 +48,9 @@ func dataSourceAzureServiceFabricClusterDeploymentTargetsRead(ctx context.Contex
 		flattenedAzureServiceFabricClusterDeploymentTargets = append(flattenedAzureServiceFabricClusterDeploymentTargets, flattenAzureServiceFabricClusterDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("azure_service_fabric_cluster_deployment_targets", flattenedAzureServiceFabricClusterDeploymentTargets)
+	if err := d.Set("azure_service_fabric_cluster_deployment_targets", flattenedAzureServiceFabricClusterDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("AzureServiceFabricClusterDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

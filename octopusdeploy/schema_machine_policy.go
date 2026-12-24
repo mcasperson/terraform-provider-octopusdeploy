@@ -208,16 +208,20 @@ func getMachinePolicySchema() map[string]*schema.Schema {
 }
 
 func setMachinePolicy(ctx context.Context, d *schema.ResourceData, machinePolicy *machinepolicies.MachinePolicy) error {
-	d.Set("connection_connect_timeout", machinePolicy.ConnectionConnectTimeout)
-	d.Set("connection_retry_count_limit", machinePolicy.ConnectionRetryCountLimit)
-	d.Set("connection_retry_sleep_interval", machinePolicy.ConnectionRetrySleepInterval)
-	d.Set("connection_retry_time_limit", machinePolicy.ConnectionRetryTimeLimit)
-	d.Set("description", machinePolicy.Description)
-	d.Set("id", machinePolicy.GetID())
-	d.Set("is_default", machinePolicy.IsDefault)
-	d.Set("name", machinePolicy.Name)
-	d.Set("polling_request_queue_timeout", machinePolicy.PollingRequestQueueTimeout)
-	d.Set("space_id", machinePolicy.SpaceID)
+	if err := setAttributes(d, map[string]interface{}{
+		"connection_connect_timeout":      machinePolicy.ConnectionConnectTimeout,
+		"connection_retry_count_limit":    machinePolicy.ConnectionRetryCountLimit,
+		"connection_retry_sleep_interval": machinePolicy.ConnectionRetrySleepInterval,
+		"connection_retry_time_limit":     machinePolicy.ConnectionRetryTimeLimit,
+		"description":                     machinePolicy.Description,
+		"id":                              machinePolicy.GetID(),
+		"is_default":                      machinePolicy.IsDefault,
+		"name":                            machinePolicy.Name,
+		"polling_request_queue_timeout":   machinePolicy.PollingRequestQueueTimeout,
+		"space_id":                        machinePolicy.SpaceID,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("machine_cleanup_policy", flattenMachineCleanupPolicy(machinePolicy.MachineCleanupPolicy)); err != nil {
 		return fmt.Errorf("error setting machine_cleanup_policy: %s", err)

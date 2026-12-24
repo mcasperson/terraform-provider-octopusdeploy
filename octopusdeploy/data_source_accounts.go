@@ -44,7 +44,9 @@ func dataSourceAccountsRead(ctx context.Context, d *schema.ResourceData, m inter
 		flattenedAccounts = append(flattenedAccounts, flattenAccountResource(accountResource))
 	}
 
-	d.Set("accounts", flattenedAccounts)
+	if err := d.Set("accounts", flattenedAccounts); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("Accounts " + time.Now().UTC().String())
 
 	return nil

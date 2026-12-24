@@ -45,14 +45,17 @@ func (a PlatformHubAwsOpenIDConnectAccountSchema) GetResourceSchema() resourceSc
 				Build(),
 			"execution_subject_keys": util.ResourceSet(types.StringType).
 				Optional().
+				Validators(noNullElementsValidator{}).
 				Description("Keys to include in a deployment or runbook. Valid options are `space`, `environment`, `project`, `tenant`, `runbook`, `account`, `type`.").
 				Build(),
 			"health_subject_keys": util.ResourceSet(types.StringType).
 				Optional().
+				Validators(noNullElementsValidator{}).
 				Description("Keys to include in a health check. Valid options are `space`, `account`, `target`, `type`.").
 				Build(),
 			"account_test_subject_keys": util.ResourceSet(types.StringType).
 				Optional().
+				Validators(noNullElementsValidator{}).
 				Description("Keys to include in an account test. Valid options are `space`, `account`, `type`.").
 				Build(),
 		},

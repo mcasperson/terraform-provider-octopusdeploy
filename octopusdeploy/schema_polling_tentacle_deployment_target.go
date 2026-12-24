@@ -73,6 +73,13 @@ func getPollingTentacleDeploymentTargetSchemaForResource() map[string]*schema.Sc
 func getPollingTentacleDeploymentTargetSchema(tentacleURLDiffSuppress schema.SchemaDiffSuppressFunc) map[string]*schema.Schema {
 	pollingTentacleDeploymentTargetSchema := getDeploymentTargetSchema()
 
+	// Unlike the other targets that share the schema, a tentacle is identified by its thumbprint.
+	pollingTentacleDeploymentTargetSchema["thumbprint"] = &schema.Schema{
+		Computed: true,
+		Optional: true,
+		Type:     schema.TypeString,
+	}
+
 	pollingTentacleDeploymentTargetSchema["certificate_signature_algorithm"] = &schema.Schema{
 		Optional: true,
 		Type:     schema.TypeString,
@@ -102,13 +109,17 @@ func setPollingTentacleDeploymentTarget(ctx context.Context, d *schema.ResourceD
 		return err
 	}
 
-	d.Set("certificate_signature_algorithm", endpointResource.CertificateSignatureAlgorithm)
+	if err := d.Set("certificate_signature_algorithm", endpointResource.CertificateSignatureAlgorithm); err != nil {
+		return err
+	}
 
 	if err := d.Set("tentacle_version_details", flattenTentacleVersionDetails(endpointResource.TentacleVersionDetails)); err != nil {
 		return fmt.Errorf("error setting tentacle_version_details: %s", err)
 	}
 
-	d.Set("tentacle_url", urlString(endpointResource.URI))
+	if err := d.Set("tentacle_url", urlString(endpointResource.URI)); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

@@ -97,6 +97,19 @@ func (r *tagSetResource) Update(ctx context.Context, req resource.UpdateRequest,
 
 	tagSet := expandTagSet(ctx, plan)
 	tagSet.Tags = currentTagSet.Tags
+	// The update replaces the tag set, so send back what the configuration leaves to Octopus.
+	if plan.Description.IsUnknown() {
+		tagSet.Description = currentTagSet.Description
+	}
+	if plan.SortOrder.IsUnknown() {
+		tagSet.SortOrder = currentTagSet.SortOrder
+	}
+	if plan.Scopes.IsUnknown() {
+		tagSet.Scopes = currentTagSet.Scopes
+	}
+	if plan.Type.IsUnknown() {
+		tagSet.Type = currentTagSet.Type
+	}
 
 	updatedTagSet, err := tagsets.Update(r.Client, tagSet)
 	if err != nil {
@@ -152,8 +165,7 @@ func expandTagSet(ctx context.Context, model schemas.TagSetResourceModel) *tagse
 	}
 
 	if !model.Scopes.IsNull() && len(model.Scopes.Elements()) > 0 {
-		scopes := make([]string, 0, len(model.Scopes.Elements()))
-		model.Scopes.ElementsAs(ctx, &scopes, false)
+		scopes := util.StringElements(model.Scopes)
 		tagSet.Scopes = make([]tagsets.TagSetScope, 0, len(scopes))
 		for _, scope := range scopes {
 			tagSet.Scopes = append(tagSet.Scopes, tagsets.TagSetScope(scope))

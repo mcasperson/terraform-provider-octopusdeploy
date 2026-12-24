@@ -21,6 +21,7 @@ func dataSourceAzureCloudServiceDeploymentTargets() *schema.Resource {
 func dataSourceAzureCloudServiceDeploymentTargetsRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	query := machines.MachinesQuery{
 		CommunicationStyles: []string{"AzureCloudService"},
+		DeploymentID:        d.Get("deployment_id").(string),
 		EnvironmentIDs:      expandArray(d.Get("environments").([]interface{})),
 		HealthStatuses:      expandArray(d.Get("health_statuses").([]interface{})),
 		IDs:                 expandArray(d.Get("ids").([]interface{})),
@@ -47,7 +48,9 @@ func dataSourceAzureCloudServiceDeploymentTargetsRead(ctx context.Context, d *sc
 		flattenedAzureCloudServiceDeploymentTargets = append(flattenedAzureCloudServiceDeploymentTargets, flattenAzureCloudServiceDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("azure_cloud_service_deployment_targets", flattenedAzureCloudServiceDeploymentTargets)
+	if err := d.Set("azure_cloud_service_deployment_targets", flattenedAzureCloudServiceDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("AzureCloudServiceDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

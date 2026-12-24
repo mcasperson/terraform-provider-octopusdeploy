@@ -64,7 +64,7 @@ data "octopusdeploy_kubernetes_agent_workers" "example" {
 - `is_disabled` (Boolean) A filter to search by the disabled status of a resource.
 - `name` (String) A filter to search by name.
 - `partial_name` (String) A filter to search by the partial match of a name.
-- `roles` (List of String) A filter to search by a list of role IDs.
+- `roles` (List of String, Deprecated) A filter to search by a list of role IDs.
 - `shell_names` (List of String) A list of shell names to match in the query and/or search
 - `skip` (Number) A filter to specify the number of items to skip in the response.
 - `space_id` (String) The space ID associated with this resource.

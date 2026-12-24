@@ -467,6 +467,8 @@ func setDataSchema(schema *map[string]*schema.Schema) {
 		field.DefaultFunc = nil
 		field.AtLeastOneOf = nil
 		field.ConflictsWith = nil
+		field.Deprecated = ""
+		field.DiffSuppressFunc = nil
 		field.ExactlyOneOf = nil
 		field.MaxItems = 0
 		field.MinItems = 0

@@ -111,12 +111,16 @@ func setSSHConnectionDeploymentTarget(ctx context.Context, d *schema.ResourceDat
 		return err
 	}
 
-	d.Set("account_id", endpointResource.AccountID)
-	d.Set("dot_net_core_platform", endpointResource.DotNetCorePlatform)
-	d.Set("fingerprint", endpointResource.Fingerprint)
-	d.Set("host", endpointResource.Host)
-	d.Set("port", endpointResource.Port)
-	d.Set("proxy_id", endpointResource.ProxyID)
+	if err := setAttributes(d, map[string]interface{}{
+		"account_id":            endpointResource.AccountID,
+		"dot_net_core_platform": endpointResource.DotNetCorePlatform,
+		"fingerprint":           endpointResource.Fingerprint,
+		"host":                  endpointResource.Host,
+		"port":                  endpointResource.Port,
+		"proxy_id":              endpointResource.ProxyID,
+	}); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

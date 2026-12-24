@@ -48,7 +48,9 @@ func dataSourceOfflinePackageDropDeploymentTargetsRead(ctx context.Context, d *s
 		flattenedOfflinePackageDropDeploymentTargets = append(flattenedOfflinePackageDropDeploymentTargets, flattenOfflinePackageDropDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("offline_package_drop_deployment_targets", flattenedOfflinePackageDropDeploymentTargets)
+	if err := d.Set("offline_package_drop_deployment_targets", flattenedOfflinePackageDropDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("OfflinePackageDropDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

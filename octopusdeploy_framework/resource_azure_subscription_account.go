@@ -97,11 +97,15 @@ func (r *azureSubscriptionAccountResource) Read(ctx context.Context, req resourc
 }
 
 func (r *azureSubscriptionAccountResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan schemas.AzureSubscriptionAccountModel
+	var plan, state schemas.AzureSubscriptionAccountModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	keepUnmanagedList(&plan.Environments, state.Environments)
+	keepUnmanagedList(&plan.Tenants, state.Tenants)
+	keepUnmanagedList(&plan.TenantTags, state.TenantTags)
 
 	account, err := mapAzureSubscriptionAccountStateToResource(ctx, plan)
 	if err != nil {
@@ -121,8 +125,8 @@ func (r *azureSubscriptionAccountResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	state := mapAzureSubscriptionAccountResourceToState(ctx, typedAccount, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	updated := mapAzureSubscriptionAccountResourceToState(ctx, typedAccount, plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, updated)...)
 
 }
 

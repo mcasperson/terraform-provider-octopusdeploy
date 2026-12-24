@@ -111,10 +111,14 @@ func setAzureWebAppDeploymentTarget(ctx context.Context, d *schema.ResourceData,
 		return err
 	}
 
-	d.Set("account_id", endpointResource.AccountID)
-	d.Set("resource_group_name", endpointResource.ResourceGroupName)
-	d.Set("web_app_name", endpointResource.WebAppName)
-	d.Set("web_app_slot_name", endpointResource.WebAppSlotName)
+	if err := setAttributes(d, map[string]interface{}{
+		"account_id":          endpointResource.AccountID,
+		"resource_group_name": endpointResource.ResourceGroupName,
+		"web_app_name":        endpointResource.WebAppName,
+		"web_app_slot_name":   endpointResource.WebAppSlotName,
+	}); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

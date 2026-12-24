@@ -135,13 +135,17 @@ func setAzureCloudServiceDeploymentTarget(ctx context.Context, d *schema.Resourc
 		return err
 	}
 
-	d.Set("account_id", endpointResource.AccountID)
-	d.Set("cloud_service_name", endpointResource.CloudServiceName)
-	d.Set("default_worker_pool_id", endpointResource.DefaultWorkerPoolID)
-	d.Set("slot", endpointResource.Slot)
-	d.Set("storage_account_name", endpointResource.StorageAccountName)
-	d.Set("swap_if_possible", endpointResource.SwapIfPossible)
-	d.Set("use_current_instance_count", endpointResource.UseCurrentInstanceCount)
+	if err := setAttributes(d, map[string]interface{}{
+		"account_id":                 endpointResource.AccountID,
+		"cloud_service_name":         endpointResource.CloudServiceName,
+		"default_worker_pool_id":     endpointResource.DefaultWorkerPoolID,
+		"slot":                       endpointResource.Slot,
+		"storage_account_name":       endpointResource.StorageAccountName,
+		"swap_if_possible":           endpointResource.SwapIfPossible,
+		"use_current_instance_count": endpointResource.UseCurrentInstanceCount,
+	}); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

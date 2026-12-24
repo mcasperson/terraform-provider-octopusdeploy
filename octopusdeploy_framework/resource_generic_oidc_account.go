@@ -96,11 +96,15 @@ func (r *genericOidcAccountResource) Read(ctx context.Context, req resource.Read
 }
 
 func (r *genericOidcAccountResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan schemas.GenericOidcAccountResourceModel
+	var plan, state schemas.GenericOidcAccountResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	keepUnmanagedList(&plan.Environments, state.Environments)
+	keepUnmanagedList(&plan.Tenants, state.Tenants)
+	keepUnmanagedList(&plan.TenantTags, state.TenantTags)
 
 	account, err := expandGenericOidcAccountResource(ctx, plan)
 	if err != nil {
@@ -120,8 +124,8 @@ func (r *genericOidcAccountResource) Update(ctx context.Context, req resource.Up
 		return
 	}
 
-	state := flattenGenericOidcAccountResource(ctx, typedAccount, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	updated := flattenGenericOidcAccountResource(ctx, typedAccount, plan)
+	resp.Diagnostics.Append(resp.State.Set(ctx, updated)...)
 }
 
 func (r *genericOidcAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

@@ -43,7 +43,9 @@ func dataSourceCertificatesRead(ctx context.Context, d *schema.ResourceData, m i
 		flattenedCertificates = append(flattenedCertificates, flattenCertificate(certificate))
 	}
 
-	d.Set("certificates", flattenedCertificates)
+	if err := d.Set("certificates", flattenedCertificates); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("Certificates " + time.Now().UTC().String())
 
 	return nil

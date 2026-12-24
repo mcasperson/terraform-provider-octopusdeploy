@@ -78,3 +78,5 @@ data "octopusdeploy_machine" "example" {
 - `tenanteddeploymentparticipation` (String)
 - `tenantids` (List of String)
 - `tenanttags` (List of String)
+- `thumbprint` (String)
+- `uri` (String)

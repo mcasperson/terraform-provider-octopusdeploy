@@ -191,20 +191,17 @@ func expandPlatformHubAwsOIDCAccount(ctx context.Context, model *schemas.Platfor
 
 	// Convert sets to slices
 	if !model.ExecutionSubjectKeys.IsNull() {
-		var executionKeys []string
-		model.ExecutionSubjectKeys.ElementsAs(ctx, &executionKeys, false)
+		executionKeys := util.StringElements(model.ExecutionSubjectKeys)
 		account.DeploymentSubjectKeys = executionKeys
 	}
 
 	if !model.HealthSubjectKeys.IsNull() {
-		var healthKeys []string
-		model.HealthSubjectKeys.ElementsAs(ctx, &healthKeys, false)
+		healthKeys := util.StringElements(model.HealthSubjectKeys)
 		account.HealthCheckSubjectKeys = healthKeys
 	}
 
 	if !model.AccountTestSubjectKeys.IsNull() {
-		var accountTestKeys []string
-		model.AccountTestSubjectKeys.ElementsAs(ctx, &accountTestKeys, false)
+		accountTestKeys := util.StringElements(model.AccountTestSubjectKeys)
 		account.AccountTestSubjectKeys = accountTestKeys
 	}
 

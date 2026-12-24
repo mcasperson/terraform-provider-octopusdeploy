@@ -30,7 +30,9 @@ func resourcePollingSubscriptionIdDelete(ctx context.Context, d *schema.Resource
 func resourcePollingSubscriptionIdCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	var generatedSubscriptionId = internal.GenerateRandomCryptoString(20)
 	d.SetId(generatedSubscriptionId)
-	d.Set("polling_uri", "poll://"+generatedSubscriptionId+"/")
+	if err := d.Set("polling_uri", "poll://"+generatedSubscriptionId+"/"); err != nil {
+		return diag.FromErr(err)
+	}
 
 	return nil
 }

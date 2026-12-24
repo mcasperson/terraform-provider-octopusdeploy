@@ -70,7 +70,9 @@ func dataSourceChannelsRead(ctx context.Context, d *schema.ResourceData, m inter
 		flattenedChannels = append(flattenedChannels, flattenChannel(channel))
 	}
 
-	d.Set("channels", flattenedChannels)
+	if err := d.Set("channels", flattenedChannels); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("Channels " + time.Now().UTC().String())
 
 	return nil

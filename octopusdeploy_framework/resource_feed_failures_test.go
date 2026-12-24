@@ -92,10 +92,17 @@ func feedAction(resourceType string, action plancheck.ResourceActionType) resour
 // feedDocument reads and optionally rewrites the feed as Octopus stores it, without the client's feed types.
 func feedDocument(t *testing.T, id string, change func(map[string]any)) map[string]any {
 	t.Helper()
-	path := fmt.Sprintf("/api/%s/feeds/%s", "Spaces-1", id)
-	if spaceID := octoClient.GetSpaceID(); spaceID != "" {
-		path = fmt.Sprintf("/api/%s/feeds/%s", spaceID, id)
+	return octopusDocument(t, "feeds/"+id, change)
+}
+
+// octopusDocument reads and optionally rewrites a document in the client's space, given its path below the space.
+func octopusDocument(t *testing.T, documentPath string, change func(map[string]any)) map[string]any {
+	t.Helper()
+	spaceID := octoClient.GetSpaceID()
+	if spaceID == "" {
+		spaceID = "Spaces-1"
 	}
+	path := fmt.Sprintf("/api/%s/%s", spaceID, documentPath)
 	send := func(method string, body io.Reader) map[string]any {
 		request, err := http.NewRequest(method, path, body)
 		require.NoError(t, err)

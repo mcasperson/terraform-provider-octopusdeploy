@@ -34,11 +34,12 @@ func resourceUserRoleCreate(ctx context.Context, d *schema.ResourceData, m inter
 		return diag.FromErr(err)
 	}
 
+	// Set first, so a failure below cannot leave the created entity out of the state.
+	d.SetId(createdUserRole.GetID())
+
 	if err := setUserRole(ctx, d, createdUserRole); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(createdUserRole.GetID())
 
 	log.Printf("[INFO] user role created (%s)", d.Id())
 	return nil

@@ -38,7 +38,7 @@ func dataSourceDeploymentTargetsRead(ctx context.Context, d *schema.ResourceData
 	}
 
 	client := m.(*client.Client)
-	existingDeploymentTargets, err := client.Machines.Get(query)
+	existingDeploymentTargets, err := machines.Get(client, d.Get("space_id").(string), query)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -61,7 +61,9 @@ func dataSourceDeploymentTargetsRead(ctx context.Context, d *schema.ResourceData
 		// 	}
 	}
 
-	d.Set("deployment_targets", flattenedDeploymentTargets)
+	if err := d.Set("deployment_targets", flattenedDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	// d.Set("listening_tentacle_deployment_targets", flattenedListeningTentacleDeploymentTargets)
 	// d.Set("offline_package_drop_deployment_targets", flattenedOfflinePackageDropDeploymentTargets)
 	// d.Set("polling_tentacle_deployment_targets", flattenedPollingTentacleDeploymentTargets)

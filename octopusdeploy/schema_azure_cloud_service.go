@@ -8,6 +8,9 @@ func expandAzureCloudService(flattenedMap map[string]interface{}) *machines.Azur
 	endpoint.AccountID = flattenedMap["account_id"].(string)
 	endpoint.CloudServiceName = flattenedMap["cloud_service_name"].(string)
 	endpoint.DefaultWorkerPoolID = flattenedMap["default_worker_pool_id"].(string)
+	endpoint.Slot = flattenedMap["slot"].(string)
+	endpoint.StorageAccountName = flattenedMap["storage_account_name"].(string)
+	endpoint.SwapIfPossible = flattenedMap["swap_if_possible"].(bool)
 	endpoint.UseCurrentInstanceCount = flattenedMap["use_current_instance_count"].(bool)
 
 	return endpoint

@@ -72,7 +72,7 @@ func getListeningTentacleDeploymentTargetDataSchema() map[string]*schema.Schema 
 }
 
 func getListeningTentacleDeploymentTargetSchema() map[string]*schema.Schema {
-	return map[string]*schema.Schema{
+	listeningTentacleDeploymentTargetSchema := map[string]*schema.Schema{
 		"certificate_signature_algorithm": {
 			Computed: true,
 			Optional: true,
@@ -173,6 +173,8 @@ func getListeningTentacleDeploymentTargetSchema() map[string]*schema.Schema {
 			// ValidateDiagFunc: validation.ToDiagFunc(validation.IsURLWithHTTPorHTTPS),
 		},
 	}
+	ignoreConfiguredValues(listeningTentacleDeploymentTargetSchema, "health_status", "is_in_process", "operating_system", "shell_name", "shell_version", "status", "status_summary", "uri")
+	return listeningTentacleDeploymentTargetSchema
 }
 
 func setListeningTentacleDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
@@ -181,9 +183,13 @@ func setListeningTentacleDeploymentTarget(ctx context.Context, d *schema.Resourc
 		return err
 	}
 
-	d.Set("certificate_signature_algorithm", endpointResource.CertificateSignatureAlgorithm)
-	d.Set("proxy_id", endpointResource.ProxyID)
-	d.Set("tentacle_url", urlString(endpointResource.URI))
+	if err := setAttributes(d, map[string]interface{}{
+		"certificate_signature_algorithm": endpointResource.CertificateSignatureAlgorithm,
+		"proxy_id":                        endpointResource.ProxyID,
+		"tentacle_url":                    urlString(endpointResource.URI),
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("tentacle_version_details", flattenTentacleVersionDetails(endpointResource.TentacleVersionDetails)); err != nil {
 		return fmt.Errorf("error setting tentacle_version_details: %s", err)

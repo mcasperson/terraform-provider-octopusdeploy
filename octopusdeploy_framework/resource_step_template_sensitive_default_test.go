@@ -44,8 +44,6 @@ func TestAccOctopusStepTemplateSensitiveParameterWithVariableBinding(t *testing.
 				ResourceName:      prefix,
 				ImportState:       true,
 				ImportStateVerify: true,
-				// Octopus doesn't return the step package
-				ImportStateVerifyIgnore: []string{"step_package_id"},
 			},
 			{
 				Config: bindingConfig("prefix-#{Other.Variable | ToUpper}"),

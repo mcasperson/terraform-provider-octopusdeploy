@@ -69,7 +69,9 @@ func setCloudRegionDeploymentTarget(ctx context.Context, d *schema.ResourceData,
 		return err
 	}
 
-	d.Set("default_worker_pool_id", endpointResource.DefaultWorkerPoolID)
+	if err := d.Set("default_worker_pool_id", endpointResource.DefaultWorkerPoolID); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

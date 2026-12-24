@@ -48,7 +48,9 @@ func dataSourceAwsEcsClusterDeploymentTargetsRead(ctx context.Context, d *schema
 		flattenedAwsEcsClusterDeploymentTargets = append(flattenedAwsEcsClusterDeploymentTargets, flattenAwsEcsClusterDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("aws_ecs_cluster_deployment_targets", flattenedAwsEcsClusterDeploymentTargets)
+	if err := d.Set("aws_ecs_cluster_deployment_targets", flattenedAwsEcsClusterDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("AwsEcsClusterDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

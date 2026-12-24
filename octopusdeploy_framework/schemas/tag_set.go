@@ -50,7 +50,7 @@ func (t TagSetSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional().
 				Computed().
 				Description("The resource scopes this tag set applies to. Valid values are `\"Tenant\"`, `\"Environment\"`, `\"Project\"`, `\"Runbook\"`, `\"Target\"`.").
-				Validators(listvalidator.ValueStringsAre(stringvalidator.OneOf(tagSetScopes...))).
+				Validators(noNullListElementsValidator{}, listvalidator.ValueStringsAre(stringvalidator.OneOf(tagSetScopes...))).
 				Build(),
 			"sort_order": util.ResourceInt64().
 				Optional().

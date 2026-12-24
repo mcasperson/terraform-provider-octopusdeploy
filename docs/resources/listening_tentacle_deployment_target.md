@@ -66,23 +66,23 @@ resource "octopusdeploy_listening_tentacle_deployment_target" "example" {
 ### Optional
 
 - `certificate_signature_algorithm` (String)
-- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean) Represents the disabled status of this deployment target.
-- `is_in_process` (Boolean) Represents the in-process status of this deployment target.
+- `is_in_process` (Boolean, Deprecated) Represents the in-process status of this deployment target.
 - `machine_policy_id` (String) The machine policy ID that is associated with this deployment target.
-- `operating_system` (String) The operating system that is associated with this deployment target.
+- `operating_system` (String, Deprecated) The operating system that is associated with this deployment target.
 - `proxy_id` (String) The proxy ID that is associated with this deployment target.
-- `shell_name` (String) The shell name associated with this deployment target.
-- `shell_version` (String) The shell version associated with this deployment target.
+- `shell_name` (String, Deprecated) The shell name associated with this deployment target.
+- `shell_version` (String, Deprecated) The shell version associated with this deployment target.
 - `space_id` (String) The space ID associated with this resource.
-- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String) A summary elaborating on the status of this resource.
+- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `tenant_tags` (List of String) A list of tenant tags associated with this resource.
 - `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
 - `tenants` (List of String) A list of tenant IDs associated with this resource.
 - `tentacle_version_details` (Block List) (see [below for nested schema](#nestedblock--tentacle_version_details))
-- `uri` (String) The URI of this deployment target.
+- `uri` (String, Deprecated) The URI of this deployment target.
 
 ### Read-Only
 

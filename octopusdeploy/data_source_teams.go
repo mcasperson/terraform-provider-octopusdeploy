@@ -39,7 +39,9 @@ func dataSourceTeamsRead(ctx context.Context, d *schema.ResourceData, meta inter
 		flattenedTeams = append(flattenedTeams, flattenTeam(team))
 	}
 
-	d.Set("teams", flattenedTeams)
+	if err := d.Set("teams", flattenedTeams); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("Teams " + time.Now().UTC().String())
 
 	return nil

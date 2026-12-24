@@ -150,12 +150,16 @@ func getAmazonWebServicesOpenIDConnectAccountSchema() map[string]*schema.Schema 
 }
 
 func setAmazonWebServicesOpenIDConnectAccount(ctx context.Context, d *schema.ResourceData, account *accounts.AwsOIDCAccount) error {
-	d.Set("description", account.GetDescription())
-	d.Set("name", account.GetName())
-	d.Set("region", account.Region)
-	d.Set("space_id", account.GetSpaceID())
-	d.Set("tenanted_deployment_participation", account.GetTenantedDeploymentMode())
-	d.Set("role_arn", account.RoleArn)
+	if err := setAttributes(d, map[string]interface{}{
+		"description":                       account.GetDescription(),
+		"name":                              account.GetName(),
+		"region":                            account.Region,
+		"space_id":                          account.GetSpaceID(),
+		"tenanted_deployment_participation": account.GetTenantedDeploymentMode(),
+		"role_arn":                          account.RoleArn,
+	}); err != nil {
+		return err
+	}
 	// Octopus answers the session duration as text while the attribute is a number,
 	// so the string has to be converted before it is stored - handing it over as-is
 	// makes the SDK panic. It is only written when the configuration names a
@@ -163,7 +167,9 @@ func setAmazonWebServicesOpenIDConnectAccount(ctx context.Context, d *schema.Res
 	// default, which Terraform cannot then hold without planning it back.
 	if _, ok := d.GetOk("session_duration"); ok {
 		if duration, err := strconv.Atoi(account.SessionDuration); err == nil {
-			d.Set("session_duration", duration)
+			if err := d.Set("session_duration", duration); err != nil {
+				return err
+			}
 		}
 	}
 

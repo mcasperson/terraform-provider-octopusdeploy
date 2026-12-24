@@ -28,6 +28,7 @@ func (m ListeningTentacleWorkerSchema) GetResourceSchema() resourceSchema.Schema
 				Required:    true,
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
+					noNullElementsValidator{},
 				},
 			},
 		},

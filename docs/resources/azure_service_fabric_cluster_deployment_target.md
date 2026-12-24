@@ -111,23 +111,23 @@ resource "octopusdeploy_azure_service_fabric_cluster_deployment_target" "example
 - `certificate_store_name` (String) The named certificate store on the machine running the step, for example `My`. Octopus checks nothing - any value round-trips - and hands `My` to a step when this is empty.
 - `client_certificate_variable` (String) The name of the Octopus variable holding the client certificate used to connect, required when `security_mode` is `SecureClientCertificate` (`'Client Cert Variable' must not be empty.`). Nothing checks that the variable exists while the target is saved - it is resolved when a step runs. Octopus trims it as it saves it.
 - `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
-- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean)
 - `machine_policy_id` (String)
-- `operating_system` (String)
+- `operating_system` (String, Deprecated)
 - `security_mode` (String) How the target connects: `Unsecure`, `SecureClientCertificate` or `SecureAzureAD`; anything else is refused while the request is deserialized. Omitting it selects `Unsecure`. This decides which other attributes Octopus requires: a thumbprint for either secure mode, a client certificate variable for `SecureClientCertificate`, and the `UserCredential` type with a username and password for `SecureAzureAD`.
 - `server_certificate_thumbprint` (String) The thumbprint Octopus expects from the cluster, required whenever `security_mode` is not `Unsecure` (`'Server Cert Thumbprint' must not be empty.`). Nothing checks that it is hexadecimal or that it matches the cluster. Octopus trims it as it saves it.
-- `shell_name` (String)
-- `shell_version` (String)
+- `shell_name` (String, Deprecated)
+- `shell_version` (String, Deprecated)
 - `space_id` (String) The space ID associated with this resource.
-- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String) A summary elaborating on the status of this resource.
+- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `tenant_tags` (List of String) A list of tenant tags associated with this resource.
 - `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
 - `tenants` (List of String) A list of tenant IDs associated with this resource.
-- `thumbprint` (String)
-- `uri` (String)
+- `thumbprint` (String, Deprecated)
+- `uri` (String, Deprecated)
 
 ### Read-Only
 

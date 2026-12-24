@@ -117,12 +117,16 @@ func getChannelSchema() map[string]*schema.Schema {
 }
 
 func setChannel(ctx context.Context, d *schema.ResourceData, channel *channels.Channel) error {
-	d.Set("description", channel.Description)
-	d.Set("is_default", channel.IsDefault)
-	d.Set("lifecycle_id", channel.LifecycleID)
-	d.Set("name", channel.Name)
-	d.Set("project_id", channel.ProjectID)
-	d.Set("space_id", channel.SpaceID)
+	if err := setAttributes(d, map[string]interface{}{
+		"description":  channel.Description,
+		"is_default":   channel.IsDefault,
+		"lifecycle_id": channel.LifecycleID,
+		"name":         channel.Name,
+		"project_id":   channel.ProjectID,
+		"space_id":     channel.SpaceID,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("rule", flattenChannelRules(channel.Rules)); err != nil {
 		return fmt.Errorf("error setting rule: %s", err)

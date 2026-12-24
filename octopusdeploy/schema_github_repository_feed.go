@@ -89,12 +89,16 @@ func getGitHubRepositoryFeedSchema() map[string]*schema.Schema {
 }
 
 func setGitHubRepositoryFeed(ctx context.Context, d *schema.ResourceData, feed *feeds.GitHubRepositoryFeed) error {
-	d.Set("download_attempts", feed.DownloadAttempts)
-	d.Set("download_retry_backoff_seconds", feed.DownloadRetryBackoffSeconds)
-	d.Set("feed_uri", feed.FeedURI)
-	d.Set("name", feed.Name)
-	d.Set("space_id", feed.SpaceID)
-	d.Set("username", feed.Username)
+	if err := setAttributes(d, map[string]interface{}{
+		"download_attempts":              feed.DownloadAttempts,
+		"download_retry_backoff_seconds": feed.DownloadRetryBackoffSeconds,
+		"feed_uri":                       feed.FeedURI,
+		"name":                           feed.Name,
+		"space_id":                       feed.SpaceID,
+		"username":                       feed.Username,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("package_acquisition_location_options", feed.PackageAcquisitionLocationOptions); err != nil {
 		return fmt.Errorf("error setting package_acquisition_location_options: %s", err)

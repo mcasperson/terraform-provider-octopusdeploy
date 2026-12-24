@@ -137,7 +137,7 @@ func TestMapStepTemplateParametersToStateSingleLineText(t *testing.T) {
 		Name:                      types.StringValue("Basic Template"),
 		Description:               types.StringValue(""),
 		ActionType:                types.StringValue("Octopus.Script"),
-		StepPackageId:             types.StringNull(), // not set during mapping
+		StepPackageId:             types.StringValue("Octopus.Script"),
 		CommunityActionTemplateId: types.StringValue(""),
 		Version:                   types.Int32Value(0),
 		Packages:                  types.ListValueMust(schemas.StepTemplatePackageObjectType(), []attr.Value{}),
@@ -299,7 +299,7 @@ func TestMapStepTemplateParametersToStateSensitive(t *testing.T) {
 		Name:                      types.StringValue("Basic Template"),
 		Description:               types.StringValue(""),
 		ActionType:                types.StringValue("Octopus.Script"),
-		StepPackageId:             types.StringNull(), // not set during mapping
+		StepPackageId:             types.StringValue("Octopus.Script"),
 		CommunityActionTemplateId: types.StringValue(""),
 		Version:                   types.Int32Value(0),
 		Packages:                  types.ListValueMust(schemas.StepTemplatePackageObjectType(), []attr.Value{}),

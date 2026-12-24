@@ -37,12 +37,23 @@ func GetStringOrEmpty(tfAttr interface{}) string {
 }
 
 func ExpandStringList(list types.List) []string {
-	if list.IsNull() || list.IsUnknown() {
+	return StringElements(list)
+}
+
+// StringElements returns every element of a list or set of strings, and an empty string
+// for a null one. ElementsAs refuses the whole collection when a single element is null,
+// which loses all the others when its diagnostics are dropped.
+func StringElements(collection interface {
+	attr.Value
+	Elements() []attr.Value
+}) []string {
+	if collection.IsNull() || collection.IsUnknown() {
 		return nil
 	}
-	result := make([]string, 0, len(list.Elements()))
-	for _, elem := range list.Elements() {
-		if str, ok := elem.(types.String); ok {
+	elements := collection.Elements()
+	result := make([]string, 0, len(elements))
+	for _, element := range elements {
+		if str, ok := element.(types.String); ok {
 			result = append(result, str.ValueString())
 		}
 	}
@@ -225,8 +236,7 @@ func ExpandStringSet(set types.Set) []string {
 	if set.IsNull() || set.IsUnknown() {
 		return nil
 	}
-	var result []string
-	set.ElementsAs(context.Background(), &result, false)
+	result := StringElements(set)
 	if len(result) == 0 {
 		return nil
 	}

@@ -167,18 +167,22 @@ func getAzureOpenIdConnectAccountSchema() map[string]*schema.Schema {
 }
 
 func setAzureOpenIDConnectAccount(ctx context.Context, d *schema.ResourceData, account *accounts.AzureOIDCAccount) error {
-	d.Set("application_id", account.ApplicationID.String())
-	d.Set("authentication_endpoint", account.AuthenticationEndpoint)
-	d.Set("azure_environment", account.AzureEnvironment)
-	d.Set("description", account.GetDescription())
-	d.Set("id", account.GetID())
-	d.Set("name", account.GetName())
-	d.Set("resource_manager_endpoint", account.ResourceManagerEndpoint)
-	d.Set("space_id", account.GetSpaceID())
-	d.Set("subscription_id", account.SubscriptionID.String())
-	d.Set("tenanted_deployment_participation", account.GetTenantedDeploymentMode())
-	d.Set("tenant_id", account.TenantID.String())
-	d.Set("audience", account.Audience)
+	if err := setAttributes(d, map[string]interface{}{
+		"application_id":                    account.ApplicationID.String(),
+		"authentication_endpoint":           account.AuthenticationEndpoint,
+		"azure_environment":                 account.AzureEnvironment,
+		"description":                       account.GetDescription(),
+		"id":                                account.GetID(),
+		"name":                              account.GetName(),
+		"resource_manager_endpoint":         account.ResourceManagerEndpoint,
+		"space_id":                          account.GetSpaceID(),
+		"subscription_id":                   account.SubscriptionID.String(),
+		"tenanted_deployment_participation": account.GetTenantedDeploymentMode(),
+		"tenant_id":                         account.TenantID.String(),
+		"audience":                          account.Audience,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("environments", account.GetEnvironmentIDs()); err != nil {
 		return fmt.Errorf("error setting environments: %s", err)

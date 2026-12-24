@@ -10,6 +10,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/packages"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -30,7 +31,7 @@ func expandProject(ctx context.Context, model projectResourceModel) *projects.Pr
 	project.DefaultToSkipIfAlreadyInstalled = model.DefaultToSkipIfAlreadyInstalled.ValueBool()
 	project.DeploymentChangesTemplate = model.DeploymentChangesTemplate.ValueString()
 	project.DeploymentProcessID = model.DeploymentProcessID.ValueString()
-	project.IsDiscreteChannelRelease = model.IsDiscreteChannelRelease.ValueBool()
+	project.IsDiscreteChannelRelease = plannedDiscreteChannelRelease(model)
 	project.IsVersionControlled = model.IsVersionControlled.ValueBool()
 	project.TenantedDeploymentMode = core.TenantedDeploymentMode(model.TenantedDeploymentParticipation.ValueString())
 	project.ReleaseNotesTemplate = model.ReleaseNotesTemplate.ValueString()
@@ -40,14 +41,11 @@ func expandProject(ctx context.Context, model projectResourceModel) *projects.Pr
 	project.ProvisioningRunbookID = model.ProvisioningRunbookID.ValueString()
 
 	if !model.IncludedLibraryVariableSets.IsNull() {
-		var includedSets []string
-		model.IncludedLibraryVariableSets.ElementsAs(ctx, &includedSets, false)
+		includedSets := util.StringElements(model.IncludedLibraryVariableSets)
 		project.IncludedLibraryVariableSets = includedSets
 	}
 
-	if !model.ConnectivityPolicy.IsNull() {
-		project.ConnectivityPolicy = expandConnectivityPolicy(ctx, model.ConnectivityPolicy)
-	}
+	project.ConnectivityPolicy = plannedConnectivityPolicy(ctx, model, nil)
 
 	if !model.GitLibraryPersistenceSettings.IsNull() {
 		var gitLibrarySettingsList []gitLibraryPersistenceSettingsModel
@@ -169,8 +167,7 @@ func expandProject(ctx context.Context, model projectResourceModel) *projects.Pr
 
 func expandGitLibraryPersistenceSettings(ctx context.Context, model gitLibraryPersistenceSettingsModel) projects.GitPersistenceSettings {
 	gitUrl, _ := url.Parse(model.URL.ValueString())
-	var protectedBranches []string
-	model.ProtectedBranches.ElementsAs(ctx, &protectedBranches, false)
+	protectedBranches := util.StringElements(model.ProtectedBranches)
 
 	if protectedBranches == nil {
 		protectedBranches = []string{}
@@ -187,8 +184,7 @@ func expandGitLibraryPersistenceSettings(ctx context.Context, model gitLibraryPe
 
 func expandGitUsernamePasswordPersistenceSettings(ctx context.Context, model gitUsernamePasswordPersistenceSettingsModel) projects.GitPersistenceSettings {
 	gitUrl, _ := url.Parse(model.URL.ValueString())
-	var protectedBranches []string
-	model.ProtectedBranches.ElementsAs(ctx, &protectedBranches, false)
+	protectedBranches := util.StringElements(model.ProtectedBranches)
 
 	if protectedBranches == nil {
 		protectedBranches = []string{}
@@ -208,8 +204,7 @@ func expandGitUsernamePasswordPersistenceSettings(ctx context.Context, model git
 
 func expandGitAnonymousPersistenceSettings(ctx context.Context, model gitAnonymousPersistenceSettingsModel) projects.GitPersistenceSettings {
 	gitUrl, _ := url.Parse(model.URL.ValueString())
-	var protectedBranches []string
-	model.ProtectedBranches.ElementsAs(ctx, &protectedBranches, false)
+	protectedBranches := util.StringElements(model.ProtectedBranches)
 
 	if protectedBranches == nil {
 		protectedBranches = []string{}
@@ -226,8 +221,7 @@ func expandGitAnonymousPersistenceSettings(ctx context.Context, model gitAnonymo
 
 func expandGitGitHubAppPersistenceSettings(ctx context.Context, model gitGitHubAppPersistenceSettingsModel) projects.GitPersistenceSettings {
 	gitUrl, _ := url.Parse(model.URL.ValueString())
-	var protectedBranches []string
-	model.ProtectedBranches.ElementsAs(ctx, &protectedBranches, false)
+	protectedBranches := util.StringElements(model.ProtectedBranches)
 
 	if protectedBranches == nil {
 		protectedBranches = []string{}
@@ -278,7 +272,7 @@ func expandConnectivityPolicy(ctx context.Context, connectivityPolicyList types.
 
 	var targetRoles []string
 	if !policy.TargetRoles.IsNull() && !policy.TargetRoles.IsUnknown() {
-		policy.TargetRoles.ElementsAs(ctx, &targetRoles, false)
+		targetRoles = util.StringElements(policy.TargetRoles)
 	}
 
 	skipMachineBehavior := core.SkipMachineBehavior(policy.SkipMachineBehavior.ValueString())

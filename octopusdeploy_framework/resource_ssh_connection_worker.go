@@ -149,8 +149,7 @@ func createSSHConnectionWorkerResource(ctx context.Context, data *schemas.SSHCon
 	worker.MachinePolicyID = data.MachinePolicyID.ValueString()
 
 	if !data.WorkerPoolIDs.IsNull() {
-		var workerPools []string
-		data.WorkerPoolIDs.ElementsAs(ctx, &workerPools, false)
+		workerPools := util.StringElements(data.WorkerPoolIDs)
 		worker.WorkerPoolIDs = workerPools
 	}
 

@@ -115,15 +115,19 @@ func getAzureSubscriptionAccountSchema() map[string]*schema.Schema {
 }
 
 func setAzureSubscriptionAccount(ctx context.Context, d *schema.ResourceData, account *accounts.AzureSubscriptionAccount) error {
-	d.Set("azure_environment", account.AzureEnvironment)
-	d.Set("certificate_thumbprint", account.CertificateThumbprint)
-	d.Set("description", account.GetDescription())
-	d.Set("management_endpoint", account.ManagementEndpoint)
-	d.Set("name", account.GetName())
-	d.Set("space_id", account.GetSpaceID())
-	d.Set("storage_endpoint_suffix", account.StorageEndpointSuffix)
-	d.Set("subscription_id", account.SubscriptionID.String())
-	d.Set("tenanted_deployment_participation", account.GetTenantedDeploymentMode())
+	if err := setAttributes(d, map[string]interface{}{
+		"azure_environment":                 account.AzureEnvironment,
+		"certificate_thumbprint":            account.CertificateThumbprint,
+		"description":                       account.GetDescription(),
+		"management_endpoint":               account.ManagementEndpoint,
+		"name":                              account.GetName(),
+		"space_id":                          account.GetSpaceID(),
+		"storage_endpoint_suffix":           account.StorageEndpointSuffix,
+		"subscription_id":                   account.SubscriptionID.String(),
+		"tenanted_deployment_participation": account.GetTenantedDeploymentMode(),
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("environments", account.GetEnvironmentIDs()); err != nil {
 		return fmt.Errorf("error setting environments: %s", err)

@@ -89,7 +89,10 @@ func (f *deploymentFreezeResource) Read(ctx context.Context, req resource.ReadRe
 		state.Name = types.StringValue(deploymentFreeze.Name)
 	}
 
-	mapToState(ctx, state, deploymentFreeze)
+	resp.Diagnostics.Append(mapToState(ctx, state, deploymentFreeze)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -117,10 +120,7 @@ func (f *deploymentFreezeResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	diags.Append(mapToState(ctx, plan, createdFreeze)...)
-	if diags.HasError() {
-		return
-	}
+	resp.Diagnostics.Append(mapToState(ctx, plan, createdFreeze)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -255,7 +255,7 @@ func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFr
 		}
 	}
 
-	freeze.ID = state.ID.String()
+	freeze.ID = state.ID.ValueString()
 	return &freeze, nil
 }
 

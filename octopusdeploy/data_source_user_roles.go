@@ -39,7 +39,9 @@ func dataSourceUserRolesRead(ctx context.Context, d *schema.ResourceData, meta i
 		flattenedUserRoles = append(flattenedUserRoles, flattenUserRole(userRole))
 	}
 
-	d.Set("user_roles", flattenedUserRoles)
+	if err := d.Set("user_roles", flattenedUserRoles); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("UserRoles " + time.Now().UTC().String())
 
 	return nil

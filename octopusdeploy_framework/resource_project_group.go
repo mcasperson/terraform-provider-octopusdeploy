@@ -110,7 +110,9 @@ func (r *projectGroupTypeResource) Update(
 	group.Name = data.Name.ValueString()
 	group.Description = data.Description.ValueString()
 	group.SpaceID = data.SpaceID.ValueString()
-	group.Slug = data.Slug.ValueString()
+	if slug := data.Slug.ValueString(); slug != "" {
+		group.Slug = slug
+	}
 
 	updatedProjectGroup, err := projectgroups.Update(r.Config.Client, *group)
 	if err != nil {

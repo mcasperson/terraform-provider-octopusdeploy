@@ -34,11 +34,12 @@ func resourceAzureServiceFabricClusterDeploymentTargetCreate(ctx context.Context
 		return diag.FromErr(err)
 	}
 
+	// Set first, so a failure below cannot leave the created entity out of the state.
+	d.SetId(createdDeploymentTarget.GetID())
+
 	if err := setAzureServiceFabricClusterDeploymentTarget(ctx, d, createdDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(createdDeploymentTarget.GetID())
 
 	log.Printf("[INFO] Azure service fabric cluster deployment target created (%s)", d.Id())
 	return nil

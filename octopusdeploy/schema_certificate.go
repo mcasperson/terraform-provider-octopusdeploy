@@ -310,27 +310,31 @@ func getCertificateSchema() map[string]*schema.Schema {
 }
 
 func setCertificate(ctx context.Context, d *schema.ResourceData, certificate *certificates.CertificateResource) error {
-	d.Set("archived", certificate.Archived)
-	d.Set("certificate_data_format", certificate.CertificateDataFormat)
-	d.Set("has_private_key", certificate.HasPrivateKey)
-	d.Set("is_expired", certificate.IsExpired)
-	d.Set("issuer_common_name", certificate.IssuerCommonName)
-	d.Set("issuer_distinguished_name", certificate.IssuerDistinguishedName)
-	d.Set("issuer_organization", certificate.IssuerOrganization)
-	d.Set("name", certificate.Name)
-	d.Set("not_after", certificate.NotAfter)
-	d.Set("not_before", certificate.NotBefore)
-	d.Set("notes", certificate.Notes)
-	d.Set("replaced_by", certificate.ReplacedBy)
-	d.Set("serial_number", certificate.SerialNumber)
-	d.Set("signature_algorithm_name", certificate.SignatureAlgorithmName)
-	d.Set("subject_common_name", certificate.SubjectCommonName)
-	d.Set("subject_distinguished_name", certificate.SubjectDistinguishedName)
-	d.Set("subject_organization", certificate.SubjectOrganization)
-	d.Set("self_signed", certificate.SelfSigned)
-	d.Set("tenanted_deployment_participation", certificate.TenantedDeploymentMode)
-	d.Set("thumbprint", certificate.Thumbprint)
-	d.Set("version", certificate.Version)
+	if err := setAttributes(d, map[string]interface{}{
+		"archived":                          certificate.Archived,
+		"certificate_data_format":           certificate.CertificateDataFormat,
+		"has_private_key":                   certificate.HasPrivateKey,
+		"is_expired":                        certificate.IsExpired,
+		"issuer_common_name":                certificate.IssuerCommonName,
+		"issuer_distinguished_name":         certificate.IssuerDistinguishedName,
+		"issuer_organization":               certificate.IssuerOrganization,
+		"name":                              certificate.Name,
+		"not_after":                         certificate.NotAfter,
+		"not_before":                        certificate.NotBefore,
+		"notes":                             certificate.Notes,
+		"replaced_by":                       certificate.ReplacedBy,
+		"serial_number":                     certificate.SerialNumber,
+		"signature_algorithm_name":          certificate.SignatureAlgorithmName,
+		"subject_common_name":               certificate.SubjectCommonName,
+		"subject_distinguished_name":        certificate.SubjectDistinguishedName,
+		"subject_organization":              certificate.SubjectOrganization,
+		"self_signed":                       certificate.SelfSigned,
+		"tenanted_deployment_participation": certificate.TenantedDeploymentMode,
+		"thumbprint":                        certificate.Thumbprint,
+		"version":                           certificate.Version,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("environments", certificate.EnvironmentIDs); err != nil {
 		return fmt.Errorf("error setting environments: %s", err)

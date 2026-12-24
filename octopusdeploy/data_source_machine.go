@@ -103,6 +103,14 @@ func dataSourceMachine() *schema.Resource {
 				Elem:     &schema.Schema{Type: schema.TypeString},
 				Type:     schema.TypeList,
 			},
+			"thumbprint": {
+				Computed: true,
+				Type:     schema.TypeString,
+			},
+			"uri": {
+				Computed: true,
+				Type:     schema.TypeString,
+			},
 		},
 	}
 }
@@ -126,32 +134,48 @@ func dataMachineReadByName(d *schema.ResourceData, m interface{}) error {
 				return err
 			}
 
-			d.Set("endpoint_communicationstyle", machine.Endpoint.GetCommunicationStyle())
-			d.Set("endpoint_id", endpointResource.GetID())
-			d.Set("endpoint_proxyid", endpointResource.ProxyID)
+			if err := setAttributes(d, map[string]interface{}{
+				"endpoint_communicationstyle": machine.Endpoint.GetCommunicationStyle(),
+				"endpoint_id":                 endpointResource.GetID(),
+				"endpoint_proxyid":            endpointResource.ProxyID,
+			}); err != nil {
+				return err
+			}
 			if tvd := endpointResource.TentacleVersionDetails; tvd != nil {
-				d.Set("endpoint_tentacleversiondetails_upgradelocked", strconv.FormatBool(tvd.UpgradeLocked))
-				d.Set("endpoint_tentacleversiondetails_upgraderequired", strconv.FormatBool(tvd.UpgradeRequired))
-				d.Set("endpoint_tentacleversiondetails_upgradesuggested", strconv.FormatBool(tvd.UpgradeSuggested))
-				d.Set("endpoint_tentacleversiondetails_version", tvd.Version)
+				if err := setAttributes(d, map[string]interface{}{
+					"endpoint_tentacleversiondetails_upgradelocked":    strconv.FormatBool(tvd.UpgradeLocked),
+					"endpoint_tentacleversiondetails_upgraderequired":  strconv.FormatBool(tvd.UpgradeRequired),
+					"endpoint_tentacleversiondetails_upgradesuggested": strconv.FormatBool(tvd.UpgradeSuggested),
+					"endpoint_tentacleversiondetails_version":          tvd.Version,
+				}); err != nil {
+					return err
+				}
 			}
-			d.Set("endpoint_thumbprint", endpointResource.Thumbprint)
+			if err := d.Set("endpoint_thumbprint", endpointResource.Thumbprint); err != nil {
+				return err
+			}
 			if endpointResource.URI != nil {
-				d.Set("endpoint_uri", endpointResource.URI.String())
+				if err := d.Set("endpoint_uri", endpointResource.URI.String()); err != nil {
+					return err
+				}
 			}
-			d.Set("environments", machine.EnvironmentIDs)
-			d.Set("haslatestcalamari", machine.HasLatestCalamari)
-			d.Set("isdisabled", machine.IsDisabled)
-			d.Set("isinprocess", machine.IsInProcess)
-			d.Set("machinepolicy", machine.MachinePolicyID)
-			d.Set("roles", machine.Roles)
-			d.Set("status", machine.Status)
-			d.Set("statussummary", machine.StatusSummary)
-			d.Set("tenanteddeploymentparticipation", machine.TenantedDeploymentMode)
-			d.Set("tenantids", machine.TenantIDs)
-			d.Set("tenanttags", machine.TenantTags)
-			d.Set("thumbprint", machine.Thumbprint)
-			d.Set("uri", machine.URI)
+			if err := setAttributes(d, map[string]interface{}{
+				"environments":                    machine.EnvironmentIDs,
+				"haslatestcalamari":               machine.HasLatestCalamari,
+				"isdisabled":                      machine.IsDisabled,
+				"isinprocess":                     machine.IsInProcess,
+				"machinepolicy":                   machine.MachinePolicyID,
+				"roles":                           machine.Roles,
+				"status":                          machine.Status,
+				"statussummary":                   machine.StatusSummary,
+				"tenanteddeploymentparticipation": machine.TenantedDeploymentMode,
+				"tenantids":                       machine.TenantIDs,
+				"tenanttags":                      machine.TenantTags,
+				"thumbprint":                      machine.Thumbprint,
+				"uri":                             machine.URI,
+			}); err != nil {
+				return err
+			}
 			d.SetId(machine.GetID())
 
 			return nil

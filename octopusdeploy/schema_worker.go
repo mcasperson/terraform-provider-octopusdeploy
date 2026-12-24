@@ -167,22 +167,25 @@ func getWorkerSchema() map[string]*schema.Schema {
 }
 
 func setWorker(ctx context.Context, d *schema.ResourceData, worker *machines.Worker) error {
-	d.Set("has_latest_calamari", worker.HasLatestCalamari)
-	d.Set("health_status", worker.HealthStatus)
-	d.Set("is_disabled", worker.IsDisabled)
-	d.Set("is_in_process", worker.IsInProcess)
-	d.Set("machine_policy_id", worker.MachinePolicyID)
-	d.Set("name", worker.Name)
-	d.Set("operating_system", worker.OperatingSystem)
-	d.Set("shell_name", worker.ShellName)
-	d.Set("shell_version", worker.ShellVersion)
-	d.Set("space_id", worker.SpaceID)
-	d.Set("status", worker.Status)
-	d.Set("status_summary", worker.StatusSummary)
-	d.Set("thumbprint", worker.Thumbprint)
-	d.Set("uri", worker.URI)
-	d.Set("space_id", worker.SpaceID)
-	d.Set("worker_pool_ids", worker.WorkerPoolIDs)
+	if err := setAttributes(d, map[string]interface{}{
+		"has_latest_calamari": worker.HasLatestCalamari,
+		"health_status":       worker.HealthStatus,
+		"is_disabled":         worker.IsDisabled,
+		"is_in_process":       worker.IsInProcess,
+		"machine_policy_id":   worker.MachinePolicyID,
+		"name":                worker.Name,
+		"operating_system":    worker.OperatingSystem,
+		"shell_name":          worker.ShellName,
+		"shell_version":       worker.ShellVersion,
+		"space_id":            worker.SpaceID,
+		"status":              worker.Status,
+		"status_summary":      worker.StatusSummary,
+		"thumbprint":          worker.Thumbprint,
+		"uri":                 worker.URI,
+		"worker_pool_ids":     worker.WorkerPoolIDs,
+	}); err != nil {
+		return err
+	}
 
 	endpointResource, err := machines.ToEndpointResource(worker.Endpoint)
 	if err != nil {

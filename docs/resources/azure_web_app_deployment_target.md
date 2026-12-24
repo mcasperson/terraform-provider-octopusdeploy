@@ -75,21 +75,21 @@ resource "octopusdeploy_azure_web_app_deployment_target" "example" {
 ### Optional
 
 - `endpoint` (Block List) The endpoint as Octopus reports it. This resource reads and writes the endpoint through the flat attributes above - `account_id`, `resource_group_name`, `web_app_name` and `web_app_slot_name` - and ignores anything written here: `communication_style = "AzureWebApp"` is accepted while planning, but the values in the block are never sent to Octopus, so the block shows in every later plan. Set the flat attributes instead. An Azure web app endpoint also carries a default worker pool, which this resource does not expose: a target that has one imported by an API client keeps it while its plan is empty, but any update through this provider clears it. (see [below for nested schema](#nestedblock--endpoint))
-- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean)
 - `machine_policy_id` (String)
-- `operating_system` (String)
-- `shell_name` (String)
-- `shell_version` (String)
+- `operating_system` (String, Deprecated)
+- `shell_name` (String, Deprecated)
+- `shell_version` (String, Deprecated)
 - `space_id` (String) The space ID associated with this resource.
-- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String) A summary elaborating on the status of this resource.
+- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `tenant_tags` (List of String) A list of tenant tags associated with this resource.
 - `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
 - `tenants` (List of String) A list of tenant IDs associated with this resource.
-- `thumbprint` (String)
-- `uri` (String)
+- `thumbprint` (String, Deprecated)
+- `uri` (String, Deprecated)
 - `web_app_slot_name` (String) The deployment slot of the web app, for example `staging`; omit it to deploy to the production slot. Octopus trims it as it saves it, so a padded value never reaches an empty plan. Unlike the Computed attributes of this resource, removing it from the configuration or setting it to `""` clears the stored slot. A step gets it as `Octopus.Action.Azure.WebAppSlot`.
 
 ### Read-Only

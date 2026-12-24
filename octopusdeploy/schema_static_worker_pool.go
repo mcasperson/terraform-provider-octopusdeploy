@@ -65,12 +65,16 @@ func getStaticWorkerPoolSchema() map[string]*schema.Schema {
 }
 
 func setStaticWorkerPool(ctx context.Context, d *schema.ResourceData, staticWorkerPool *workerpools.StaticWorkerPool) error {
-	d.Set("can_add_workers", staticWorkerPool.CanAddWorkers)
-	d.Set("description", staticWorkerPool.Description)
-	d.Set("is_default", staticWorkerPool.IsDefault)
-	d.Set("name", staticWorkerPool.Name)
-	d.Set("space_id", staticWorkerPool.SpaceID)
-	d.Set("sort_order", staticWorkerPool.SortOrder)
+	if err := setAttributes(d, map[string]interface{}{
+		"can_add_workers": staticWorkerPool.CanAddWorkers,
+		"description":     staticWorkerPool.Description,
+		"is_default":      staticWorkerPool.IsDefault,
+		"name":            staticWorkerPool.Name,
+		"space_id":        staticWorkerPool.SpaceID,
+		"sort_order":      staticWorkerPool.SortOrder,
+	}); err != nil {
+		return err
+	}
 
 	d.SetId(staticWorkerPool.GetID())
 

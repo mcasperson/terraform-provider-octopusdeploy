@@ -98,11 +98,14 @@ func (r *runbookTypeResource) Create(ctx context.Context, req resource.CreateReq
 
 	if err != nil {
 		resp.Diagnostics.AddError("failed to check runbook git ref", err.Error())
+		return
 	}
 
 	if runbooksAreInGit {
-		resp.Diagnostics.AddWarning("Unable to manage CaC Runbooks via Terraform", "Runbook is in git, skipping create")
-		resp.State.Set(ctx, &plan)
+		resp.Diagnostics.AddError(
+			"Unable to create a runbook in a version controlled project",
+			fmt.Sprintf("Project %s keeps its runbooks in Git, which this provider does not manage. Nothing was created. Add the runbook %q to the repository, and remove it from this configuration.", runbook.ProjectID, runbook.Name),
+		)
 		return
 	}
 
@@ -143,7 +146,7 @@ func (r *runbookTypeResource) Read(ctx context.Context, req resource.ReadRequest
 
 	if runbooksAreInGit {
 		resp.Diagnostics.AddWarning("Unable to manage CaC Runbooks via Terraform", "Runbook is in git, skipping read")
-		resp.State.Set(ctx, &state)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 		return
 	}
 
@@ -184,7 +187,10 @@ func (r *runbookTypeResource) Update(ctx context.Context, req resource.UpdateReq
 
 	if runbooksAreInGit {
 		resp.Diagnostics.AddWarning("Unable to manage CaC Runbooks via Terraform", "Runbook is in git, skipping update")
-		resp.State.Set(ctx, &plan)
+		if plan.RunbookTags.IsUnknown() {
+			plan.RunbookTags = state.RunbookTags
+		}
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
 	}
 
@@ -227,6 +233,10 @@ func (r *runbookTypeResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 	updatedRunbook.ForcePackageDownload = plan.ForcePackageDownload.ValueBool()
 
+	if plan.RunbookTags.IsUnknown() {
+		// The configuration leaves the tags to Octopus, and a request without them removes them.
+		updatedRunbook.RunbookTags = runbook.RunbookTags
+	}
 	if !plan.RunbookTags.IsNull() && !plan.RunbookTags.IsUnknown() {
 		elements := plan.RunbookTags.Elements()
 		runbookTags := make([]string, len(elements))

@@ -34,11 +34,12 @@ func resourceMachinePolicyCreate(ctx context.Context, d *schema.ResourceData, m 
 		return diag.FromErr(err)
 	}
 
+	// Set first, so a failure below cannot leave the created entity out of the state.
+	d.SetId(createdMachinePolicy.GetID())
+
 	if err := setMachinePolicy(ctx, d, createdMachinePolicy); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(createdMachinePolicy.GetID())
 
 	log.Printf("[INFO] machine policy created (%s)", d.Id())
 	return nil

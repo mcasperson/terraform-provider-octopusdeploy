@@ -105,13 +105,17 @@ func setOfflinePackageDropDeploymentTarget(ctx context.Context, d *schema.Resour
 		return err
 	}
 
-	d.Set("applications_directory", endpointResource.ApplicationsDirectory)
+	if err := d.Set("applications_directory", endpointResource.ApplicationsDirectory); err != nil {
+		return err
+	}
 
 	if err := d.Set("destination", flattenOfflinePackageDropDestination(endpointResource.Destination)); err != nil {
 		return fmt.Errorf("error setting destination: %s", err)
 	}
 
-	d.Set("working_directory", endpointResource.WorkingDirectory)
+	if err := d.Set("working_directory", endpointResource.WorkingDirectory); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

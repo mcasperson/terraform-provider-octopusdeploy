@@ -48,7 +48,9 @@ func dataSourceAzureWebAppDeploymentTargetsRead(ctx context.Context, d *schema.R
 		flattenedAzureWebAppDeploymentTargets = append(flattenedAzureWebAppDeploymentTargets, flattenAzureWebAppDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("azure_web_app_deployment_targets", flattenedAzureWebAppDeploymentTargets)
+	if err := d.Set("azure_web_app_deployment_targets", flattenedAzureWebAppDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("AzureWebAppDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

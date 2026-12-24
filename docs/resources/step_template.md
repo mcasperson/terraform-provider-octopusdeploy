@@ -38,20 +38,19 @@ data "octopusdeploy_feeds" "built_in" {
 }
 
 resource "octopusdeploy_step_template" "example" {
-  action_type     = "Octopus.Script"
-  name            = "Example"
-  description     = "Example script step template"
-  step_package_id = "Octopus.Script"
-  packages        = [
+  action_type = "Octopus.Script"
+  name        = "Example"
+  description = "Example script step template"
+  packages = [
     {
-      package_id = "my.scripts"
+      package_id           = "my.scripts"
       acquisition_location = "Server"
-      feed_id = data.octopusdeploy_feeds.built_in.feeds[0].id
-      name = "My Scripts"
-      version = "1.0.0"
+      feed_id              = data.octopusdeploy_feeds.built_in.feeds[0].id
+      name                 = "My Scripts"
+      version              = "1.0.0"
       properties = {
-        extract = "True"
-        purpose = ""
+        extract        = "True"
+        purpose        = ""
         selection_mode = "immediate"
       }
     }
@@ -60,7 +59,7 @@ resource "octopusdeploy_step_template" "example" {
   parameters = [
     {
       name      = "Text.Plain"
-      id = "10001000-0000-0000-0000-100010001001"
+      id        = "10001000-0000-0000-0000-100010001001"
       label     = "Plain text"
       help_text = "Random text value"
       display_settings = {
@@ -70,7 +69,7 @@ resource "octopusdeploy_step_template" "example" {
     },
     {
       name      = "My.Secret"
-      id = "10001000-0000-0000-0000-100010001002"
+      id        = "10001000-0000-0000-0000-100010001002"
       label     = "Secret value"
       help_text = "Some secret value"
       display_settings = {
@@ -82,7 +81,7 @@ resource "octopusdeploy_step_template" "example" {
     },
     {
       name      = "My.Bound.Secret"
-      id = "10001000-0000-0000-0000-100010001003"
+      id        = "10001000-0000-0000-0000-100010001003"
       label     = "Secret value from a variable"
       help_text = "Defaults to a sensitive variable of the project"
       display_settings = {
@@ -112,13 +111,13 @@ resource "octopusdeploy_step_template" "example" {
 - `packages` (Attributes List) Package information for the step template (see [below for nested schema](#nestedatt--packages))
 - `parameters` (Attributes List) List of parameters that can be used in step template (see [below for nested schema](#nestedatt--parameters))
 - `properties` (Map of String) Properties for the step template
-- `step_package_id` (String) The ID of the step package
 
 ### Optional
 
 - `description` (String) The description of this step_template.
 - `git_dependencies` (Attributes List) List of Git dependencies for the step template. (see [below for nested schema](#nestedatt--git_dependencies))
 - `space_id` (String) The space ID associated with this step_template.
+- `step_package_id` (String) This value has no effect and can be left out. Octopus derives the step package from `action_type`, which is what this attribute reports when the configuration does not name it.
 
 ### Read-Only
 

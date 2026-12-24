@@ -112,7 +112,7 @@ func getDeploymentTargetDataSchema() map[string]*schema.Schema {
 }
 
 func getDeploymentTargetSchema() map[string]*schema.Schema {
-	return map[string]*schema.Schema{
+	deploymentTargetSchema := map[string]*schema.Schema{
 		"endpoint": {
 			Computed: true,
 			Elem:     &schema.Resource{Schema: getEndpointSchema()},
@@ -186,25 +186,41 @@ func getDeploymentTargetSchema() map[string]*schema.Schema {
 			Type:     schema.TypeString,
 		},
 	}
+	ignoreConfiguredValues(deploymentTargetSchema, "health_status", "operating_system", "shell_name", "shell_version", "status", "status_summary", "thumbprint", "uri")
+	return deploymentTargetSchema
+}
+
+// ignoreConfiguredValues is for attributes that Octopus reports and never reads from a
+// request, but that the schema has always let a configuration name. Such a value used to
+// be dropped without a word and then planned again forever.
+func ignoreConfiguredValues(attributes map[string]*schema.Schema, names ...string) {
+	for _, name := range names {
+		attribute := attributes[name]
+		attribute.Deprecated = "Octopus reports this value and it cannot be set. A configured value is ignored; remove it from the configuration."
+		attribute.DiffSuppressFunc = func(_, _, _ string, d *schema.ResourceData) bool { return d.Id() != "" }
+	}
 }
 
 func setDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	d.Set("has_latest_calamari", deploymentTarget.HasLatestCalamari)
-	d.Set("health_status", deploymentTarget.HealthStatus)
-	d.Set("is_disabled", deploymentTarget.IsDisabled)
-	d.Set("is_in_process", deploymentTarget.IsInProcess)
-	d.Set("machine_policy_id", deploymentTarget.MachinePolicyID)
-	d.Set("name", deploymentTarget.Name)
-	d.Set("operating_system", deploymentTarget.OperatingSystem)
-	d.Set("shell_name", deploymentTarget.ShellName)
-	d.Set("shell_version", deploymentTarget.ShellVersion)
-	d.Set("space_id", deploymentTarget.SpaceID)
-	d.Set("status", deploymentTarget.Status)
-	d.Set("status_summary", deploymentTarget.StatusSummary)
-	d.Set("tenanted_deployment_participation", deploymentTarget.TenantedDeploymentMode)
-	d.Set("thumbprint", deploymentTarget.Thumbprint)
-	d.Set("uri", deploymentTarget.URI)
-	d.Set("space_id", deploymentTarget.SpaceID)
+	if err := setAttributes(d, map[string]interface{}{
+		"has_latest_calamari":               deploymentTarget.HasLatestCalamari,
+		"health_status":                     deploymentTarget.HealthStatus,
+		"is_disabled":                       deploymentTarget.IsDisabled,
+		"is_in_process":                     deploymentTarget.IsInProcess,
+		"machine_policy_id":                 deploymentTarget.MachinePolicyID,
+		"name":                              deploymentTarget.Name,
+		"operating_system":                  deploymentTarget.OperatingSystem,
+		"shell_name":                        deploymentTarget.ShellName,
+		"shell_version":                     deploymentTarget.ShellVersion,
+		"space_id":                          deploymentTarget.SpaceID,
+		"status":                            deploymentTarget.Status,
+		"status_summary":                    deploymentTarget.StatusSummary,
+		"tenanted_deployment_participation": deploymentTarget.TenantedDeploymentMode,
+		"thumbprint":                        deploymentTarget.Thumbprint,
+		"uri":                               deploymentTarget.URI,
+	}); err != nil {
+		return err
+	}
 
 	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -21,13 +22,24 @@ const projectUpdateTemplate = "/api/{spaceId}/projects{/id}"
 // default branch, base path or repository can hold other values, and the values
 // in the state say nothing about them.
 func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+	if req.Plan.Raw.IsNull() {
 		return
 	}
 
 	var config, plan, state projectResourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	planDiscreteChannelRelease(config, &plan)
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("discrete_channel_release"), plan.DiscreteChannelRelease)...)
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("is_discrete_channel_release"), plan.IsDiscreteChannelRelease)...)
+
+	if req.State.Raw.IsNull() {
+		return
+	}
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -156,6 +168,9 @@ func applyDeploymentSettings(settings *deployments.DeploymentSettings, target *p
 	if settings.ConnectivityPolicy != nil && !reference.ConnectivityPolicy.IsNull() {
 		target.ConnectivityPolicy = flattenConnectivityPolicy(settings.ConnectivityPolicy)
 	}
+	if settings.ConnectivityPolicy != nil && !reference.AllowDeploymentsToNoTargets.IsNull() {
+		target.AllowDeploymentsToNoTargets = types.BoolValue(settings.ConnectivityPolicy.AllowDeploymentsToNoTargets)
+	}
 	target.DefaultGuidedFailureMode = types.StringValue(string(settings.DefaultGuidedFailureMode))
 	target.DefaultToSkipIfAlreadyInstalled = types.BoolValue(settings.DefaultToSkipIfAlreadyInstalled)
 	target.DeploymentChangesTemplate = types.StringValue(settings.DeploymentChangesTemplate)
@@ -248,7 +263,7 @@ func (r *projectResource) writeGitDeploymentSettings(ctx context.Context, projec
 	}
 	// Only overwrite complex blocks when present in the plan; when absent,
 	// preserve whatever the server already has.
-	if policy := expandConnectivityPolicy(ctx, plan.ConnectivityPolicy); policy != nil {
+	if policy := plannedConnectivityPolicy(ctx, plan, existing.ConnectivityPolicy); policy != nil {
 		changes["ConnectivityPolicy"] = policy
 	}
 	if strategy := expandVersioningStrategy(ctx, plan.VersioningStrategy); strategy != nil {

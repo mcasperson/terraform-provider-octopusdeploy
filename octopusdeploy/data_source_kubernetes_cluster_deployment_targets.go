@@ -48,7 +48,9 @@ func dataSourceKubernetesClusterDeploymentTargetsRead(ctx context.Context, d *sc
 		flattenedKubernetesClusterDeploymentTargets = append(flattenedKubernetesClusterDeploymentTargets, flattenKubernetesClusterDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("kubernetes_cluster_deployment_targets", flattenedKubernetesClusterDeploymentTargets)
+	if err := d.Set("kubernetes_cluster_deployment_targets", flattenedKubernetesClusterDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("KubernetesClusterDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

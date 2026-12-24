@@ -48,7 +48,9 @@ func dataSourceWorkerPoolsRead(ctx context.Context, d *schema.ResourceData, m in
 		flattenedWorkerPools = append(flattenedWorkerPools, flattenWorkerPool(workerPoolResource))
 	}
 
-	d.Set("worker_pools", flattenedWorkerPools)
+	if err := d.Set("worker_pools", flattenedWorkerPools); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("Worker Pools " + time.Now().UTC().String())
 
 	return nil

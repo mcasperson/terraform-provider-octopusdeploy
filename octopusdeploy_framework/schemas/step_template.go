@@ -110,8 +110,9 @@ func (s StepTemplateSchema) GetResourceSchema() rs.Schema {
 				Computed:    true,
 			},
 			"step_package_id": rs.StringAttribute{
-				Description: "The ID of the step package",
-				Required:    true,
+				Description: "This value has no effect and can be left out. Octopus derives the step package from `action_type`, which is what this attribute reports when the configuration does not name it.",
+				Optional:    true,
+				Computed:    true,
 			},
 			"action_type": rs.StringAttribute{
 				Description: "The action type of the step template",

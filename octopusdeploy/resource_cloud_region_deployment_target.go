@@ -34,11 +34,12 @@ func resourceCloudRegionDeploymentTargetCreate(ctx context.Context, d *schema.Re
 		return diag.FromErr(err)
 	}
 
+	// Set first, so a failure below cannot leave the created entity out of the state.
+	d.SetId(createdDeploymentTarget.GetID())
+
 	if err := setCloudRegionDeploymentTarget(ctx, d, createdDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}
-
-	d.SetId(createdDeploymentTarget.GetID())
 
 	log.Printf("[INFO] cloud region deployment target created (%s)", d.Id())
 	return nil

@@ -208,19 +208,27 @@ func getTeamSchema() map[string]*schema.Schema {
 }
 
 func setTeam(ctx context.Context, d *schema.ResourceData, team *teams.Team) error {
-	d.Set("can_be_deleted", team.CanBeDeleted)
-	d.Set("can_be_renamed", team.CanBeRenamed)
-	d.Set("can_change_members", team.CanChangeMembers)
-	d.Set("can_change_roles", team.CanChangeRoles)
-	d.Set("description", team.Description)
+	if err := setAttributes(d, map[string]interface{}{
+		"can_be_deleted":     team.CanBeDeleted,
+		"can_be_renamed":     team.CanBeRenamed,
+		"can_change_members": team.CanChangeMembers,
+		"can_change_roles":   team.CanChangeRoles,
+		"description":        team.Description,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("external_security_group", flattenExternalSecurityGroups(team.ExternalSecurityGroups)); err != nil {
 		return fmt.Errorf("error setting external_security_group: %s", err)
 	}
 
-	d.Set("id", team.GetID())
-	d.Set("name", team.Name)
-	d.Set("space_id", team.SpaceID)
+	if err := setAttributes(d, map[string]interface{}{
+		"id":       team.GetID(),
+		"name":     team.Name,
+		"space_id": team.SpaceID,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("users", team.MemberUserIDs); err != nil {
 		return fmt.Errorf("error setting users: %s", err)

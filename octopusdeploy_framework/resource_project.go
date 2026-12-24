@@ -172,6 +172,11 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	updatedProject := expandProject(ctx, plan)
 	updatedProject.ID = existingProject.ID
 	updatedProject.Links = existingProject.Links
+	if plan.ProjectTags.IsUnknown() {
+		// The configuration leaves the tags to Octopus, and a request without them removes them.
+		updatedProject.ProjectTags = existingProject.ProjectTags
+	}
+	updatedProject.ConnectivityPolicy = plannedConnectivityPolicy(ctx, plan, existingProject.ConnectivityPolicy)
 	// PersistenceSettings.Password doesn't return from API so this is work around
 	persistenceSettings := updatedProject.PersistenceSettings
 
@@ -281,6 +286,7 @@ func caCDeploymentSettingsChanged(plan, state projectResourceModel) bool {
 		!plan.DeploymentChangesTemplate.Equal(state.DeploymentChangesTemplate) ||
 		!plan.ReleaseNotesTemplate.Equal(state.ReleaseNotesTemplate) ||
 		!plan.ConnectivityPolicy.Equal(state.ConnectivityPolicy) ||
+		!plan.AllowDeploymentsToNoTargets.Equal(state.AllowDeploymentsToNoTargets) ||
 		!plan.VersioningStrategy.Equal(state.VersioningStrategy)
 }
 

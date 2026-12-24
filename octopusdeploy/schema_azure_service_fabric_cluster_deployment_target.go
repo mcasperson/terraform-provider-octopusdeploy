@@ -177,15 +177,19 @@ func setAzureServiceFabricClusterDeploymentTarget(ctx context.Context, d *schema
 		return err
 	}
 
-	d.Set("aad_client_credential_secret", endpointResource.AadClientCredentialSecret)
-	d.Set("aad_credential_type", endpointResource.AadCredentialType)
-	d.Set("aad_user_credential_username", endpointResource.AadUserCredentialUsername)
-	d.Set("certificate_store_location", endpointResource.CertificateStoreLocation)
-	d.Set("certificate_store_name", endpointResource.CertificateStoreName)
-	d.Set("client_certificate_variable", endpointResource.ClientCertificateVariable)
-	d.Set("connection_endpoint", endpointResource.ConnectionEndpoint)
-	d.Set("security_mode", endpointResource.SecurityMode)
-	d.Set("server_certificate_thumbprint", endpointResource.ServerCertificateThumbprint)
+	if err := setAttributes(d, map[string]interface{}{
+		"aad_client_credential_secret":  endpointResource.AadClientCredentialSecret,
+		"aad_credential_type":           endpointResource.AadCredentialType,
+		"aad_user_credential_username":  endpointResource.AadUserCredentialUsername,
+		"certificate_store_location":    endpointResource.CertificateStoreLocation,
+		"certificate_store_name":        endpointResource.CertificateStoreName,
+		"client_certificate_variable":   endpointResource.ClientCertificateVariable,
+		"connection_endpoint":           endpointResource.ConnectionEndpoint,
+		"security_mode":                 endpointResource.SecurityMode,
+		"server_certificate_thumbprint": endpointResource.ServerCertificateThumbprint,
+	}); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

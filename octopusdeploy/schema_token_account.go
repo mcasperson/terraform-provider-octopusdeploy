@@ -67,15 +67,21 @@ func getTokenAccountSchema() map[string]*schema.Schema {
 }
 
 func setTokenAccount(ctx context.Context, d *schema.ResourceData, account *accounts.TokenAccount) error {
-	d.Set("description", account.GetDescription())
+	if err := d.Set("description", account.GetDescription()); err != nil {
+		return err
+	}
 
 	if err := d.Set("environments", account.GetEnvironmentIDs()); err != nil {
 		return fmt.Errorf("error setting environments: %s", err)
 	}
 
-	d.Set("name", account.GetName())
-	d.Set("space_id", account.GetSpaceID())
-	d.Set("tenanted_deployment_participation", account.GetTenantedDeploymentMode())
+	if err := setAttributes(d, map[string]interface{}{
+		"name":                              account.GetName(),
+		"space_id":                          account.GetSpaceID(),
+		"tenanted_deployment_participation": account.GetTenantedDeploymentMode(),
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("tenants", account.GetTenantIDs()); err != nil {
 		return fmt.Errorf("error setting tenants: %s", err)

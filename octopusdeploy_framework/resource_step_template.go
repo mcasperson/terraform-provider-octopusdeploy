@@ -27,6 +27,7 @@ type stepTemplateTypeResource struct {
 var (
 	_ resource.ResourceWithImportState    = &stepTemplateTypeResource{}
 	_ resource.ResourceWithValidateConfig = &stepTemplateTypeResource{}
+	_ resource.ResourceWithModifyPlan     = &stepTemplateTypeResource{}
 )
 
 func NewStepTemplateResource() resource.Resource {
@@ -57,6 +58,32 @@ func (r *stepTemplateTypeResource) ValidateConfig(ctx context.Context, request r
 	}
 
 	response.Diagnostics.Append(validateStepTemplateParameters(ctx, &data)...)
+
+	if !data.StepPackageId.IsNull() && !data.StepPackageId.IsUnknown() && !data.ActionType.IsUnknown() && !data.StepPackageId.Equal(data.ActionType) {
+		response.Diagnostics.AddAttributeWarning(
+			path.Root("step_package_id"),
+			"The step package ID is ignored",
+			fmt.Sprintf("Octopus derives the step package from action_type (%q), so %q is not sent. Remove step_package_id from the configuration.", data.ActionType.ValueString(), data.StepPackageId.ValueString()),
+		)
+	}
+}
+
+// ModifyPlan fills in the step package ID, which Octopus derives from the action type. It leaves
+// a known value alone: removing step_package_id from the configuration changes nothing in Octopus,
+// and an update that starts here would keep the version planned as it was.
+func (r *stepTemplateTypeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var configured, planned, actionType types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("step_package_id"), &configured)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("step_package_id"), &planned)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("action_type"), &actionType)...)
+	if resp.Diagnostics.HasError() || !configured.IsNull() || !planned.IsUnknown() {
+		return
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("step_package_id"), actionType)...)
 }
 
 func (r *stepTemplateTypeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -162,6 +189,9 @@ func mapStepTemplateToResourceModel(ctx context.Context, data *schemas.StepTempl
 	data.Description = keepUntrimmedValue(data.Description, at.Description)
 	data.CommunityActionTemplateId = types.StringValue(at.CommunityActionTemplateID)
 	data.ActionType = types.StringValue(at.ActionType)
+	if data.StepPackageId.IsNull() || data.StepPackageId.IsUnknown() {
+		data.StepPackageId = data.ActionType
+	}
 
 	// Parameters
 	sParams, dg := convertStepTemplateToParameterAttributes(ctx, at.Parameters, data.Parameters)

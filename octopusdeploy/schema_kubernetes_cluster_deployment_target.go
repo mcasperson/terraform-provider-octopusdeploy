@@ -281,22 +281,32 @@ func setKubernetesClusterDeploymentTarget(ctx context.Context, d *schema.Resourc
 		return err
 	}
 
-	d.Set("cluster_certificate", endpointResource.ClusterCertificate)
-	d.Set("cluster_certificate_path", endpointResource.ClusterCertificatePath)
+	if err := setAttributes(d, map[string]interface{}{
+		"cluster_certificate":      endpointResource.ClusterCertificate,
+		"cluster_certificate_path": endpointResource.ClusterCertificatePath,
+	}); err != nil {
+		return err
+	}
 
 	if err := d.Set("container", flattenContainer(endpointResource.Container)); err != nil {
 		return fmt.Errorf("error setting container: %s", err)
 	}
 
-	d.Set("default_worker_pool_id", endpointResource.DefaultWorkerPoolID)
-	d.Set("namespace", endpointResource.Namespace)
-	d.Set("proxy_id", endpointResource.ProxyID)
-	d.Set("running_in_container", endpointResource.RunningInContainer)
-	d.Set("skip_tls_verification", endpointResource.SkipTLSVerification)
-	d.Set("container_options", endpointResource.ContainerOptions)
+	if err := setAttributes(d, map[string]interface{}{
+		"default_worker_pool_id": endpointResource.DefaultWorkerPoolID,
+		"namespace":              endpointResource.Namespace,
+		"proxy_id":               endpointResource.ProxyID,
+		"running_in_container":   endpointResource.RunningInContainer,
+		"skip_tls_verification":  endpointResource.SkipTLSVerification,
+		"container_options":      endpointResource.ContainerOptions,
+	}); err != nil {
+		return err
+	}
 
 	if endpointResource.ClusterURL != nil {
-		d.Set("cluster_url", endpointResource.ClusterURL.String())
+		if err := d.Set("cluster_url", endpointResource.ClusterURL.String()); err != nil {
+			return err
+		}
 	}
 
 	// Only one kind of authentication is in use. Clearing the others shows a kind that

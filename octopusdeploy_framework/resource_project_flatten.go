@@ -38,6 +38,7 @@ func flattenProject(ctx context.Context, project *projects.Project, state *proje
 		DefaultToSkipIfAlreadyInstalled: types.BoolValue(project.DefaultToSkipIfAlreadyInstalled),
 		DeploymentChangesTemplate:       types.StringValue(project.DeploymentChangesTemplate),
 		DeploymentProcessID:             types.StringValue(project.DeploymentProcessID),
+		AllowDeploymentsToNoTargets:     state.AllowDeploymentsToNoTargets,
 		DiscreteChannelRelease:          types.BoolValue(project.IsDiscreteChannelRelease),
 		IsDiscreteChannelRelease:        types.BoolValue(project.IsDiscreteChannelRelease),
 		IsVersionControlled:             types.BoolValue(project.IsVersionControlled),

@@ -31,11 +31,10 @@ provider "octopusdeploy" {
 # The step template the example reads back. A step template is defined once and
 # used by many projects, so this is how a configuration finds the one it wants.
 resource "octopusdeploy_step_template" "example" {
-  action_type     = "Octopus.Script"
-  name            = "Example step template"
-  description     = "Greets whoever the parameter names"
-  step_package_id = "Octopus.Script"
-  packages        = []
+  action_type = "Octopus.Script"
+  name        = "Example step template"
+  description = "Greets whoever the parameter names"
+  packages    = []
 
   parameters = [
     {

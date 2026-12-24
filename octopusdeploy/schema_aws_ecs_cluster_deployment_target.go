@@ -163,16 +163,20 @@ func setAwsEcsClusterDeploymentTarget(ctx context.Context, d *schema.ResourceDat
 		return err
 	}
 
-	d.Set("account_id", endpointResource.AccountID)
-	d.Set("assume_role", endpointResource.AssumeRole)
-	d.Set("assume_role_external_id", endpointResource.AssumeRoleExternalID)
-	d.Set("assume_role_session_duration_seconds", endpointResource.AssumeRoleSessionDurationSeconds)
-	d.Set("assumed_role_arn", endpointResource.AssumedRoleARN)
-	d.Set("assumed_role_session", endpointResource.AssumedRoleSession)
-	d.Set("cluster_name", endpointResource.ClusterName)
-	d.Set("default_worker_pool_id", endpointResource.DefaultWorkerPoolID)
-	d.Set("region", endpointResource.Region)
-	d.Set("use_instance_role", endpointResource.UseInstanceRole)
+	if err := setAttributes(d, map[string]interface{}{
+		"account_id":                           endpointResource.AccountID,
+		"assume_role":                          endpointResource.AssumeRole,
+		"assume_role_external_id":              endpointResource.AssumeRoleExternalID,
+		"assume_role_session_duration_seconds": endpointResource.AssumeRoleSessionDurationSeconds,
+		"assumed_role_arn":                     endpointResource.AssumedRoleARN,
+		"assumed_role_session":                 endpointResource.AssumedRoleSession,
+		"cluster_name":                         endpointResource.ClusterName,
+		"default_worker_pool_id":               endpointResource.DefaultWorkerPoolID,
+		"region":                               endpointResource.Region,
+		"use_instance_role":                    endpointResource.UseInstanceRole,
+	}); err != nil {
+		return err
+	}
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

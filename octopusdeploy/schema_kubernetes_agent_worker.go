@@ -172,6 +172,7 @@ func getKubernetesAgentWorkerDataSchema() map[string]*schema.Schema {
 
 	delete(WorkerDataSchema, "communication_styles")
 	delete(WorkerDataSchema, "workers")
+	WorkerDataSchema["roles"].Deprecated = "Workers have no roles, so this filter is ignored."
 	WorkerDataSchema["id"] = getDataSchemaID()
 	return WorkerDataSchema
 }

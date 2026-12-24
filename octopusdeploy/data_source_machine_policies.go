@@ -38,7 +38,9 @@ func dataSourceMachinePoliciesRead(ctx context.Context, d *schema.ResourceData, 
 		flattenedMachinePolicies = append(flattenedMachinePolicies, flattenMachinePolicy(machinePolicy))
 	}
 
-	d.Set("machine_policies", flattenedMachinePolicies)
+	if err := d.Set("machine_policies", flattenedMachinePolicies); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("Machine Policies " + time.Now().UTC().String())
 
 	return nil

@@ -114,13 +114,17 @@ func getDynamicWorkerPoolSchema() map[string]*schema.Schema {
 }
 
 func setDynamicWorkerPool(ctx context.Context, d *schema.ResourceData, dynamicWorkerPool *workerpools.DynamicWorkerPool) error {
-	d.Set("can_add_workers", dynamicWorkerPool.CanAddWorkers)
-	d.Set("description", dynamicWorkerPool.Description)
-	d.Set("is_default", dynamicWorkerPool.IsDefault)
-	d.Set("name", dynamicWorkerPool.Name)
-	d.Set("space_id", dynamicWorkerPool.SpaceID)
-	d.Set("sort_order", dynamicWorkerPool.SortOrder)
-	d.Set("worker_type", dynamicWorkerPool.WorkerType)
+	if err := setAttributes(d, map[string]interface{}{
+		"can_add_workers": dynamicWorkerPool.CanAddWorkers,
+		"description":     dynamicWorkerPool.Description,
+		"is_default":      dynamicWorkerPool.IsDefault,
+		"name":            dynamicWorkerPool.Name,
+		"space_id":        dynamicWorkerPool.SpaceID,
+		"sort_order":      dynamicWorkerPool.SortOrder,
+		"worker_type":     dynamicWorkerPool.WorkerType,
+	}); err != nil {
+		return err
+	}
 
 	d.SetId(dynamicWorkerPool.GetID())
 

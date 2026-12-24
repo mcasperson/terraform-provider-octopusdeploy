@@ -48,6 +48,7 @@ func (r *environmentTypeResource) Create(ctx context.Context, req resource.Creat
 
 	newEnvironment := environments.NewEnvironment(data.Name.ValueString())
 	newEnvironment.SpaceID = data.SpaceID.ValueString()
+	newEnvironment.Slug = data.Slug.ValueString()
 	newEnvironment.Description = data.Description.ValueString()
 	newEnvironment.AllowDynamicInfrastructure = data.AllowDynamicInfrastructure.ValueBool()
 	newEnvironment.UseGuidedFailure = data.UseGuidedFailure.ValueBool()
@@ -128,10 +129,19 @@ func (r *environmentTypeResource) Update(ctx context.Context, req resource.Updat
 	updatedEnv.ID = env.ID
 	updatedEnv.SpaceID = env.SpaceID
 	updatedEnv.Slug = env.Slug
+	if slug := data.Slug.ValueString(); slug != "" {
+		updatedEnv.Slug = slug
+	}
 	updatedEnv.Description = data.Description.ValueString()
 	updatedEnv.AllowDynamicInfrastructure = data.AllowDynamicInfrastructure.ValueBool()
 	updatedEnv.UseGuidedFailure = data.UseGuidedFailure.ValueBool()
-	updatedEnv.SortOrder = util.GetNumber(data.SortOrder)
+	updatedEnv.SortOrder = env.SortOrder
+	if !data.SortOrder.IsNull() && !data.SortOrder.IsUnknown() {
+		updatedEnv.SortOrder = util.GetNumber(data.SortOrder)
+	}
+	// The configuration leaves the tags to Octopus when it does not name them, and a request
+	// without them would remove the ones it holds.
+	updatedEnv.EnvironmentTags = env.EnvironmentTags
 	updatedEnv.SpaceID = data.SpaceID.ValueString()
 
 	if !data.EnvironmentTags.IsNull() && !data.EnvironmentTags.IsUnknown() {

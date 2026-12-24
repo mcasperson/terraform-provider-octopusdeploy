@@ -48,7 +48,9 @@ func dataSourcePollingTentacleDeploymentTargetsRead(ctx context.Context, d *sche
 		flattenedPollingTentacleDeploymentTargets = append(flattenedPollingTentacleDeploymentTargets, flattenPollingTentacleDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("polling_tentacle_deployment_targets", flattenedPollingTentacleDeploymentTargets)
+	if err := d.Set("polling_tentacle_deployment_targets", flattenedPollingTentacleDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("PollingTentacleDeploymentTargets " + time.Now().UTC().String())
 
 	return nil

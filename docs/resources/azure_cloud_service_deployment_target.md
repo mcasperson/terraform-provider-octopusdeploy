@@ -94,23 +94,23 @@ resource "octopusdeploy_azure_cloud_service_deployment_target" "example" {
 
 - `default_worker_pool_id` (String) The ID of the worker pool that runs steps against this target.
 - `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
-- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean)
 - `machine_policy_id` (String)
-- `operating_system` (String)
-- `shell_name` (String)
-- `shell_version` (String)
+- `operating_system` (String, Deprecated)
+- `shell_name` (String, Deprecated)
+- `shell_version` (String, Deprecated)
 - `slot` (String) The name of the cloud service deployment slot to deploy to.
 - `space_id` (String) The space ID associated with this resource.
-- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String) A summary elaborating on the status of this resource.
+- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `swap_if_possible` (Boolean) Whether the deployment may be swapped between slots.
 - `tenant_tags` (List of String) A list of tenant tags associated with this resource.
 - `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
 - `tenants` (List of String) A list of tenant IDs associated with this resource.
-- `thumbprint` (String)
-- `uri` (String)
+- `thumbprint` (String, Deprecated)
+- `uri` (String, Deprecated)
 - `use_current_instance_count` (Boolean) Whether the instance count the deployment already has is retained.
 
 ### Read-Only
