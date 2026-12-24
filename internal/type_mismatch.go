@@ -4,12 +4,13 @@ import (
 	"fmt"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/workerpools"
 )
 
 // Octopus keeps every type of account in one collection, and does the same for
-// Platform Hub accounts and worker pools. An import can therefore name an entity
+// Platform Hub accounts, feeds and worker pools. An import can therefore name an entity
 // of a type the resource does not manage, and the client answers it without an
 // error. Asserting the type without checking it crashes the provider.
 
@@ -46,6 +47,18 @@ func AsWorkerPool[T workerpools.IWorkerPool](workerPool workerpools.IWorkerPool)
 			return typed, fmt.Errorf("Octopus answered with a worker pool of a type this provider does not know")
 		}
 		return typed, fmt.Errorf("worker pool %s is a %s, which this resource cannot manage", workerPool.GetID(), workerPool.GetWorkerPoolType())
+	}
+	return typed, nil
+}
+
+// AsFeed does the same as AsAccount for a feed.
+func AsFeed[T feeds.IFeed](feed feeds.IFeed) (T, error) {
+	typed, ok := feed.(T)
+	if !ok {
+		if feed == nil {
+			return typed, fmt.Errorf("Octopus answered with a feed of a type this provider does not know")
+		}
+		return typed, fmt.Errorf("feed %s is a %s feed, which this resource cannot manage", feed.GetID(), feed.GetFeedType())
 	}
 	return typed, nil
 }

@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,6 +47,7 @@ func (r *mavenFeedTypeResource) Create(ctx context.Context, req resource.CreateR
 
 	mavenFeed, err := createMavenResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create maven feed", err.Error())
 		return
 	}
 
@@ -59,7 +60,12 @@ func (r *mavenFeedTypeResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	updateDataFromMavenFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.MavenFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.MavenFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create maven feed", err.Error())
+		return
+	}
+	updateDataFromMavenFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Maven feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -83,8 +89,12 @@ func (r *mavenFeedTypeResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	mavenFeed := feed.(*feeds.MavenFeed)
-	updateDataFromMavenFeed(data, data.SpaceID.ValueString(), mavenFeed)
+	mavenFeed, err := internal.AsFeed[*feeds.MavenFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load maven feed", err.Error())
+		return
+	}
+	updateDataFromMavenFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), mavenFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Maven feed read (%s)", mavenFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -101,11 +111,11 @@ func (r *mavenFeedTypeResource) Update(ctx context.Context, req resource.UpdateR
 	tflog.Debug(ctx, fmt.Sprintf("updating maven feed '%s'", data.ID.ValueString()))
 
 	feed, err := createMavenResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load maven feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating Maven feed (%s)", data.ID))
 
@@ -116,7 +126,12 @@ func (r *mavenFeedTypeResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	updateDataFromMavenFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.MavenFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.MavenFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update maven feed", err.Error())
+		return
+	}
+	updateDataFromMavenFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Maven feed updated (%s)", data.ID))
 
@@ -131,7 +146,7 @@ func (r *mavenFeedTypeResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete maven feed", err.Error())
 		return
 	}
@@ -164,12 +179,10 @@ func createMavenResourceFromData(data *schemas.MavenFeedTypeResourceModel) (*fee
 func updateDataFromMavenFeed(data *schemas.MavenFeedTypeResourceModel, spaceId string, feed *feeds.MavenFeed) {
 	data.DownloadAttempts = types.Int64Value(int64(feed.DownloadAttempts))
 	data.DownloadRetryBackoffSeconds = types.Int64Value(int64(feed.DownloadRetryBackoffSeconds))
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.Username)
 
 	packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
 	for i, option := range feed.PackageAcquisitionLocationOptions {
@@ -182,5 +195,5 @@ func updateDataFromMavenFeed(data *schemas.MavenFeedTypeResourceModel, spaceId s
 }
 
 func (*mavenFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

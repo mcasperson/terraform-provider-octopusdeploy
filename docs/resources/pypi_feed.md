@@ -50,11 +50,23 @@ resource "octopusdeploy_pypi_feed" "example" {
 
 - `download_attempts` (Number) The number of times a deployment should attempt to download a package from this feed before failing.
 - `download_retry_backoff_seconds` (Number) The number of seconds to apply as a linear back off between download attempts.
-- `package_acquisition_location_options` (List of String)
+- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this for each type of feed and ignores what is sent, so any other value ends with an error. Leave this out.
 - `password` (String, Sensitive) The password associated with this resource.
-- `space_id` (String) The space ID associated with this PyPI feed.
+- `space_id` (String) The space ID associated with this PyPI feed. Changing this replaces the feed.
 - `username` (String, Sensitive) The username associated with this resource.
 
 ### Read-Only
 
 - `id` (String) The unique ID for this resource.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# For a feed in another space than the provider's, put the ID of that space in front.
+terraform import [options] octopusdeploy_pypi_feed.<name> <feed-id>
+terraform import [options] octopusdeploy_pypi_feed.<name> <space-id>:<feed-id>
+```

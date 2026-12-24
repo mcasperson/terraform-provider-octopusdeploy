@@ -1,9 +1,12 @@
 package schemas
 
 import (
+	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -16,21 +19,25 @@ func (d GoogleContainerRegistryFeedSchema) GetResourceSchema() resourceSchema.Sc
 		Description: "This resource manages a Google Container Registry feed in Octopus Deploy (alias of Docker Container Registry feed)",
 		Attributes: map[string]resourceSchema.Attribute{
 			"api_version": resourceSchema.StringAttribute{
-				Optional: true,
+				Description: "The registry API version, such as `v2`. Leave this out to let Octopus detect it when it first uses the registry.",
+				Optional:    true,
 			},
-			"download_attempts":              GetDownloadAttemptsResourceSchema(),
-			"download_retry_backoff_seconds": GetDownloadRetryBackoffSecondsResourceSchema(),
+			"download_attempts":              GetContainerRegistryDownloadAttemptsResourceSchema(),
+			"download_retry_backoff_seconds": GetContainerRegistryDownloadRetryBackoffSecondsResourceSchema(),
 			"feed_uri":                       GetFeedUriResourceSchema(),
 			"id":                             GetIdResourceSchema(),
 			"name":                           GetNameResourceSchema(true),
 			"password":                       GetPasswordResourceSchema(false),
-			"space_id":                       GetSpaceIdResourceSchema("Google container registry feed"),
+			"space_id":                       GetFeedSpaceIdResourceSchema("Google container registry feed"),
 			"username":                       GetUsernameResourceSchema(false),
 			"registry_path": resourceSchema.StringAttribute{
 				Optional: true,
 			},
 			"oidc_authentication": resourceSchema.SingleNestedAttribute{
-				Optional: true,
+				Description: "Authenticate with an OpenID Connect token instead of a `username` and `password`. The two " +
+					"cannot be combined, because Octopus drops this block from a feed that has a username.",
+				Optional:   true,
+				Validators: []validator.Object{objectvalidator.ConflictsWith(path.MatchRoot("username"))},
 				Attributes: map[string]resourceSchema.Attribute{
 					"audience": resourceSchema.StringAttribute{
 						Description: "Audience representing the intended recipient of the OIDC token",
@@ -38,7 +45,7 @@ func (d GoogleContainerRegistryFeedSchema) GetResourceSchema() resourceSchema.Sc
 						Computed:    true,
 						Default:     stringdefault.StaticString(""),
 					},
-					"subject_keys": GetOidcSubjectKeysSchema("Keys to include in a deployment or runbook. Valid options are `space`, `feed`.", false),
+					"subject_keys": getFeedOidcSubjectKeysSchema("Keys to include in a deployment or runbook. Valid options are `space`, `feed`."),
 				},
 			},
 		},

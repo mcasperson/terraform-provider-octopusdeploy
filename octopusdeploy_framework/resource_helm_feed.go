@@ -3,9 +3,9 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -48,6 +48,7 @@ func (r *helmFeedTypeResource) Create(ctx context.Context, req resource.CreateRe
 
 	helmFeed, err := createHelmResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create helm feed", err.Error())
 		return
 	}
 
@@ -60,7 +61,12 @@ func (r *helmFeedTypeResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	updateDataFromHelmFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.HelmFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.HelmFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create helm feed", err.Error())
+		return
+	}
+	updateDataFromHelmFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Helm feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -84,8 +90,12 @@ func (r *helmFeedTypeResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	helmFeed := feed.(*feeds.HelmFeed)
-	updateDataFromHelmFeed(data, data.SpaceID.ValueString(), helmFeed)
+	helmFeed, err := internal.AsFeed[*feeds.HelmFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load helm feed", err.Error())
+		return
+	}
+	updateDataFromHelmFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), helmFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Helm feed read (%s)", helmFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -103,11 +113,11 @@ func (r *helmFeedTypeResource) Update(ctx context.Context, req resource.UpdateRe
 	tflog.Debug(ctx, fmt.Sprintf("updating helm feed '%s'", data.ID.ValueString()))
 
 	feed, err := createHelmResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load helm feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating Helm feed (%s)", data.ID))
 
@@ -118,7 +128,12 @@ func (r *helmFeedTypeResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	updateDataFromHelmFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.HelmFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.HelmFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update helm feed", err.Error())
+		return
+	}
+	updateDataFromHelmFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Helm feed updated (%s)", data.ID))
 
@@ -133,7 +148,7 @@ func (r *helmFeedTypeResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete helm feed", err.Error())
 		return
 	}
@@ -162,12 +177,10 @@ func createHelmResourceFromData(data *schemas.HelmFeedTypeResourceModel) (*feeds
 }
 
 func updateDataFromHelmFeed(data *schemas.HelmFeedTypeResourceModel, spaceId string, feed *feeds.HelmFeed) {
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.Username)
 
 	packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
 	for i, option := range feed.PackageAcquisitionLocationOptions {
@@ -180,5 +193,5 @@ func updateDataFromHelmFeed(data *schemas.HelmFeedTypeResourceModel, spaceId str
 }
 
 func (*helmFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

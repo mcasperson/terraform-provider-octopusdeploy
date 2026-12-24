@@ -47,7 +47,7 @@ resource "octopusdeploy_oci_registry_feed" "example" {
 ### Optional
 
 - `password` (String, Sensitive) The password associated with this resource.
-- `space_id` (String) The space ID associated with this OCI registry.
+- `space_id` (String) The space ID associated with this OCI registry. Changing this replaces the feed.
 - `username` (String, Sensitive) The username associated with this resource.
 
 ### Read-Only
@@ -61,5 +61,7 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# For a feed in another space than the provider's, put the ID of that space in front.
 terraform import [options] octopusdeploy_oci_registry_feed.<name> <feed-id>
+terraform import [options] octopusdeploy_oci_registry_feed.<name> <space-id>:<feed-id>
 ```

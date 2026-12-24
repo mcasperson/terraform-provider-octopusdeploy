@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -46,6 +46,7 @@ func (r *s3FeedTypeResource) Create(ctx context.Context, req resource.CreateRequ
 
 	feed, err := createS3ResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create S3 feed", err.Error())
 		return
 	}
 
@@ -58,7 +59,12 @@ func (r *s3FeedTypeResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 
-	updateDataFromS3Feed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.S3Feed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.S3Feed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create S3 feed", err.Error())
+		return
+	}
+	updateDataFromS3Feed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("S3 feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -82,8 +88,12 @@ func (r *s3FeedTypeResource) Read(ctx context.Context, req resource.ReadRequest,
 		return
 	}
 
-	loadedFeed := feed.(*feeds.S3Feed)
-	updateDataFromS3Feed(data, data.SpaceID.ValueString(), loadedFeed)
+	loadedFeed, err := internal.AsFeed[*feeds.S3Feed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load S3 feed", err.Error())
+		return
+	}
+	updateDataFromS3Feed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), loadedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("S3 feed read (%s)", loadedFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -115,7 +125,12 @@ func (r *s3FeedTypeResource) Update(ctx context.Context, req resource.UpdateRequ
 		return
 	}
 
-	updateDataFromS3Feed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.S3Feed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.S3Feed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update S3 feed", err.Error())
+		return
+	}
+	updateDataFromS3Feed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("S3 feed updated (%s)", data.ID))
 
@@ -130,7 +145,7 @@ func (r *s3FeedTypeResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete S3 feed", err.Error())
 		return
 	}
@@ -153,18 +168,14 @@ func createS3ResourceFromData(data *schemas.S3FeedTypeResourceModel) (*feeds.S3F
 
 func updateDataFromS3Feed(data *schemas.S3FeedTypeResourceModel, spaceId string, feed *feeds.S3Feed) {
 	data.UseMachineCredentials = types.BoolValue(feed.UseMachineCredentials)
-	if feed.AccessKey != "" {
-		data.AccessKey = types.StringValue(feed.AccessKey)
-	}
+	data.AccessKey = feedOptionalString(data.AccessKey, feed.AccessKey)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	// Octopus has no username for an S3 feed, so there is nothing to compare the configured value with
 
 	data.ID = types.StringValue(feed.ID)
 }
 
 func (*s3FeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

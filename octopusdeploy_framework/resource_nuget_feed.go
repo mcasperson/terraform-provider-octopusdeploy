@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,6 +47,7 @@ func (r *nugetFeedTypeResource) Create(ctx context.Context, req resource.CreateR
 
 	nugetFeed, err := createNugetResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create nuget feed", err.Error())
 		return
 	}
 
@@ -59,7 +60,12 @@ func (r *nugetFeedTypeResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	updateDataFromNugetFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.NuGetFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.NuGetFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create nuget feed", err.Error())
+		return
+	}
+	updateDataFromNugetFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	data.ID = types.StringValue(createdFeed.GetID())
 
@@ -85,8 +91,12 @@ func (r *nugetFeedTypeResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	nugetFeed := feed.(*feeds.NuGetFeed)
-	updateDataFromNugetFeed(data, data.SpaceID.ValueString(), nugetFeed)
+	nugetFeed, err := internal.AsFeed[*feeds.NuGetFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load nuget feed", err.Error())
+		return
+	}
+	updateDataFromNugetFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), nugetFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Nuget feed read (%s)", nugetFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -103,11 +113,11 @@ func (r *nugetFeedTypeResource) Update(ctx context.Context, req resource.UpdateR
 	tflog.Debug(ctx, fmt.Sprintf("updating nuget feed '%s'", data.ID.ValueString()))
 
 	feed, err := createNugetResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load nuget feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating Nuget feed (%s)", data.ID))
 
@@ -118,7 +128,12 @@ func (r *nugetFeedTypeResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	updateDataFromNugetFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.NuGetFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.NuGetFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update nuget feed", err.Error())
+		return
+	}
+	updateDataFromNugetFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Nuget feed updated (%s)", data.ID))
 
@@ -133,7 +148,7 @@ func (r *nugetFeedTypeResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete nuget feed", err.Error())
 		return
 	}
@@ -166,12 +181,10 @@ func createNugetResourceFromData(data *schemas.NugetFeedTypeResourceModel) (*fee
 func updateDataFromNugetFeed(data *schemas.NugetFeedTypeResourceModel, spaceId string, feed *feeds.NuGetFeed) {
 	data.DownloadAttempts = types.Int64Value(int64(feed.DownloadAttempts))
 	data.DownloadRetryBackoffSeconds = types.Int64Value(int64(feed.DownloadRetryBackoffSeconds))
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.Username)
 	data.IsEnhancedMode = types.BoolValue(feed.EnhancedMode)
 
 	packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
@@ -185,5 +198,5 @@ func updateDataFromNugetFeed(data *schemas.NugetFeedTypeResourceModel, spaceId s
 }
 
 func (*nugetFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

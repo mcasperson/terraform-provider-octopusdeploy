@@ -21,15 +21,15 @@ func (a ArtifactoryGenericFeedSchema) GetResourceSchema() resourceSchema.Schema 
 		Attributes: map[string]resourceSchema.Attribute{
 			"feed_uri": resourceSchema.StringAttribute{
 				Description: "The URI of the Artifactory instance holding the packages, such as " +
-					"`https://artifactory.example.org/artifactory`. This must be a valid URI, and Octopus " +
-					"trims a trailing slash from it, so write the URI without one.",
+					"`https://artifactory.example.org/artifactory`. This must be a valid URI. Octopus stores " +
+					"it without a trailing slash.",
 				Required: true,
 			},
 			"id":                                   GetIdResourceSchema(),
 			"name":                                 GetNameResourceSchema(true),
 			"package_acquisition_location_options": GetPackageAcquisitionLocationOptionsResourceSchema(),
 			"password":                             GetPasswordResourceSchema(false),
-			"space_id":                             GetSpaceIdResourceSchema(artifactoryGenericFeedDescription),
+			"space_id":                             GetFeedSpaceIdResourceSchema(artifactoryGenericFeedDescription),
 			"username":                             GetUsernameResourceSchema(false),
 			"repository": resourceSchema.StringAttribute{
 				Description: "The key of the Artifactory generic repository the packages are read from, such as " +

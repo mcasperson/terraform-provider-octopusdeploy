@@ -8,8 +8,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -55,9 +53,8 @@ func (d AzureContainerRegistryFeedSchema) GetResourceSchema() resourceSchema.Sch
 			"feed_uri": resourceSchema.StringAttribute{
 				Required: true,
 				Description: "The URI of the registry. Octopus requires a non-empty valid URI, answering " +
-					"`The FeedUri field is required.` and `The Feed URL must be a valid URI`. It trims this " +
-					"as it stores it, so a padded URI ends with \"Provider produced inconsistent result after " +
-					"apply\". Nothing contacts the registry while the feed is saved, so an unreachable URI " +
+					"`The FeedUri field is required.` and `The Feed URL must be a valid URI`. " +
+					"Nothing contacts the registry while the feed is saved, so an unreachable URI " +
 					"is stored and only fails when a step pulls an image.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
@@ -75,7 +72,7 @@ func (d AzureContainerRegistryFeedSchema) GetResourceSchema() resourceSchema.Sch
 					stringvalidator.LengthAtLeast(1),
 				},
 			},
-			"space_id": GetSpaceIdResourceSchema("Azure container registry feed"),
+			"space_id": GetFeedSpaceIdResourceSchema("Azure container registry feed"),
 			"username": resourceSchema.StringAttribute{
 				Description: "The username used to authenticate with the registry, always named with " +
 					"`password`. Octopus honours `oidc_authentication` only for a registry that names no " +
@@ -158,9 +155,7 @@ func GetAzureContainerRegistryOidcSubjectKeysSchema() resourceSchema.Attribute {
 		Description: "Keys to include in a deployment or runbook. Valid options are `space`, `feed`. " +
 			"Octopus does not check the names it is given - a key outside that pair is stored - and answers " +
 			"them in the order they were written.",
-		PlanModifiers: []planmodifier.List{
-			listplanmodifier.UseStateForUnknown(),
-		},
+		Default: emptyStringListDefault(),
 	}
 }
 

@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,6 +47,7 @@ func (r *githubRepositoryFeedTypeResource) Create(ctx context.Context, req resou
 
 	githubRepositoryFeed, err := createGitHubRepositoryResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create github repository feed", err.Error())
 		return
 	}
 
@@ -59,7 +60,12 @@ func (r *githubRepositoryFeedTypeResource) Create(ctx context.Context, req resou
 		return
 	}
 
-	updateDataFromGitHubRepositoryFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.GitHubRepositoryFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.GitHubRepositoryFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create github repository feed", err.Error())
+		return
+	}
+	updateDataFromGitHubRepositoryFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	data.ID = types.StringValue(createdFeed.GetID())
 
@@ -85,8 +91,12 @@ func (r *githubRepositoryFeedTypeResource) Read(ctx context.Context, req resourc
 		return
 	}
 
-	githubRepositoryFeed := feed.(*feeds.GitHubRepositoryFeed)
-	updateDataFromGitHubRepositoryFeed(data, data.SpaceID.ValueString(), githubRepositoryFeed)
+	githubRepositoryFeed, err := internal.AsFeed[*feeds.GitHubRepositoryFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load github repository feed", err.Error())
+		return
+	}
+	updateDataFromGitHubRepositoryFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), githubRepositoryFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("GitHub Repository feed read (%s)", githubRepositoryFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -103,11 +113,11 @@ func (r *githubRepositoryFeedTypeResource) Update(ctx context.Context, req resou
 	tflog.Debug(ctx, fmt.Sprintf("updating github repository feed '%s'", data.ID.ValueString()))
 
 	feed, err := createGitHubRepositoryResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load github repository feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating GitHub Repository feed (%s)", data.ID))
 
@@ -118,7 +128,12 @@ func (r *githubRepositoryFeedTypeResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	updateDataFromGitHubRepositoryFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.GitHubRepositoryFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.GitHubRepositoryFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update github repository feed", err.Error())
+		return
+	}
+	updateDataFromGitHubRepositoryFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("GitHub Repository feed updated (%s)", data.ID))
 
@@ -133,7 +148,7 @@ func (r *githubRepositoryFeedTypeResource) Delete(ctx context.Context, req resou
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete github repository feed", err.Error())
 		return
 	}
@@ -166,12 +181,10 @@ func createGitHubRepositoryResourceFromData(data *schemas.GitHubRepositoryFeedTy
 func updateDataFromGitHubRepositoryFeed(data *schemas.GitHubRepositoryFeedTypeResourceModel, spaceId string, feed *feeds.GitHubRepositoryFeed) {
 	data.DownloadAttempts = types.Int64Value(int64(feed.DownloadAttempts))
 	data.DownloadRetryBackoffSeconds = types.Int64Value(int64(feed.DownloadRetryBackoffSeconds))
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.Username)
 
 	packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
 	for i, option := range feed.PackageAcquisitionLocationOptions {
@@ -184,5 +197,5 @@ func updateDataFromGitHubRepositoryFeed(data *schemas.GitHubRepositoryFeedTypeRe
 }
 
 func (*githubRepositoryFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

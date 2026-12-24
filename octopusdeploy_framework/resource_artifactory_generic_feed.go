@@ -3,9 +3,9 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -48,6 +48,7 @@ func (r *artifactoryGenericFeedTypeResource) Create(ctx context.Context, req res
 
 	artifactoryGenericFeed, err := createArtifactoryGenericResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create artifactoryGeneric feed", err.Error())
 		return
 	}
 
@@ -60,7 +61,12 @@ func (r *artifactoryGenericFeedTypeResource) Create(ctx context.Context, req res
 		return
 	}
 
-	updateDataFromArtifactoryGenericFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.ArtifactoryGenericFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.ArtifactoryGenericFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create artifactoryGeneric feed", err.Error())
+		return
+	}
+	updateDataFromArtifactoryGenericFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("ArtifactoryGeneric feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -84,8 +90,12 @@ func (r *artifactoryGenericFeedTypeResource) Read(ctx context.Context, req resou
 		return
 	}
 
-	artifactoryGenericFeed := feed.(*feeds.ArtifactoryGenericFeed)
-	updateDataFromArtifactoryGenericFeed(data, data.SpaceID.ValueString(), artifactoryGenericFeed)
+	artifactoryGenericFeed, err := internal.AsFeed[*feeds.ArtifactoryGenericFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load artifactoryGeneric feed", err.Error())
+		return
+	}
+	updateDataFromArtifactoryGenericFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), artifactoryGenericFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("ArtifactoryGeneric feed read (%s)", artifactoryGenericFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -103,11 +113,11 @@ func (r *artifactoryGenericFeedTypeResource) Update(ctx context.Context, req res
 	tflog.Debug(ctx, fmt.Sprintf("updating artifactoryGeneric feed '%s'", data.ID.ValueString()))
 
 	feed, err := createArtifactoryGenericResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load artifactoryGeneric feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating ArtifactoryGeneric feed (%s)", data.ID))
 
@@ -118,7 +128,12 @@ func (r *artifactoryGenericFeedTypeResource) Update(ctx context.Context, req res
 		return
 	}
 
-	updateDataFromArtifactoryGenericFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.ArtifactoryGenericFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.ArtifactoryGenericFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update artifactoryGeneric feed", err.Error())
+		return
+	}
+	updateDataFromArtifactoryGenericFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("ArtifactoryGeneric feed updated (%s)", data.ID))
 
@@ -133,7 +148,7 @@ func (r *artifactoryGenericFeedTypeResource) Delete(ctx context.Context, req res
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete artifactoryGeneric feed", err.Error())
 		return
 	}
@@ -164,16 +179,12 @@ func createArtifactoryGenericResourceFromData(data *schemas.ArtifactoryGenericFe
 }
 
 func updateDataFromArtifactoryGenericFeed(data *schemas.ArtifactoryGenericFeedTypeResourceModel, spaceId string, feed *feeds.ArtifactoryGenericFeed) {
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = artifactoryFeedURI(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.Username)
 	data.Repository = types.StringValue(feed.Repository)
-	if feed.LayoutRegex != "" {
-		data.LayoutRegex = types.StringValue(feed.LayoutRegex)
-	}
+	data.LayoutRegex = feedOptionalString(data.LayoutRegex, feed.LayoutRegex)
 
 	packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
 	for i, option := range feed.PackageAcquisitionLocationOptions {
@@ -186,5 +197,5 @@ func updateDataFromArtifactoryGenericFeed(data *schemas.ArtifactoryGenericFeedTy
 }
 
 func (*artifactoryGenericFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

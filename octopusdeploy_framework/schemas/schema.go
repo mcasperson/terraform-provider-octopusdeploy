@@ -7,7 +7,6 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-timetypes/timetypes"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -293,21 +292,13 @@ func GetPasswordResourceSchema(isRequired bool) resourceSchema.Attribute {
 
 func GetPackageAcquisitionLocationOptionsResourceSchema() resourceSchema.Attribute {
 	return resourceSchema.ListAttribute{
+		Description: "Where Octopus acquires the packages of this feed. Octopus fixes this for each type of feed and ignores what is sent, so any other value ends with an error. Leave this out.",
 		Computed:    true,
 		ElementType: types.StringType,
 		Optional:    true,
 		PlanModifiers: []planmodifier.List{
 			listplanmodifier.UseStateForUnknown(),
 		},
-	}
-}
-
-func GetDownloadAttemptsResourceSchema() resourceSchema.Attribute {
-	return resourceSchema.Int64Attribute{
-		Default:     int64default.StaticInt64(5),
-		Description: "The number of times a deployment should attempt to download a package from this feed before failing.",
-		Optional:    true,
-		Computed:    true,
 	}
 }
 
@@ -327,15 +318,6 @@ func GetUsernameResourceSchema(isRequired bool) resourceSchema.Attribute {
 	}
 
 	return s
-}
-
-func GetDownloadRetryBackoffSecondsResourceSchema() resourceSchema.Attribute {
-	return resourceSchema.Int64Attribute{
-		Default:     int64default.StaticInt64(10),
-		Description: "The number of seconds to apply as a linear back off between download attempts.",
-		Optional:    true,
-		Computed:    true,
-	}
 }
 
 func GetPortNumberResourceSchema() resourceSchema.Attribute {

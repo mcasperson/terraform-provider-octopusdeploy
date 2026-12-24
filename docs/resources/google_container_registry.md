@@ -68,13 +68,13 @@ resource "octopusdeploy_google_container_registry" "oidc" {
 
 ### Optional
 
-- `api_version` (String)
+- `api_version` (String) The registry API version, such as `v2`. Leave this out to let Octopus detect it when it first uses the registry.
 - `download_attempts` (Number) The number of times a deployment should attempt to download a package from this feed before failing.
 - `download_retry_backoff_seconds` (Number) The number of seconds to apply as a linear back off between download attempts.
-- `oidc_authentication` (Attributes) (see [below for nested schema](#nestedatt--oidc_authentication))
+- `oidc_authentication` (Attributes) Authenticate with an OpenID Connect token instead of a `username` and `password`. The two cannot be combined, because Octopus drops this block from a feed that has a username. (see [below for nested schema](#nestedatt--oidc_authentication))
 - `password` (String, Sensitive) The password associated with this resource.
 - `registry_path` (String)
-- `space_id` (String) The space ID associated with this Google container registry feed.
+- `space_id` (String) The space ID associated with this Google container registry feed. Changing this replaces the feed.
 - `username` (String, Sensitive) The username associated with this resource.
 
 ### Read-Only
@@ -96,5 +96,7 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# For a feed in another space than the provider's, put the ID of that space in front.
 terraform import [options] octopusdeploy_google_container_registry.<name> <feed-id>
+terraform import [options] octopusdeploy_google_container_registry.<name> <space-id>:<feed-id>
 ```

@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,6 +47,7 @@ func (r *pyPiFeedTypeResource) Create(ctx context.Context, req resource.CreateRe
 
 	pyPiFeed, err := createPyPiResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create PyPI feed", err.Error())
 		return
 	}
 
@@ -59,7 +60,12 @@ func (r *pyPiFeedTypeResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	updateDataFromPyPiFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.PyPiFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.PyPiFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create PyPI feed", err.Error())
+		return
+	}
+	updateDataFromPyPiFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("PyPI feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -83,8 +89,12 @@ func (r *pyPiFeedTypeResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	pyPiFeed := feed.(*feeds.PyPiFeed)
-	updateDataFromPyPiFeed(data, data.SpaceID.ValueString(), pyPiFeed)
+	pyPiFeed, err := internal.AsFeed[*feeds.PyPiFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load PyPI feed", err.Error())
+		return
+	}
+	updateDataFromPyPiFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), pyPiFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("PyPI feed read (%s)", pyPiFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -116,7 +126,12 @@ func (r *pyPiFeedTypeResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	updateDataFromPyPiFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.PyPiFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.PyPiFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update PyPI feed", err.Error())
+		return
+	}
+	updateDataFromPyPiFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("PyPI feed updated (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -130,7 +145,7 @@ func (r *pyPiFeedTypeResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete PyPI feed", err.Error())
 		return
 	}
@@ -155,9 +170,14 @@ func createPyPiResourceFromData(data *schemas.PyPiFeedTypeResourceModel) (*feeds
 		feed.PackageAcquisitionLocationOptions = packageAcquisitionLocationOptions
 	}
 
+	// PyPiFeed declares a username and a password that hide those of the embedded
+	// feed. The client sends the first pair when it creates a feed and the embedded
+	// pair when it updates one, so both have to be set.
 	feed.Password = core.NewSensitiveValue(data.Password.ValueString())
+	feed.SetPassword(feed.Password)
 	feed.SpaceID = data.SpaceID.ValueString()
 	feed.Username = data.Username.ValueString()
+	feed.SetUsername(feed.Username)
 
 	return feed, nil
 }
@@ -165,12 +185,10 @@ func createPyPiResourceFromData(data *schemas.PyPiFeedTypeResourceModel) (*feeds
 func updateDataFromPyPiFeed(data *schemas.PyPiFeedTypeResourceModel, spaceId string, feed *feeds.PyPiFeed) {
 	data.DownloadAttempts = types.Int64Value(int64(feed.DownloadAttempts))
 	data.DownloadRetryBackoffSeconds = types.Int64Value(int64(feed.DownloadRetryBackoffSeconds))
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.GetUsername())
 
 	if feed.PackageAcquisitionLocationOptions != nil {
 		packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
@@ -186,5 +204,5 @@ func updateDataFromPyPiFeed(data *schemas.PyPiFeedTypeResourceModel, spaceId str
 }
 
 func (*pyPiFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

@@ -1028,20 +1028,17 @@ brand-new environment. Select that lifecycle by name rather than taking `lifecyc
 same snippet fail.
 
 Provider defects found while making snippets runnable, still unfixed in code:
-`octopusdeploy_google_container_registry`
-answers the opaque `Missing Resource State After Create` when a password is set without a
-username; `octopusdeploy_git_commit_signing_configuration.Delete` only removes state, so
+`octopusdeploy_git_commit_signing_configuration.Delete` only removes state, so
 validating it leaves the signing key installed until it is cleared through
 `PUT /api/configuration/git-commit-signing`; and Octopus refuses to delete a team that was
 the only approver of an approval rule even after that rule is gone. `octopusdeploy_artifactory_generic_feed`
-has two of the same shape, both measured on `2027.1.1061`: `package_acquisition_location_options`
+has one of the same shape, measured on `2027.1.1061`: `package_acquisition_location_options`
 cannot be set, because `ArtifactoryGenericFeedDetails.PackageAcquisitionLocationOptions` is
 hard-coded to `Server` and `ExecutionTarget` and ignores whatever the client sends (even a value
 that is not a member of that enum), so a configuration naming anything else is answered with the
 fixed pair and fails with `Provider produced inconsistent result after apply … new element 1 has
-appeared`; and a `feed_uri` with a trailing slash fails the same way, because `ChangeFeedUri`
-trims it, which is not the value the provider was given. Neither can be fixed by rewriting the
-state, since the configuration would then disagree with it - the attribute would have to go.
+appeared`. The attribute would have to go. A `feed_uri` with a trailing slash used to fail the same way
+and now keeps the configured spelling (issue #282).
 `octopusdeploy_aws_account` cannot take a padded string either, measured on `2027.1.1061`: Octopus
 trims `Name`, `AccessKey` and `Region` as it maps the request
 (`AmazonWebServicesAccountDetailsMapper.CreateModel`), so `region = "  us-east-2  "` is stored as
@@ -1131,8 +1128,8 @@ itself, and `internal/test.SkipCI` skips a legacy test unless `Skip_Legacy_Tests
 `AwsElasticContainerRegistryFeedDetails.PackageAcquisitionLocationOptions` is a computed override
 returning `ExecutionTarget` and `NotAcquired` ("It makes no sense to acquire a container image on the
 server and then push it"), so any other configuration ends with `… new element 1 has appeared`; and
-Octopus trims `AccessKey` as it maps the request, so a padded `access_key` fails the inconsistent-result
-way. A third is in this repository: go-octopusdeploy's `ToFeed` re-runs
+Octopus trims `AccessKey` as it maps the request, so a padded `access_key` failed the inconsistent-result
+way until issue #282. A third is refused before the request since then: go-octopusdeploy's `ToFeed` re-runs
 `NewAwsElasticContainerRegistry` over the **response**, and that constructor rejects an access-key feed
 when the answer's `SecretKey` is null - which it is whenever the registry holds no secret, since Octopus
 answers `{"HasValue": true, "NewValue": null}` for a stored one and nothing at all for none. So a
@@ -1147,11 +1144,8 @@ with no diagnostic at all when the client library refused the feed, which surfac
 `oidc_authentication` block; and `oidc_authentication.subject_keys` was declared Optional-only while
 the read path always answers a list (`util.FlattenStringList` never answers null), so every OIDC
 registry that omitted it ended with `… .oidc_authentication.subject_keys: was null, but now
-cty.ListValEmpty(cty.String)`. It is now Optional+Computed with `UseStateForUnknown` in
-`schemas.GetAwsElasticContainerRegistryOidcSubjectKeysSchema`; the schemas still calling
-`GetOidcSubjectKeysSchema` (`gcs_storage`, `google_container_registry` and the Platform Hub feed) have
-the same defect and have not been changed - `azure_container_registry` now has its own
-`GetAzureContainerRegistryOidcSubjectKeysSchema`. Nothing here is validated by
+cty.ListValEmpty(cty.String)`. It now defaults to an empty list in every feed resource
+(`getFeedOidcSubjectKeysSchema`); only the Platform Hub feed still uses `GetOidcSubjectKeysSchema`. Nothing here is validated by
 Octopus: `Region` only has to be non-empty (`not-a-region` stores), and so do `RoleArn`, `SessionDuration`
 and the subject-key names, which are stored verbatim - so a wrong ARN or a nonsense duration only fails
 when a step pulls an image. An `oidc_authentication` block alongside an `access_key` is silently dropped
@@ -1201,11 +1195,9 @@ two download attributes now carry `int64validator.Between` matching the server's
 `ensureFeedIsAzureContainerRegistry` also called `GetFeedType()` on the result of `feeds.GetByID` before
 checking its error, which would panic for a feed deleted out of band.
 
-Still unfixed: the legacy path that adopts a Docker-typed feed (`Read` warns "This resource will be
-updated from a Docker Feed to an ACR feed on it's next update", `ensureFeedIsAzureContainerRegistry` does
-the conversion) always fails, because it rebuilds the feed from `currentFeed.GetPassword()` and the read
-never returns a secret, so `NewAzureContainerRegistry` refuses it with `the required parameter, password is
-nil or empty` on every apply and the feed stays `Docker`.
+Still open: the legacy path that adopts a Docker-typed feed (`ensureFeedIsAzureContainerRegistry`, and the same for
+Google) now sends the configured credentials, but current servers refuse it with `Cannot change the FeedType`. Create the
+registry again instead.
 
 `octopusdeploy_azure_service_fabric_cluster_deployment_target` (SDK half) had no attribute
 descriptions at all. Measured on `2027.1.1061`, now carried in the schema: `security_mode` drives
@@ -2475,8 +2467,8 @@ Measured on `0.0.0-local` (issue #263).
 Measured on `0.0.0-local` (issue #283).
 
 * Accounts, Platform Hub accounts and worker pools each hold every type in one collection, so a read by ID can answer any of them. Use
-  `internal.AsAccount`, `internal.AsPlatformHubAccount` or `internal.AsWorkerPool` instead of a type assertion. Feeds (#282) and deployment
-  targets (#286) have not been converted.
+  `internal.AsAccount`, `internal.AsPlatformHubAccount` or `internal.AsWorkerPool` instead of a type assertion. Feeds use
+  `internal.AsFeed` (#282). Deployment targets (#286) have not been converted.
 * `TestReadReportsAnEntityOfAnotherType` and `TestEveryAccountResourceReportsAnotherAccountType` cover every such resource, and fail when a
   new one is not in their list.
 * The client's constructors, such as `accounts.NewTokenAccount`, answer nil for a blank name or secret. Return the error from the expand
@@ -2485,3 +2477,20 @@ Measured on `0.0.0-local` (issue #283).
   nothing ever writes it to Octopus.
 * In `octopusdeploy_generic_oidc_account`, `audience`, `execution_subject_keys` and `custom_claims` are not computed, so the flatten keeps
   null or empty as the author wrote it.
+
+## Feeds: what the client and Octopus do with the values
+
+Measured on `0.0.0-local` (issue #282). The 14 feed resources share `feed_state.go` and `schemas/feed_attributes.go`. A new one has to be
+added to `feedFixtures` in `resource_feed_failures_test.go`, which then covers it.
+
+* `NpmFeed` and `PyPiFeed` in go-octopusdeploy declare a `Username` and `Password` that hide the embedded ones. Create sends the outer pair
+  and update the embedded pair, so set both, and read with `GetUsername()`.
+* Changing the URI of a Docker, Azure or Google registry makes Octopus clear `ApiVersion`, so `updateContainerRegistry` sends the update
+  again. Octopus also stores the version it detects when none is configured, so a read ignores that one.
+* S3 feeds have no username or password in Octopus. The two attributes do nothing and only keep what is configured.
+* The client's response conversion runs the constructors again, so it can refuse a feed Octopus has just created. Check such rules before
+  the request, or the feed is left behind.
+* Octopus drops `oidc_authentication` from an Azure or Google registry with a username, and from an AWS registry with an access key.
+* `package_acquisition_location_options` is fixed for each type of feed. Any other value still ends in `Provider produced inconsistent
+  result after apply`.
+* A download backoff of 0 is imported as 10, because the client also answers 0 for servers that do not send it.

@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -62,7 +62,12 @@ func (r *awsElasticContainerRegistryFeedTypeResource) Create(ctx context.Context
 		return
 	}
 
-	updateDataFromAwsElasticContainerRegistryFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.AwsElasticContainerRegistry))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.AwsElasticContainerRegistry](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create aws elastic container registry", err.Error())
+		return
+	}
+	updateDataFromAwsElasticContainerRegistryFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	data.ID = types.StringValue(createdFeed.GetID())
 
@@ -88,8 +93,12 @@ func (r *awsElasticContainerRegistryFeedTypeResource) Read(ctx context.Context, 
 		return
 	}
 
-	awsElasticContainerRegistryFeed := feed.(*feeds.AwsElasticContainerRegistry)
-	updateDataFromAwsElasticContainerRegistryFeed(data, data.SpaceID.ValueString(), awsElasticContainerRegistryFeed)
+	awsElasticContainerRegistryFeed, err := internal.AsFeed[*feeds.AwsElasticContainerRegistry](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load aws elastic container registry", err.Error())
+		return
+	}
+	updateDataFromAwsElasticContainerRegistryFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), awsElasticContainerRegistryFeed)
 
 	util.Read(ctx, resourceDescription, data.GetID())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -106,11 +115,11 @@ func (r *awsElasticContainerRegistryFeedTypeResource) Update(ctx context.Context
 	util.Update(ctx, resourceDescription, data)
 
 	feed, err := createAwsElasticContainerRegistryResourceFromData(data, ctx)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load aws elastic container registry feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	client := r.Config.Client
 	updatedFeed, err := feeds.Update(client, feed)
@@ -119,7 +128,12 @@ func (r *awsElasticContainerRegistryFeedTypeResource) Update(ctx context.Context
 		return
 	}
 
-	updateDataFromAwsElasticContainerRegistryFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.AwsElasticContainerRegistry))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.AwsElasticContainerRegistry](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update aws elastic container registry", err.Error())
+		return
+	}
+	updateDataFromAwsElasticContainerRegistryFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 	util.Updated(ctx, resourceDescription, updatedFeed.GetID())
 }
@@ -134,7 +148,7 @@ func (r *awsElasticContainerRegistryFeedTypeResource) Delete(ctx context.Context
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete aws elastic container registry feed", err.Error())
 		return
 	}
@@ -144,6 +158,11 @@ func (r *awsElasticContainerRegistryFeedTypeResource) Delete(ctx context.Context
 
 func createAwsElasticContainerRegistryResourceFromData(data *schemas.AwsElasticContainerRegistryFeedTypeResourceModel, ctx context.Context) (*feeds.AwsElasticContainerRegistry, error) {
 	var oidc *feeds.AwsElasticContainerRegistryOidcAuthentication
+	// Octopus is asked nothing for this pair: it would create the feed, and the
+	// client then refuses the answer and leaves the feed behind.
+	if data.AccessKey.ValueString() != "" && data.SecretKey.ValueString() == "" {
+		return nil, fmt.Errorf("secret_key is required when access_key is set")
+	}
 	if data.OidcAuthentication != nil {
 		oidc = &feeds.AwsElasticContainerRegistryOidcAuthentication{
 			SessionDuration: data.OidcAuthentication.SessionDuration.ValueString(),
@@ -179,9 +198,7 @@ func createAwsElasticContainerRegistryResourceFromData(data *schemas.AwsElasticC
 }
 
 func updateDataFromAwsElasticContainerRegistryFeed(data *schemas.AwsElasticContainerRegistryFeedTypeResourceModel, spaceId string, feed *feeds.AwsElasticContainerRegistry) {
-	if feed.AccessKey != "" {
-		data.AccessKey = types.StringValue(feed.AccessKey)
-	}
+	data.AccessKey = feedOptionalString(data.AccessKey, feed.AccessKey)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
 	data.Region = types.StringValue(feed.Region)
@@ -202,9 +219,15 @@ func updateDataFromAwsElasticContainerRegistryFeed(data *schemas.AwsElasticConta
 			RoleArn:         types.StringValue(feed.OidcAuthentication.RoleArn),
 			SubjectKey:      util.FlattenStringList(feed.OidcAuthentication.SubjectKeys),
 		}
+	} else if feed.AccessKey == "" {
+		// Octopus ignores the block of a registry with an access key, so one that is
+		// configured next to an access key stays in the state.
+		data.OidcAuthentication = nil
+	} else if data.OidcAuthentication != nil && data.OidcAuthentication.SessionDuration.IsUnknown() {
+		data.OidcAuthentication.SessionDuration = types.StringNull()
 	}
 }
 
 func (*awsElasticContainerRegistryFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

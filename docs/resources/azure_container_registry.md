@@ -77,7 +77,7 @@ resource "octopusdeploy_azure_container_registry" "anonymous" {
 
 ### Required
 
-- `feed_uri` (String) The URI of the registry. Octopus requires a non-empty valid URI, answering `The FeedUri field is required.` and `The Feed URL must be a valid URI`. It trims this as it stores it, so a padded URI ends with "Provider produced inconsistent result after apply". Nothing contacts the registry while the feed is saved, so an unreachable URI is stored and only fails when a step pulls an image.
+- `feed_uri` (String) The URI of the registry. Octopus requires a non-empty valid URI, answering `The FeedUri field is required.` and `The Feed URL must be a valid URI`. Nothing contacts the registry while the feed is saved, so an unreachable URI is stored and only fails when a step pulls an image.
 - `name` (String) The name of this resource. Octopus caps it at 44 characters (`The field Name must be a string with a maximum length of 44.`) and requires it to be unique in the space (`A feed with this name already exists. Please choose a different name.`).
 
 ### Optional
@@ -88,7 +88,7 @@ resource "octopusdeploy_azure_container_registry" "anonymous" {
 - `oidc_authentication` (Attributes) Authenticate with the OpenID Connect token Octopus mints for a deployment or a runbook run. Octopus stores this only for a registry that names no `username`, when creating as well as when modifying, so a configuration naming both has the block dropped and ends with "Provider produced inconsistent result after apply". Switching a registry from one mode to the other removes the attributes of the old mode in the same apply. (see [below for nested schema](#nestedatt--oidc_authentication))
 - `password` (String, Sensitive) The password of the registry user named by `username`. Octopus never returns a secret, so an import has to write it back with one apply. A username and a password are required as a pair, so a configuration naming one without the other is refused.
 - `registry_path` (String) A path within the registry that Octopus needs alongside `feed_uri` to locate a package. Octopus neither validates nor trims this, so any padding is stored as written.
-- `space_id` (String) The space ID associated with this Azure container registry feed.
+- `space_id` (String) The space ID associated with this Azure container registry feed. Changing this replaces the feed.
 - `username` (String, Sensitive) The username used to authenticate with the registry, always named with `password`. Octopus honours `oidc_authentication` only for a registry that names no username, so the two authentication modes cannot both be configured.
 
 ### Read-Only
@@ -114,5 +114,7 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 ```shell
 # Octopus never returns a registry password, so importing an authenticated registry
 # takes one apply to write it back before the plan is empty.
+# For a feed in another space than the provider's, put the ID of that space in front.
 terraform import [options] octopusdeploy_azure_container_registry.<name> <feed-id>
+terraform import [options] octopusdeploy_azure_container_registry.<name> <space-id>:<feed-id>
 ```

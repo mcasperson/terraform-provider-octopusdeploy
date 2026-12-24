@@ -16,16 +16,17 @@ func (d DockerContainerRegistryFeedSchema) GetResourceSchema() resourceSchema.Sc
 	return resourceSchema.Schema{
 		Attributes: map[string]resourceSchema.Attribute{
 			"api_version": resourceSchema.StringAttribute{
-				Optional: true,
+				Description: "The registry API version, such as `v2`. Leave this out to let Octopus detect it when it first uses the registry.",
+				Optional:    true,
 			},
-			"download_attempts":                    GetDownloadAttemptsResourceSchema(),
-			"download_retry_backoff_seconds":       GetDownloadRetryBackoffSecondsResourceSchema(),
+			"download_attempts":                    GetContainerRegistryDownloadAttemptsResourceSchema(),
+			"download_retry_backoff_seconds":       GetContainerRegistryDownloadRetryBackoffSecondsResourceSchema(),
 			"feed_uri":                             GetFeedUriResourceSchema(),
 			"id":                                   GetIdResourceSchema(),
 			"name":                                 GetNameResourceSchema(true),
 			"package_acquisition_location_options": GetPackageAcquisitionLocationOptionsResourceSchema(),
 			"password":                             GetPasswordResourceSchema(false),
-			"space_id":                             GetSpaceIdResourceSchema(dockerContainerRegistryFeedDescription),
+			"space_id":                             GetFeedSpaceIdResourceSchema(dockerContainerRegistryFeedDescription),
 			"username":                             GetUsernameResourceSchema(false),
 			"registry_path": resourceSchema.StringAttribute{
 				Optional: true,

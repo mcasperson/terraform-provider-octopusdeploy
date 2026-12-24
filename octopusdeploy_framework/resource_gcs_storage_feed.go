@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -45,6 +45,7 @@ func (r *gcsStorageFeedTypeResource) Create(ctx context.Context, req resource.Cr
 
 	gcsStorageFeed, err := createGcsStorageResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create GCS feed", err.Error())
 		return
 	}
 
@@ -57,7 +58,12 @@ func (r *gcsStorageFeedTypeResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	updateDataFromGcsStorageFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.GcsStorageFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.GcsStorageFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create GCS feed", err.Error())
+		return
+	}
+	updateDataFromGcsStorageFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("GCS feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -81,8 +87,12 @@ func (r *gcsStorageFeedTypeResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	gcsStorageFeed := feed.(*feeds.GcsStorageFeed)
-	updateDataFromGcsStorageFeed(data, data.SpaceID.ValueString(), gcsStorageFeed)
+	gcsStorageFeed, err := internal.AsFeed[*feeds.GcsStorageFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load GCS feed", err.Error())
+		return
+	}
+	updateDataFromGcsStorageFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), gcsStorageFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("GCS feed read (%s)", gcsStorageFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -99,11 +109,11 @@ func (r *gcsStorageFeedTypeResource) Update(ctx context.Context, req resource.Up
 	tflog.Debug(ctx, fmt.Sprintf("updating GCS feed '%s'", data.ID.ValueString()))
 
 	feed, err := createGcsStorageResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load GCS feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating GCS feed (%s)", data.ID))
 
@@ -114,7 +124,12 @@ func (r *gcsStorageFeedTypeResource) Update(ctx context.Context, req resource.Up
 		return
 	}
 
-	updateDataFromGcsStorageFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.GcsStorageFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.GcsStorageFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update GCS feed", err.Error())
+		return
+	}
+	updateDataFromGcsStorageFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("GCS feed updated (%s)", data.ID))
 
@@ -129,7 +144,7 @@ func (r *gcsStorageFeedTypeResource) Delete(ctx context.Context, req resource.De
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete GCS feed", err.Error())
 		return
 	}
@@ -176,9 +191,7 @@ func updateDataFromGcsStorageFeed(data *schemas.GcsStorageFeedTypeResourceModel,
 	data.SpaceID = types.StringValue(spaceId)
 	data.UseServiceAccountKey = types.BoolValue(feed.UseServiceAccountKey)
 
-	if feed.Project != "" {
-		data.Project = types.StringValue(feed.Project)
-	}
+	data.Project = feedOptionalString(data.Project, feed.Project)
 
 	data.ID = types.StringValue(feed.ID)
 	data.DownloadAttempts = types.Int64Value(int64(feed.DownloadAttempts))
@@ -189,9 +202,13 @@ func updateDataFromGcsStorageFeed(data *schemas.GcsStorageFeedTypeResourceModel,
 			Audience:   types.StringValue(feed.OidcAuthentication.Audience),
 			SubjectKey: util.FlattenStringList(feed.OidcAuthentication.SubjectKeys),
 		}
+	} else if !feed.UseServiceAccountKey {
+		// Octopus ignores the block of a feed with a service account key, so one that
+		// is configured next to a key stays in the state.
+		data.OidcAuthentication = nil
 	}
 }
 
 func (*gcsStorageFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

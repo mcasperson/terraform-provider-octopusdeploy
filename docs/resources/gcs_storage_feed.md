@@ -72,7 +72,7 @@ resource "octopusdeploy_gcs_storage_feed" "example_with_oidc" {
 - `oidc_authentication` (Attributes) (see [below for nested schema](#nestedatt--oidc_authentication))
 - `project` (String) The GCP project ID
 - `service_account_json_key` (String, Sensitive) The GCP service account JSON key content
-- `space_id` (String) The space ID associated with this GCS storage feed.
+- `space_id` (String) The space ID associated with this GCS storage feed. Changing this replaces the feed.
 - `use_service_account_key` (Boolean) Whether to use a service account key for authentication
 
 ### Read-Only
@@ -94,5 +94,7 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# For a feed in another space than the provider's, put the ID of that space in front.
 terraform import [options] octopusdeploy_gcs_storage_feed.<name> <feed-id>
+terraform import [options] octopusdeploy_gcs_storage_feed.<name> <space-id>:<feed-id>
 ```

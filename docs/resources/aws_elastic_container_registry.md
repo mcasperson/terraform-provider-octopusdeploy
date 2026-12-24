@@ -74,11 +74,11 @@ resource "octopusdeploy_aws_elastic_container_registry" "oidc" {
 
 ### Optional
 
-- `access_key` (String) The AWS access key to use when authenticating against Amazon Web Services. An access key pair has to name both this and `secret_key` - an access key with no secret key is refused. Octopus trims this as it stores it, so a padded value ends with "Provider produced inconsistent result after apply".
+- `access_key` (String) The AWS access key to use when authenticating against Amazon Web Services. An access key pair has to name both this and `secret_key` - an access key with no secret key is refused.
 - `oidc_authentication` (Attributes) Authenticate with the OpenID Connect token Octopus mints for a deployment or a runbook run, which assumes the role named by `role_arn`. Only one mode is used: when `access_key` is set Octopus ignores this block entirely, though it stays in Terraform state. (see [below for nested schema](#nestedatt--oidc_authentication))
 - `package_acquisition_location_options` (List of String) Where Octopus acquires the images of this feed. Octopus fixes this for an Elastic Container Registry to `ExecutionTarget` and `NotAcquired`, because a container image cannot be staged on the server, so any other value ends with "Provider produced inconsistent result after apply … new element 1 has appeared". Leave this out.
-- `secret_key` (String, Sensitive) The AWS secret key to use when authenticating against Amazon Web Services. Octopus never returns a secret, so an import has to write it back with one apply. Leaving this out of a configuration that sets `access_key` clears the stored secret and the apply is then refused, so an access-key registry always names it.
-- `space_id` (String) The space ID associated with this aws elastic container registry.
+- `secret_key` (String, Sensitive) The AWS secret key to use when authenticating against Amazon Web Services. Octopus never returns a secret, so an import has to write it back with one apply. A configuration that sets `access_key` has to set this too.
+- `space_id` (String) The space ID associated with this aws elastic container registry. Changing this replaces the feed.
 
 ### Read-Only
 
@@ -101,5 +101,7 @@ Import is supported using the following syntax:
 ```shell
 # Octopus never returns the secret key, so the first plan after an import writes
 # the configured secret back and only the next plan is empty.
+# For a feed in another space than the provider's, put the ID of that space in front.
 terraform import [options] octopusdeploy_aws_elastic_container_registry.<name> <feed-id>
+terraform import [options] octopusdeploy_aws_elastic_container_registry.<name> <space-id>:<feed-id>
 ```

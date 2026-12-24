@@ -49,7 +49,7 @@ resource "octopusdeploy_s3_feed" "example" {
 - `access_key` (String) The AWS access key to use when authenticating against Amazon Web Services
 - `password` (String, Sensitive) The password associated with this resource.
 - `secret_key` (String, Sensitive) The AWS secret key to use when authenticating against Amazon Web Services.
-- `space_id` (String) The space ID associated with this AWS S3 Bucket Feed.
+- `space_id` (String) The space ID associated with this AWS S3 Bucket Feed. Changing this replaces the feed.
 - `username` (String, Sensitive) The username associated with this resource.
 
 ### Read-Only
@@ -63,5 +63,7 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# For a feed in another space than the provider's, put the ID of that space in front.
 terraform import [options] octopusdeploy_s3_feed.<name> <feed-id>
+terraform import [options] octopusdeploy_s3_feed.<name> <space-id>:<feed-id>
 ```

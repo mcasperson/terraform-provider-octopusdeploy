@@ -3,10 +3,11 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,6 +48,7 @@ func (r *dockerContainerRegistryFeedTypeResource) Create(ctx context.Context, re
 
 	dockerContainerRegistryFeed, err := createDockerContainerRegistryFeedResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create docker container registry feed", err.Error())
 		return
 	}
 
@@ -59,7 +61,12 @@ func (r *dockerContainerRegistryFeedTypeResource) Create(ctx context.Context, re
 		return
 	}
 
-	updateDataFromDockerContainerRegistryFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.DockerContainerRegistry))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.DockerContainerRegistry](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create docker container registry feed", err.Error())
+		return
+	}
+	updateDataFromDockerContainerRegistryFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Docker Container Registry feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -83,8 +90,12 @@ func (r *dockerContainerRegistryFeedTypeResource) Read(ctx context.Context, req 
 		return
 	}
 
-	dockerContainerRegistry := feed.(*feeds.DockerContainerRegistry)
-	updateDataFromDockerContainerRegistryFeed(data, data.SpaceID.ValueString(), dockerContainerRegistry)
+	dockerContainerRegistry, err := internal.AsFeed[*feeds.DockerContainerRegistry](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load docker container registry feed", err.Error())
+		return
+	}
+	updateDataFromDockerContainerRegistryFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), dockerContainerRegistry)
 
 	tflog.Info(ctx, fmt.Sprintf("Docker Container Registry feed read (%s)", dockerContainerRegistry.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -101,22 +112,27 @@ func (r *dockerContainerRegistryFeedTypeResource) Update(ctx context.Context, re
 	tflog.Debug(ctx, fmt.Sprintf("updating docker container registry feed '%s'", data.ID.ValueString()))
 
 	feed, err := createDockerContainerRegistryFeedResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load docker container registry feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating Docker Container Registry feed (%s)", data.ID))
 
 	client := r.Config.Client
-	updatedFeed, err := feeds.Update(client, feed)
+	updatedFeed, err := updateContainerRegistry(client, feed, data.APIVersion.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update docker container registry feed", err.Error())
 		return
 	}
 
-	updateDataFromDockerContainerRegistryFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.DockerContainerRegistry))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.DockerContainerRegistry](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update docker container registry feed", err.Error())
+		return
+	}
+	updateDataFromDockerContainerRegistryFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("Docker Container Registry feed updated (%s)", data.ID))
 
@@ -131,7 +147,7 @@ func (r *dockerContainerRegistryFeedTypeResource) Delete(ctx context.Context, re
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete docker container registry feed", err.Error())
 		return
 	}
@@ -144,7 +160,7 @@ func createDockerContainerRegistryFeedResourceFromData(data *schemas.DockerConta
 	}
 
 	feed.ID = data.ID.ValueString()
-	feed.FeedURI = data.FeedUri.ValueString()
+	feed.FeedURI = strings.TrimSpace(data.FeedUri.ValueString())
 
 	if !data.DownloadAttempts.IsNull() && data.DownloadAttempts.ValueInt64() > 0 {
 		feed.DownloadAttempts = int(data.DownloadAttempts.ValueInt64())
@@ -170,19 +186,13 @@ func createDockerContainerRegistryFeedResourceFromData(data *schemas.DockerConta
 
 func updateDataFromDockerContainerRegistryFeed(data *schemas.DockerContainerRegistryFeedTypeResourceModel, spaceId string, feed *feeds.DockerContainerRegistry) {
 	data.DownloadAttempts = types.Int64Value(int64(schemas.DownloadAttemptsOrDefault(feed.DownloadAttempts)))
-	data.DownloadRetryBackoffSeconds = types.Int64Value(int64(schemas.DownloadRetryBackoffSecondsOrDefault(feed.DownloadRetryBackoffSeconds)))
-	data.FeedUri = types.StringValue(feed.FeedURI)
-	data.Name = types.StringValue(feed.Name)
+	data.DownloadRetryBackoffSeconds = containerRegistryBackoff(data.DownloadRetryBackoffSeconds, feed.DownloadRetryBackoffSeconds)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.APIVersion != "" {
-		data.APIVersion = types.StringValue(feed.APIVersion)
-	}
-	if feed.RegistryPath != "" {
-		data.RegistryPath = types.StringValue(feed.RegistryPath)
-	}
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.APIVersion = containerRegistryAPIVersion(data.APIVersion, data.Name, feed.APIVersion)
+	data.Name = types.StringValue(feed.Name)
+	data.RegistryPath = feedOptionalString(data.RegistryPath, feed.RegistryPath)
+	data.Username = feedOptionalString(data.Username, feed.Username)
 
 	packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
 	for i, option := range feed.PackageAcquisitionLocationOptions {
@@ -195,5 +205,5 @@ func updateDataFromDockerContainerRegistryFeed(data *schemas.DockerContainerRegi
 }
 
 func (*dockerContainerRegistryFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

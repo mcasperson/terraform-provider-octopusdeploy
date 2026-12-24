@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -46,6 +46,7 @@ func (r *ociRegistryFeedTypeResource) Create(ctx context.Context, req resource.C
 
 	feed, err := createOCIRegistryResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create OCI Registry feed", err.Error())
 		return
 	}
 
@@ -58,7 +59,12 @@ func (r *ociRegistryFeedTypeResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	updateDataFromOCIRegistryFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.OCIRegistryFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.OCIRegistryFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create OCI Registry feed", err.Error())
+		return
+	}
+	updateDataFromOCIRegistryFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("OCI Registry feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -82,8 +88,12 @@ func (r *ociRegistryFeedTypeResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 
-	loadedFeed := feed.(*feeds.OCIRegistryFeed)
-	updateDataFromOCIRegistryFeed(data, data.SpaceID.ValueString(), loadedFeed)
+	loadedFeed, err := internal.AsFeed[*feeds.OCIRegistryFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load OCI Registry feed", err.Error())
+		return
+	}
+	updateDataFromOCIRegistryFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), loadedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("OCI Registry feed read (%s)", loadedFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -100,11 +110,11 @@ func (r *ociRegistryFeedTypeResource) Update(ctx context.Context, req resource.U
 	tflog.Debug(ctx, fmt.Sprintf("updating OCI Registry feed '%s'", data.ID.ValueString()))
 
 	feed, err := createOCIRegistryResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load OCI Registry feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating OCI Registry feed (%s)", data.ID))
 
@@ -115,7 +125,12 @@ func (r *ociRegistryFeedTypeResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
-	updateDataFromOCIRegistryFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.OCIRegistryFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.OCIRegistryFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update OCI Registry feed", err.Error())
+		return
+	}
+	updateDataFromOCIRegistryFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("OCI Registry feed updated (%s)", data.ID))
 
@@ -130,7 +145,7 @@ func (r *ociRegistryFeedTypeResource) Delete(ctx context.Context, req resource.D
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete OCI Registry feed", err.Error())
 		return
 	}
@@ -153,16 +168,14 @@ func createOCIRegistryResourceFromData(data *schemas.OCIRegistryFeedTypeResource
 }
 
 func updateDataFromOCIRegistryFeed(data *schemas.OCIRegistryFeedTypeResourceModel, spaceId string, feed *feeds.OCIRegistryFeed) {
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.Username)
 
 	data.ID = types.StringValue(feed.ID)
 }
 
 func (*ociRegistryFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

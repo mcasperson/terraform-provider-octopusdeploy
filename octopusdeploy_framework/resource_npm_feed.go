@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,6 +47,7 @@ func (r *npmFeedTypeResource) Create(ctx context.Context, req resource.CreateReq
 
 	npmFeed, err := createNpmResourceFromData(data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to create npm feed", err.Error())
 		return
 	}
 
@@ -59,7 +60,12 @@ func (r *npmFeedTypeResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	updateDataFromNpmFeed(data, data.SpaceID.ValueString(), createdFeed.(*feeds.NpmFeed))
+	typedCreatedFeed, err := internal.AsFeed[*feeds.NpmFeed](createdFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create npm feed", err.Error())
+		return
+	}
+	updateDataFromNpmFeed(data, feedSpaceID(data.SpaceID, createdFeed.GetSpaceID()), typedCreatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("NPM feed created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -83,8 +89,12 @@ func (r *npmFeedTypeResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	npmFeed := feed.(*feeds.NpmFeed)
-	updateDataFromNpmFeed(data, data.SpaceID.ValueString(), npmFeed)
+	npmFeed, err := internal.AsFeed[*feeds.NpmFeed](feed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load npm feed", err.Error())
+		return
+	}
+	updateDataFromNpmFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), npmFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("NPM feed read (%s)", npmFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -101,11 +111,11 @@ func (r *npmFeedTypeResource) Update(ctx context.Context, req resource.UpdateReq
 	tflog.Debug(ctx, fmt.Sprintf("updating npm feed '%s'", data.ID.ValueString()))
 
 	feed, err := createNpmResourceFromData(data)
-	feed.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load npm feed", err.Error())
 		return
 	}
+	feed.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating NPM feed (%s)", data.ID))
 
@@ -116,7 +126,12 @@ func (r *npmFeedTypeResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	updateDataFromNpmFeed(data, state.SpaceID.ValueString(), updatedFeed.(*feeds.NpmFeed))
+	typedUpdatedFeed, err := internal.AsFeed[*feeds.NpmFeed](updatedFeed)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update npm feed", err.Error())
+		return
+	}
+	updateDataFromNpmFeed(data, feedSpaceID(data.SpaceID, updatedFeed.GetSpaceID()), typedUpdatedFeed)
 
 	tflog.Info(ctx, fmt.Sprintf("NPM feed updated (%s)", data.ID))
 
@@ -131,7 +146,7 @@ func (r *npmFeedTypeResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
-	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := feeds.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete npm feed", err.Error())
 		return
 	}
@@ -156,9 +171,14 @@ func createNpmResourceFromData(data *schemas.NpmFeedTypeResourceModel) (*feeds.N
 		feed.PackageAcquisitionLocationOptions = packageAcquisitionLocationOptions
 	}
 
+	// NpmFeed declares a username and a password that hide those of the embedded
+	// feed. The client sends the first pair when it creates a feed and the embedded
+	// pair when it updates one, so both have to be set.
 	feed.Password = core.NewSensitiveValue(data.Password.ValueString())
+	feed.SetPassword(feed.Password)
 	feed.SpaceID = data.SpaceID.ValueString()
 	feed.Username = data.Username.ValueString()
+	feed.SetUsername(feed.Username)
 
 	return feed, nil
 }
@@ -166,12 +186,10 @@ func createNpmResourceFromData(data *schemas.NpmFeedTypeResourceModel) (*feeds.N
 func updateDataFromNpmFeed(data *schemas.NpmFeedTypeResourceModel, spaceId string, feed *feeds.NpmFeed) {
 	data.DownloadAttempts = types.Int64Value(int64(feed.DownloadAttempts))
 	data.DownloadRetryBackoffSeconds = types.Int64Value(int64(feed.DownloadRetryBackoffSeconds))
-	data.FeedUri = types.StringValue(feed.FeedURI)
+	data.FeedUri = feedOptionalString(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	if feed.Username != "" {
-		data.Username = types.StringValue(feed.Username)
-	}
+	data.Username = feedOptionalString(data.Username, feed.GetUsername())
 
 	if feed.PackageAcquisitionLocationOptions != nil {
 		packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
@@ -187,5 +205,5 @@ func updateDataFromNpmFeed(data *schemas.NpmFeedTypeResourceModel, spaceId strin
 }
 
 func (*npmFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFeed(ctx, req, resp)
 }

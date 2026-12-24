@@ -30,8 +30,7 @@ func (a AwsElasticContainerRegistrySchema) GetResourceSchema() resourceSchema.Sc
 				Optional: true,
 				Description: "The AWS access key to use when authenticating against Amazon Web Services. " +
 					"An access key pair has to name both this and `secret_key` - an access key with no secret " +
-					"key is refused. Octopus trims this as it stores it, so a padded value ends with " +
-					"\"Provider produced inconsistent result after apply\".",
+					"key is refused.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 				},
@@ -52,14 +51,13 @@ func (a AwsElasticContainerRegistrySchema) GetResourceSchema() resourceSchema.Sc
 				Optional:  true,
 				Sensitive: true,
 				Description: "The AWS secret key to use when authenticating against Amazon Web Services. " +
-					"Octopus never returns a secret, so an import has to write it back with one apply. Leaving " +
-					"this out of a configuration that sets `access_key` clears the stored secret and the apply " +
-					"is then refused, so an access-key registry always names it.",
+					"Octopus never returns a secret, so an import has to write it back with one apply. A " +
+					"configuration that sets `access_key` has to set this too.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"space_id": GetSpaceIdResourceSchema(awsElasticContainerRegistryFeedDescription),
+			"space_id": GetFeedSpaceIdResourceSchema(awsElasticContainerRegistryFeedDescription),
 			"oidc_authentication": resourceSchema.SingleNestedAttribute{
 				Optional: true,
 				Description: "Authenticate with the OpenID Connect token Octopus mints for a deployment or a " +
@@ -108,9 +106,7 @@ func GetAwsElasticContainerRegistryOidcSubjectKeysSchema() resourceSchema.Attrib
 		Description: "Keys to include in a deployment or runbook. Valid options are `space`, `feed`. " +
 			"Octopus does not check the names it is given - an unknown key is stored - and answers them in " +
 			"the order they were written.",
-		PlanModifiers: []planmodifier.List{
-			listplanmodifier.UseStateForUnknown(),
-		},
+		Default: emptyStringListDefault(),
 	}
 }
 

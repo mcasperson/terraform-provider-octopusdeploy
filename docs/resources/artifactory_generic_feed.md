@@ -76,16 +76,16 @@ output "artifacts_feed_id" {
 
 ### Required
 
-- `feed_uri` (String) The URI of the Artifactory instance holding the packages, such as `https://artifactory.example.org/artifactory`. This must be a valid URI, and Octopus trims a trailing slash from it, so write the URI without one.
+- `feed_uri` (String) The URI of the Artifactory instance holding the packages, such as `https://artifactory.example.org/artifactory`. This must be a valid URI. Octopus stores it without a trailing slash.
 - `name` (String) The name of this resource.
 - `repository` (String) The key of the Artifactory generic repository the packages are read from, such as `generic-local`.
 
 ### Optional
 
 - `layout_regex` (String) A regular expression which reads a package name, version and extension out of each artifact path in the repository, using named groups such as `(?<module>[^/]+)`. Octopus validates the pattern when the feed is saved and rejects a malformed one. When this is omitted, Octopus matches paths with its own Maven-style layout.
-- `package_acquisition_location_options` (List of String)
+- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this for each type of feed and ignores what is sent, so any other value ends with an error. Leave this out.
 - `password` (String, Sensitive) The password associated with this resource.
-- `space_id` (String) The space ID associated with this artifactory generic feed.
+- `space_id` (String) The space ID associated with this artifactory generic feed. Changing this replaces the feed.
 - `username` (String, Sensitive) The username associated with this resource.
 
 ### Read-Only
@@ -99,5 +99,7 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# For a feed in another space than the provider's, put the ID of that space in front.
 terraform import [options] octopusdeploy_artifactory_generic_feed.<name> <feed-id>
+terraform import [options] octopusdeploy_artifactory_generic_feed.<name> <space-id>:<feed-id>
 ```
