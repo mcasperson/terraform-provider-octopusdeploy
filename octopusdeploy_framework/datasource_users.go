@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/serviceaccounts"
@@ -67,9 +68,15 @@ func (u *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		return
 	}
 
+	// The users collection ignores the ids query, so the ids filter is applied here.
+	ids := query.IDs
 	mappedUsers := []schemas.UserTypeDatasourceModel{}
 	tflog.Debug(ctx, fmt.Sprintf("users returned from API: %#v", existingUsers))
 	for _, user := range existingUsers.Items {
+		if len(ids) > 0 && !slices.Contains(ids, user.ID) {
+			continue
+		}
+
 		mappedUser := schemas.MapToUserDatasourceModel(user)
 
 		if user.IsService {
