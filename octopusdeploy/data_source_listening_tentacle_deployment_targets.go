@@ -48,7 +48,9 @@ func dataSourceListeningTentacleDeploymentTargetsRead(ctx context.Context, d *sc
 		flattenedListeningTentacleDeploymentTargets = append(flattenedListeningTentacleDeploymentTargets, flattenListeningTentacleDeploymentTarget(deploymentTarget))
 	}
 
-	d.Set("listening_tentacle_deployment_targets", flattenedListeningTentacleDeploymentTargets)
+	if err := d.Set("listening_tentacle_deployment_targets", flattenedListeningTentacleDeploymentTargets); err != nil {
+		return diag.FromErr(err)
+	}
 	d.SetId("ListeningTentacleDeploymentTargets " + time.Now().UTC().String())
 
 	return nil
