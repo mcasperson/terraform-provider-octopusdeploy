@@ -95,7 +95,7 @@ resource "octopusdeploy_lifecycle" "example" {
 - `release_retention_with_strategy` (Block List) Defines the retention policy for releases or tentacles.
 	- When this block is not included, the space-wide "Default" retention policy is used. 
  	- Compatible with 2025.3 and later (see [below for nested schema](#nestedblock--release_retention_with_strategy))
-- `space_id` (String) The space ID associated with this resource.
+- `space_id` (String) The space ID associated with this resource. Changing it creates a new lifecycle in the other space.
 - `tentacle_retention_with_strategy` (Block List) Defines the retention policy for releases or tentacles.
 	- When this block is not included, the space-wide "Default" retention policy is used. 
  	- Compatible with 2025.3 and later (see [below for nested schema](#nestedblock--tentacle_retention_with_strategy))

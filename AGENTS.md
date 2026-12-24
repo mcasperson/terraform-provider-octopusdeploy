@@ -2398,8 +2398,7 @@ Measured on `2027.1.1061` (issue #160). Octopus holds one `DefaultValue` for eac
 * An empty secret (`{"HasValue": false}`) means "keep the default" on an update, even when that default is plain text
   (`PropertyValueMapping.ToModel`). Send an empty plain value to clear it.
 * `AttributeBuilder.Default` takes a Go value for strings, booleans and numbers. It ignores `stringdefault.StaticString(...)`
-  and the like without an error, which leaves the attribute without a default. `schemas/lifecycle.go` still passes six of
-  them; correcting those changes what the retention blocks plan, so test that first.
+  and the like without an error, which leaves the attribute without a default.
 * Octopus trims the template's name and description and a parameter's name and label, but not its help text or default.
 
 ## SDK v2 resources: spaces, IDs and nested blocks
@@ -2443,3 +2442,17 @@ Measured on `0.0.0-local` (issue #303).
 * A variable cannot move to another owner. `owner_id` and `project_id` name the same thing, so `ModifyPlan` compares the owner rather than
   the attributes.
 * A role with `LibraryVariableSetView` and without `VariableView` can still read an unscoped variable of a library variable set.
+
+## Lifecycles: retention units, and phases matched by position
+
+Measured on `0.0.0-local` (issue #111).
+
+* Octopus answers `Unit: Items` for `Forever` and `Default` retention whatever it is sent, and `core.NewRetentionPeriod` drops the unit too.
+  `keepConfiguredSpelling` puts back what the author wrote.
+* The defaults of `release_retention_policy` and `tentacle_retention_policy` depend on each other, because a quantity of 0 and
+  `should_keep_forever` mean the same. A static default cannot express that, so `RetentionWithoutStrategyDefaults` serves both the plan and
+  the request.
+* Phases are a block list, so Terraform matches them by position. Give an attribute of a phase a default, not `UseStateForUnknown`, or a phase
+  inserted at the front takes the values of the phase that was there.
+* `lifecycles.NewLifecycle` trims the name.
+* Every lifecycle needs a phase that is not optional, and only one phase may leave out its environments.

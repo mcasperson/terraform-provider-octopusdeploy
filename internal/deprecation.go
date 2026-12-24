@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 )
 
 const (
@@ -12,31 +11,14 @@ const (
 	DeprecationKeyLifecycleRetentionPolicy = "octopusdeploy_lifecycles.retention_policy"
 )
 
-var (
-	deprecationCache     map[string]bool
-	deprecationCacheOnce sync.Once
-)
-
-func getDeprecationCache() map[string]bool {
-	deprecationCacheOnce.Do(func() {
-		deprecationCache = make(map[string]bool)
-		envValue := os.Getenv(DeprecationReversalsEnvVar)
-		if envValue != "" {
-			enabledKeys := strings.Split(envValue, ",")
-			for _, key := range enabledKeys {
-				trimmedKey := strings.TrimSpace(key)
-				if trimmedKey != "" {
-					deprecationCache[trimmedKey] = true
-				}
-			}
-		}
-	})
-	return deprecationCache
-}
-
+// IsDeprecatedResourceEnabled reads the environment on every call, so that a test can switch a reversal on for itself.
 func IsDeprecatedResourceEnabled(deprecationKey string) bool {
-	cache := getDeprecationCache()
-	return cache[deprecationKey]
+	for _, key := range strings.Split(os.Getenv(DeprecationReversalsEnvVar), ",") {
+		if key = strings.TrimSpace(key); key != "" && key == deprecationKey {
+			return true
+		}
+	}
+	return false
 }
 
 func GetDeprecatedResourceError(resourceName, deprecationKey string) error {

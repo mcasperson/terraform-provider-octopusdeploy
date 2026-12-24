@@ -2,7 +2,6 @@ package internal
 
 import (
 	"os"
-	"sync"
 	"testing"
 )
 
@@ -53,9 +52,6 @@ func TestIsDeprecatedResourceEnabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			deprecationCache = nil
-			deprecationCacheOnce = sync.Once{}
-
 			if tt.envValue != "" {
 				os.Setenv(DeprecationReversalsEnvVar, tt.envValue)
 			} else {

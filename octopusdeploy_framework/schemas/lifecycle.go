@@ -9,14 +9,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -39,7 +35,7 @@ func (l LifecycleSchema) GetResourceSchema() resourceSchema.Schema {
 			"\n	- the `release_retention_policy` and `tentacle_retention_policy` blocks can be used by adding the environment variable `\"TF_OCTOPUS_DEPRECATION_REVERSALS=octopusdeploy_lifecycles.retention_policy\"`",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":          GetIdResourceSchema(),
-			"space_id":    util.ResourceString().Optional().Computed().Description("The space ID associated with this resource.").PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
+			"space_id":    util.ResourceString().Optional().Computed().Description("The space ID associated with this resource. Changing it creates a new lifecycle in the other space.").PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).Build(),
 			"name":        util.ResourceString().Required().Description("The name of this resource.").Build(),
 			"description": util.ResourceString().Optional().Computed().Default("").Description("The description of this lifecycle.").Build(),
 		},
@@ -61,30 +57,27 @@ func getResourceSchemaPhaseBlock(allowDeprecatedRetention bool) resourceSchema.L
 				"automatic_deployment_targets": util.ResourceList(types.StringType).
 					Optional().Computed().
 					Description("Environment IDs in this phase that a release is automatically deployed to when it is eligible for this phase").
-					PlanModifiers(listplanmodifier.UseStateForUnknown()).
+					Default(listdefault.StaticValue(types.ListValueMust(types.StringType, []attr.Value{}))).
 					Build(),
 				"optional_deployment_targets": util.ResourceList(types.StringType).
 					Optional().Computed().
 					Description("Environment IDs in this phase that a release can be deployed to, but is not automatically deployed to").
-					PlanModifiers(listplanmodifier.UseStateForUnknown()).
+					Default(listdefault.StaticValue(types.ListValueMust(types.StringType, []attr.Value{}))).
 					Build(),
 				"minimum_environments_before_promotion": util.ResourceInt64().
 					Optional().Computed().
-					Default(int64default.StaticInt64(0)).
+					Default(int64(0)).
 					Description("The number of units required before a release can enter the next phase. If 0, all environments are required.").
-					PlanModifiers(int64planmodifier.UseStateForUnknown()).
 					Build(),
 				"is_optional_phase": util.ResourceBool().
 					Optional().Computed().
 					Description("If false a release must be deployed to this phase before it can be deployed to the next phase.").
-					Default(booldefault.StaticBool(false)).
-					PlanModifiers(boolplanmodifier.UseStateForUnknown()).
+					Default(false).
 					Build(),
 				"is_priority_phase": util.ResourceBool().
 					Optional().Computed().
-					Default(booldefault.StaticBool(false)).
+					Default(false).
 					Description("Deployments will be prioritized in this phase").
-					PlanModifiers(boolplanmodifier.UseStateForUnknown()).
 					Build(),
 			},
 			Blocks: getResourceSchemaBlocks(allowDeprecatedRetention, false),
@@ -152,25 +145,28 @@ func getResourceSchemaRetentionBlockDEPRECATED() resourceSchema.ListNestedBlock 
 			Attributes: map[string]resourceSchema.Attribute{
 				"quantity_to_keep": util.ResourceInt64().
 					Optional().Computed().
-					Default(int64default.StaticInt64(30)).
+					PlanModifiers(retentionQuantityPlanModifier{}).
 					Validators(int64validator.AtLeast(0)).
-					Description("The number of days/releases to keep. The default value is 30. If 0 then all are kept.").
+					Description("The number of days/releases to keep. The default value is 30, or 0 when `should_keep_forever` is true. If 0 then all are kept.").
 					Build(),
 				"should_keep_forever": util.ResourceBool().
 					Optional().Computed().
-					Default(booldefault.StaticBool(false)).
-					Description("Indicates if items should never be deleted. The default value is false.").
+					PlanModifiers(retentionKeepForeverPlanModifier{}).
+					Description("Indicates if items should never be deleted. The default value is false, or true when `quantity_to_keep` is 0.").
 					Build(),
 				"unit": util.ResourceString().
 					Optional().Computed().
-					Default(stringdefault.StaticString("Days")).
+					PlanModifiers(retentionUnitPlanModifier{}).
 					Validators(stringvalidator.OneOfCaseInsensitive("Days", "Items")).
-					Description("The unit of quantity to keep. Valid units are Days or Items. The default value is Days.").
+					Description("The unit of quantity to keep. Valid units are Days or Items. The default value is Days. It has no effect when everything is kept.").
 					Build(),
 			},
 			Validators: []validator.Object{
 				retentionWithoutStrategyValidator{},
 			},
+		},
+		Validators: []validator.List{
+			listvalidator.SizeAtMost(1),
 		},
 	}
 }
@@ -216,14 +212,14 @@ func (v resourceSchemaRetentionValidator) ValidateObject(ctx context.Context, re
 		}
 	}
 	if retentionStrategy.Strategy.ValueString() == core.RetentionStrategyForever || retentionStrategy.Strategy.ValueString() == core.RetentionStrategyDefault {
-		if unitIsPresent {
+		if unitIsPresent && !retentionStrategy.Unit.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(
 				req.Path.AtName("unit"),
 				"unit",
 				"unit must not be set when strategy is Forever or Default.",
 			)
 		}
-		if quantityToKeepIsPresent {
+		if quantityToKeepIsPresent && !retentionStrategy.QuantityToKeep.IsUnknown() {
 			resp.Diagnostics.AddAttributeError(
 				req.Path.AtName("quantity_to_keep"),
 				"quantity_to_keep",

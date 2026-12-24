@@ -25,6 +25,7 @@ type lifecycleTypeResource struct {
 
 var _ resource.Resource = &lifecycleTypeResource{}
 var _ resource.ResourceWithImportState = &lifecycleTypeResource{}
+var _ resource.ResourceWithValidateConfig = &lifecycleTypeResource{}
 
 type lifecycleTypeResourceModelDeprecated struct {
 	SpaceID                          types.String `tfsdk:"space_id"`
@@ -76,6 +77,21 @@ func (r *lifecycleTypeResource) Configure(ctx context.Context, req resource.Conf
 	}
 }
 
+func (r *lifecycleTypeResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	if !internal.IsDeprecatedResourceEnabled(internal.DeprecationKeyLifecycleRetentionPolicy) {
+		return
+	}
+
+	var data lifecycleTypeResourceModelDeprecated
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The server version is not known here. Create and Update check it.
+	validateRetentionDeprecated(&data, &resp.Diagnostics, false)
+}
+
 func (r *lifecycleTypeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 
 	if internal.IsDeprecatedResourceEnabled(internal.DeprecationKeyLifecycleRetentionPolicy) {
@@ -86,6 +102,9 @@ func (r *lifecycleTypeResource) Create(ctx context.Context, req resource.CreateR
 		}
 
 		validateRetentionDeprecated(data, &resp.Diagnostics, !r.Config.IsVersionSameOrGreaterThan("2025.3"))
+		if resp.Diagnostics.HasError() {
+			return
+		}
 		retentionWithoutStratUsed := isRetentionWithoutStratUsed(data)
 		isNewReleaseRetentionSet, isNewTentacleRetentionSet, isReleaseRetentionWithoutStrategySet, isTentacleRetentionWithoutStrategySet := determineWhichRetentionBlocksAreInConfigDeprecated(data)
 		initialRetentionSettingForNewBlock, initialRetentionSettingForRetentionWithoutStrategyBlock := setInitialRetentionDeprecated(data, retentionWithoutStratUsed)
@@ -97,7 +116,7 @@ func (r *lifecycleTypeResource) Create(ctx context.Context, req resource.CreateR
 			return
 		}
 
-		handleUnitCasing(lifecycleFromGo, lifecycleSentToGo)
+		keepConfiguredSpelling(lifecycleFromGo, lifecycleSentToGo)
 		data = flattenResourceLifecycleDeprecated(lifecycleFromGo, retentionWithoutStratUsed)
 		removeInitialRetentionDeprecated(data, isNewReleaseRetentionSet, isNewTentacleRetentionSet, isReleaseRetentionWithoutStrategySet, isTentacleRetentionWithoutStrategySet, initialRetentionSettingForNewBlock, initialRetentionSettingForRetentionWithoutStrategyBlock)
 
@@ -119,7 +138,7 @@ func (r *lifecycleTypeResource) Create(ctx context.Context, req resource.CreateR
 			return
 		}
 
-		handleUnitCasing(lifecycleFromGo, lifecycleSentToGo)
+		keepConfiguredSpelling(lifecycleFromGo, lifecycleSentToGo)
 		data = flattenResourceLifecycle(lifecycleFromGo)
 		removeInitialRetention(data, isReleaseRetentionDefined, isTentacleRetentionDefined, initialRetentionSetting)
 
@@ -138,6 +157,9 @@ func (r *lifecycleTypeResource) Read(ctx context.Context, req resource.ReadReque
 		}
 
 		validateRetentionDeprecated(data, &resp.Diagnostics, !r.Config.IsVersionSameOrGreaterThan("2025.3"))
+		if resp.Diagnostics.HasError() {
+			return
+		}
 		retentionWithoutStratUsed := isRetentionWithoutStratUsed(data)
 		isNewReleaseRetentionSet, isNewTentacleRetentionSet, isReleaseRetentionWithoutStrategySet, isTentacleRetentionWithoutStrategySet := determineWhichRetentionBlocksAreInConfigDeprecated(data)
 		initialRetentionSettingForNewBlock, initialRetentionSettingForWithoutStrategyBlock := setInitialRetentionDeprecated(data, retentionWithoutStratUsed)
@@ -150,7 +172,7 @@ func (r *lifecycleTypeResource) Read(ctx context.Context, req resource.ReadReque
 			return
 		}
 
-		handleUnitCasing(lifecycleFromGo, expandLifecycleDeprecated(data, retentionWithoutStratUsed))
+		keepConfiguredSpelling(lifecycleFromGo, expandLifecycleDeprecated(data, retentionWithoutStratUsed))
 		data = flattenResourceLifecycleDeprecated(lifecycleFromGo, retentionWithoutStratUsed)
 
 		removeInitialRetentionDeprecated(data, isNewReleaseRetentionSet, isNewTentacleRetentionSet, isReleaseRetentionWithoutStrategySet, isTentacleRetentionWithoutStrategySet, initialRetentionSettingForNewBlock, initialRetentionSettingForWithoutStrategyBlock)
@@ -173,7 +195,7 @@ func (r *lifecycleTypeResource) Read(ctx context.Context, req resource.ReadReque
 			}
 			return
 		}
-		handleUnitCasing(lifecycle, expandLifecycle(data))
+		keepConfiguredSpelling(lifecycle, expandLifecycle(data))
 		data = flattenResourceLifecycle(lifecycle)
 
 		removeInitialRetention(data, isReleaseRetentionDefined, isTentacleRetentionDefined, initialRetentionSetting)
@@ -192,6 +214,9 @@ func (r *lifecycleTypeResource) Update(ctx context.Context, req resource.UpdateR
 		}
 
 		validateRetentionDeprecated(data, &resp.Diagnostics, !r.Config.IsVersionSameOrGreaterThan("2025.3"))
+		if resp.Diagnostics.HasError() {
+			return
+		}
 		retentionWithoutStratUsed := isRetentionWithoutStratUsed(data)
 		isNewReleaseRetentionSet, isNewTentacleRetentionSet, isReleaseRetentionWithoutStrategySet, isTentacleRetentionWithoutStrategySet := determineWhichRetentionBlocksAreInConfigDeprecated(data)
 		initialRetentionSettingForNewBlock, initialRetentionSettingForWithoutStrategyBlock := setInitialRetentionDeprecated(data, retentionWithoutStratUsed)
@@ -205,7 +230,7 @@ func (r *lifecycleTypeResource) Update(ctx context.Context, req resource.UpdateR
 			return
 		}
 
-		handleUnitCasing(lifecycleFromGo, lifecycleSentToGo)
+		keepConfiguredSpelling(lifecycleFromGo, lifecycleSentToGo)
 		data = flattenResourceLifecycleDeprecated(lifecycleFromGo, retentionWithoutStratUsed)
 
 		removeInitialRetentionDeprecated(data, isNewReleaseRetentionSet, isNewTentacleRetentionSet, isReleaseRetentionWithoutStrategySet, isTentacleRetentionWithoutStrategySet, initialRetentionSettingForNewBlock, initialRetentionSettingForWithoutStrategyBlock)
@@ -230,7 +255,7 @@ func (r *lifecycleTypeResource) Update(ctx context.Context, req resource.UpdateR
 			return
 		}
 
-		handleUnitCasing(lifecycleFromGo, lifecycleSentToGo)
+		keepConfiguredSpelling(lifecycleFromGo, lifecycleSentToGo)
 		data = flattenResourceLifecycle(lifecycleFromGo)
 
 		removeInitialRetention(data, isReleaseRetentionDefined, isTentacleRetentionDefined, initialRetentionSetting)
@@ -266,38 +291,57 @@ func (r *lifecycleTypeResource) Delete(ctx context.Context, req resource.DeleteR
 
 }
 
-func handleUnitCasing(lifecycleFromGo *lifecycles.Lifecycle, lifecycleInState *lifecycles.Lifecycle) {
-	// Set state to the casing provided in the desired state, as the Api will always return capitalised units
-	lifecycleFromGo.ReleaseRetentionPolicy = updateUnitsFromGoToMatchStateCasing(lifecycleFromGo.ReleaseRetentionPolicy, lifecycleInState.ReleaseRetentionPolicy.Unit)
-	lifecycleFromGo.TentacleRetentionPolicy = updateUnitsFromGoToMatchStateCasing(lifecycleFromGo.TentacleRetentionPolicy, lifecycleInState.TentacleRetentionPolicy.Unit)
-
-	if len(lifecycleInState.Phases) == 0 {
-		return
-	}
+// keepConfiguredSpelling keeps units, names and the description the way the author wrote them. Octopus answers its
+// own spelling of a unit, and trims the rest.
+func keepConfiguredSpelling(lifecycleFromGo *lifecycles.Lifecycle, lifecycleInState *lifecycles.Lifecycle) {
+	lifecycleFromGo.Name = keepUntrimmed(lifecycleInState.Name, lifecycleFromGo.Name)
+	lifecycleFromGo.Description = keepUntrimmed(lifecycleInState.Description, lifecycleFromGo.Description)
+	lifecycleFromGo.ReleaseRetentionPolicy = keepConfiguredRetentionUnit(lifecycleFromGo.ReleaseRetentionPolicy, lifecycleInState.ReleaseRetentionPolicy)
+	lifecycleFromGo.TentacleRetentionPolicy = keepConfiguredRetentionUnit(lifecycleFromGo.TentacleRetentionPolicy, lifecycleInState.TentacleRetentionPolicy)
 
 	for i, phaseFromGo := range lifecycleFromGo.Phases {
-		if phaseFromGo.ReleaseRetentionPolicy != nil && phaseFromGo.ReleaseRetentionPolicy.Unit != "" {
-			phaseFromGo.ReleaseRetentionPolicy = updateUnitsFromGoToMatchStateCasing(phaseFromGo.ReleaseRetentionPolicy, lifecycleInState.Phases[i].ReleaseRetentionPolicy.Unit)
+		// Octopus can hold phases, and retention policies of a phase, that Terraform does not know about
+		phaseInState := findMatchingPhase(lifecycleInState.Phases, phaseFromGo.ID, i)
+		if phaseInState == nil {
+			continue
 		}
-		if phaseFromGo.TentacleRetentionPolicy != nil && phaseFromGo.TentacleRetentionPolicy.Unit != "" {
-			phaseFromGo.TentacleRetentionPolicy = updateUnitsFromGoToMatchStateCasing(phaseFromGo.TentacleRetentionPolicy, lifecycleInState.Phases[i].TentacleRetentionPolicy.Unit)
-		}
+		phaseFromGo.Name = keepUntrimmed(phaseInState.Name, phaseFromGo.Name)
+		phaseFromGo.ReleaseRetentionPolicy = keepConfiguredRetentionUnit(phaseFromGo.ReleaseRetentionPolicy, phaseInState.ReleaseRetentionPolicy)
+		phaseFromGo.TentacleRetentionPolicy = keepConfiguredRetentionUnit(phaseFromGo.TentacleRetentionPolicy, phaseInState.TentacleRetentionPolicy)
 	}
 }
 
-func updateUnitsFromGoToMatchStateCasing(retentionPeriodFromGo *core.RetentionPeriod, unitInState string) *core.RetentionPeriod {
-	if strings.EqualFold(retentionPeriodFromGo.Unit, unitInState) {
-		replacementForRetentionFromGo := core.RetentionPeriod{
-			QuantityToKeep:    retentionPeriodFromGo.QuantityToKeep,
-			ShouldKeepForever: retentionPeriodFromGo.ShouldKeepForever,
-			Unit:              unitInState,
-			Strategy:          retentionPeriodFromGo.Strategy,
-		}
+func keepUntrimmed(configured string, answered string) string {
+	return keepUntrimmedValue(types.StringValue(configured), answered).ValueString()
+}
 
-		return &replacementForRetentionFromGo
+// findMatchingPhase finds a phase by ID, or by position when no phase has that ID, which is the case for new phases.
+func findMatchingPhase(phases []*lifecycles.Phase, id string, index int) *lifecycles.Phase {
+	for _, phase := range phases {
+		if id != "" && phase.ID == id {
+			return phase
+		}
+	}
+	if index < len(phases) {
+		return phases[index]
+	}
+	return nil
+}
+
+func keepConfiguredRetentionUnit(retentionFromGo *core.RetentionPeriod, retentionInState *core.RetentionPeriod) *core.RetentionPeriod {
+	if retentionFromGo == nil || retentionInState == nil {
+		return retentionFromGo
 	}
 
-	return retentionPeriodFromGo
+	// The unit means nothing when everything is kept, and Octopus then answers Items whatever it was sent
+	bothKeepForever := retentionFromGo.Strategy == core.RetentionStrategyForever && retentionInState.Strategy == core.RetentionStrategyForever
+	if !bothKeepForever && !strings.EqualFold(retentionFromGo.Unit, retentionInState.Unit) {
+		return retentionFromGo
+	}
+
+	retention := *retentionFromGo
+	retention.Unit = retentionInState.Unit
+	return &retention
 }
 
 func removeInitialRetentionDeprecated(data *lifecycleTypeResourceModelDeprecated, isNewReleaseRetentionSet bool, isTentacleRetentionDefined bool, isReleaseRetentionWithoutStrategySet bool, isTentacleRetentionWithoutStrategySet bool, initialRetentionSettingForNewBlock types.List, initialRetentionSettingForWithoutStrategyBlock types.List) {
@@ -539,6 +583,7 @@ func expandLifecycleDeprecated(lifecycleUserInput *lifecycleTypeResourceModelDep
 		return nil
 	}
 	lifecycleSentToGo := lifecycles.NewLifecycle(lifecycleUserInput.Name.ValueString())
+	lifecycleSentToGo.Name = lifecycleUserInput.Name.ValueString() // the constructor trims it
 	lifecycleSentToGo.Description = lifecycleUserInput.Description.ValueString()
 	lifecycleSentToGo.SpaceID = lifecycleUserInput.SpaceID.ValueString()
 	if !lifecycleUserInput.ID.IsNull() && lifecycleUserInput.ID.ValueString() != "" {
@@ -562,6 +607,7 @@ func expandLifecycle(lifecycleUserInput *lifecycleTypeResourceModel) *lifecycles
 		return nil
 	}
 	lifecycleSentToGo := lifecycles.NewLifecycle(lifecycleUserInput.Name.ValueString())
+	lifecycleSentToGo.Name = lifecycleUserInput.Name.ValueString() // the constructor trims it
 	lifecycleSentToGo.Description = lifecycleUserInput.Description.ValueString()
 	lifecycleSentToGo.SpaceID = lifecycleUserInput.SpaceID.ValueString()
 	if !lifecycleUserInput.ID.IsNull() && lifecycleUserInput.ID.ValueString() != "" {
@@ -728,22 +774,26 @@ func expandRetentionWithoutStrategy(v types.List) *core.RetentionPeriod {
 	obj := v.Elements()[0].(types.Object)
 	attrs := obj.Attributes()
 
-	var quantityToKeep int32
-	if qty, ok := attrs["quantity_to_keep"].(types.Int64); ok && !qty.IsNull() {
-		quantityToKeep = int32(qty.ValueInt64())
-	}
+	quantityToKeep, _ := attrs["quantity_to_keep"].(types.Int64)
+	shouldKeepForever, _ := attrs["should_keep_forever"].(types.Bool)
+	unit, _ := attrs["unit"].(types.String)
 
-	var shouldKeepForever bool
-	if keep, ok := attrs["should_keep_forever"].(types.Bool); ok && !keep.IsNull() {
-		shouldKeepForever = keep.ValueBool()
-	}
+	quantityToKeep, shouldKeepForever, unit = schemas.RetentionWithoutStrategyDefaults(
+		nullIfUnknown(quantityToKeep, types.Int64Null()),
+		nullIfUnknown(shouldKeepForever, types.BoolNull()),
+		nullIfUnknown(unit, types.StringNull()))
 
-	var unit string
-	if u, ok := attrs["unit"].(types.String); ok && !u.IsNull() {
-		unit = u.ValueString()
-	}
+	retention := core.NewRetentionPeriod(int32(quantityToKeep.ValueInt64()), unit.ValueString(), shouldKeepForever.ValueBool())
+	// NewRetentionPeriod discards the unit when everything is kept
+	retention.Unit = unit.ValueString()
+	return retention
+}
 
-	return core.NewRetentionPeriod(quantityToKeep, unit, shouldKeepForever)
+func nullIfUnknown[T attr.Value](value T, null T) T {
+	if value.IsUnknown() {
+		return null
+	}
+	return value
 }
 
 var ListNullRetention = types.ListNull(types.ObjectType{AttrTypes: getResourceRetentionAttrTypes()})
@@ -821,8 +871,8 @@ func isNewBlockInRetentionConfig(data *lifecycleTypeResourceModelDeprecated) boo
 	}
 	for _, phase := range data.Phase.Elements() {
 		phaseAttributes := phase.(types.Object).Attributes()
-		releaseRetention := phaseAttributes["release_retention_with_strategy"].(types.List)
-		tentacleRetention := phaseAttributes["tentacle_retention_with_strategy"].(types.List)
+		releaseRetention, _ := phaseAttributes["release_retention_with_strategy"].(types.List)
+		tentacleRetention, _ := phaseAttributes["tentacle_retention_with_strategy"].(types.List)
 
 		if attributeIsUsed(releaseRetention) || attributeIsUsed(tentacleRetention) {
 			return true
@@ -836,8 +886,8 @@ func isWithoutStrategyBlockInRetentionConfig(data *lifecycleTypeResourceModelDep
 	}
 	for _, phase := range data.Phase.Elements() {
 		phaseAttributes := phase.(types.Object).Attributes()
-		releaseRetentionWithoutStrategy := phaseAttributes["release_retention_policy"].(types.List)
-		tentacleRetentionWithoutStrategy := phaseAttributes["tentacle_retention_policy"].(types.List)
+		releaseRetentionWithoutStrategy, _ := phaseAttributes["release_retention_policy"].(types.List)
+		tentacleRetentionWithoutStrategy, _ := phaseAttributes["tentacle_retention_policy"].(types.List)
 		if attributeIsUsed(releaseRetentionWithoutStrategy) || attributeIsUsed(tentacleRetentionWithoutStrategy) {
 			return true
 		}
