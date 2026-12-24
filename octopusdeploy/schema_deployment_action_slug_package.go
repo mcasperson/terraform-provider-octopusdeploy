@@ -3,6 +3,7 @@ package octopusdeploy
 import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/packages"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func expandDeploymentActionSlugPackages(values interface{}) []packages.DeploymentActionSlugPackage {
@@ -12,7 +13,12 @@ func expandDeploymentActionSlugPackages(values interface{}) []packages.Deploymen
 
 	actionPackages := []packages.DeploymentActionSlugPackage{}
 	for _, v := range values.([]interface{}) {
-		flattenedMap := v.(map[string]interface{})
+		// The SDK answers nil for a block whose values are all empty.
+		flattenedMap, ok := v.(map[string]interface{})
+		if !ok {
+			actionPackages = append(actionPackages, packages.DeploymentActionSlugPackage{})
+			continue
+		}
 		actionPackages = append(actionPackages, packages.DeploymentActionSlugPackage{
 			DeploymentActionSlug: flattenedMap["deployment_action_slug"].(string),
 			PackageReference:     flattenedMap["package_reference"].(string),
@@ -28,7 +34,12 @@ func expandDeploymentActionSlugPrimaryPackages(values interface{}) []packages.De
 
 	actionPackages := []packages.DeploymentActionSlugPackage{}
 	for _, v := range values.([]interface{}) {
-		flattenedMap := v.(map[string]interface{})
+		// The SDK answers nil for a block whose values are all empty.
+		flattenedMap, ok := v.(map[string]interface{})
+		if !ok {
+			actionPackages = append(actionPackages, packages.DeploymentActionSlugPackage{})
+			continue
+		}
 		actionPackages = append(actionPackages, packages.DeploymentActionSlugPackage{
 			DeploymentActionSlug: flattenedMap["deployment_action_slug"].(string),
 		})
@@ -74,12 +85,16 @@ func flattenDeploymentActionSlugPrimaryPackages(deploymentActionSlugPackages []p
 func getDeploymentActionSlugPackageSchema() map[string]*schema.Schema {
 	return map[string]*schema.Schema{
 		"deployment_action_slug": {
-			Required: true,
-			Type:     schema.TypeString,
+			Description:      "The slug of the step that uses the package.",
+			Required:         true,
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
 		},
 		"package_reference": {
-			Required: true,
-			Type:     schema.TypeString,
+			Description:      "The name of the referenced package in the step. Use `primary_package` for the primary package of a step, which has no name.",
+			Required:         true,
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
 		},
 	}
 }
@@ -87,8 +102,10 @@ func getDeploymentActionSlugPackageSchema() map[string]*schema.Schema {
 func getDeploymentActionSlugPrimaryPackageSchema() map[string]*schema.Schema {
 	return map[string]*schema.Schema{
 		"deployment_action_slug": {
-			Required: true,
-			Type:     schema.TypeString,
+			Description:      "The slug of the step that uses the package.",
+			Required:         true,
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
 		},
 	}
 }

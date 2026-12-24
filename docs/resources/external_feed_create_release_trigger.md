@@ -123,16 +123,16 @@ resource "octopusdeploy_external_feed_create_release_trigger" "example" {
 
 ### Required
 
-- `channel_id` (String) The ID of the channel in which the release will be created if the action type is CreateRelease.
-- `name` (String) The name of this resource.
-- `project_id` (String) The ID of the project to attach the trigger.
+- `channel_id` (String) The ID of the channel in which the release will be created if the action type is CreateRelease. A channel can have only one external feed trigger.
+- `name` (String) The name of the trigger. Octopus removes white space around it.
+- `project_id` (String) The ID of the project to attach the trigger. Changing it replaces the trigger, because Octopus can't move a trigger to another project.
 
 ### Optional
 
 - `is_disabled` (Boolean) Disables the trigger from being run when set.
 - `package` (Block List) List of referenced packages that will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. (see [below for nested schema](#nestedblock--package))
 - `primary_package` (Block List) List of deployment actions for which the primary packages will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. (see [below for nested schema](#nestedblock--primary_package))
-- `space_id` (String) The space ID associated with the project to attach the trigger.
+- `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing it replaces the trigger.
 
 ### Read-Only
 
@@ -143,8 +143,8 @@ resource "octopusdeploy_external_feed_create_release_trigger" "example" {
 
 Required:
 
-- `deployment_action_slug` (String)
-- `package_reference` (String)
+- `deployment_action_slug` (String) The slug of the step that uses the package.
+- `package_reference` (String) The name of the referenced package in the step. Use `primary_package` for the primary package of a step, which has no name.
 
 
 <a id="nestedblock--primary_package"></a>
@@ -152,12 +152,16 @@ Required:
 
 Required:
 
-- `deployment_action_slug` (String)
+- `deployment_action_slug` (String) The slug of the step that uses the package.
 
 ## Import
 
 Import is supported using the following syntax:
 
 ```shell
+# A trigger in the space the provider is configured for
 terraform import [options] octopusdeploy_external_feed_create_release_trigger.<name> <trigger-id>
+
+# A trigger in another space
+terraform import [options] octopusdeploy_external_feed_create_release_trigger.<name> <space-id>:<trigger-id>
 ```

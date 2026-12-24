@@ -66,6 +66,13 @@ func TestExpandDeploymentActionSlugPrimaryPackages_ArrayExpandsCorrectly(t *test
 	require.Equal(t, expected, actual)
 }
 
+// The SDK answers nil for a block whose values are all empty.
+func TestExpandDeploymentActionSlugPackages_EmptyBlockDoesNotPanic(t *testing.T) {
+	expected := []packages.DeploymentActionSlugPackage{{}}
+	require.Equal(t, expected, expandDeploymentActionSlugPackages([]interface{}{nil}))
+	require.Equal(t, expected, expandDeploymentActionSlugPrimaryPackages([]interface{}{nil}))
+}
+
 func TestFlattenDeploymentActionSlugPackages_NilFlattensToNil(t *testing.T) {
 	actual := flattenDeploymentActionSlugPackages(nil)
 	require.Nil(t, actual)
