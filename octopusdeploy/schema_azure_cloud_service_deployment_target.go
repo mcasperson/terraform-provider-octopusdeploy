@@ -49,7 +49,7 @@ func flattenAzureCloudServiceDeploymentTarget(deploymentTarget *machines.Deploym
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["account_id"] = endpointResource.AccountID
 	flattenedDeploymentTarget["cloud_service_name"] = endpointResource.CloudServiceName
 	flattenedDeploymentTarget["default_worker_pool_id"] = endpointResource.DefaultWorkerPoolID

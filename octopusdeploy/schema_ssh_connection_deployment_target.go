@@ -2,9 +2,12 @@ package octopusdeploy
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func expandSSHConnectionDeploymentTarget(d *schema.ResourceData) *machines.DeploymentTarget {
@@ -12,7 +15,7 @@ func expandSSHConnectionDeploymentTarget(d *schema.ResourceData) *machines.Deplo
 	port := d.Get("port").(int)
 	fingerprint := d.Get("fingerprint").(string)
 
-	endpoint := machines.NewSSHEndpoint(host, port, fingerprint)
+	endpoint := internal.NewSSHEndpoint(host, port, fingerprint)
 
 	if v, ok := d.GetOk("account_id"); ok {
 		endpoint.AccountID = v.(string)
@@ -37,7 +40,7 @@ func flattenSSHConnectionDeploymentTarget(deploymentTarget *machines.DeploymentT
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["account_id"] = endpointResource.AccountID
 	flattenedDeploymentTarget["dot_net_core_platform"] = endpointResource.DotNetCorePlatform
 	flattenedDeploymentTarget["fingerprint"] = endpointResource.Fingerprint
@@ -89,12 +92,20 @@ func getSSHConnectionDeploymentTargetSchema() map[string]*schema.Schema {
 	sshConnectionDeploymentTargetSchema["host"] = &schema.Schema{
 		Required: true,
 		Type:     schema.TypeString,
+		ValidateDiagFunc: validation.ToDiagFunc(func(value interface{}, key string) ([]string, []error) {
+			if err := internal.ValidateSSHHost(value.(string)); err != nil {
+				return nil, []error{fmt.Errorf("invalid %s: %w", key, err)}
+			}
+			return nil, nil
+		}),
 	}
 
 	sshConnectionDeploymentTargetSchema["port"] = &schema.Schema{
 		Default:  22,
 		Optional: true,
 		Type:     schema.TypeInt,
+		// Octopus stores a higher port, and then can't answer the list of deployment targets any more
+		ValidateDiagFunc: validation.ToDiagFunc(validation.IntBetween(1, 65535)),
 	}
 
 	sshConnectionDeploymentTargetSchema["proxy_id"] = &schema.Schema{

@@ -67,6 +67,9 @@ func (d *stepTemplateDataSource) Read(ctx context.Context, req datasource.ReadRe
 func findActionTemplateByName(actionTemplates []*actiontemplates.ActionTemplate, name string) *actiontemplates.ActionTemplate {
 	// If there was no name specified, the ID must have been specified, so return the first match
 	if name == "" {
+		if len(actionTemplates) == 0 {
+			return nil
+		}
 		return actionTemplates[0]
 	}
 

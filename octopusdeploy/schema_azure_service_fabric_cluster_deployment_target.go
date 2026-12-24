@@ -62,7 +62,7 @@ func flattenAzureServiceFabricClusterDeploymentTarget(deploymentTarget *machines
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["aad_client_credential_secret"] = endpointResource.AadClientCredentialSecret
 	flattenedDeploymentTarget["aad_credential_type"] = endpointResource.AadCredentialType
 	flattenedDeploymentTarget["aad_user_credential_username"] = endpointResource.AadUserCredentialUsername

@@ -287,13 +287,18 @@ func flattenTemplates(templates []actiontemplates.ActionTemplateParameter) types
 
 	templateList := make([]attr.Value, 0, len(templates))
 	for _, template := range templates {
+		// Octopus can hold a template without a default
+		defaultValue := types.StringNull()
+		if template.DefaultValue != nil {
+			defaultValue = util.StringOrNull(template.DefaultValue.Value)
+		}
 
 		obj := types.ObjectValueMust(getTemplateAttrTypes(), map[string]attr.Value{
 			"id":            types.StringValue(template.Resource.ID),
 			"name":          types.StringValue(template.Name),
 			"label":         util.StringOrNull(template.Label),
 			"help_text":     util.StringOrNull(template.HelpText),
-			"default_value": util.StringOrNull(template.DefaultValue.Value),
+			"default_value": defaultValue,
 			"display_settings": types.MapValueMust(
 				types.StringType,
 				util.ConvertMapStringToMapAttrValue(template.DisplaySettings),

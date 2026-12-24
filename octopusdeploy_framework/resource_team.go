@@ -55,13 +55,19 @@ func (r *teamResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
+	recordCreatedEntity(ctx, resp, createdTeam.GetID(), createdTeam.SpaceID)
+
 	// On create there are no previously-managed roles, so nothing is eligible for removal.
 	if err := r.updateUserRoles(ctx, plan, createdTeam, types.SetNull(userRoleObjectType)); err != nil {
 		resp.Diagnostics.AddError("Error updating user roles for team", err.Error())
 		return
 	}
 
-	state := mapTeamResourceToState(ctx, createdTeam, plan, r.Client)
+	state, err := mapTeamResourceToState(ctx, createdTeam, plan, r.Client)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading created team", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -80,7 +86,11 @@ func (r *teamResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		return
 	}
 
-	newState := mapTeamResourceToState(ctx, team, state, r.Client)
+	newState, err := mapTeamResourceToState(ctx, team, state, r.Client)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load team", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
 
@@ -116,7 +126,11 @@ func (r *teamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		return
 	}
 
-	newState := mapTeamResourceToState(ctx, updatedTeam, plan, r.Client)
+	newState, err := mapTeamResourceToState(ctx, updatedTeam, plan, r.Client)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading updated team", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
 

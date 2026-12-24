@@ -58,16 +58,25 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
+	projectID := createdProject.GetID()
+	recordCreatedEntity(ctx, resp, projectID, createdProject.SpaceID)
+
 	if persistenceSettings != nil && persistenceSettings.Type() == projects.PersistenceSettingsTypeVersionControlled {
 		_, err := projects.ConvertToVCS(r.Client, createdProject, "Converting project to use VCS", "", persistenceSettings.(projects.GitPersistenceSettings))
 		if err != nil {
 			resp.Diagnostics.AddError("Error converting project to VCS", err.Error())
-			_ = projects.DeleteByID(r.Client, plan.SpaceID.ValueString(), createdProject.GetID())
+			// The delete needs the space, which the configuration can leave out
+			if err := projects.DeleteByID(r.Client, createdProject.SpaceID, projectID); err != nil {
+				// The state still names the project, so the next apply deletes it
+				resp.Diagnostics.AddError("Error deleting the project that could not be converted", err.Error())
+				return
+			}
+			resp.State.RemoveResource(ctx)
 			return
 		}
 	}
 
-	createdProject, err = projects.GetByID(r.Client, plan.SpaceID.ValueString(), createdProject.GetID())
+	createdProject, err = projects.GetByID(r.Client, plan.SpaceID.ValueString(), projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading created project", err.Error())
 		return

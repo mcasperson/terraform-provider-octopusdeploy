@@ -60,6 +60,8 @@ func (r *userTypeResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
+	recordCreatedEntity(ctx, resp, user.ID, "")
+
 	// Octopus doesn't allow creating inactive users. To mimic creating an inactive user, we need to update the newly created user.
 	if !data.IsActive.ValueBool() {
 		user.IsActive = data.IsActive.ValueBool()
@@ -72,10 +74,9 @@ func (r *userTypeResource) Create(ctx context.Context, req resource.CreateReques
 
 	updateUser(&data, user)
 
-	if user.IsService {
-		if oidcData, err := serviceaccounts.GetServiceAccountOIDCData(r.Config.Client, serviceaccounts.OIDCIdentityQuery{ServiceAccountId: user.ID, Skip: 0, Take: 0}); err == nil && oidcData != nil {
-			data.ExternalId = types.StringValue(oidcData.ExternalId)
-		}
+	if err := r.readExternalID(&data, user); err != nil {
+		resp.Diagnostics.AddError("unable to load the external ID of the service account", err.Error())
+		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -98,10 +99,9 @@ func (r *userTypeResource) Read(ctx context.Context, req resource.ReadRequest, r
 
 	updateUser(&data, user)
 
-	if user.IsService {
-		if oidcData, err := serviceaccounts.GetServiceAccountOIDCData(r.Config.Client, serviceaccounts.OIDCIdentityQuery{ServiceAccountId: user.ID, Skip: 0, Take: 0}); err == nil && oidcData != nil {
-			data.ExternalId = types.StringValue(oidcData.ExternalId)
-		}
+	if err := r.readExternalID(&data, user); err != nil {
+		resp.Diagnostics.AddError("unable to load the external ID of the service account", err.Error())
+		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -141,13 +141,30 @@ func (r *userTypeResource) Update(ctx context.Context, req resource.UpdateReques
 
 	updateUser(&data, updatedUser)
 
-	if updatedUser.IsService {
-		if oidcData, err := serviceaccounts.GetServiceAccountOIDCData(r.Config.Client, serviceaccounts.OIDCIdentityQuery{ServiceAccountId: updatedUser.ID, Skip: 0, Take: 0}); err == nil && oidcData != nil {
-			data.ExternalId = types.StringValue(oidcData.ExternalId)
-		}
+	if err := r.readExternalID(&data, updatedUser); err != nil {
+		resp.Diagnostics.AddError("unable to load the external ID of the service account", err.Error())
+		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+// readExternalID reads the external ID that Octopus gives to a service account.
+func (r *userTypeResource) readExternalID(data *schemas.UserTypeResourceModel, user *users.User) error {
+	if !user.IsService {
+		return nil
+	}
+
+	oidcData, err := serviceaccounts.GetServiceAccountOIDCData(r.Config.Client, serviceaccounts.OIDCIdentityQuery{ServiceAccountId: user.ID, Skip: 0, Take: 0})
+	if errors.IsNotFound(err) {
+		// Octopus versions without OpenID Connect do not know this route
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	data.ExternalId = types.StringValue(oidcData.ExternalId)
+	return nil
 }
 
 func (r *userTypeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func expandPollingTentacleDeploymentTarget(d *schema.ResourceData) *machines.DeploymentTarget {
@@ -34,7 +35,7 @@ func flattenPollingTentacleDeploymentTarget(deploymentTarget *machines.Deploymen
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["certificate_signature_algorithm"] = endpointResource.CertificateSignatureAlgorithm
 	flattenedDeploymentTarget["tentacle_version_details"] = flattenTentacleVersionDetails(endpointResource.TentacleVersionDetails)
 	flattenedDeploymentTarget["tentacle_url"] = urlString(endpointResource.URI)
@@ -98,6 +99,7 @@ func getPollingTentacleDeploymentTargetSchema(tentacleURLDiffSuppress schema.Sch
 		Type:                  schema.TypeString,
 		DiffSuppressFunc:      tentacleURLDiffSuppress,
 		DiffSuppressOnRefresh: tentacleURLDiffSuppress != nil,
+		ValidateDiagFunc:      validation.ToDiagFunc(validateParsableURL),
 	}
 
 	return pollingTentacleDeploymentTargetSchema

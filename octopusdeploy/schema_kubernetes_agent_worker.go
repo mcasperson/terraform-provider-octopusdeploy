@@ -107,6 +107,7 @@ func getKubernetesAgentWorkerSchema(uriDiffSuppress schema.SchemaDiffSuppressFun
 			Type:                  schema.TypeString,
 			DiffSuppressFunc:      uriDiffSuppress,
 			DiffSuppressOnRefresh: uriDiffSuppress != nil,
+			ValidateDiagFunc:      validation.ToDiagFunc(validateParsableURL),
 		},
 		"upgrade_locked": {
 			Description: "If enabled the Kubernetes agent will not automatically upgrade and will stay on the currently installed version, even if the associated machine policy is configured to automatically upgrade.",

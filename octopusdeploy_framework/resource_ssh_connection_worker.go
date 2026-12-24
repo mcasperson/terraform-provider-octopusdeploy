@@ -138,7 +138,7 @@ func (r *sshConnectionWorkerResource) Delete(ctx context.Context, req resource.D
 }
 
 func createSSHConnectionWorkerResource(ctx context.Context, data *schemas.SSHConnectionWorkerResourceModel) *machines.Worker {
-	endpoint := machines.NewSSHEndpoint(data.Host.ValueString(), int(data.Port.ValueInt64()), data.Fingerprint.ValueString())
+	endpoint := internal.NewSSHEndpoint(data.Host.ValueString(), int(data.Port.ValueInt64()), data.Fingerprint.ValueString())
 	endpoint.AccountID = data.AccountId.ValueString()
 	endpoint.DotNetCorePlatform = data.DotnetPlatform.ValueString()
 	endpoint.ProxyID = data.ProxyID.ValueString()

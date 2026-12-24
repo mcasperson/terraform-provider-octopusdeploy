@@ -37,7 +37,7 @@ func flattenAzureWebAppDeploymentTarget(deploymentTarget *machines.DeploymentTar
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["account_id"] = endpointResource.AccountID
 	flattenedDeploymentTarget["resource_group_name"] = endpointResource.ResourceGroupName
 	flattenedDeploymentTarget["web_app_name"] = endpointResource.WebAppName

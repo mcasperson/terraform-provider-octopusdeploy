@@ -66,6 +66,8 @@ func (r *sshKeyGitCredentialResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
+	recordCreatedEntity(ctx, resp, created.ID, spaceID)
+
 	credential, err := getSshKeyGitCredential(r.Client, spaceID, created.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load the created SSH key Git credential", err.Error())

@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
@@ -284,6 +285,11 @@ func recurringScheduleOffset(start timetypes.RFC3339, configured types.Int64) (t
 func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFreeze *deploymentfreezes.DeploymentFreeze) diag.Diagnostics {
 	state.ID = types.StringValue(deploymentFreeze.ID)
 	state.Name = types.StringValue(deploymentFreeze.Name)
+
+	if deploymentFreeze.Start == nil || deploymentFreeze.End == nil {
+		return diag.Diagnostics{diag.NewErrorDiagnostic("unable to read deployment freeze",
+			fmt.Sprintf("Octopus answered deployment freeze '%s' without a start or an end.", deploymentFreeze.ID))}
+	}
 
 	updatedStart, diags := util.CalculateStateTime(ctx, state.Start, *deploymentFreeze.Start)
 	if diags.HasError() {

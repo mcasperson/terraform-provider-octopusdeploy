@@ -95,7 +95,7 @@ func flattenKubernetesClusterDeploymentTarget(deploymentTarget *machines.Deploym
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 
 	flattenedDeploymentTarget["cluster_certificate"] = endpointResource.ClusterCertificate
 	flattenedDeploymentTarget["cluster_certificate_path"] = endpointResource.ClusterCertificatePath

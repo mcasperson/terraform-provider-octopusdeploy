@@ -56,7 +56,7 @@ func flattenAwsEcsClusterDeploymentTarget(deploymentTarget *machines.DeploymentT
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["account_id"] = endpointResource.AccountID
 	flattenedDeploymentTarget["assume_role"] = endpointResource.AssumeRole
 	flattenedDeploymentTarget["assume_role_external_id"] = endpointResource.AssumeRoleExternalID

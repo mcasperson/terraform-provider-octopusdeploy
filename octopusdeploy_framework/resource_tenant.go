@@ -50,6 +50,7 @@ func (r *tenantTypeResource) Create(ctx context.Context, req resource.CreateRequ
 
 	tenant, err := mapStateToTenant(ctx, data)
 	if err != nil {
+		resp.Diagnostics.AddError("unable to map to tenant", err.Error())
 		return
 	}
 
@@ -57,7 +58,7 @@ func (r *tenantTypeResource) Create(ctx context.Context, req resource.CreateRequ
 
 	var createdTenant *tenants.Tenant
 	if data.ClonedFromTenantId.ValueString() != "" {
-		createdTenant, err = r.cloneTenant(ctx, data, tenant)
+		createdTenant, err = r.cloneTenant(ctx, resp, data, tenant)
 	} else {
 		createdTenant, err = tenants.Add(r.Config.Client, tenant)
 	}
@@ -73,7 +74,7 @@ func (r *tenantTypeResource) Create(ctx context.Context, req resource.CreateRequ
 }
 
 // cloneTenant clones an existing tenant, then applies the configured values the clone endpoint does not accept.
-func (r *tenantTypeResource) cloneTenant(ctx context.Context, data *schemas.TenantModel, tenant *tenants.Tenant) (*tenants.Tenant, error) {
+func (r *tenantTypeResource) cloneTenant(ctx context.Context, resp *resource.CreateResponse, data *schemas.TenantModel, tenant *tenants.Tenant) (*tenants.Tenant, error) {
 	octopus := r.Config.Client
 	if tenant.SpaceID != "" && tenant.SpaceID != octopus.GetSpaceID() {
 		spaceClient, err := getClientForSpace(r.Config, ctx, tenant.SpaceID)
@@ -95,6 +96,8 @@ func (r *tenantTypeResource) cloneTenant(ctx context.Context, data *schemas.Tena
 	if err != nil {
 		return nil, err
 	}
+
+	recordCreatedEntity(ctx, resp, clonedTenant.GetID(), clonedTenant.SpaceID)
 
 	tenant.ID = clonedTenant.GetID()
 	tenant.SpaceID = clonedTenant.SpaceID
@@ -153,11 +156,11 @@ func (r *tenantTypeResource) Update(ctx context.Context, req resource.UpdateRequ
 	}
 
 	tenant, err := mapStateToTenant(ctx, data)
-	tenant.ID = state.ID.ValueString()
 	if err != nil {
 		resp.Diagnostics.AddError("unable to map to tenant", err.Error())
 		return
 	}
+	tenant.ID = state.ID.ValueString()
 
 	tflog.Info(ctx, fmt.Sprintf("updating Tenant (%s)", data.ID))
 

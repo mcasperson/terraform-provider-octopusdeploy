@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -331,6 +332,10 @@ func GetPortNumberResourceSchema() resourceSchema.Attribute {
 	return resourceSchema.Int64Attribute{
 		Description: "The port number of the host to connect to (usually 22)",
 		Required:    true,
+		Validators: []validator.Int64{
+			// Octopus stores a higher port, and then can't answer the list of workers any more
+			int64validator.Between(1, 65535),
+		},
 	}
 }
 

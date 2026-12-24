@@ -2559,3 +2559,18 @@ Measured on `0.0.0-local` (issue #326).
 * `claim_conditions` needs `UseStateForUnknown`: without it, leaving the attribute out while Octopus holds conditions is a change in every plan.
   An update then has to answer the planned conditions, even when Octopus holds newer ones. The next refresh reads those.
 * Save the entity in the state before the read that follows a create. If that read fails, the entity is otherwise lost.
+
+## Crashes and half-finished creates
+
+Measured on `0.0.0-local` (issue #275).
+
+* SDK v2 passes an empty string in a list as nil. Use `expandArray`, and never assert the type of an element without checking it.
+* `listvalidator.SizeAtLeast` skips a block that is left out. A required block of the Framework half also needs `listvalidator.IsRequired()`.
+* The client holds addresses as `*url.URL` and drops the parse error, so an address it cannot parse crashes when the request is written. Put
+  `parsableURLValidator` (Framework) or `validateParsableURL` (SDK v2) on every such attribute, and create SSH endpoints with
+  `internal.NewSSHEndpoint`. In an SDK v2 schema use `ValidateDiagFunc`: data sources share the schema, and `setDataSchema` clears only that one.
+* Octopus stores an SSH port above 65535 and a host with a space. It answers the first as invalid JSON, for the whole list of workers, and the
+  second with a URI the client cannot read.
+* Call `recordCreatedEntity` right after the request that creates an entity when another request follows. If the read or delete needs a parent ID,
+  store that as well. Add the resource to `TestAccCreatedEntityStaysInTheStateWhenTheCreateFails`.
+* `projects.DeleteByID` does not fall back to the provider's space, unlike most functions of the client. Pass the space Octopus answered.

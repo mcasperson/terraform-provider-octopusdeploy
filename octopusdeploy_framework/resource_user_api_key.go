@@ -82,6 +82,10 @@ func (r *userApiKeyResource) Create(ctx context.Context, req resource.CreateRequ
 		return
 	}
 
+	// The key works from now on, so it must not be lost when the read fails
+	recordCreatedEntity(ctx, resp, generated.ID, "")
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("user_id"), userID)...)
+
 	key, err := getUserApiKey(r.Client, userID, generated.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to create user API key", fmt.Sprintf("the key was generated but Octopus could not read it back: %s", err.Error()))

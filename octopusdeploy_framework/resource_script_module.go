@@ -45,7 +45,11 @@ func (r *scriptModuleTypeResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	scriptModule := schemas.MapFromScriptModuleToState(data)
+	scriptModule, err := schemas.MapFromScriptModuleToState(data)
+	if err != nil {
+		resp.Diagnostics.AddError("invalid script module", err.Error())
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("creating Script Module: %s", scriptModule.Name))
 
@@ -95,7 +99,11 @@ func (r *scriptModuleTypeResource) Update(ctx context.Context, req resource.Upda
 
 	tflog.Debug(ctx, fmt.Sprintf("updating script module '%s'", data.ID.ValueString()))
 
-	scriptModule := schemas.MapFromScriptModuleToState(data)
+	scriptModule, err := schemas.MapFromScriptModuleToState(data)
+	if err != nil {
+		resp.Diagnostics.AddError("invalid script module", err.Error())
+		return
+	}
 	scriptModule.ID = state.ID.ValueString()
 
 	updatedScriptModule, err := scriptmodules.Update(r.Config.Client, scriptModule)

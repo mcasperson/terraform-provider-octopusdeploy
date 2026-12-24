@@ -131,7 +131,11 @@ func FlattenGitCredential(ctx context.Context, credential *credentials.Resource)
 		SpaceID:     types.StringValue(credential.SpaceID),
 		Name:        types.StringValue(credential.Name),
 		Description: types.StringValue(credential.Description),
-		Type:        types.StringValue(string(credential.Details.Type())),
+	}
+
+	// The client answers no details for a type of credential it does not know
+	if credential.Details != nil {
+		model.Type = types.StringValue(string(credential.Details.Type()))
 	}
 
 	if usernamePassword, ok := credential.Details.(*credentials.UsernamePassword); ok {

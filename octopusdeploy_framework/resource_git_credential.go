@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
@@ -71,6 +72,8 @@ func (g *gitCredentialResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	recordCreatedEntity(ctx, resp, createdResponse.ID, createdResponse.SpaceID)
+
 	createdGitCredential, err := credentials.GetByID(g.Client, gitCredential.SpaceID, createdResponse.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving created Git credential", err.Error())
@@ -82,7 +85,10 @@ func (g *gitCredentialResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	setGitCredential(ctx, &plan, createdGitCredential)
+	if err := setGitCredential(ctx, &plan, createdGitCredential); err != nil {
+		resp.Diagnostics.AddError("Error reading created Git credential", err.Error())
+		return
+	}
 
 	tflog.Debug(ctx, "Git credential created", map[string]interface{}{
 		"id":          plan.ID.ValueString(),
@@ -108,7 +114,10 @@ func (g *gitCredentialResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	setGitCredential(ctx, &state, gitCredential)
+	if err := setGitCredential(ctx, &state, gitCredential); err != nil {
+		resp.Diagnostics.AddError("Error reading Git credential", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -126,7 +135,10 @@ func (g *gitCredentialResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	setGitCredential(ctx, &plan, updatedResource)
+	if err := setGitCredential(ctx, &plan, updatedResource); err != nil {
+		resp.Diagnostics.AddError("Error updating Git credential", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -193,10 +205,19 @@ func expandGitCredential(model *gitCredentialResourceModel) *credentials.Resourc
 	return gitCredential
 }
 
-func setGitCredential(ctx context.Context, model *gitCredentialResourceModel, resource *credentials.Resource) {
+// setGitCredential writes the answered credential to the model. Every type of Git credential shares one collection, so an
+// import can name a type this resource does not manage, and the client answers no details for a type it does not know.
+func setGitCredential(ctx context.Context, model *gitCredentialResourceModel, resource *credentials.Resource) error {
 	if resource == nil {
-		tflog.Warn(ctx, "Resource is nil in setGitCredential")
-		return
+		return fmt.Errorf("Octopus answered without a Git credential")
+	}
+
+	usernamePassword, ok := resource.Details.(*credentials.UsernamePassword)
+	if !ok || usernamePassword == nil {
+		if resource.Details == nil {
+			return fmt.Errorf("Octopus answered Git credential '%s' with a type this provider does not know", resource.GetID())
+		}
+		return fmt.Errorf("Git credential %s is a %s credential, which this resource cannot manage", resource.GetID(), resource.Details.Type())
 	}
 
 	model.ID = types.StringValue(resource.GetID())
@@ -212,14 +233,8 @@ func setGitCredential(ctx context.Context, model *gitCredentialResourceModel, re
 		"repository_restrictions": resource.RepositoryRestrictions,
 	})
 
-	if usernamePassword, ok := resource.Details.(*credentials.UsernamePassword); ok && usernamePassword != nil {
-		model.Username = types.StringValue(usernamePassword.Username)
-		// Note: We don't set the password here as it's sensitive and not returned by the API
-	} else {
-		tflog.Debug(ctx, "Git credential is not of type UsernamePassword", map[string]interface{}{
-			"type": resource.Details.Type(),
-		})
-	}
+	// Note: We don't set the password here as it's sensitive and not returned by the API
+	model.Username = types.StringValue(usernamePassword.Username)
 
 	if resource.RepositoryRestrictions != nil {
 		var allowedRepositories = make([]string, 0, len(resource.RepositoryRestrictions.AllowedRepositories))
@@ -252,4 +267,5 @@ func setGitCredential(ctx context.Context, model *gitCredentialResourceModel, re
 		"username":                model.Username.ValueString(),
 		"repository_restrictions": model.RepositoryRestrictions,
 	})
+	return nil
 }

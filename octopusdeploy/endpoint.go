@@ -19,6 +19,17 @@ func deploymentTargetEndpoint[T machines.IEndpoint](deploymentTarget *machines.D
 	return machines.ToEndpointResource(endpoint)
 }
 
+// endpointResourceOrEmpty returns the endpoint of a target in a list. The client
+// answers no endpoint for a communication style it does not know, and one such
+// target must not hide the others.
+func endpointResourceOrEmpty(endpoint machines.IEndpoint) *machines.EndpointResource {
+	endpointResource, err := machines.ToEndpointResource(endpoint)
+	if err != nil || endpointResource == nil {
+		return &machines.EndpointResource{}
+	}
+	return endpointResource
+}
+
 // urlString returns an empty string for a URL that Octopus did not answer.
 func urlString(u *url.URL) string {
 	if u == nil {

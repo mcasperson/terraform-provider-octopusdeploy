@@ -39,7 +39,7 @@ func flattenOfflinePackageDropDeploymentTarget(deploymentTarget *machines.Deploy
 	}
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["applications_directory"] = endpointResource.ApplicationsDirectory
 	flattenedDeploymentTarget["destination"] = flattenOfflinePackageDropDestination(endpointResource.Destination)
 	flattenedDeploymentTarget["working_directory"] = endpointResource.WorkingDirectory

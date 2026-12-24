@@ -19,9 +19,13 @@ func (m ListeningTentacleWorkerSchema) GetResourceSchema() resourceSchema.Schema
 			"space_id":          GetSpaceIdResourceSchema("Listening tentacle worker"),
 			"is_disabled":       GetOptionalBooleanResourceAttribute("When disabled, worker will not be included in any deployments", false),
 			"machine_policy_id": GetRequiredStringResourceSchema("Select the machine policy"),
-			"uri":               GetRequiredStringResourceSchema("The network address at which the Tentacle can be reached"),
-			"thumbprint":        GetRequiredStringResourceSchema("The X509 certificate thumbprint that securely identifies the Tentacle"),
-			"proxy_id":          GetOptionalStringResourceSchema("Specify the connection type for the Tentacle: direct(when not set) or via a proxy server."),
+			"uri": resourceSchema.StringAttribute{
+				Description: "The network address at which the Tentacle can be reached",
+				Required:    true,
+				Validators:  []validator.String{parsableURLValidator{}},
+			},
+			"thumbprint": GetRequiredStringResourceSchema("The X509 certificate thumbprint that securely identifies the Tentacle"),
+			"proxy_id":   GetOptionalStringResourceSchema("Specify the connection type for the Tentacle: direct(when not set) or via a proxy server."),
 			"worker_pool_ids": resourceSchema.SetAttribute{
 				ElementType: types.StringType,
 				Description: "Select at least one worker pool for the worker",

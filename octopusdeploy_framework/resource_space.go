@@ -80,6 +80,7 @@ func (s *spaceResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("resulting space %#v", createdSpace))
+	recordCreatedEntity(ctx, resp, createdSpace.ID, "")
 
 	// the result of a space add operation seems to not return the correct values for teams, but the get does
 	createdSpace, err = spaces.GetByID(s.Client, createdSpace.ID)

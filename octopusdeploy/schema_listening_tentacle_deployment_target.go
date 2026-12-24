@@ -42,7 +42,7 @@ func flattenListeningTentacleDeploymentTarget(deploymentTarget *machines.Deploym
 	// this schema exposes the endpoint as flat attributes, not an endpoint block,
 	// and a key the schema does not declare makes the data source's Set fail
 	delete(flattenedDeploymentTarget, "endpoint")
-	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["certificate_signature_algorithm"] = endpointResource.CertificateSignatureAlgorithm
 	flattenedDeploymentTarget["proxy_id"] = endpointResource.ProxyID
 	flattenedDeploymentTarget["tentacle_version_details"] = flattenTentacleVersionDetails(endpointResource.TentacleVersionDetails)

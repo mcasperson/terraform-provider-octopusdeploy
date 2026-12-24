@@ -1,6 +1,8 @@
 package schemas
 
 import (
+	"fmt"
+
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -166,6 +168,8 @@ func (s ScriptModuleSchema) GetResourceSchema() resourceSchema.Schema {
 					},
 				},
 				Validators: []validator.List{
+					// The size validators skip a block that is left out, so it has to be required as well.
+					listvalidator.IsRequired(),
 					listvalidator.SizeAtMost(1),
 					listvalidator.SizeAtLeast(1),
 				},
@@ -174,19 +178,23 @@ func (s ScriptModuleSchema) GetResourceSchema() resourceSchema.Schema {
 	}
 }
 
-func MapFromScriptModuleToState(data *ScriptModuleResourceModel) *variables.ScriptModule {
+func MapFromScriptModuleToState(data *ScriptModuleResourceModel) (*variables.ScriptModule, error) {
 	name := data.Name.ValueString()
 	scriptModule := variables.NewScriptModule(name)
 	scriptModule.ID = data.ID.ValueString()
 	scriptModule.Description = data.Description.ValueString()
-	// We enforce on the schema a single required script
-	scriptDetails := data.Script.Elements()[0].(types.Object).Attributes()
+	// The schema requires a single script
+	scripts := data.Script.Elements()
+	if len(scripts) == 0 {
+		return nil, fmt.Errorf("a script module requires a script block")
+	}
+	scriptDetails := scripts[0].(types.Object).Attributes()
 	scriptModule.Syntax = scriptDetails["syntax"].(types.String).ValueString()
 	scriptModule.ScriptBody = scriptDetails["body"].(types.String).ValueString()
 	scriptModule.SpaceID = data.SpaceID.ValueString()
 	scriptModule.VariableSetID = data.VariableSetId.ValueString()
 
-	return scriptModule
+	return scriptModule, nil
 }
 
 func flattenScript(scriptModule *variables.ScriptModule) []attr.Value {

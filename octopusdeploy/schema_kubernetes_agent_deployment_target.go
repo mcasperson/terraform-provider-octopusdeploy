@@ -129,6 +129,7 @@ func getKubernetesAgentDeploymentTargetSchema(uriDiffSuppress schema.SchemaDiffS
 			Type:                  schema.TypeString,
 			DiffSuppressFunc:      uriDiffSuppress,
 			DiffSuppressOnRefresh: uriDiffSuppress != nil,
+			ValidateDiagFunc:      validation.ToDiagFunc(validateParsableURL),
 		},
 		"default_namespace": {
 			Description: "Optional default namespace that will be used when using Kubernetes deployment steps, can be overrides within step configurations.",

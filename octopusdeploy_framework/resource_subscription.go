@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/subscriptions"
@@ -109,7 +110,11 @@ func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	flattenSubscription(created, &plan)
+	if err := flattenSubscription(created, &plan); err != nil {
+		recordCreatedEntity(ctx, resp, created.ID, created.SpaceID)
+		resp.Diagnostics.AddError("error creating subscription", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -131,7 +136,10 @@ func (r *subscriptionResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	flattenSubscription(subscription, &state)
+	if err := flattenSubscription(subscription, &state); err != nil {
+		resp.Diagnostics.AddError("error reading subscription", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -151,7 +159,10 @@ func (r *subscriptionResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	flattenSubscription(updated, &plan)
+	if err := flattenSubscription(updated, &plan); err != nil {
+		resp.Diagnostics.AddError("error updating subscription", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -220,7 +231,11 @@ func expandSubscriptionFilter(model *subscriptionFilterModel) *subscriptions.Eve
 	}
 }
 
-func flattenSubscription(api *subscriptions.Subscription, model *subscriptionModel) {
+func flattenSubscription(api *subscriptions.Subscription, model *subscriptionModel) error {
+	if api.EventNotificationSubscription == nil {
+		return fmt.Errorf("Octopus answered subscription '%s' without its event notification settings", api.ID)
+	}
+
 	model.ID = types.StringValue(api.ID)
 	model.Name = types.StringValue(api.Name)
 	model.SpaceID = types.StringValue(api.SpaceID)
@@ -254,6 +269,7 @@ func flattenSubscription(api *subscriptions.Subscription, model *subscriptionMod
 	n.EmailTeams = util.FlattenStringSet(apiN.EmailTeams, n.EmailTeams)
 	n.WebhookTeams = util.FlattenStringSet(apiN.WebhookTeams, n.WebhookTeams)
 	n.Filter = flattenSubscriptionFilter(apiN.Filter, n.Filter)
+	return nil
 }
 
 func expandTeamsChannels(list types.List) []subscriptions.TeamsChannelSubscriptionTarget {

@@ -56,6 +56,8 @@ func (r *parentEnvironmentResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
+	recordCreatedEntity(ctx, resp, createdParentEnvironment.ID, plan.SpaceID.ValueString())
+
 	// Fetch the full resource from the API after creation, since Add returns only the ID
 	fullParentEnvironment, err := parentenvironments.GetByID(r.Config.Client, plan.SpaceID.ValueString(), createdParentEnvironment.ID)
 	if err != nil {

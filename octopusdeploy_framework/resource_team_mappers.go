@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -67,7 +68,7 @@ func mapTeamStateToResource(ctx context.Context, model schemas.TeamModel) *teams
 	return team
 }
 
-func mapTeamResourceToState(ctx context.Context, team *teams.Team, model schemas.TeamModel, client *client.Client) schemas.TeamModel {
+func mapTeamResourceToState(ctx context.Context, team *teams.Team, model schemas.TeamModel, client *client.Client) (schemas.TeamModel, error) {
 	model.ID = types.StringValue(team.GetID())
 	model.Name = types.StringValue(team.Name)
 	model.Description = types.StringValue(team.Description)
@@ -106,14 +107,16 @@ func mapTeamResourceToState(ctx context.Context, team *teams.Team, model schemas
 	}
 
 	userRoles, err := client.Teams.GetScopedUserRoles(*team, core.SkipTakeQuery{})
-	if err == nil {
-		// Only include user roles that are managed by this team resource
-		// Filter out user roles that might be managed by standalone octopusdeploy_scoped_user_role resources
-		managedUserRoles := filterUserRolesByPreviousState(ctx, userRoles.Items, model.UserRole)
-		model.UserRole = mapUserRoleSetResourceToState(ctx, managedUserRoles, model.UserRole)
+	if err != nil {
+		return model, fmt.Errorf("error reading the user roles of team %s: %w", team.GetID(), err)
 	}
 
-	return model
+	// Only include user roles that are managed by this team resource
+	// Filter out user roles that might be managed by standalone octopusdeploy_scoped_user_role resources
+	managedUserRoles := filterUserRolesByPreviousState(ctx, userRoles.Items, model.UserRole)
+	model.UserRole = mapUserRoleSetResourceToState(ctx, managedUserRoles, model.UserRole)
+
+	return model, nil
 }
 
 func flattenTeamMembers(userIDs []string) types.Set {

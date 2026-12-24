@@ -15,6 +15,7 @@ func getImporter() *schema.ResourceImporter {
 	}
 }
 
+// expandArray converts a list from a configuration. SDK v2 passes an empty string in a list as nil.
 func expandArray(values []interface{}) []string {
 	if values == nil {
 		return nil
@@ -22,7 +23,7 @@ func expandArray(values []interface{}) []string {
 
 	s := make([]string, len(values))
 	for i, v := range values {
-		s[i] = v.(string)
+		s[i], _ = v.(string)
 	}
 	return s
 }

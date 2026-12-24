@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
@@ -243,6 +244,11 @@ func mapFromProjectDeploymentFreezeToState(ctx context.Context, state *projectDe
 	state.ID = types.StringValue(deploymentFreeze.ID)
 	state.OwnerID = types.StringValue(deploymentFreeze.OwnerId)
 	state.Name = types.StringValue(deploymentFreeze.Name)
+
+	if deploymentFreeze.Start == nil || deploymentFreeze.End == nil {
+		return diag.Diagnostics{diag.NewErrorDiagnostic("unable to read deployment freeze",
+			fmt.Sprintf("Octopus answered deployment freeze '%s' without a start or an end.", deploymentFreeze.ID))}
+	}
 
 	updatedStart, diags := util.CalculateStateTime(ctx, state.Start, *deploymentFreeze.Start)
 	if diags.HasError() {
