@@ -2546,3 +2546,16 @@ Measured on `0.0.0-local` (issue #277).
 * Octopus has no step package ID on a step template. `step_package_id` is kept for old configurations and does nothing.
 * Octopus accepts an empty slug and answers one of its own, so `GetSlugResourceSchema` refuses it while planning.
 * A tag assigned outside Terraform has no edge in the graph. Now that updates keep it, destroying its tag set fails until it is unassigned.
+
+## Service account OIDC identities: two IDs, and an issuer Octopus rewrites
+
+Measured on `0.0.0-local` (issue #326).
+
+* The routes have no space, and an identity is only found together with its service account. The import ID is
+  `<service-account-id>:<identity-id>`.
+* Octopus stores the issuer as a .NET `Uri` and answers it rewritten. `isSameOIDCIssuer` keeps what the author wrote when both mean the same.
+* An import has only the IDs in its state. `Read` uses the missing name to tell it from a refresh, and then takes the service account ID as
+  Octopus writes it instead of keeping the case it was typed in.
+* `claim_conditions` needs `UseStateForUnknown`: without it, leaving the attribute out while Octopus holds conditions is a change in every plan.
+  An update then has to answer the planned conditions, even when Octopus holds newer ones. The next refresh reads those.
+* Save the entity in the state before the read that follows a create. If that read fails, the entity is otherwise lost.

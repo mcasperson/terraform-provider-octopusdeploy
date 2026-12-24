@@ -58,6 +58,12 @@ func TestAccOctopusDeployServiceAccountOIDCIdentity(t *testing.T) {
 					resource.TestCheckResourceAttrSet("octopusdeploy_user."+localUserName, "external_id"),
 				),
 			},
+			{
+				ResourceName:      prefix,
+				ImportState:       true,
+				ImportStateIdFunc: serviceAccountOIDCIdentityImportID(prefix),
+				ImportStateVerify: true,
+			},
 		},
 	})
 }

@@ -1,7 +1,9 @@
 package schemas
 
 import (
+	"context"
 	"regexp"
+	"strings"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
@@ -39,6 +41,14 @@ const claimConditionValuesDescription = "The values the claim can match. The cla
 
 type ServiceAccountOIDCIdentitySchema struct{}
 
+// replaceWhenIDChanges replaces the resource unless only the case of the ID differs, which Octopus ignores.
+func replaceWhenIDChanges(description string) planmodifier.String {
+	return stringplanmodifier.RequiresReplaceIf(
+		func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			resp.RequiresReplace = !strings.EqualFold(req.StateValue.ValueString(), req.PlanValue.ValueString())
+		}, description, description)
+}
+
 var _ EntitySchema = ServiceAccountOIDCIdentitySchema{}
 
 func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Schema {
@@ -47,12 +57,12 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 			"id":   GetIdResourceSchema(),
 			"name": GetNameResourceSchema(true),
 			"service_account_id": util.ResourceString().
-				Description("ID of the user to associate this identity to").
+				Description("ID of the service account to associate this identity to. Changing it replaces the identity.").
 				Required().
-				PlanModifiers(stringplanmodifier.RequiresReplace()).
+				PlanModifiers(replaceWhenIDChanges("Changing the service account replaces the identity.")).
 				Build(),
 			"issuer": util.ResourceString().
-				Description("OIDC issuer url").
+				Description("URL of the OIDC issuer. It must use HTTPS.").
 				Required().
 				Build(),
 			"subject": util.ResourceString().
@@ -85,6 +95,7 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 							ElementType: types.StringType,
 							Validators: []validator.List{
 								listvalidator.SizeBetween(1, claimConditionMaxValues),
+								noNullListElementsValidator{},
 								listvalidator.ValueStringsAre(
 									stringvalidator.LengthBetween(1, claimConditionMaxValueLength),
 									stringvalidator.RegexMatches(regexp.MustCompile(`[^*]`), "can't be made only of * characters"),
@@ -95,7 +106,7 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 				},
 			},
 		},
-		Description: "This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token. Import is not supported.",
+		Description: "This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token.",
 	}
 }
 

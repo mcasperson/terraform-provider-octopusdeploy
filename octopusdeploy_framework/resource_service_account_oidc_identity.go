@@ -2,17 +2,21 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"net/url"
+	"strings"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/serviceaccounts"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-var _ resource.Resource = &ServiceAccountOIDCIdentity{}
+var _ resource.ResourceWithImportState = &ServiceAccountOIDCIdentity{}
 
 type ServiceAccountOIDCIdentity struct {
 	*Config
@@ -33,6 +37,18 @@ func (s *ServiceAccountOIDCIdentity) Schema(_ context.Context, _ resource.Schema
 func (s *ServiceAccountOIDCIdentity) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	s.Config = ResourceConfiguration(req, resp)
 }
+
+// ImportState needs both IDs, because Octopus only answers an identity together with its service account.
+func (s *ServiceAccountOIDCIdentity) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parts, err := util.SplitCompositeId(req.ID, "ServiceAccountID", "IdentityID")
+	if err != nil {
+		resp.Diagnostics.AddError("Incorrect import identifier", err.Error()+" (e.g. Users-21:ServiceAccountOidcIdentitys-5)")
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("service_account_id"), parts[0])...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
+}
+
 func (s *ServiceAccountOIDCIdentity) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan schemas.OIDCServiceAccountSchemaModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -55,9 +71,18 @@ func (s *ServiceAccountOIDCIdentity) Create(ctx context.Context, req resource.Cr
 		resp.Diagnostics.AddError("Error creating OIDC identity", err.Error())
 		return
 	}
+
+	// Save the identity before reading it, so a failed read does not lose it.
+	created := plan
+	created.ID = types.StringValue(identityCreateResponse.ID)
+	if created.ClaimConditions.IsUnknown() {
+		created.ClaimConditions = types.ListValueMust(schemas.OIDCClaimConditionObjectType(), []attr.Value{})
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &created)...)
+
 	identityResponse, err := serviceaccounts.GetOIDCIdentityByID(s.Client, identityRequest.ServiceAccountID, identityCreateResponse.ID)
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating OIDC identity", err.Error())
+		resp.Diagnostics.AddError("Error reading OIDC identity after creating it", err.Error())
 		return
 	}
 
@@ -78,6 +103,11 @@ func (s *ServiceAccountOIDCIdentity) Read(ctx context.Context, req resource.Read
 			resp.Diagnostics.AddError("Error reading service account OIDC identity", err.Error())
 		}
 		return
+	}
+
+	// Only an import has no name yet. Take the ID as Octopus writes it, not as it was typed.
+	if state.Name.IsNull() {
+		state.ServiceAccountID = types.StringNull()
 	}
 
 	resp.Diagnostics.Append(updateServiceAccountOIDCModel(ctx, identityResponse, &state)...)
@@ -107,6 +137,7 @@ func (s *ServiceAccountOIDCIdentity) Update(ctx context.Context, req resource.Up
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	plannedClaimConditions := plan.ClaimConditions
 	if configClaimConditions.IsNull() {
 		identityRequest.ClaimConditions = nil
 	}
@@ -125,11 +156,16 @@ func (s *ServiceAccountOIDCIdentity) Update(ctx context.Context, req resource.Up
 	}
 	identityResponse, err := serviceaccounts.GetOIDCIdentityByID(s.Client, identityRequest.ServiceAccountID, identityRequest.ID)
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating OIDC identity", err.Error())
+		resp.Diagnostics.AddError("Error reading OIDC identity after updating it", err.Error())
 		return
 	}
 
 	resp.Diagnostics.Append(updateServiceAccountOIDCModel(ctx, identityResponse, &plan)...)
+	// Someone can change the conditions between the plan and the apply. Terraform refuses an answer that differs from the
+	// plan, so leave the new conditions to the next refresh.
+	if configClaimConditions.IsNull() && !plannedClaimConditions.IsUnknown() {
+		plan.ClaimConditions = plannedClaimConditions
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -141,7 +177,7 @@ func (s *ServiceAccountOIDCIdentity) Delete(ctx context.Context, req resource.De
 	}
 
 	err := serviceaccounts.DeleteOIDCIdentityByID(s.Client, state.ServiceAccountID.ValueString(), state.ID.ValueString())
-	if err != nil {
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting service account OIDC identity", err.Error())
 		return
 	}
@@ -205,20 +241,55 @@ func mapClaimConditionsToState(ctx context.Context, conditions []serviceaccounts
 	return list, diags
 }
 
+// updateServiceAccountOIDCModel keeps the value the model already has when it means the same as the one Octopus answers.
 func updateServiceAccountOIDCModel(ctx context.Context, request *serviceaccounts.OIDCIdentity, model *schemas.OIDCServiceAccountSchemaModel) diag.Diagnostics {
 	model.Name = types.StringValue(request.Name)
-	model.Issuer = types.StringValue(request.Issuer)
 	model.Subject = types.StringValue(request.Subject)
 	model.ID = types.StringValue(request.ID)
-	model.ServiceAccountID = types.StringValue(request.ServiceAccountID)
+	model.ServiceAccountID = keepIDCase(model.ServiceAccountID, request.ServiceAccountID)
 
-	if request.Audience == "" {
-		model.Audience = types.StringNull()
-	} else {
+	if !isSameOIDCIssuer(model.Issuer.ValueString(), request.Issuer) {
+		model.Issuer = types.StringValue(request.Issuer)
+	}
+
+	if request.Audience != "" {
 		model.Audience = types.StringValue(request.Audience)
+	} else if model.Audience.ValueString() != "" || model.Audience.IsUnknown() {
+		model.Audience = types.StringNull()
 	}
 
 	conditions, diags := mapClaimConditionsToState(ctx, request.ClaimConditions)
 	model.ClaimConditions = conditions
 	return diags
+}
+
+// isSameOIDCIssuer reports whether both are the same issuer to Octopus, which rewrites the URL it is given: it lower-cases
+// the scheme and the host, and drops the default port, a slash that is the whole path, dot segments and needless escapes.
+func isSameOIDCIssuer(configured, answered string) bool {
+	if configured == answered {
+		return true
+	}
+	a, errA := normalizeOIDCIssuer(configured)
+	b, errB := normalizeOIDCIssuer(answered)
+	return errA == nil && errB == nil && a == b
+}
+
+func normalizeOIDCIssuer(issuer string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(issuer))
+	if err != nil {
+		return "", err
+	}
+	u = u.ResolveReference(&url.URL{Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery, Fragment: u.Fragment})
+	host := strings.TrimSuffix(strings.ToLower(u.Host), ":443")
+
+	// An escaped slash is part of a segment, so it must not become equal to a separator.
+	escapedPath := strings.NewReplacer("%2F", "%252F", "%2f", "%252F").Replace(u.EscapedPath())
+	decodedPath, err := url.PathUnescape(escapedPath)
+	if err != nil {
+		return "", err
+	}
+	if decodedPath == "/" && u.RawQuery == "" && u.Fragment == "" {
+		decodedPath = ""
+	}
+	return strings.Join([]string{strings.ToLower(u.Scheme), u.User.String(), host, decodedPath, u.RawQuery, u.Fragment}, "\x00"), nil
 }

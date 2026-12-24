@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_service_account_oidc_identity Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token. Import is not supported.
+  This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token.
 ---
 
 # octopusdeploy_service_account_oidc_identity (Resource)
 
-This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token. Import is not supported.
+This resource manages an OIDC identity for the associated service account, which lets Octopus exchange a matching OIDC token from the issuer for an access token.
 
 ## Example Usage
 
@@ -62,9 +62,9 @@ resource "octopusdeploy_service_account_oidc_identity" "github_actions" {
 
 ### Required
 
-- `issuer` (String) OIDC issuer url
+- `issuer` (String) URL of the OIDC issuer. It must use HTTPS.
 - `name` (String) The name of this resource.
-- `service_account_id` (String) ID of the user to associate this identity to
+- `service_account_id` (String) ID of the service account to associate this identity to. Changing it replaces the identity.
 - `subject` (String) OIDC subject claims
 
 ### Optional
@@ -83,3 +83,16 @@ Required:
 
 - `claim` (String) The name of the token claim to check.
 - `values` (List of String) The values the claim can match. The claim passes when it matches any one value. Values use the same matching rules as the subject: `*` matches any sequence of characters and `?` matches one character. Matching is case sensitive. A value made only of `*` characters is rejected.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+terraform import [options] octopusdeploy_service_account_oidc_identity.<name> <service-account-id>:<identity-id>
+
+# For example
+terraform import octopusdeploy_service_account_oidc_identity.github_actions Users-21:ServiceAccountOidcIdentitys-5
+```
