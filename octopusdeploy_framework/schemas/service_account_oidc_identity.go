@@ -102,14 +102,18 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 func (d ServiceAccountOIDCIdentitySchema) GetDatasourceSchema() datasourceSchema.Schema {
 	return datasourceSchema.Schema{
 		Attributes: map[string]datasourceSchema.Attribute{
-			"id": GetIdDatasourceSchema(false),
+			"id": datasourceSchema.StringAttribute{
+				Description: "ID of the identity to read. Octopus rejects a read that does not name one, because a service account can hold more than one identity.",
+				Optional:    true,
+				Computed:    true,
+			},
 			"service_account_id": util.DataSourceString().
 				Description("ID of the user associated to this identity").
 				Required().
 				Build(),
 			// Response
 			"name": util.DataSourceString().
-				Description("Name of the user associated to this identity").
+				Description("Name of this identity").
 				Computed().
 				Build(),
 			"issuer": util.DataSourceString().

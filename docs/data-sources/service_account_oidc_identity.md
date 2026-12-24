@@ -88,14 +88,14 @@ output "service_account_oidc_identity" {
 
 ### Optional
 
-- `id` (String) The unique ID for this resource.
+- `id` (String) ID of the identity to read. Octopus rejects a read that does not name one, because a service account can hold more than one identity.
 
 ### Read-Only
 
 - `audience` (String) OIDC audience
 - `claim_conditions` (Attributes List) Extra conditions the token's claims must pass before Octopus exchanges the token for an access token. (see [below for nested schema](#nestedatt--claim_conditions))
 - `issuer` (String) OIDC issuer url
-- `name` (String) Name of the user associated to this identity
+- `name` (String) Name of this identity
 - `subject` (String) OIDC subject claims
 
 <a id="nestedatt--claim_conditions"></a>
