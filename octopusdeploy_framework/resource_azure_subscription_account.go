@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,14 +48,25 @@ func (r *azureSubscriptionAccountResource) Create(ctx context.Context, req resou
 		"name": plan.Name.ValueString(),
 	})
 
-	account := mapAzureSubscriptionAccountStateToResource(ctx, plan)
+	account, err := mapAzureSubscriptionAccountStateToResource(ctx, plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Azure subscription account", err.Error())
+		return
+	}
+
 	createdAccount, err := accounts.Add(r.Client, account)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating Azure subscription account", err.Error())
 		return
 	}
 
-	state := mapAzureSubscriptionAccountResourceToState(ctx, createdAccount.(*accounts.AzureSubscriptionAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.AzureSubscriptionAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Azure subscription account", err.Error())
+		return
+	}
+
+	state := mapAzureSubscriptionAccountResourceToState(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -73,7 +85,13 @@ func (r *azureSubscriptionAccountResource) Read(ctx context.Context, req resourc
 		return
 	}
 
-	newState := mapAzureSubscriptionAccountResourceToState(ctx, account.(*accounts.AzureSubscriptionAccount), state)
+	typedAccount, err := internal.AsAccount[*accounts.AzureSubscriptionAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Azure subscription account", err.Error())
+		return
+	}
+
+	newState := mapAzureSubscriptionAccountResourceToState(ctx, typedAccount, state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 
 }
@@ -85,14 +103,25 @@ func (r *azureSubscriptionAccountResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	account := mapAzureSubscriptionAccountStateToResource(ctx, plan)
+	account, err := mapAzureSubscriptionAccountStateToResource(ctx, plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Azure subscription account", err.Error())
+		return
+	}
+
 	updatedAccount, err := accounts.Update(r.Client, account)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating Azure subscription account", err.Error())
 		return
 	}
 
-	state := mapAzureSubscriptionAccountResourceToState(ctx, updatedAccount.(*accounts.AzureSubscriptionAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.AzureSubscriptionAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Azure subscription account", err.Error())
+		return
+	}
+
+	state := mapAzureSubscriptionAccountResourceToState(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 
 }
@@ -116,11 +145,15 @@ func (*azureSubscriptionAccountResource) ImportState(ctx context.Context, req re
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-func mapAzureSubscriptionAccountStateToResource(ctx context.Context, model schemas.AzureSubscriptionAccountModel) *accounts.AzureSubscriptionAccount {
+func mapAzureSubscriptionAccountStateToResource(ctx context.Context, model schemas.AzureSubscriptionAccountModel) (*accounts.AzureSubscriptionAccount, error) {
 	var name = model.Name.ValueString()
 	var subscriptionId, _ = uuid.Parse(model.SubscriptionID.ValueString())
 
-	account, _ := accounts.NewAzureSubscriptionAccount(name, subscriptionId)
+	account, err := accounts.NewAzureSubscriptionAccount(name, subscriptionId)
+	if err != nil {
+		// the client answers a nil account for values it refuses, such as a blank name
+		return nil, err
+	}
 
 	account.SetID(model.ID.ValueString())
 	account.AzureEnvironment = model.AzureEnvironment.ValueString()
@@ -143,7 +176,7 @@ func mapAzureSubscriptionAccountStateToResource(ctx context.Context, model schem
 	account.SetTenantTags(expandStringList(model.TenantTags))
 	account.SetTenantIDs(expandStringList(model.Tenants))
 
-	return account
+	return account, nil
 }
 
 func mapAzureSubscriptionAccountResourceToState(ctx context.Context, account *accounts.AzureSubscriptionAccount, model schemas.AzureSubscriptionAccountModel) schemas.AzureSubscriptionAccountModel {

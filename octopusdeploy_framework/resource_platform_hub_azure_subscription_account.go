@@ -104,6 +104,12 @@ func (r *platformHubAzureSubscriptionAccountResource) Read(ctx context.Context, 
 		return
 	}
 
+	if account.AccountType != schemas.PlatformHubAzureSubscriptionAccountType {
+		resp.Diagnostics.AddError("unable to load "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription,
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
+		return
+	}
+
 	flattenPlatformHubAzureSubscriptionAccount(account, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

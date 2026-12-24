@@ -9,11 +9,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-func expandTokenAccount(d *schema.ResourceData) *accounts.TokenAccount {
+func expandTokenAccount(d *schema.ResourceData) (*accounts.TokenAccount, error) {
 	name := d.Get("name").(string)
 	token := core.NewSensitiveValue(d.Get("token").(string))
 
-	account, _ := accounts.NewTokenAccount(name, token)
+	account, err := accounts.NewTokenAccount(name, token)
+	if err != nil {
+		// the client answers a nil account for values it refuses
+		return nil, err
+	}
 	account.ID = d.Id()
 
 	if v, ok := d.GetOk("description"); ok {
@@ -40,7 +44,7 @@ func expandTokenAccount(d *schema.ResourceData) *accounts.TokenAccount {
 		account.TenantIDs = getSliceFromTerraformTypeList(v)
 	}
 
-	return account
+	return account, nil
 }
 
 func getTokenAccountSchema() map[string]*schema.Schema {

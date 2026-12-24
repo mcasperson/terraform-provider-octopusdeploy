@@ -10,11 +10,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-func expandGoogleCloudPlatformAccount(d *schema.ResourceData) *accounts.GoogleCloudPlatformAccount {
+func expandGoogleCloudPlatformAccount(d *schema.ResourceData) (*accounts.GoogleCloudPlatformAccount, error) {
 	name := d.Get("name").(string)
 	jsonKey := core.NewSensitiveValue(d.Get("json_key").(string))
 
-	account, _ := accounts.NewGoogleCloudPlatformAccount(name, jsonKey)
+	account, err := accounts.NewGoogleCloudPlatformAccount(name, jsonKey)
+	if err != nil {
+		// the client answers a nil account for values it refuses
+		return nil, err
+	}
 	account.ID = d.Id()
 
 	if v, ok := d.GetOk("description"); ok {
@@ -41,7 +45,7 @@ func expandGoogleCloudPlatformAccount(d *schema.ResourceData) *accounts.GoogleCl
 		account.TenantIDs = getSliceFromTerraformTypeList(v)
 	}
 
-	return account
+	return account, nil
 }
 
 func getGoogleCloudPlatformAccountSchema() map[string]*schema.Schema {

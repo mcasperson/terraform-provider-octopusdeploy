@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	uuid "github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/stretchr/testify/require"
@@ -47,7 +48,7 @@ func TestAsAzureServicePrincipalAccountRejectsAnotherAccountType(t *testing.T) {
 	require.NoError(t, err)
 	account.SetID("Accounts-1")
 
-	typed, err := asAzureServicePrincipalAccount(account)
+	typed, err := internal.AsAccount[*accounts.AzureServicePrincipalAccount](account)
 	require.Error(t, err)
 	require.Nil(t, typed)
 	require.Contains(t, err.Error(), "Accounts-1 is a UsernamePassword account, which this resource cannot manage")

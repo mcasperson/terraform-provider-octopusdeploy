@@ -174,12 +174,9 @@ func resourceTeamUpdateUserRoles(ctx context.Context, d *schema.ResourceData, m 
 				for _, userRole := range remove {
 					if userRole.ID != "" {
 						err := client.ScopedUserRoles.DeleteByID(userRole.ID)
-						if err != nil {
-							apiError := err.(*core.APIError)
-							if apiError.StatusCode != 404 {
-								// It's already been deleted, maybe mixing with the independent resource?
-								return fmt.Errorf("error removing user role %s from team %s: %s", userRole.ID, team.ID, err)
-							}
+						// one that is already gone was maybe deleted by the independent resource
+						if err != nil && !errors.IsNotFound(err) {
+							return fmt.Errorf("error removing user role %s from team %s: %s", userRole.ID, team.ID, err)
 						}
 					}
 				}

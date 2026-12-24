@@ -1304,8 +1304,7 @@ The expand discarded the client constructor's error, and the read asserted the a
 `terraform import` of an id naming another account type **crashed the plugin**
 (`panic: interface conversion: accounts.IAccount is *accounts.UsernamePasswordAccount, not
 *accounts.AzureServicePrincipalAccount`); both now report the error
-(`account Accounts-… is a UsernamePassword account, which this resource cannot manage`). The same unchecked
-assertion is still in the other SDK account resources.
+(`account Accounts-… is a UsernamePassword account, which this resource cannot manage`).
 
 Rules measured for that account, now carried in its schema descriptions:
 `AzureServicePrincipalAccountValidator` GUID-checks `SubscriptionNumber`, `ClientId` and `TenantId`
@@ -2422,8 +2421,7 @@ Measured while fixing `octopusdeploy_external_feed_create_release_trigger` (issu
 * `client.<Service>.Update` uses the provider's space as well, and for accounts it also runs the client library's own validation,
   which create does not (issue #45). Use the package function, such as `accounts.Update(client, account)`.
 * `importFromSpace` handles `<space-id>:<id>` for any SDK resource with a `space_id`. Of the SDK accounts, only
-  `octopusdeploy_aws_openid_connect_account` uses it; the others can still only be imported from the provider's space, and most of
-  them still panic when the ID belongs to another type of account (issue #283).
+  `octopusdeploy_aws_openid_connect_account` uses it; the others can still only be imported from the provider's space.
 * The acceptance tests in `octopusdeploy/` that read through `octoClient` panic, because nothing sets it. Put acceptance tests for SDK
   resources in `octopusdeploy_framework/`.
 
@@ -2471,3 +2469,19 @@ Measured on `0.0.0-local` (issue #263).
   missing parent as "gone", or the plan fails until the resource is removed from the state by hand. For processes,
   `handleProcessReadDiagnostics` does this.
 * `parentEnvironments` answers 400 `The SpaceId field is required.` for a space that does not exist. The other endpoints answer 404.
+
+## Entities that share a collection: check the type, and the constructor's error
+
+Measured on `0.0.0-local` (issue #283).
+
+* Accounts, Platform Hub accounts and worker pools each hold every type in one collection, so a read by ID can answer any of them. Use
+  `internal.AsAccount`, `internal.AsPlatformHubAccount` or `internal.AsWorkerPool` instead of a type assertion. Feeds (#282) and deployment
+  targets (#286) have not been converted.
+* `TestReadReportsAnEntityOfAnotherType` and `TestEveryAccountResourceReportsAnotherAccountType` cover every such resource, and fail when a
+  new one is not in their list.
+* The client's constructors, such as `accounts.NewTokenAccount`, answer nil for a blank name or secret. Return the error from the expand
+  function; dropping it crashes the provider on the next line.
+* Start the update of an SDK v2 resource with `d.Partial(true)`. Without it a refused update stores the planned secret in the state, and
+  nothing ever writes it to Octopus.
+* In `octopusdeploy_generic_oidc_account`, `audience`, `execution_subject_keys` and `custom_claims` are not computed, so the flatten keeps
+  null or empty as the author wrote it.

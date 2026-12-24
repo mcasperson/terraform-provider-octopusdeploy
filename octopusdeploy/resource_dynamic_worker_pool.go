@@ -6,6 +6,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/workerpools"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -34,12 +35,17 @@ func resourceDynamicWorkerPoolCreate(ctx context.Context, d *schema.ResourceData
 		return diag.FromErr(err)
 	}
 
-	dynamicWorkerPool := createdWorkerPool.(*workerpools.DynamicWorkerPool)
-	if err := setDynamicWorkerPool(ctx, d, dynamicWorkerPool); err != nil {
+	// the pool exists from here on, so a later error must not lose its ID
+	d.SetId(createdWorkerPool.GetID())
+
+	dynamicWorkerPool, err := internal.AsWorkerPool[*workerpools.DynamicWorkerPool](createdWorkerPool)
+	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	d.SetId(createdWorkerPool.GetID())
+	if err := setDynamicWorkerPool(ctx, d, dynamicWorkerPool); err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] dynamic worker pool created (%s)", d.Id())
 	return nil
@@ -70,7 +76,11 @@ func resourceDynamicWorkerPoolRead(ctx context.Context, d *schema.ResourceData, 
 		return errors.ProcessApiError(ctx, d, err, "dynamic worker pool")
 	}
 
-	dynamicWorkerPool := workerPoolResource.(*workerpools.DynamicWorkerPool)
+	dynamicWorkerPool, err := internal.AsWorkerPool[*workerpools.DynamicWorkerPool](workerPoolResource)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
 	if err := setDynamicWorkerPool(ctx, d, dynamicWorkerPool); err != nil {
 		return diag.FromErr(err)
 	}
@@ -80,6 +90,9 @@ func resourceDynamicWorkerPoolRead(ctx context.Context, d *schema.ResourceData, 
 }
 
 func resourceDynamicWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+	// SDK v2 stores the planned values when an update fails, unless it is partial
+	d.Partial(true)
+
 	workerPool := expandDynamicWorkerPool(d)
 
 	log.Printf("[INFO] updating dynamic worker pool (%s)", d.Id())
@@ -90,10 +103,16 @@ func resourceDynamicWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData
 		return diag.FromErr(err)
 	}
 
-	dynamicWorkerPool := updatedWorkerPool.(*workerpools.DynamicWorkerPool)
+	dynamicWorkerPool, err := internal.AsWorkerPool[*workerpools.DynamicWorkerPool](updatedWorkerPool)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
 	if err := setDynamicWorkerPool(ctx, d, dynamicWorkerPool); err != nil {
 		return diag.FromErr(err)
 	}
+
+	d.Partial(false)
 
 	log.Printf("[INFO] dynamic worker pool updated (%s)", d.Id())
 	return nil

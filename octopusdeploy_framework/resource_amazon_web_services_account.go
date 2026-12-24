@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -58,7 +59,13 @@ func (r *amazonWebServicesAccountResource) Create(ctx context.Context, req resou
 		return
 	}
 
-	state := flattenAmazonWebServicesAccount(ctx, createdAccount.(*accounts.AmazonWebServicesAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.AmazonWebServicesAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Amazon Web Services account", err.Error())
+		return
+	}
+
+	state := flattenAmazonWebServicesAccount(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -77,7 +84,13 @@ func (r *amazonWebServicesAccountResource) Read(ctx context.Context, req resourc
 		return
 	}
 
-	newState := flattenAmazonWebServicesAccount(ctx, account.(*accounts.AmazonWebServicesAccount), state)
+	typedAccount, err := internal.AsAccount[*accounts.AmazonWebServicesAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Amazon Web Services account", err.Error())
+		return
+	}
+
+	newState := flattenAmazonWebServicesAccount(ctx, typedAccount, state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 	return
 }
@@ -107,7 +120,13 @@ func (r *amazonWebServicesAccountResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	state := flattenAmazonWebServicesAccount(ctx, updatedAccount.(*accounts.AmazonWebServicesAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.AmazonWebServicesAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Amazon Web Services account", err.Error())
+		return
+	}
+
+	state := flattenAmazonWebServicesAccount(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 	return
 }

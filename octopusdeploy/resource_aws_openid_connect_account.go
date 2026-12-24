@@ -2,13 +2,13 @@ package octopusdeploy
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net/http"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -32,16 +32,6 @@ func importAmazonWebServicesOpenIDConnectAccount(_ context.Context, d *schema.Re
 	return importFromSpace(d, "AccountId", "Accounts-1")
 }
 
-// asAmazonWebServicesOpenIDConnectAccount refuses an account of another type.
-// Every type shares one collection, so an import can name any of them.
-func asAmazonWebServicesOpenIDConnectAccount(account accounts.IAccount) (*accounts.AwsOIDCAccount, error) {
-	awsOIDCAccount, ok := account.(*accounts.AwsOIDCAccount)
-	if !ok {
-		return nil, fmt.Errorf("account %s is a %s account, which this resource cannot manage", account.GetID(), account.GetAccountType())
-	}
-	return awsOIDCAccount, nil
-}
-
 func resourceAmazonWebServicesOpenIDConnectAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	account, err := expandAmazonWebServicesOpenIDConnectAccount(d)
 	if err != nil {
@@ -59,7 +49,7 @@ func resourceAmazonWebServicesOpenIDConnectAccountCreate(ctx context.Context, d 
 	// the account exists from here on, so a later error must not lose its ID
 	d.SetId(createdAccount.GetID())
 
-	awsOIDCAccount, err := asAmazonWebServicesOpenIDConnectAccount(createdAccount)
+	awsOIDCAccount, err := internal.AsAccount[*accounts.AwsOIDCAccount](createdAccount)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -98,7 +88,7 @@ func resourceAmazonWebServicesOpenIDConnectAccountRead(ctx context.Context, d *s
 		return errors.ProcessApiError(ctx, d, err, "AWS OIDC account")
 	}
 
-	awsOIDCAccount, err := asAmazonWebServicesOpenIDConnectAccount(accountResource)
+	awsOIDCAccount, err := internal.AsAccount[*accounts.AwsOIDCAccount](accountResource)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -131,7 +121,7 @@ func resourceAmazonWebServicesOpenIDConnectAccountUpdate(ctx context.Context, d 
 		return diag.FromErr(err)
 	}
 
-	awsOIDCAccount, err := asAmazonWebServicesOpenIDConnectAccount(updatedAccount)
+	awsOIDCAccount, err := internal.AsAccount[*accounts.AwsOIDCAccount](updatedAccount)
 	if err != nil {
 		return diag.FromErr(err)
 	}

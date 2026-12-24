@@ -82,6 +82,12 @@ func (r *platformHubGcpOpenIDConnectAccountResource) Read(ctx context.Context, r
 		return
 	}
 
+	if account.AccountType != schemas.GcpOpenIDConnectAccountType {
+		resp.Diagnostics.AddError("unable to load "+schemas.PlatformHubGcpOpenIDConnectAccountResourceDescription,
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
+		return
+	}
+
 	var refreshed schemas.PlatformHubGcpOpenIDConnectAccountModel
 	resp.Diagnostics.Append(flattenPlatformHubGcpOpenIDConnectAccount(account, &refreshed)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)

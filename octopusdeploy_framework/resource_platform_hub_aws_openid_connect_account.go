@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -63,7 +64,13 @@ func (a *platformHubAwsOpenIDConnectAccountResource) Create(ctx context.Context,
 		return
 	}
 
-	setPlatformHubAwsOIDCAccount(ctx, &plan, createdAccount.(*platformhubaccounts.PlatformHubAwsOIDCAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAwsOIDCAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub AWS OpenID Connect account", err.Error())
+		return
+	}
+
+	setPlatformHubAwsOIDCAccount(ctx, &plan, typedAccount)
 
 	tflog.Debug(ctx, "Platform Hub AWS OpenID Connect account created", map[string]interface{}{
 		"id":          plan.ID.ValueString(),
@@ -93,7 +100,13 @@ func (a *platformHubAwsOpenIDConnectAccountResource) Read(ctx context.Context, r
 		return
 	}
 
-	setPlatformHubAwsOIDCAccount(ctx, &state, account.(*platformhubaccounts.PlatformHubAwsOIDCAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAwsOIDCAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub AWS OpenID Connect account", err.Error())
+		return
+	}
+
+	setPlatformHubAwsOIDCAccount(ctx, &state, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -120,7 +133,13 @@ func (a *platformHubAwsOpenIDConnectAccountResource) Update(ctx context.Context,
 		return
 	}
 
-	setPlatformHubAwsOIDCAccount(ctx, &plan, updatedAccount.(*platformhubaccounts.PlatformHubAwsOIDCAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAwsOIDCAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub AWS OpenID Connect account", err.Error())
+		return
+	}
+
+	setPlatformHubAwsOIDCAccount(ctx, &plan, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 

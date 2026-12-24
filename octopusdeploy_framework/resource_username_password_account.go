@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -47,14 +48,25 @@ func (r *usernamePasswordAccountResource) Create(ctx context.Context, req resour
 		"name": plan.Name.ValueString(),
 	})
 
-	account := expandUsernamePasswordAccount(ctx, plan)
+	account, err := expandUsernamePasswordAccount(ctx, plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating username password account", err.Error())
+		return
+	}
+
 	createdAccount, err := accounts.Add(r.Client, account)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating username password account", err.Error())
 		return
 	}
 
-	state := flattenUsernamePasswordAccount(ctx, createdAccount.(*accounts.UsernamePasswordAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.UsernamePasswordAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating username password account", err.Error())
+		return
+	}
+
+	state := flattenUsernamePasswordAccount(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -73,7 +85,13 @@ func (r *usernamePasswordAccountResource) Read(ctx context.Context, req resource
 		return
 	}
 
-	newState := flattenUsernamePasswordAccount(ctx, account.(*accounts.UsernamePasswordAccount), state)
+	typedAccount, err := internal.AsAccount[*accounts.UsernamePasswordAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading username password account", err.Error())
+		return
+	}
+
+	newState := flattenUsernamePasswordAccount(ctx, typedAccount, state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
 
@@ -84,14 +102,25 @@ func (r *usernamePasswordAccountResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	account := expandUsernamePasswordAccount(ctx, plan)
+	account, err := expandUsernamePasswordAccount(ctx, plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating username password account", err.Error())
+		return
+	}
+
 	updatedAccount, err := accounts.Update(r.Client, account)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating username password account", err.Error())
 		return
 	}
 
-	state := flattenUsernamePasswordAccount(ctx, updatedAccount.(*accounts.UsernamePasswordAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.UsernamePasswordAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating username password account", err.Error())
+		return
+	}
+
+	state := flattenUsernamePasswordAccount(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -121,12 +150,9 @@ func (r *usernamePasswordAccountResource) ImportState(ctx context.Context, req r
 		return
 	}
 
-	usernamePasswordAccount, ok := account.(*accounts.UsernamePasswordAccount)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected account type",
-			fmt.Sprintf("Expected username password account, got: %T", account),
-		)
+	usernamePasswordAccount, err := internal.AsAccount[*accounts.UsernamePasswordAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error importing username password account", err.Error())
 		return
 	}
 
@@ -146,8 +172,12 @@ func (r *usernamePasswordAccountResource) ImportState(ctx context.Context, req r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-func expandUsernamePasswordAccount(ctx context.Context, model schemas.UsernamePasswordAccountResourceModel) *accounts.UsernamePasswordAccount {
-	account, _ := accounts.NewUsernamePasswordAccount(model.Name.ValueString())
+func expandUsernamePasswordAccount(ctx context.Context, model schemas.UsernamePasswordAccountResourceModel) (*accounts.UsernamePasswordAccount, error) {
+	account, err := accounts.NewUsernamePasswordAccount(model.Name.ValueString())
+	if err != nil {
+		// the client answers a nil account for values it refuses, such as a blank name
+		return nil, err
+	}
 
 	account.SetID(model.ID.ValueString())
 	account.SetDescription(model.Description.ValueString())
@@ -159,7 +189,7 @@ func expandUsernamePasswordAccount(ctx context.Context, model schemas.UsernamePa
 	account.SetTenantIDs(expandStringList(model.Tenants))
 	account.SetTenantTags(expandStringList(model.TenantTags))
 
-	return account
+	return account, nil
 }
 
 func flattenUsernamePasswordAccount(ctx context.Context, account *accounts.UsernamePasswordAccount, model schemas.UsernamePasswordAccountResourceModel) schemas.UsernamePasswordAccountResourceModel {

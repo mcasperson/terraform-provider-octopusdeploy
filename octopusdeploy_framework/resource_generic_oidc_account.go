@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -46,14 +48,25 @@ func (r *genericOidcAccountResource) Create(ctx context.Context, req resource.Cr
 		"name": plan.Name.ValueString(),
 	})
 
-	account := expandGenericOidcAccountResource(ctx, plan)
+	account, err := expandGenericOidcAccountResource(ctx, plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating generic oidc account", err.Error())
+		return
+	}
+
 	createdAccount, err := accounts.Add(r.Client, account)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating generic oidc account", err.Error())
 		return
 	}
 
-	state := flattenGenericOidcAccountResource(ctx, createdAccount.(*accounts.GenericOIDCAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating generic oidc account", err.Error())
+		return
+	}
+
+	state := flattenGenericOidcAccountResource(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -72,7 +85,13 @@ func (r *genericOidcAccountResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	newState := flattenGenericOidcAccountResource(ctx, account.(*accounts.GenericOIDCAccount), state)
+	typedAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading generic oidc account", err.Error())
+		return
+	}
+
+	newState := flattenGenericOidcAccountResource(ctx, typedAccount, state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
 
@@ -83,14 +102,25 @@ func (r *genericOidcAccountResource) Update(ctx context.Context, req resource.Up
 		return
 	}
 
-	account := expandGenericOidcAccountResource(ctx, plan)
+	account, err := expandGenericOidcAccountResource(ctx, plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating generic oidc account", err.Error())
+		return
+	}
+
 	updatedAccount, err := accounts.Update(r.Client, account)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating generic oidc account", err.Error())
 		return
 	}
 
-	state := flattenGenericOidcAccountResource(ctx, updatedAccount.(*accounts.GenericOIDCAccount), plan)
+	typedAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating generic oidc account", err.Error())
+		return
+	}
+
+	state := flattenGenericOidcAccountResource(ctx, typedAccount, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -120,12 +150,9 @@ func (r *genericOidcAccountResource) ImportState(ctx context.Context, req resour
 		return
 	}
 
-	genericOidcAccount, ok := account.(*accounts.GenericOIDCAccount)
-	if !ok {
-		resp.Diagnostics.AddError(
-			"Unexpected account type",
-			fmt.Sprintf("Expected generic oidc account, got: %T", account),
-		)
+	genericOidcAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error importing generic oidc account", err.Error())
 		return
 	}
 
@@ -138,7 +165,6 @@ func (r *genericOidcAccountResource) ImportState(ctx context.Context, req resour
 		Tenants:                         flattenStringList(genericOidcAccount.GetTenantIDs(), types.ListNull(types.StringType)),
 		TenantTags:                      flattenStringList(genericOidcAccount.TenantTags, types.ListNull(types.StringType)),
 		ExecutionSubjectKeys:            flattenStringList(genericOidcAccount.DeploymentSubjectKeys, types.ListNull(types.StringType)),
-		Audience:                        types.StringValue(genericOidcAccount.Audience),
 	}
 
 	if genericOidcAccount.CustomClaims != nil && len(genericOidcAccount.CustomClaims) > 0 {
@@ -148,13 +174,21 @@ func (r *genericOidcAccountResource) ImportState(ctx context.Context, req resour
 		state.CustomClaims = types.MapNull(types.StringType)
 	}
 
+	if genericOidcAccount.Audience != "" {
+		state.Audience = types.StringValue(genericOidcAccount.Audience)
+	}
+
 	state.ID = types.StringValue(genericOidcAccount.ID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-func expandGenericOidcAccountResource(ctx context.Context, model schemas.GenericOidcAccountResourceModel) *accounts.GenericOIDCAccount {
-	account, _ := accounts.NewGenericOIDCAccount(model.Name.ValueString())
+func expandGenericOidcAccountResource(ctx context.Context, model schemas.GenericOidcAccountResourceModel) (*accounts.GenericOIDCAccount, error) {
+	account, err := accounts.NewGenericOIDCAccount(model.Name.ValueString())
+	if err != nil {
+		// the client answers a nil account for values it refuses, such as a blank name
+		return nil, err
+	}
 
 	account.SetID(model.ID.ValueString())
 	account.SetDescription(model.Description.ValueString())
@@ -169,7 +203,7 @@ func expandGenericOidcAccountResource(ctx context.Context, model schemas.Generic
 		account.CustomClaims = util.ConvertAttrStringMapToStringMap(model.CustomClaims.Elements())
 	}
 
-	return account
+	return account, nil
 }
 
 func flattenGenericOidcAccountResource(ctx context.Context, account *accounts.GenericOIDCAccount, model schemas.GenericOidcAccountResourceModel) schemas.GenericOidcAccountResourceModel {
@@ -183,14 +217,20 @@ func flattenGenericOidcAccountResource(ctx context.Context, account *accounts.Ge
 	model.Tenants = util.FlattenStringList(account.GetTenantIDs())
 	model.TenantTags = util.FlattenStringList(account.TenantTags)
 
-	model.ExecutionSubjectKeys = util.FlattenStringList(account.DeploymentSubjectKeys)
-	model.Audience = types.StringValue(account.Audience)
+	// These three are not computed, and Octopus cannot tell an omitted value from an
+	// empty one, so an empty answer keeps the shape the author wrote.
+	if len(account.DeploymentSubjectKeys) > 0 || !model.ExecutionSubjectKeys.IsNull() {
+		model.ExecutionSubjectKeys = util.FlattenStringList(account.DeploymentSubjectKeys)
+	}
+	if account.Audience != "" || !model.Audience.IsNull() {
+		model.Audience = types.StringValue(account.Audience)
+	}
 
 	if account.CustomClaims != nil && len(account.CustomClaims) > 0 {
 		customClaimsMapValue, _ := types.MapValue(types.StringType, util.ConvertMapStringToMapAttrValue(account.CustomClaims))
 		model.CustomClaims = customClaimsMapValue
-	} else {
-		model.CustomClaims = types.MapNull(types.StringType)
+	} else if !model.CustomClaims.IsNull() {
+		model.CustomClaims = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	}
 
 	return model

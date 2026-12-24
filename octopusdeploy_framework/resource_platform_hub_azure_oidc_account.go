@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -63,7 +64,13 @@ func (a *platformHubAzureOidcAccountResource) Create(ctx context.Context, req re
 		return
 	}
 
-	setPlatformHubAzureOidcAccount(ctx, &plan, createdAccount.(*platformhubaccounts.PlatformHubAzureOidcAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureOidcAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub Azure OIDC account", err.Error())
+		return
+	}
+
+	setPlatformHubAzureOidcAccount(ctx, &plan, typedAccount)
 
 	tflog.Debug(ctx, "Platform Hub Azure OIDC account created", map[string]interface{}{
 		"id":   plan.ID.ValueString(),
@@ -92,7 +99,13 @@ func (a *platformHubAzureOidcAccountResource) Read(ctx context.Context, req reso
 		return
 	}
 
-	setPlatformHubAzureOidcAccount(ctx, &state, account.(*platformhubaccounts.PlatformHubAzureOidcAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureOidcAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub Azure OIDC account", err.Error())
+		return
+	}
+
+	setPlatformHubAzureOidcAccount(ctx, &state, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -119,7 +132,13 @@ func (a *platformHubAzureOidcAccountResource) Update(ctx context.Context, req re
 		return
 	}
 
-	setPlatformHubAzureOidcAccount(ctx, &plan, updatedAccount.(*platformhubaccounts.PlatformHubAzureOidcAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureOidcAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub Azure OIDC account", err.Error())
+		return
+	}
+
+	setPlatformHubAzureOidcAccount(ctx, &plan, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 

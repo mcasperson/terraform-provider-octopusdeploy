@@ -13,17 +13,25 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-func expandSSHKeyAccount(d *schema.ResourceData) *accounts.SSHKeyAccount {
+func expandSSHKeyAccount(d *schema.ResourceData) (*accounts.SSHKeyAccount, error) {
 	name := d.Get("name").(string)
 	username := d.Get("username").(string)
 	privateKeyFile := core.NewSensitiveValue(d.Get("private_key_file").(string))
 
-	account, _ := accounts.NewSSHKeyAccount(name, username, privateKeyFile)
+	account, err := accounts.NewSSHKeyAccount(name, username, privateKeyFile)
+	if err != nil {
+		// the client answers a nil account for values it refuses
+		return nil, err
+	}
 	account.ID = d.Id()
 	account.Description = d.Get("description").(string)
 
 	if v, ok := d.GetOk("private_key_passphrase"); ok {
 		account.SetPrivateKeyPassphrase(core.NewSensitiveValue(v.(string)))
+	}
+
+	if v, ok := d.GetOk("space_id"); ok {
+		account.SpaceID = v.(string)
 	}
 
 	if v, ok := d.GetOk("tenanted_deployment_participation"); ok {
@@ -42,7 +50,7 @@ func expandSSHKeyAccount(d *schema.ResourceData) *accounts.SSHKeyAccount {
 		account.EnvironmentIDs = getSliceFromTerraformTypeList(v)
 	}
 
-	return account
+	return account, nil
 }
 
 func getSSHKeyAccountSchema() map[string]*schema.Schema {

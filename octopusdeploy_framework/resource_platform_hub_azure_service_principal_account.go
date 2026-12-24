@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -64,7 +65,13 @@ func (a *platformHubAzureServicePrincipalAccountResource) Create(ctx context.Con
 		return
 	}
 
-	setPlatformHubAzureServicePrincipalAccount(ctx, &plan, createdAccount.(*platformhubaccounts.PlatformHubAzureServicePrincipalAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureServicePrincipalAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub Azure Service Principal account", err.Error())
+		return
+	}
+
+	setPlatformHubAzureServicePrincipalAccount(ctx, &plan, typedAccount)
 
 	tflog.Debug(ctx, "Platform Hub Azure Service Principal account created", map[string]interface{}{
 		"id":   plan.ID.ValueString(),
@@ -93,7 +100,13 @@ func (a *platformHubAzureServicePrincipalAccountResource) Read(ctx context.Conte
 		return
 	}
 
-	setPlatformHubAzureServicePrincipalAccount(ctx, &state, account.(*platformhubaccounts.PlatformHubAzureServicePrincipalAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureServicePrincipalAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub Azure Service Principal account", err.Error())
+		return
+	}
+
+	setPlatformHubAzureServicePrincipalAccount(ctx, &state, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -120,7 +133,13 @@ func (a *platformHubAzureServicePrincipalAccountResource) Update(ctx context.Con
 		return
 	}
 
-	setPlatformHubAzureServicePrincipalAccount(ctx, &plan, updatedAccount.(*platformhubaccounts.PlatformHubAzureServicePrincipalAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureServicePrincipalAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub Azure Service Principal account", err.Error())
+		return
+	}
+
+	setPlatformHubAzureServicePrincipalAccount(ctx, &plan, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 

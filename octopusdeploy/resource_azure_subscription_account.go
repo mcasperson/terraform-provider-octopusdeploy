@@ -6,6 +6,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -24,7 +25,10 @@ func resourceAzureSubscriptionAccount() *schema.Resource {
 }
 
 func resourceAzureSubscriptionAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAzureSubscriptionAccount(d)
+	account, err := expandAzureSubscriptionAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] creating Azure subscription account: %#v", account)
 
@@ -34,11 +38,17 @@ func resourceAzureSubscriptionAccountCreate(ctx context.Context, d *schema.Resou
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureSubscriptionAccount(ctx, d, createdAccount.(*accounts.AzureSubscriptionAccount)); err != nil {
+	// the account exists from here on, so a later error must not lose its ID
+	d.SetId(createdAccount.GetID())
+
+	typedAccount, err := internal.AsAccount[*accounts.AzureSubscriptionAccount](createdAccount)
+	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	d.SetId(createdAccount.GetID())
+	if err := setAzureSubscriptionAccount(ctx, d, typedAccount); err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] Azure subscription account created (%s)", d.Id())
 	return nil
@@ -67,8 +77,15 @@ func resourceAzureSubscriptionAccountRead(ctx context.Context, d *schema.Resourc
 		return errors.ProcessApiError(ctx, d, err, "Azure subscription account")
 	}
 
-	azureSubscriptionAccount := accountResource.(*accounts.AzureSubscriptionAccount)
-	if err := setAzureSubscriptionAccount(ctx, d, azureSubscriptionAccount); err != nil {
+	typedAccount, err := internal.AsAccount[*accounts.AzureSubscriptionAccount](accountResource)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	// an import can name the ID in another case than Octopus answers
+	d.SetId(typedAccount.GetID())
+
+	if err := setAzureSubscriptionAccount(ctx, d, typedAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -77,7 +94,13 @@ func resourceAzureSubscriptionAccountRead(ctx context.Context, d *schema.Resourc
 }
 
 func resourceAzureSubscriptionAccountUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAzureSubscriptionAccount(d)
+	// SDK v2 stores the planned values when an update fails, unless it is partial
+	d.Partial(true)
+
+	account, err := expandAzureSubscriptionAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] updating Azure subscription account %#v", account)
 
@@ -87,9 +110,16 @@ func resourceAzureSubscriptionAccountUpdate(ctx context.Context, d *schema.Resou
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureSubscriptionAccount(ctx, d, updatedAccount.(*accounts.AzureSubscriptionAccount)); err != nil {
+	typedAccount, err := internal.AsAccount[*accounts.AzureSubscriptionAccount](updatedAccount)
+	if err != nil {
 		return diag.FromErr(err)
 	}
+
+	if err := setAzureSubscriptionAccount(ctx, d, typedAccount); err != nil {
+		return diag.FromErr(err)
+	}
+
+	d.Partial(false)
 
 	log.Printf("[INFO] Azure subscription account updated (%s)", d.Id())
 	return nil

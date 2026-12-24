@@ -118,6 +118,12 @@ func (g *platformHubGenericOidcAccountResource) Read(ctx context.Context, req re
 		return
 	}
 
+	if account.AccountType != schemas.PlatformHubGenericOidcAccountType {
+		resp.Diagnostics.AddError("Error reading Platform Hub Generic OIDC account",
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
+		return
+	}
+
 	flattenPlatformHubGenericOidcAccount(ctx, account, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

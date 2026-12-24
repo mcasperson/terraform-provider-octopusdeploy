@@ -10,11 +10,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
-func expandAzureSubscriptionAccount(d *schema.ResourceData) *accounts.AzureSubscriptionAccount {
+func expandAzureSubscriptionAccount(d *schema.ResourceData) (*accounts.AzureSubscriptionAccount, error) {
 	name := d.Get("name").(string)
 	subscriptionID, _ := uuid.Parse(d.Get("subscription_id").(string))
 
-	account, _ := accounts.NewAzureSubscriptionAccount(name, subscriptionID)
+	account, err := accounts.NewAzureSubscriptionAccount(name, subscriptionID)
+	if err != nil {
+		// the client answers a nil account for values it refuses
+		return nil, err
+	}
 	account.ID = d.Id()
 
 	if v, ok := d.GetOk("azure_environment"); ok {
@@ -70,7 +74,7 @@ func expandAzureSubscriptionAccount(d *schema.ResourceData) *accounts.AzureSubsc
 		account.TenantIDs = getSliceFromTerraformTypeList(v)
 	}
 
-	return account
+	return account, nil
 }
 
 func getAzureSubscriptionAccountSchema() map[string]*schema.Schema {

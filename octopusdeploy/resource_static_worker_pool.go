@@ -6,6 +6,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/workerpools"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -34,12 +35,17 @@ func resourceStaticWorkerPoolCreate(ctx context.Context, d *schema.ResourceData,
 		return diag.FromErr(err)
 	}
 
-	staticWorkerPool := createdWorkerPool.(*workerpools.StaticWorkerPool)
-	if err := setStaticWorkerPool(ctx, d, staticWorkerPool); err != nil {
+	// the pool exists from here on, so a later error must not lose its ID
+	d.SetId(createdWorkerPool.GetID())
+
+	staticWorkerPool, err := internal.AsWorkerPool[*workerpools.StaticWorkerPool](createdWorkerPool)
+	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	d.SetId(createdWorkerPool.GetID())
+	if err := setStaticWorkerPool(ctx, d, staticWorkerPool); err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] static worker pool created (%s)", d.Id())
 	return nil
@@ -70,7 +76,11 @@ func resourceStaticWorkerPoolRead(ctx context.Context, d *schema.ResourceData, m
 		return errors.ProcessApiError(ctx, d, err, "static worker pool")
 	}
 
-	staticWorkerPool := workerPoolResource.(*workerpools.StaticWorkerPool)
+	staticWorkerPool, err := internal.AsWorkerPool[*workerpools.StaticWorkerPool](workerPoolResource)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
 	if err := setStaticWorkerPool(ctx, d, staticWorkerPool); err != nil {
 		return diag.FromErr(err)
 	}
@@ -80,6 +90,9 @@ func resourceStaticWorkerPoolRead(ctx context.Context, d *schema.ResourceData, m
 }
 
 func resourceStaticWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+	// SDK v2 stores the planned values when an update fails, unless it is partial
+	d.Partial(true)
+
 	workerPool := expandStaticWorkerPool(d)
 
 	log.Printf("[INFO] updating static worker pool (%s)", d.Id())
@@ -90,10 +103,16 @@ func resourceStaticWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData,
 		return diag.FromErr(err)
 	}
 
-	staticWorkerPool := updatedWorkerPool.(*workerpools.StaticWorkerPool)
+	staticWorkerPool, err := internal.AsWorkerPool[*workerpools.StaticWorkerPool](updatedWorkerPool)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
 	if err := setStaticWorkerPool(ctx, d, staticWorkerPool); err != nil {
 		return diag.FromErr(err)
 	}
+
+	d.Partial(false)
 
 	log.Printf("[INFO] static worker pool updated (%s)", d.Id())
 	return nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -64,7 +65,13 @@ func (g *platformHubGcpAccountResource) Create(ctx context.Context, req resource
 		return
 	}
 
-	setPlatformHubGcpAccount(ctx, &plan, createdAccount.(*platformhubaccounts.PlatformHubGcpAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubGcpAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub GCP account", err.Error())
+		return
+	}
+
+	setPlatformHubGcpAccount(ctx, &plan, typedAccount)
 
 	tflog.Debug(ctx, "Platform Hub GCP account created", map[string]interface{}{
 		"id":          plan.ID.ValueString(),
@@ -94,7 +101,13 @@ func (g *platformHubGcpAccountResource) Read(ctx context.Context, req resource.R
 		return
 	}
 
-	setPlatformHubGcpAccount(ctx, &state, account.(*platformhubaccounts.PlatformHubGcpAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubGcpAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub GCP account", err.Error())
+		return
+	}
+
+	setPlatformHubGcpAccount(ctx, &state, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -121,7 +134,13 @@ func (g *platformHubGcpAccountResource) Update(ctx context.Context, req resource
 		return
 	}
 
-	setPlatformHubGcpAccount(ctx, &plan, updatedAccount.(*platformhubaccounts.PlatformHubGcpAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubGcpAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub GCP account", err.Error())
+		return
+	}
+
+	setPlatformHubGcpAccount(ctx, &plan, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 

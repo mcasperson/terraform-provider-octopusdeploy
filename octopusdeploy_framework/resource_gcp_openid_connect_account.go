@@ -81,6 +81,12 @@ func (r *gcpOpenIDConnectAccountResource) Read(ctx context.Context, req resource
 		return
 	}
 
+	if account.AccountType != schemas.GcpOpenIDConnectAccountType {
+		resp.Diagnostics.AddError("unable to load GCP OpenID Connect account",
+			fmt.Sprintf("account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
+		return
+	}
+
 	var refreshed schemas.GcpOpenIDConnectAccountResourceModel
 	resp.Diagnostics.Append(flattenGcpOpenIDConnectAccount(account, &refreshed)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)

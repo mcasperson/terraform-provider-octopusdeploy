@@ -6,6 +6,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -24,7 +25,10 @@ func resourceAzureOpenIDConnectAccount() *schema.Resource {
 }
 
 func resourceAzureOpenIDConnectAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAzureOpenIDConnectAccount(d)
+	account, err := expandAzureOpenIDConnectAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] creating Azure OpenID Connect account: %#v", account)
 
@@ -34,11 +38,17 @@ func resourceAzureOpenIDConnectAccountCreate(ctx context.Context, d *schema.Reso
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureOpenIDConnectAccount(ctx, d, createdAccount.(*accounts.AzureOIDCAccount)); err != nil {
+	// the account exists from here on, so a later error must not lose its ID
+	d.SetId(createdAccount.GetID())
+
+	typedAccount, err := internal.AsAccount[*accounts.AzureOIDCAccount](createdAccount)
+	if err != nil {
 		return diag.FromErr(err)
 	}
 
-	d.SetId(createdAccount.GetID())
+	if err := setAzureOpenIDConnectAccount(ctx, d, typedAccount); err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] Azure OpenID Connect account created (%s)", d.Id())
 	return nil
@@ -67,8 +77,15 @@ func resourceAzureOpenIDConnectAccountRead(ctx context.Context, d *schema.Resour
 		return errors.ProcessApiError(ctx, d, err, "Azure OpenID Connect account")
 	}
 
-	azureOIDCAccount := accountResource.(*accounts.AzureOIDCAccount)
-	if err := setAzureOpenIDConnectAccount(ctx, d, azureOIDCAccount); err != nil {
+	typedAccount, err := internal.AsAccount[*accounts.AzureOIDCAccount](accountResource)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	// an import can name the ID in another case than Octopus answers
+	d.SetId(typedAccount.GetID())
+
+	if err := setAzureOpenIDConnectAccount(ctx, d, typedAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -77,7 +94,13 @@ func resourceAzureOpenIDConnectAccountRead(ctx context.Context, d *schema.Resour
 }
 
 func resourceAzureOpenIDConnectAccountUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	account := expandAzureOpenIDConnectAccount(d)
+	// SDK v2 stores the planned values when an update fails, unless it is partial
+	d.Partial(true)
+
+	account, err := expandAzureOpenIDConnectAccount(d)
+	if err != nil {
+		return diag.FromErr(err)
+	}
 
 	log.Printf("[INFO] updating Azure OpenID Connect account %#v", account)
 
@@ -87,9 +110,16 @@ func resourceAzureOpenIDConnectAccountUpdate(ctx context.Context, d *schema.Reso
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureOpenIDConnectAccount(ctx, d, updatedAccount.(*accounts.AzureOIDCAccount)); err != nil {
+	typedAccount, err := internal.AsAccount[*accounts.AzureOIDCAccount](updatedAccount)
+	if err != nil {
 		return diag.FromErr(err)
 	}
+
+	if err := setAzureOpenIDConnectAccount(ctx, d, typedAccount); err != nil {
+		return diag.FromErr(err)
+	}
+
+	d.Partial(false)
 
 	log.Printf("[INFO] Azure OpenID Connect account updated (%s)", d.Id())
 	return nil

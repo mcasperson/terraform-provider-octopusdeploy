@@ -11,14 +11,18 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
-func expandAzureOpenIDConnectAccount(d *schema.ResourceData) *accounts.AzureOIDCAccount {
+func expandAzureOpenIDConnectAccount(d *schema.ResourceData) (*accounts.AzureOIDCAccount, error) {
 	name := d.Get("name").(string)
 
 	applicationID, _ := uuid.Parse(d.Get("application_id").(string))
 	tenantID, _ := uuid.Parse(d.Get("tenant_id").(string))
 	subscriptionID, _ := uuid.Parse(d.Get("subscription_id").(string))
 
-	account, _ := accounts.NewAzureOIDCAccount(name, subscriptionID, tenantID, applicationID)
+	account, err := accounts.NewAzureOIDCAccount(name, subscriptionID, tenantID, applicationID)
+	if err != nil {
+		// the client answers a nil account for values it refuses
+		return nil, err
+	}
 	account.ID = d.Id()
 
 	if v, ok := d.GetOk("audience"); ok {
@@ -80,7 +84,7 @@ func expandAzureOpenIDConnectAccount(d *schema.ResourceData) *accounts.AzureOIDC
 		account.AccountTestSubjectKeys = getSliceFromTerraformTypeList(v)
 	}
 
-	return account
+	return account, nil
 }
 
 func getAzureOpenIdConnectAccountSchema() map[string]*schema.Schema {

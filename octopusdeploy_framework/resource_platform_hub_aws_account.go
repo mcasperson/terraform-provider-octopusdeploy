@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -64,7 +65,13 @@ func (a *platformHubAwsAccountResource) Create(ctx context.Context, req resource
 		return
 	}
 
-	setPlatformHubAwsAccount(ctx, &plan, createdAccount.(*platformhubaccounts.PlatformHubAwsAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAwsAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub AWS account", err.Error())
+		return
+	}
+
+	setPlatformHubAwsAccount(ctx, &plan, typedAccount)
 
 	tflog.Debug(ctx, "Platform Hub AWS account created", map[string]interface{}{
 		"id":          plan.ID.ValueString(),
@@ -94,7 +101,13 @@ func (a *platformHubAwsAccountResource) Read(ctx context.Context, req resource.R
 		return
 	}
 
-	setPlatformHubAwsAccount(ctx, &state, account.(*platformhubaccounts.PlatformHubAwsAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAwsAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub AWS account", err.Error())
+		return
+	}
+
+	setPlatformHubAwsAccount(ctx, &state, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -121,7 +134,13 @@ func (a *platformHubAwsAccountResource) Update(ctx context.Context, req resource
 		return
 	}
 
-	setPlatformHubAwsAccount(ctx, &plan, updatedAccount.(*platformhubaccounts.PlatformHubAwsAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAwsAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub AWS account", err.Error())
+		return
+	}
+
+	setPlatformHubAwsAccount(ctx, &plan, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 

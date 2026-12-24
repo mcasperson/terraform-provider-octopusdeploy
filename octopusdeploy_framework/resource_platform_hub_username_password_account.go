@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -64,7 +65,13 @@ func (u *platformHubUsernamePasswordAccountResource) Create(ctx context.Context,
 		return
 	}
 
-	setPlatformHubUsernamePasswordAccount(ctx, &plan, createdAccount.(*platformhubaccounts.PlatformHubUsernamePasswordAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubUsernamePasswordAccount](createdAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub Username-Password account", err.Error())
+		return
+	}
+
+	setPlatformHubUsernamePasswordAccount(ctx, &plan, typedAccount)
 
 	tflog.Debug(ctx, "Platform Hub Username-Password account created", map[string]interface{}{
 		"id":          plan.ID.ValueString(),
@@ -94,7 +101,13 @@ func (u *platformHubUsernamePasswordAccountResource) Read(ctx context.Context, r
 		return
 	}
 
-	setPlatformHubUsernamePasswordAccount(ctx, &state, account.(*platformhubaccounts.PlatformHubUsernamePasswordAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubUsernamePasswordAccount](account)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub Username-Password account", err.Error())
+		return
+	}
+
+	setPlatformHubUsernamePasswordAccount(ctx, &state, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -121,7 +134,13 @@ func (u *platformHubUsernamePasswordAccountResource) Update(ctx context.Context,
 		return
 	}
 
-	setPlatformHubUsernamePasswordAccount(ctx, &plan, updatedAccount.(*platformhubaccounts.PlatformHubUsernamePasswordAccount))
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubUsernamePasswordAccount](updatedAccount)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub Username-Password account", err.Error())
+		return
+	}
+
+	setPlatformHubUsernamePasswordAccount(ctx, &plan, typedAccount)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
