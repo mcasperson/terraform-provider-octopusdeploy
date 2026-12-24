@@ -149,7 +149,8 @@ func (v VariableSchema) GetResourceSchema() resourceSchema.Schema {
 			SchemaAttributeNames.Description: GetDescriptionResourceSchema(VariableResourceDescription),
 			SchemaAttributeNames.SpaceID:     GetSpaceIdResourceSchema(VariableResourceDescription),
 			VariableSchemaAttributeNames.OwnerID: resourceSchema.StringAttribute{
-				Optional: true,
+				Description: "The ID of the project or library variable set that owns this variable, such as `Projects-123`.",
+				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.ConflictsWith(path.MatchRelative().AtParent().AtName(VariableSchemaAttributeNames.ProjectID)),
 				},
@@ -186,7 +187,8 @@ func (v VariableSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			VariableSchemaAttributeNames.Value: resourceSchema.StringAttribute{
-				Optional: true,
+				Description: "The value of the variable. For a `String` variable this is the text itself. For the account, certificate and `WorkerPool` types it is the ID of the account, certificate or worker pool, such as `Accounts-123`.",
+				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.ConflictsWith(path.MatchRelative().AtParent().AtName(VariableSchemaAttributeNames.SensitiveValue)),
 				},
