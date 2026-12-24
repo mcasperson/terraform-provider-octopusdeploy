@@ -16,8 +16,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-func flattenProject(ctx context.Context, project *projects.Project, state *projectResourceModel) (*projectResourceModel, diag.Diagnostics) {
-	if project == nil {
+func flattenProject(ctx context.Context, document *projectDocument, state *projectResourceModel) (*projectResourceModel, diag.Diagnostics) {
+	if document == nil {
 		return nil, diag.Diagnostics{
 			diag.NewErrorDiagnostic(
 				"Error flattening project",
@@ -26,6 +26,7 @@ func flattenProject(ctx context.Context, project *projects.Project, state *proje
 		}
 	}
 
+	project := &document.Project
 	model := &projectResourceModel{
 		SpaceID:                         types.StringValue(project.SpaceID),
 		Name:                            types.StringValue(project.Name),
@@ -49,6 +50,7 @@ func flattenProject(ctx context.Context, project *projects.Project, state *proje
 		ClonedFromProjectID:             util.StringOrNull(project.ClonedFromProjectID),
 		DeprovisioningRunbookID:         util.StringOrNull(project.DeprovisioningRunbookID),
 		ProvisioningRunbookID:           util.StringOrNull(project.ProvisioningRunbookID),
+		Icon:                            flattenProjectIcon(document.Icon),
 	}
 
 	model.ID = types.StringValue(project.GetID())

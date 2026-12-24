@@ -2623,3 +2623,17 @@ Measured on `0.0.0-local` (issue #245).
 * `GET /api/deploymentfreezes` refuses a request without `skip` or `take`, and the client leaves out a `take` of 0.
 * The acceptance tests of the rate limiting policies and of Platform Hub version control change the server for good. Skip them in a full run, or read
   the old values back from `GET /api/events?documentTypes=RateLimitingPolicies`.
+
+## Project icons, and Optional and Computed nested objects
+
+Measured on `0.0.0-local` (issue #117).
+
+* `PUT /projects/{id}` ignores `Icon`. `POST /projects/{id}/logo/icon` writes it, deletes an uploaded logo, and refuses an unknown ID (case-sensitive) or
+  a color that is not `#` and six digits. `Icon` is null for a project with an uploaded logo. A new project gets `rocket` on `#1A77CA`.
+* go-octopusdeploy drops `Icon`. Read projects for the state with `getProject` and `queryProjects`, which keep it. A type that embeds `projects.Project`
+  needs its own `UnmarshalJSON`, or the one of the project hides its other fields.
+* Do not put `Required` attributes in an Optional and Computed `SingleNestedAttribute`. Terraform then takes a left-out object for a removed one and plans
+  an update every time, which appears as another computed attribute being `(known after apply)`. Make them Optional and Computed, and check them with an
+  object validator (`projectIconValidator`).
+* With `UseStateForUnknown`, the plan of a left-out attribute is the value in the state. When a value has a request of its own, decide from `req.Config`
+  whether to send it, and answer the planned value.

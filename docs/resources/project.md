@@ -73,6 +73,12 @@ resource "octopusdeploy_project" "example" {
   included_library_variable_sets       = [octopusdeploy_library_variable_set.example.id]
   project_tags                         = ["${octopusdeploy_tag_set.example.name}/${octopusdeploy_tag.example.name}"]
 
+  # The logo of the project. "GET /api/icons/all" lists the icon IDs.
+  icon = {
+    id    = "rocket"
+    color = "#5E2EA2"
+  }
+
   connectivity_policy {
     allow_deployments_to_no_targets = false
     exclude_unhealthy_targets       = false
@@ -131,6 +137,7 @@ resource "octopusdeploy_project" "example" {
 - `git_github_app_persistence_settings` (Block List) Provides Git-related persistence settings for a version-controlled project, authenticating via a GitHub App connection. (see [below for nested schema](#nestedblock--git_github_app_persistence_settings))
 - `git_library_persistence_settings` (Block List) Provides Git-related persistence settings for a version-controlled project. (see [below for nested schema](#nestedblock--git_library_persistence_settings))
 - `git_username_password_persistence_settings` (Block List) Provides Git-related persistence settings for a version-controlled project. (see [below for nested schema](#nestedblock--git_username_password_persistence_settings))
+- `icon` (Attributes) The icon Octopus shows as the logo of this project. Setting it replaces a logo that was uploaded as an image. Leaving it out keeps the logo Octopus holds, so removing it from the configuration does not reset the icon. (see [below for nested schema](#nestedatt--icon))
 - `included_library_variable_sets` (Set of String) The list of included library variable set IDs.
 - `is_disabled` (Boolean)
 - `is_discrete_channel_release` (Boolean) Treats releases of different channels to the same environment as a separate deployment dimension
@@ -232,6 +239,15 @@ Optional:
 - `base_path` (String) The base path associated with these version control settings.
 - `default_branch` (String) The default branch associated with these version control settings.
 - `protected_branches` (Set of String) A list of protected branch patterns.
+
+
+<a id="nestedatt--icon"></a>
+### Nested Schema for `icon`
+
+Optional:
+
+- `color` (String) The background color of the icon, as `#` followed by six hexadecimal digits, such as `#5E2EA2`. Required when `icon` is set.
+- `id` (String) The ID of the icon, such as `rocket`. Required when `icon` is set. It is case-sensitive. `GET /api/icons/all` lists the icons of an Octopus instance.
 
 
 <a id="nestedblock--jira_service_management_extension_settings"></a>

@@ -57,6 +57,12 @@ resource "octopusdeploy_project" "example" {
   included_library_variable_sets       = [octopusdeploy_library_variable_set.example.id]
   project_tags                         = ["${octopusdeploy_tag_set.example.name}/${octopusdeploy_tag.example.name}"]
 
+  # The logo of the project. "GET /api/icons/all" lists the icon IDs.
+  icon = {
+    id    = "rocket"
+    color = "#5E2EA2"
+  }
+
   connectivity_policy {
     allow_deployments_to_no_targets = false
     exclude_unhealthy_targets       = false

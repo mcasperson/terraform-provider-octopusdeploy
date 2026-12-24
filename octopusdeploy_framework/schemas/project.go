@@ -1,6 +1,10 @@
 package schemas
 
 import (
+	"context"
+	"fmt"
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -22,6 +26,31 @@ var _ EntitySchema = ProjectSchema{}
 
 const ProjectResourceName = "project"
 const ProjectDataSourceName = "projects"
+
+// projectIconValidator requires both attributes of an icon.
+type projectIconValidator struct{}
+
+func (projectIconValidator) Description(context.Context) string {
+	return "an icon needs both an id and a color"
+}
+
+func (v projectIconValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (projectIconValidator) ValidateObject(_ context.Context, req validator.ObjectRequest, resp *validator.ObjectResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	for _, name := range []string{"id", "color"} {
+		if value, ok := req.ConfigValue.Attributes()[name]; !ok || value.IsNull() {
+			resp.Diagnostics.AddAttributeError(req.Path.AtName(name), "Incomplete project icon", fmt.Sprintf("The icon of a project needs both an id and a color, and %s is not set.", name))
+		}
+	}
+}
+
+var projectIconColorRegex = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
@@ -57,6 +86,33 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Computed:    true,
 				Validators:  []validator.Set{noNullElementsValidator{}},
+			},
+			"icon": resourceSchema.SingleNestedAttribute{
+				Description: "The icon Octopus shows as the logo of this project. Setting it replaces a logo that was uploaded as an image. Leaving it out keeps the logo Octopus holds, so removing it from the configuration does not reset the icon.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Object{
+					objectplanmodifier.UseStateForUnknown(),
+				},
+				Validators: []validator.Object{projectIconValidator{}},
+				// Not Required: Terraform then takes an icon that is left out for one that is removed, and
+				// plans an update of the project every time.
+				Attributes: map[string]resourceSchema.Attribute{
+					"id": resourceSchema.StringAttribute{
+						Description: "The ID of the icon, such as `rocket`. Required when `icon` is set. It is case-sensitive. `GET /api/icons/all` lists the icons of an Octopus instance.",
+						Optional:    true,
+						Computed:    true,
+						Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+					},
+					"color": resourceSchema.StringAttribute{
+						Description: "The background color of the icon, as `#` followed by six hexadecimal digits, such as `#5E2EA2`. Required when `icon` is set.",
+						Optional:    true,
+						Computed:    true,
+						Validators: []validator.String{
+							stringvalidator.RegexMatches(projectIconColorRegex, "must be # followed by six hexadecimal digits, such as #5E2EA2"),
+						},
+					},
+				},
 			},
 		},
 		Blocks: map[string]resourceSchema.Block{
@@ -268,6 +324,14 @@ func getProjectsDataSourceAttribute() datasourceSchema.ListNestedAttribute {
 					Computed:    true,
 					Description: "A list of project tags associated with this resource.",
 					ElementType: types.StringType,
+				},
+				"icon": datasourceSchema.SingleNestedAttribute{
+					Computed:    true,
+					Description: "The icon Octopus shows as the logo of this project. It is null when the logo is an uploaded image.",
+					Attributes: map[string]datasourceSchema.Attribute{
+						"id":    util.DataSourceString().Computed().Description("The ID of the icon.").Build(),
+						"color": util.DataSourceString().Computed().Description("The background color of the icon.").Build(),
+					},
 				},
 				"connectivity_policy":                        getDataSourceConnectivityPolicyAttribute(),
 				"git_library_persistence_settings":           getDataSourceGitPersistenceSettingsAttribute("library"),

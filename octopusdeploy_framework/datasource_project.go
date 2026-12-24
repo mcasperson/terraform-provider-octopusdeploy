@@ -75,7 +75,7 @@ func (p *projectsDataSource) Read(ctx context.Context, req datasource.ReadReques
 
 	spaceID := data.SpaceID.ValueString()
 
-	existingProjects, err := projects.Get(p.Client, spaceID, query)
+	existingProjects, err := queryProjects(p.Client, spaceID, query)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to query projects", err.Error())
 		return

@@ -104,6 +104,7 @@ Read-Only:
 - `git_github_app_persistence_settings` (Attributes List) Git-related persistence settings for a version-controlled project using github_app authentication. (see [below for nested schema](#nestedatt--projects--git_github_app_persistence_settings))
 - `git_library_persistence_settings` (Attributes List) Git-related persistence settings for a version-controlled project using library authentication. (see [below for nested schema](#nestedatt--projects--git_library_persistence_settings))
 - `git_username_password_persistence_settings` (Attributes List) Git-related persistence settings for a version-controlled project using username_password authentication. (see [below for nested schema](#nestedatt--projects--git_username_password_persistence_settings))
+- `icon` (Attributes) The icon Octopus shows as the logo of this project. It is null when the logo is an uploaded image. (see [below for nested schema](#nestedatt--projects--icon))
 - `id` (String)
 - `included_library_variable_sets` (Set of String)
 - `is_disabled` (Boolean)
@@ -192,6 +193,15 @@ Read-Only:
 - `protected_branches` (Set of String) A list of protected branch patterns.
 - `url` (String) The URL associated with these version control settings.
 - `username` (String) The username for the Git credential.
+
+
+<a id="nestedatt--projects--icon"></a>
+### Nested Schema for `projects.icon`
+
+Read-Only:
+
+- `color` (String) The background color of the icon.
+- `id` (String) The ID of the icon.
 
 
 <a id="nestedatt--projects--jira_service_management_extension_settings"></a>

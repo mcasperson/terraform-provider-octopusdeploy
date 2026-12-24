@@ -134,9 +134,9 @@ func knownStringPointer(value types.String) *string {
 	return value.ValueStringPointer()
 }
 
-func (r *projectResource) updateProject(project *projects.Project, plan projectResourceModel, isGit bool) (*projects.Project, error) {
+func (r *projectResource) updateProject(project *projects.Project, plan projectResourceModel, isGit bool) (*projectDocument, error) {
 	project.Links = nil
-	return newclient.Update[projects.Project](r.Client, projectUpdateTemplate, project.SpaceID, project.ID, newProjectUpdateRequest(project, plan, isGit))
+	return newclient.Update[projectDocument](r.Client, projectUpdateTemplate, project.SpaceID, project.ID, newProjectUpdateRequest(project, plan, isGit))
 }
 
 func isGitProject(project *projects.Project) bool {

@@ -15,6 +15,7 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 var _ resource.Resource = &projectResource{}
@@ -49,6 +50,12 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
+	var configuredIcon types.Object
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("icon"), &configuredIcon)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	project := expandProject(ctx, plan)
 	// PersistenceSettings.Password doesn't return from API so this is work around
 	persistenceSettings := project.PersistenceSettings
@@ -60,6 +67,12 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 
 	projectID := createdProject.GetID()
 	recordCreatedEntity(ctx, resp, projectID, createdProject.SpaceID)
+
+	// Before the conversion to version control, so that a refused icon leaves nothing in the repository
+	if err := writeProjectIcon(r.Client, createdProject.SpaceID, projectID, configuredIcon, nil); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("icon"), "Error setting the icon of the created project", err.Error())
+		return
+	}
 
 	if persistenceSettings != nil && persistenceSettings.Type() == projects.PersistenceSettingsTypeVersionControlled {
 		_, err := projects.ConvertToVCS(r.Client, createdProject, "Converting project to use VCS", "", persistenceSettings.(projects.GitPersistenceSettings))
@@ -76,18 +89,20 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		}
 	}
 
-	createdProject, err = projects.GetByID(r.Client, plan.SpaceID.ValueString(), projectID)
+	createdDocument, err := getProject(r.Client, plan.SpaceID.ValueString(), projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading created project", err.Error())
 		return
 	}
+	createdProject = &createdDocument.Project
 	preserveGitPassword(createdProject.PersistenceSettings, persistenceSettings)
 
-	flattenedProject, diags := flattenProject(ctx, createdProject, &plan)
+	flattenedProject, diags := flattenProject(ctx, createdDocument, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	keepPlannedProjectIcon(flattenedProject, plan)
 
 	flattenedProject.Template, diags = matchTemplatesToConfiguration(ctx, flattenedProject.Template, plan.Template)
 	resp.Diagnostics.Append(diags...)
@@ -123,16 +138,17 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	// PersistenceSettings.Password doesn't return from API so this is work around
 	persistenceSettings := stateProject.PersistenceSettings
 
-	project, err := projects.GetByID(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
+	document, err := getProject(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
 	if err != nil {
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "project"); err != nil {
 			resp.Diagnostics.AddError("Error reading project", err.Error())
 		}
 		return
 	}
+	project := &document.Project
 	preserveGitPassword(project.PersistenceSettings, persistenceSettings)
 
-	flattenedProject, diags := flattenProject(ctx, project, &state)
+	flattenedProject, diags := flattenProject(ctx, document, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -165,6 +181,9 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
+	var configuredIcon types.Object
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("icon"), &configuredIcon)...)
+
 	var state projectResourceModel
 	diags = req.State.Get(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -172,11 +191,12 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	existingProject, err := projects.GetByID(r.Client, plan.SpaceID.ValueString(), plan.ID.ValueString())
+	existingDocument, err := getProject(r.Client, plan.SpaceID.ValueString(), plan.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving project", err.Error())
 		return
 	}
+	existingProject := &existingDocument.Project
 
 	updatedProject := expandProject(ctx, plan)
 	updatedProject.ID = existingProject.ID
@@ -253,11 +273,17 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		}
 	}
 
-	updatedProject, err = r.updateProject(updatedProject, plan, isCaC)
+	if err := writeProjectIcon(r.Client, existingProject.SpaceID, existingProject.ID, configuredIcon, existingDocument.Icon); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("icon"), "Error updating the icon of the project", err.Error())
+		return
+	}
+
+	updatedDocument, err := r.updateProject(updatedProject, plan, isCaC)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating project", err.Error())
 		return
 	}
+	updatedProject = &updatedDocument.Project
 
 	preserveGitPassword(updatedProject.PersistenceSettings, persistenceSettings)
 
@@ -268,11 +294,12 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		}
 	}
 
-	flattenedProject, diags := flattenProject(ctx, updatedProject, &plan)
+	flattenedProject, diags := flattenProject(ctx, updatedDocument, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	keepPlannedProjectIcon(flattenedProject, plan)
 
 	flattenedProject.Template, diags = matchTemplatesToConfiguration(ctx, flattenedProject.Template, plan.Template)
 	resp.Diagnostics.Append(diags...)
