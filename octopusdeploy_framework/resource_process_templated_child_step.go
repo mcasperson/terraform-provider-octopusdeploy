@@ -182,6 +182,11 @@ func (r *processTemplatedChildStepResource) Create(ctx context.Context, req reso
 		return
 	}
 
+	resp.Diagnostics.Append(useTemplateSecretDefaults(r.Config.Client, spaceId, template, action.Properties)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	parent.Actions = append(parent.Actions, action)
 
 	updatedProcess, err := process.Update(r.Config.Client)
@@ -317,6 +322,11 @@ func (r *processTemplatedChildStepResource) Update(ctx context.Context, req reso
 	diags = mapProcessTemplatedChildStepActionFromState(ctx, data, template, action)
 	if diags.HasError() {
 		resp.Diagnostics.Append(diags...)
+		return
+	}
+
+	resp.Diagnostics.Append(useTemplateSecretDefaults(r.Config.Client, spaceId, template, action.Properties)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 

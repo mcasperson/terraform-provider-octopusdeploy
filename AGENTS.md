@@ -2574,3 +2574,16 @@ Measured on `0.0.0-local` (issue #275).
 * Call `recordCreatedEntity` right after the request that creates an entity when another request follows. If the read or delete needs a parent ID,
   store that as well. Add the resource to `TestAccCreatedEntityStaysInTheStateWhenTheCreateFails`.
 * `projects.DeleteByID` does not fall back to the provider's space, unlike most functions of the client. Pass the space Octopus answered.
+
+## Secrets: step template parameters and data sources
+
+Measured on `0.0.0-local` (issue #273).
+
+* A step property is a secret only when it is sent as one. Octopus does not look at the control type of the template parameter, and stores a plain
+  value as it is. A value containing `#{` stays plain text, as in the portal. `newTemplateParameterValue` decides.
+* `{"HasValue": true}` without a value keeps the stored secret. When the property is left out, Octopus fills in the secret default of the
+  template, but only when the step uses the latest version. `useTemplateSecretDefaults` relies on that.
+* `readConfiguredParameter` leaves a parameter out of the state when Octopus holds a secret as plain text, so that the next plan writes it again.
+* Terraform cannot mask one entry of a map, nor one attribute in the computed list of an SDK data source. Mark the whole map as sensitive, and do
+  not answer the secret from a data source (`flattenEndpointWithoutSecrets`).
+* Never log an entity with `%#v`. It hides values behind a nested pointer, but prints a secret in a plain string field, such as `Variable.Value`.

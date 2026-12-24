@@ -52,7 +52,7 @@ func flattenWorker(worker *machines.Worker) map[string]interface{} {
 	endpointResource, _ := machines.ToEndpointResource(worker.Endpoint)
 
 	return map[string]interface{}{
-		"endpoint":            flattenEndpointResource(endpointResource),
+		"endpoint":            flattenEndpointWithoutSecrets(endpointResource),
 		"has_latest_calamari": worker.HasLatestCalamari,
 		"health_status":       worker.HealthStatus,
 		"id":                  worker.GetID(),

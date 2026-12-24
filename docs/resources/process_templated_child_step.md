@@ -149,7 +149,7 @@ resource "octopusdeploy_process_templated_child_step" "script" {
 - `is_disabled` (Boolean) Indicates the disabled status of this step.
 - `is_required` (Boolean) Indicates the required status of this step.
 - `notes` (String) The notes associated with this step.
-- `parameters` (Map of String) Parameters required by template. Default value will be assigned when parameter has default value and parameter is not set.
+- `parameters` (Map of String, Sensitive) Parameters required by template. Default value will be assigned when parameter has default value and parameter is not set. The whole map is sensitive because it can hold secrets. Octopus encrypts the value of a parameter with the control type `Sensitive`, unless it is bound to a variable, such as `#{MyVariable}`.
 - `slug` (String) The human-readable unique identifier for the step.
 - `space_id` (String) The space ID associated with this process_templated_child_step.
 - `tenant_tags` (Set of String) A set of tenant tags associated with this step.
@@ -163,7 +163,7 @@ resource "octopusdeploy_process_templated_child_step" "script" {
 - `packages` (Attributes Map) Package references copied from the template (see [below for nested schema](#nestedatt--packages))
 - `template_properties` (Map of String) Template properties which will be copied to the step
 - `type` (String) Execution type of the step copied from the template.
-- `unmanaged_parameters` (Map of String) Template parameters not configured by the practitioner (usually parameters with default value).
+- `unmanaged_parameters` (Map of String) Template parameters not configured by the practitioner (usually parameters with default value). The value of a sensitive parameter is always empty.
 
 <a id="nestedatt--container"></a>
 ### Nested Schema for `container`

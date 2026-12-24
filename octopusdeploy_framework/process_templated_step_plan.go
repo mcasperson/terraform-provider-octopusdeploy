@@ -122,9 +122,8 @@ func planUnmanagedParameters(template *actiontemplates.ActionTemplate, parameter
 			continue
 		}
 
-		hasSensitiveValue := defaultValue.IsSensitive && defaultValue.SensitiveValue != nil && defaultValue.SensitiveValue.HasValue
-		if defaultValue.Value != "" || hasSensitiveValue {
-			unmanaged[parameter.Name] = types.StringValue(defaultValue.Value)
+		if defaultValue.Value != "" || hasSensitiveDefault(parameter) {
+			unmanaged[parameter.Name] = unmanagedParameterValue(parameter, *defaultValue)
 		}
 	}
 

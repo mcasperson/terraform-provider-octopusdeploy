@@ -106,7 +106,7 @@ Required:
 
 Optional:
 
-- `aad_client_credential_secret` (String)
+- `aad_client_credential_secret` (String, Sensitive)
 - `aad_credential_type` (String)
 - `aad_user_credential_username` (String)
 - `account_id` (String)

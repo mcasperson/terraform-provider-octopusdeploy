@@ -63,7 +63,7 @@ func flattenAzureServiceFabricClusterDeploymentTarget(deploymentTarget *machines
 
 	flattenedDeploymentTarget := flattenDeploymentTarget(deploymentTarget)
 	endpointResource := endpointResourceOrEmpty(deploymentTarget.Endpoint)
-	flattenedDeploymentTarget["aad_client_credential_secret"] = endpointResource.AadClientCredentialSecret
+	flattenedDeploymentTarget["aad_client_credential_secret"] = "" // See flattenEndpointWithoutSecrets
 	flattenedDeploymentTarget["aad_credential_type"] = endpointResource.AadCredentialType
 	flattenedDeploymentTarget["aad_user_credential_username"] = endpointResource.AadUserCredentialUsername
 	flattenedDeploymentTarget["certificate_store_location"] = endpointResource.CertificateStoreLocation
@@ -101,8 +101,9 @@ func getAzureServiceFabricClusterDeploymentTargetSchema() map[string]*schema.Sch
 
 	azureServiceFabricClusterDeploymentTargetSchema["aad_client_credential_secret"] = &schema.Schema{
 		Computed:    true,
-		Description: "The client credential secret used when `aad_credential_type` is `ClientCredential`. Octopus stores this on the endpoint as plain text and answers it from a read, so it lands in state and an import picks it up. Octopus trims it as it saves it.",
+		Description: "The client credential secret used when `aad_credential_type` is `ClientCredential`. Octopus stores this on the endpoint as plain text and answers it from a read, so it lands in state and an import picks it up. The data sources leave it empty, because Terraform can't mask one value of their results. Octopus trims it as it saves it.",
 		Optional:    true,
+		Sensitive:   true,
 		Type:        schema.TypeString,
 	}
 

@@ -47,6 +47,14 @@ resource "octopusdeploy_step_template" "my_script" {
         "Octopus.ControlType" : "SingleLineText"
       }
     },
+    {
+      name  = "Parameter.Secret"
+      id    = "10001000-0000-0000-0000-100010001003"
+      label = "Secret Parameter"
+      display_settings = {
+        "Octopus.ControlType" : "Sensitive"
+      }
+    },
   ]
 
   properties = {
@@ -54,6 +62,12 @@ resource "octopusdeploy_step_template" "my_script" {
     "Octopus.Action.Script.ScriptSource" : "Inline"
     "Octopus.Action.Script.Syntax" : "Bash"
   }
+}
+
+variable "example_secret" {
+  type      = string
+  sensitive = true
+  default   = "example-secret"
 }
 
 resource "octopusdeploy_project_group" "example" {
@@ -81,9 +95,11 @@ resource "octopusdeploy_process_templated_step" "script" {
     "Octopus.Action.TargetRoles" = "role-one"
   }
 
-  # Parameter's default value is used when not provided in configuration
+  # Parameter's default value is used when not provided in configuration.
+  # Octopus encrypts the value of a parameter with the control type Sensitive.
   parameters = {
-    "Parameter.Two" = "my-example-value"
+    "Parameter.Two"    = "my-example-value"
+    "Parameter.Secret" = var.example_secret
   }
 
   execution_properties = {

@@ -178,6 +178,11 @@ func (r *processTemplatedStepResource) Create(ctx context.Context, req resource.
 		return
 	}
 
+	resp.Diagnostics.Append(useTemplateSecretDefaults(r.Config.Client, spaceId, template, step.Actions[0].Properties)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	process.AppendStep(step)
 
 	updatedProcess, err := process.Update(r.Config.Client)
@@ -291,6 +296,11 @@ func (r *processTemplatedStepResource) Update(ctx context.Context, req resource.
 	diagnostics := mapProcessTemplatedStepFromState(ctx, data, template, step)
 	if diagnostics.HasError() {
 		resp.Diagnostics.Append(diagnostics...)
+		return
+	}
+
+	resp.Diagnostics.Append(useTemplateSecretDefaults(r.Config.Client, spaceId, template, step.Actions[0].Properties)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -541,17 +551,17 @@ func mapTemplatedActionPropertiesFromState(ctx context.Context, template *action
 	for _, parameter := range template.Parameters {
 		value, ok := stateParameters[parameter.Name]
 		if ok {
-			properties[parameter.Name] = util.ConvertToPropertyValue(value, false)
+			properties[parameter.Name] = newTemplateParameterValue(parameter, value.ValueString())
 			continue
 		}
 
 		if defaultValue := parameter.DefaultValue; defaultValue != nil {
 			if defaultValue.Value != "" {
-				properties[parameter.Name] = *defaultValue
+				properties[parameter.Name] = newTemplateParameterValue(parameter, defaultValue.Value)
 				continue
 			}
 
-			if defaultValue.IsSensitive && defaultValue.SensitiveValue.HasValue {
+			if hasSensitiveDefault(parameter) {
 				properties[parameter.Name] = *defaultValue
 				continue
 			}
@@ -606,11 +616,13 @@ func mapTemplatedActionPropertiesToState(ctx context.Context, template *actionte
 	for key, property := range action.Properties {
 		value := types.StringValue(property.Value)
 
-		if _, isParameter := parametersLookup[key]; isParameter {
-			if _, configured := stateParameters[key]; configured {
-				parameterValues[key] = value
+		if parameter, isParameter := parametersLookup[key]; isParameter {
+			if configured, isConfigured := stateParameters[key]; !isConfigured {
+				unmanagedParameterValues[key] = unmanagedParameterValue(parameter, property)
+			} else if stored, inSync := readConfiguredParameter(parameter, property, configured); inSync {
+				parameterValues[key] = stored
 			} else {
-				unmanagedParameterValues[key] = value
+				delete(stateParameters, key)
 			}
 
 			continue
@@ -658,6 +670,13 @@ func mapTemplatedActionPropertiesToState(ctx context.Context, template *actionte
 		}
 	}
 	keepConfiguredEmptyValues(parameterValues, stateParameters)
+
+	for name, parameter := range parametersLookup {
+		_, configured := parameters.Elements()[name]
+		if _, stored := unmanagedParameterValues[name]; !configured && !stored && hasSensitiveDefault(parameter) {
+			unmanagedParameterValues[name] = types.StringValue("") // As planned, see planUnmanagedParameters
+		}
+	}
 	keepConfiguredEmptyValues(executionPropertyValues, stateExecutionProperties)
 
 	state.Parameters, diags = types.MapValue(types.StringType, parameterValues)

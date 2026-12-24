@@ -103,7 +103,7 @@ resource "octopusdeploy_azure_service_fabric_cluster_deployment_target" "example
 
 ### Optional
 
-- `aad_client_credential_secret` (String) The client credential secret used when `aad_credential_type` is `ClientCredential`. Octopus stores this on the endpoint as plain text and answers it from a read, so it lands in state and an import picks it up. Octopus trims it as it saves it.
+- `aad_client_credential_secret` (String, Sensitive) The client credential secret used when `aad_credential_type` is `ClientCredential`. Octopus stores this on the endpoint as plain text and answers it from a read, so it lands in state and an import picks it up. The data sources leave it empty, because Terraform can't mask one value of their results. Octopus trims it as it saves it.
 - `aad_credential_type` (String) How the target signs in to a secure cluster: `ClientCredential` or `UserCredential`. Omitting it selects `ClientCredential`, and any other value is refused while the request is deserialized. `security_mode = "SecureAzureAD"` requires `UserCredential` - Octopus refuses the other value with `'Azure AD Credential Type' must be equal to 'UserCredential'.`
 - `aad_user_credential_password` (String, Sensitive) The password for `aad_user_credential_username`, required when `security_mode` is `SecureAzureAD` - Octopus refuses a secure Azure AD target without it (`'Azure AD User Credential Password' must not be empty.`). Octopus never returns it, so an import cannot read it, and removing it from the configuration leaves the stored value in place because the next update is refused.
 - `aad_user_credential_username` (String) The username used to sign in to a secure cluster, required when `security_mode` is `SecureAzureAD` (`'Azure AD User Credential Username' must not be empty.`). Octopus trims it as it saves it, so a padded value never reaches an empty plan.
@@ -143,7 +143,7 @@ Required:
 
 Optional:
 
-- `aad_client_credential_secret` (String)
+- `aad_client_credential_secret` (String, Sensitive)
 - `aad_credential_type` (String)
 - `aad_user_credential_username` (String)
 - `account_id` (String)
@@ -252,7 +252,7 @@ Import is supported using the following syntax:
 # Import reads back everything Octopus reports about the target except
 # aad_user_credential_password, which Octopus never returns. Note that
 # aad_client_credential_secret is the opposite: Octopus stores it as plain text
-# and answers it from a read, so an import brings it into state.
+# and answers it from a read, so an import brings it into state. Plans mask it.
 # Write roles and environments in the order Octopus reports them - roles
 # alphabetically ignoring case, environment ids by number - and the first plan
 # after an import is empty.

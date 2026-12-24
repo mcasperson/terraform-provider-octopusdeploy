@@ -130,13 +130,14 @@ func (p ProcessTemplatedChildStepSchema) GetResourceSchema() resourceSchema.Sche
 				NestedObject: resourceActionPackageReferenceNestedAttribute(),
 			},
 			"parameters": util.ResourceMap(types.StringType).
-				Description("Parameters required by template. Default value will be assigned when parameter has default value and parameter is not set.").
+				Description("Parameters required by template. Default value will be assigned when parameter has default value and parameter is not set. The whole map is sensitive because it can hold secrets. Octopus encrypts the value of a parameter with the control type `Sensitive`, unless it is bound to a variable, such as `#{MyVariable}`.").
+				Sensitive().
 				Optional().
 				Computed().
 				DefaultEmpty().
 				Build(),
 			"unmanaged_parameters": util.ResourceMap(types.StringType).
-				Description("Template parameters not configured by the practitioner (usually parameters with default value).").
+				Description("Template parameters not configured by the practitioner (usually parameters with default value). The value of a sensitive parameter is always empty.").
 				Computed().
 				Build(),
 			"template_properties": util.ResourceMap(types.StringType).

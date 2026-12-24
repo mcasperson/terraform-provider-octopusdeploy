@@ -4,7 +4,7 @@
 # Import reads back everything Octopus reports about the target except
 # aad_user_credential_password, which Octopus never returns. Note that
 # aad_client_credential_secret is the opposite: Octopus stores it as plain text
-# and answers it from a read, so an import brings it into state.
+# and answers it from a read, so an import brings it into state. Plans mask it.
 # Write roles and environments in the order Octopus reports them - roles
 # alphabetically ignoring case, environment ids by number - and the first plan
 # after an import is empty.

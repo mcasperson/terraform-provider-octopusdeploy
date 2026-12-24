@@ -105,11 +105,24 @@ func flattenEndpointResource(endpoint *machines.EndpointResource) []interface{} 
 	return []interface{}{rawEndpoint}
 }
 
+// flattenEndpointWithoutSecrets is for data sources. Their results are computed lists of objects, and Terraform can only
+// mask such a list as a whole, so a secret in it would show up in plans and outputs.
+func flattenEndpointWithoutSecrets(endpoint *machines.EndpointResource) []interface{} {
+	flattened := flattenEndpointResource(endpoint)
+	for _, item := range flattened {
+		if values, ok := item.(map[string]interface{}); ok {
+			values["aad_client_credential_secret"] = ""
+		}
+	}
+	return flattened
+}
+
 func getEndpointSchema() map[string]*schema.Schema {
 	return map[string]*schema.Schema{
 		"aad_client_credential_secret": {
-			Optional: true,
-			Type:     schema.TypeString,
+			Optional:  true,
+			Sensitive: true,
+			Type:      schema.TypeString,
 		},
 		"aad_credential_type": {
 			Optional: true,

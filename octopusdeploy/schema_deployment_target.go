@@ -56,7 +56,7 @@ func flattenDeploymentTarget(deploymentTarget *machines.DeploymentTarget) map[st
 	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
 
 	return map[string]interface{}{
-		"endpoint":                          flattenEndpointResource(endpointResource),
+		"endpoint":                          flattenEndpointWithoutSecrets(endpointResource),
 		"environments":                      deploymentTarget.EnvironmentIDs,
 		"has_latest_calamari":               deploymentTarget.HasLatestCalamari,
 		"health_status":                     deploymentTarget.HealthStatus,

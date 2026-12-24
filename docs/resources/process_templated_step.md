@@ -69,6 +69,14 @@ resource "octopusdeploy_step_template" "my_script" {
         "Octopus.ControlType" : "SingleLineText"
       }
     },
+    {
+      name  = "Parameter.Secret"
+      id    = "10001000-0000-0000-0000-100010001003"
+      label = "Secret Parameter"
+      display_settings = {
+        "Octopus.ControlType" : "Sensitive"
+      }
+    },
   ]
 
   properties = {
@@ -76,6 +84,12 @@ resource "octopusdeploy_step_template" "my_script" {
     "Octopus.Action.Script.ScriptSource" : "Inline"
     "Octopus.Action.Script.Syntax" : "Bash"
   }
+}
+
+variable "example_secret" {
+  type      = string
+  sensitive = true
+  default   = "example-secret"
 }
 
 resource "octopusdeploy_project_group" "example" {
@@ -103,9 +117,11 @@ resource "octopusdeploy_process_templated_step" "script" {
     "Octopus.Action.TargetRoles" = "role-one"
   }
 
-  # Parameter's default value is used when not provided in configuration
+  # Parameter's default value is used when not provided in configuration.
+  # Octopus encrypts the value of a parameter with the control type Sensitive.
   parameters = {
-    "Parameter.Two" = "my-example-value"
+    "Parameter.Two"    = "my-example-value"
+    "Parameter.Secret" = var.example_secret
   }
 
   execution_properties = {
@@ -137,7 +153,7 @@ resource "octopusdeploy_process_templated_step" "script" {
 - `is_required` (Boolean) Indicates the required status of this step.
 - `notes` (String) The notes associated with this step.
 - `package_requirement` (String) Whether to run this step before or after package acquisition (if possible).
-- `parameters` (Map of String) Parameters required by template. Default value will be assigned when parameter has default value and parameter is not set.
+- `parameters` (Map of String, Sensitive) Parameters required by template. Default value will be assigned when parameter has default value and parameter is not set. The whole map is sensitive because it can hold secrets. Octopus encrypts the value of a parameter with the control type `Sensitive`, unless it is bound to a variable, such as `#{MyVariable}`.
 - `properties` (Map of String) A collection of process step properties where the key is the property name and the value is its value.
 - `slug` (String) The human-readable unique identifier for the step.
 - `space_id` (String) The space ID associated with this process_templated_step.
@@ -153,7 +169,7 @@ resource "octopusdeploy_process_templated_step" "script" {
 - `packages` (Attributes Map) Package references copied from the template (see [below for nested schema](#nestedatt--packages))
 - `template_properties` (Map of String) Properties copied from the template
 - `type` (String) Execution type of the step copied from the template.
-- `unmanaged_parameters` (Map of String) Template parameters not configured by the practitioner (usually parameters with default value).
+- `unmanaged_parameters` (Map of String) Template parameters not configured by the practitioner (usually parameters with default value). The value of a sensitive parameter is always empty.
 
 <a id="nestedatt--container"></a>
 ### Nested Schema for `container`
