@@ -71,7 +71,7 @@ func (s SpaceSchema) GetDatasourceSchema() datasourceSchema.Schema {
 			"id":          GetIdDatasourceSchema(true),
 			"description": GetReadonlyDescriptionDatasourceSchema(spaceDescription),
 			"name": datasourceSchema.StringAttribute{
-				Description: "The name of this resource",
+				Description: "The name of the space to find. Matched case-insensitively against the space names Octopus holds, so an ID does not find a space.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 				},

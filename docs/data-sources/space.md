@@ -53,7 +53,7 @@ output "space" {
 
 ### Optional
 
-- `name` (String) The name of this resource
+- `name` (String) The name of the space to find. Matched case-insensitively against the space names Octopus holds, so an ID does not find a space.
 
 ### Read-Only
 
