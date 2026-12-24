@@ -23,6 +23,7 @@ type insightsReportResource struct {
 
 var _ resource.Resource = &insightsReportResource{}
 var _ resource.ResourceWithImportState = &insightsReportResource{}
+var _ resource.ResourceWithModifyPlan = &insightsReportResource{}
 
 func NewInsightsReportResource() resource.Resource {
 	return &insightsReportResource{}
@@ -44,6 +45,58 @@ func (r *insightsReportResource) ImportState(ctx context.Context, req resource.I
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
+// ModifyPlan plans the lists that the configuration leaves out. Terraform takes left-out environment groups for removed
+// ones, because their attributes are required, and would plan an update every time.
+func (r *insightsReportResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var plan, prior schemas.InsightsReportResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	if resp.Diagnostics.HasError() || plan.TenantMode.IsUnknown() {
+		return
+	}
+
+	var config schemas.InsightsReportResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	for _, list := range []struct{ planned, configured *types.List }{
+		{&plan.ProjectGroupIDs, &config.ProjectGroupIDs},
+		{&plan.ProjectIDs, &config.ProjectIDs},
+		{&plan.ChannelIDs, &config.ChannelIDs},
+		{&plan.TenantIDs, &config.TenantIDs},
+		{&plan.TenantTags, &config.TenantTags},
+		{&plan.EnvironmentGroups, &config.EnvironmentGroups},
+	} {
+		if list.configured.IsNull() {
+			*list.planned = types.ListUnknown(list.planned.ElementType(ctx))
+		}
+	}
+
+	keepUnmanagedInsightsReportLists(&plan, prior)
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
+}
+
+// keepUnmanagedInsightsReportLists fills in the lists that the configuration does not name, because an update replaces the
+// whole report. An untenanted report cannot name tenants, so changing the mode removes the ones it had.
+func keepUnmanagedInsightsReportLists(plan *schemas.InsightsReportResourceModel, prior schemas.InsightsReportResourceModel) {
+	if plan.TenantMode.ValueString() == "Untenanted" {
+		none := types.ListValueMust(types.StringType, []attr.Value{})
+		prior.TenantIDs, prior.TenantTags = none, none
+	}
+
+	keepUnmanagedList(&plan.ProjectGroupIDs, prior.ProjectGroupIDs)
+	keepUnmanagedList(&plan.ProjectIDs, prior.ProjectIDs)
+	keepUnmanagedList(&plan.ChannelIDs, prior.ChannelIDs)
+	keepUnmanagedList(&plan.TenantIDs, prior.TenantIDs)
+	keepUnmanagedList(&plan.TenantTags, prior.TenantTags)
+	keepUnmanagedList(&plan.EnvironmentGroups, prior.EnvironmentGroups)
+}
+
 func (r *insightsReportResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	util.Create(ctx, schemas.InsightsReportResourceDescription)
 
@@ -53,7 +106,11 @@ func (r *insightsReportResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	payload := expandInsightsReport(&plan)
+	payload, diags := expandInsightsReport(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	report, err := createInsightsReport(r.Client, resolveInsightsReportSpaceID(r.Client, plan.SpaceID), payload)
 	if err != nil {
@@ -91,13 +148,20 @@ func (r *insightsReportResource) Read(ctx context.Context, req resource.ReadRequ
 func (r *insightsReportResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	util.Update(ctx, schemas.InsightsReportResourceDescription)
 
-	var plan schemas.InsightsReportResourceModel
+	var plan, prior schemas.InsightsReportResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	payload := expandInsightsReport(&plan)
+	keepUnmanagedInsightsReportLists(&plan, prior)
+
+	payload, diags := expandInsightsReport(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	report, err := updateInsightsReport(r.Client, resolveInsightsReportSpaceID(r.Client, plan.SpaceID), plan.GetID(), payload)
 	if err != nil {
@@ -216,7 +280,7 @@ func listInsightsReports(client newclient.Client, spaceID string) ([]*insightsRe
 	return response.Items, nil
 }
 
-func expandInsightsReport(model *schemas.InsightsReportResourceModel) *insightsReportRequest {
+func expandInsightsReport(ctx context.Context, model *schemas.InsightsReportResourceModel) (*insightsReportRequest, diag.Diagnostics) {
 	request := &insightsReportRequest{
 		Name:              model.Name.ValueString(),
 		Description:       model.Description.ValueString(),
@@ -231,14 +295,21 @@ func expandInsightsReport(model *schemas.InsightsReportResourceModel) *insightsR
 		EnvironmentGroups: []insightsReportEnvironmentGroup{},
 	}
 
-	for _, group := range model.EnvironmentGroups {
+	// Unknown when the configuration leaves the groups out
+	if model.EnvironmentGroups.IsNull() || model.EnvironmentGroups.IsUnknown() {
+		return request, nil
+	}
+
+	var groups []schemas.InsightsReportEnvironmentGroupModel
+	diags := model.EnvironmentGroups.ElementsAs(ctx, &groups, false)
+	for _, group := range groups {
 		request.EnvironmentGroups = append(request.EnvironmentGroups, insightsReportEnvironmentGroup{
 			Name:         group.Name.ValueString(),
 			Environments: util.ExpandStringList(group.EnvironmentIDs),
 		})
 	}
 
-	return request
+	return request, diags
 }
 
 // flattenInsightsReport copies a report read from the API into a Terraform
@@ -260,14 +331,14 @@ func flattenInsightsReport(report *insightsReport, model *schemas.InsightsReport
 	model.TenantIDs = util.FlattenStringList(report.TenantIDs)
 	model.TenantTags = util.FlattenStringList(report.TenantTags)
 
-	environmentGroups := make([]schemas.InsightsReportEnvironmentGroupModel, 0, len(report.EnvironmentGroups))
+	environmentGroups := make([]attr.Value, 0, len(report.EnvironmentGroups))
 	for _, group := range report.EnvironmentGroups {
-		environmentGroups = append(environmentGroups, schemas.InsightsReportEnvironmentGroupModel{
-			Name:           types.StringValue(group.Name),
-			EnvironmentIDs: util.FlattenStringList(group.Environments),
-		})
+		environmentGroups = append(environmentGroups, util.ObjectValue(schemas.InsightsReportEnvironmentGroupObjectType(), map[string]attr.Value{
+			"name":            types.StringValue(group.Name),
+			"environment_ids": util.FlattenStringList(group.Environments),
+		}))
 	}
-	model.EnvironmentGroups = environmentGroups
+	model.EnvironmentGroups = types.ListValueMust(types.ObjectType{AttrTypes: schemas.InsightsReportEnvironmentGroupObjectType()}, environmentGroups)
 }
 
 func flattenInsightsReportForDataSource(ctx context.Context, report *insightsReport) (attr.Value, diag.Diagnostics) {

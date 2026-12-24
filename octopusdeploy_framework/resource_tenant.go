@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tenants"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
@@ -15,6 +16,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
+
+const tenantCloneTemplate = "/api/{spaceId}/tenants{?clone}"
 
 type tenantTypeResource struct {
 	*Config
@@ -75,21 +78,20 @@ func (r *tenantTypeResource) Create(ctx context.Context, req resource.CreateRequ
 
 // cloneTenant clones an existing tenant, then applies the configured values the clone endpoint does not accept.
 func (r *tenantTypeResource) cloneTenant(ctx context.Context, resp *resource.CreateResponse, data *schemas.TenantModel, tenant *tenants.Tenant) (*tenants.Tenant, error) {
-	octopus := r.Config.Client
-	if tenant.SpaceID != "" && tenant.SpaceID != octopus.GetSpaceID() {
-		spaceClient, err := getClientForSpace(r.Config, ctx, tenant.SpaceID)
-		if err != nil {
-			return nil, err
-		}
-		octopus = spaceClient
+	sourceID := data.ClonedFromTenantId.ValueString()
+	tflog.Info(ctx, fmt.Sprintf("cloning Tenant from (%s)", sourceID))
+
+	// The Clone function of the client only works in the space of the provider
+	spaceID := tenant.SpaceID
+	if spaceID == "" {
+		spaceID = r.Config.Client.GetSpaceID()
+	}
+	clonePath, err := r.Config.Client.URITemplateCache().Expand(tenantCloneTemplate, map[string]any{"spaceId": spaceID, "clone": sourceID})
+	if err != nil {
+		return nil, err
 	}
 
-	source := &tenants.Tenant{}
-	source.ID = data.ClonedFromTenantId.ValueString()
-
-	tflog.Info(ctx, fmt.Sprintf("cloning Tenant from (%s)", source.GetID()))
-
-	clonedTenant, err := octopus.Tenants.Clone(source, tenants.TenantCloneRequest{
+	clonedTenant, err := newclient.Post[tenants.Tenant](r.Config.Client.HttpSession(), clonePath, tenants.TenantCloneRequest{
 		Name:        tenant.Name,
 		Description: tenant.Description,
 	})

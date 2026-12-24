@@ -167,6 +167,15 @@ func (r *featureFlagResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
+	// An update replaces the whole flag and Octopus refuses one without a slug, so send back what the configuration leaves
+	// out. The rollout group is not one of these: leaving it out is how a flag is taken out of its group.
+	if plan.Slug.IsUnknown() {
+		plan.Slug = state.Slug
+	}
+	if plan.Tags.IsUnknown() {
+		plan.Tags = state.Tags
+	}
+
 	request, diags := expandFeatureFlagForModify(ctx, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -1324,7 +1333,8 @@ func flattenFeatureFlag(flag *featureFlag, model *schemas.FeatureFlagResourceMod
 	// A flag with no tags answers with an empty list, which has to be stored as
 	// null when the configuration does not set any, otherwise the applied state
 	// would not match the planned null.
-	model.Tags = flattenOptionalStringSet(flag.Tags)
+	// Not null for a flag without tags, because the configuration can name an empty set
+	model.Tags = util.FlattenStringSet(append([]string{}, flag.Tags...), types.SetValueMust(types.StringType, nil))
 
 	if flag.RolloutGroupID == nil {
 		model.RolloutGroupID = types.StringNull()

@@ -55,6 +55,10 @@ data "octopusdeploy_machine" "example" {
 
 - `name` (String)
 
+### Optional
+
+- `space_id` (String) The ID of the space that holds the machine. Defaults to the space of the provider.
+
 ### Read-Only
 
 - `endpoint_communicationstyle` (String)

@@ -6,7 +6,6 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/services"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
@@ -18,6 +17,12 @@ func dataSourceMachine() *schema.Resource {
 			"name": {
 				Required: true,
 				Type:     schema.TypeString,
+			},
+			"space_id": {
+				Computed:    true,
+				Description: "The ID of the space that holds the machine. Defaults to the space of the provider.",
+				Optional:    true,
+				Type:        schema.TypeString,
 			},
 			"endpoint_communicationstyle": {
 				Computed: true,
@@ -119,15 +124,12 @@ func dataMachineReadByName(d *schema.ResourceData, m interface{}) error {
 	client := m.(*client.Client)
 
 	machineName := d.Get("name").(string)
-	existingMachines, err := client.Machines.GetByName(machineName)
-	if err == services.ErrItemNotFound {
-		return nil
-	}
+	existingMachines, err := machines.Get(client, d.Get("space_id").(string), machines.MachinesQuery{Name: machineName})
 	if err != nil {
 		return fmt.Errorf("error reading machine with name %s: %s", machineName, err.Error())
 	}
 
-	for _, machine := range existingMachines {
+	for _, machine := range existingMachines.Items {
 		if machine.Name == machineName {
 			endpointResource, err := machines.ToEndpointResource(machine.Endpoint)
 			if err != nil {
@@ -166,6 +168,7 @@ func dataMachineReadByName(d *schema.ResourceData, m interface{}) error {
 				"isinprocess":                     machine.IsInProcess,
 				"machinepolicy":                   machine.MachinePolicyID,
 				"roles":                           machine.Roles,
+				"space_id":                        machine.SpaceID,
 				"status":                          machine.Status,
 				"statussummary":                   machine.StatusSummary,
 				"tenanteddeploymentparticipation": machine.TenantedDeploymentMode,

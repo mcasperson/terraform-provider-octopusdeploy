@@ -9,6 +9,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -114,6 +115,17 @@ func TestAccInsightsReportValidatesTenantMode(t *testing.T) {
 	})
 }
 
+func insightsReportGroups(groups ...insightsReportEnvironmentGroup) types.List {
+	values := []attr.Value{}
+	for _, group := range groups {
+		values = append(values, types.ObjectValueMust(schemas.InsightsReportEnvironmentGroupObjectType(), map[string]attr.Value{
+			"name":            types.StringValue(group.Name),
+			"environment_ids": util.FlattenStringList(group.Environments),
+		}))
+	}
+	return types.ListValueMust(types.ObjectType{AttrTypes: schemas.InsightsReportEnvironmentGroupObjectType()}, values)
+}
+
 func TestExpandInsightsReport(t *testing.T) {
 	model := schemas.InsightsReportResourceModel{
 		Name:              types.StringValue("Release cadence"),
@@ -126,10 +138,11 @@ func TestExpandInsightsReport(t *testing.T) {
 		ChannelIDs:        util.FlattenStringList([]string{"Channels-1"}),
 		TenantIDs:         util.FlattenStringList([]string{"Tenants-1"}),
 		TenantTags:        util.FlattenStringList([]string{"Tags-1/azure"}),
-		EnvironmentGroups: []schemas.InsightsReportEnvironmentGroupModel{},
+		EnvironmentGroups: insightsReportGroups(),
 	}
 
-	request := expandInsightsReport(&model)
+	request, diags := expandInsightsReport(context.Background(), &model)
+	require.Empty(t, diags)
 
 	require.Equal(t, "Release cadence", request.Name)
 	require.Equal(t, "How often we ship", request.Description)
@@ -149,19 +162,14 @@ func TestExpandInsightsReportEnvironmentGroups(t *testing.T) {
 		Name:       types.StringValue("Release cadence"),
 		TenantMode: types.StringValue("Untenanted"),
 		TimeZone:   types.StringValue("UTC"),
-		EnvironmentGroups: []schemas.InsightsReportEnvironmentGroupModel{
-			{
-				Name:           types.StringValue("Development"),
-				EnvironmentIDs: util.FlattenStringList([]string{"Environments-1"}),
-			},
-			{
-				Name:           types.StringValue("Production"),
-				EnvironmentIDs: util.FlattenStringList([]string{"Environments-2", "Environments-3"}),
-			},
-		},
+		EnvironmentGroups: insightsReportGroups(
+			insightsReportEnvironmentGroup{Name: "Development", Environments: []string{"Environments-1"}},
+			insightsReportEnvironmentGroup{Name: "Production", Environments: []string{"Environments-2", "Environments-3"}},
+		),
 	}
 
-	request := expandInsightsReport(&model)
+	request, diags := expandInsightsReport(context.Background(), &model)
+	require.Empty(t, diags)
 
 	require.Len(t, request.EnvironmentGroups, 2)
 	require.Equal(t, "Development", request.EnvironmentGroups[0].Name)
@@ -195,9 +203,7 @@ func TestFlattenInsightsReport(t *testing.T) {
 	require.False(t, model.AllTenants.ValueBool())
 	require.Equal(t, "AUS Eastern Standard Time", model.TimeZone.ValueString())
 	require.Equal(t, []string{"Projects-1"}, util.ExpandStringList(model.ProjectIDs))
-	require.Len(t, model.EnvironmentGroups, 1)
-	require.Equal(t, "Production", model.EnvironmentGroups[0].Name.ValueString())
-	require.Equal(t, []string{"Environments-1"}, util.ExpandStringList(model.EnvironmentGroups[0].EnvironmentIDs))
+	require.Equal(t, insightsReportGroups(report.EnvironmentGroups...), model.EnvironmentGroups)
 }
 
 func TestFlattenInsightsReportForDataSource(t *testing.T) {

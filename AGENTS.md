@@ -2637,3 +2637,19 @@ Measured on `0.0.0-local` (issue #117).
   object validator (`projectIconValidator`).
 * With `UseStateForUnknown`, the plan of a left-out attribute is the value in the state. When a value has a request of its own, decide from `req.Config`
   whether to send it, and answer the planned value.
+
+## Requests to the wrong space: two guards
+
+Measured on `0.0.0-local` (issue #265).
+
+* `client.<Service>.GetByID` and similar methods use the space of the provider. It works until an entity is in another space. Use the function of the
+  package that takes a space ID. `TestNoCallIsBoundToTheSpaceOfTheProvider` finds such calls by type. Add one that is right to `callsOfAnySpace`,
+  with the reason.
+* `TestEveryRequestGoesToTheSpaceOfTheResource` runs every resource and data source against a fake Octopus and checks the paths. It also finds an empty space ID
+  and `client.GetSpaceID()`. A new resource is covered by itself. When it needs a special value, add it to `spaceRequestValues`.
+* Neither runs on a pull request, because no workflow runs `go test` there.
+* An Optional and Computed space ID without `UseStateForUnknown` is unknown in an update. Take it from the state (`resource_tag.go`).
+* The same goes for a slug: Octopus refuses the update of a feature flag that has none.
+* A nested list with `Required` attributes that is Optional and Computed is planned as removed when the configuration leaves it out. `ModifyPlan` of
+  `octopusdeploy_insights_report` puts back what the state holds, except the tenants of a report that becomes untenanted.
+* A model field for an attribute that can be unknown must be a `types.List`. A Go slice ends in `Value Conversion Error`.

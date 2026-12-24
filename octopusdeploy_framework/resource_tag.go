@@ -120,6 +120,12 @@ func (t *tagTypeResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
+	if data.TagSetSpaceId.IsUnknown() {
+		// The configuration does not name the space, so the tag stays where it is. An empty value would mean the
+		// space of the provider.
+		data.TagSetSpaceId = state.TagSetSpaceId
+	}
+
 	name := data.Name.ValueString()
 	tagSetID := data.TagSetId.ValueString()
 	tagSetSpaceID := data.TagSetSpaceId.ValueString()

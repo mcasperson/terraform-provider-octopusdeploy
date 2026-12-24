@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tagsets"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -252,6 +253,47 @@ func TestAccFeatureFlagConditionMembersAreNotOrdered(t *testing.T) {
 					},
 				},
 			},
+		},
+	})
+}
+
+// An update that leaves the slug out was refused with "The Slug field is required", and one that leaves the tags out
+// removed them.
+func TestAccFeatureFlagUpdateKeepsSlugAndTags(t *testing.T) {
+	TestAccPreCheck(t)
+	id := strings.ToLower(acctest.RandStringFromCharSet(20, acctest.CharSetAlpha))
+
+	// octopusdeploy_tag_set does not know the scope of feature flags
+	tagSet := tagsets.NewTagSet(id)
+	tagSet.Scopes = []tagsets.TagSetScope{"Feature Flag"}
+	tagSet.Tags = []*tagsets.Tag{tagsets.NewTag("one", "#333333")}
+	tagSet, err := tagsets.Add(octoClient, tagSet)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, tagsets.DeleteByID(octoClient, tagSet.SpaceID, tagSet.ID)) })
+
+	config := func(description, attributes string) string {
+		return testAccFeatureFlagFixtures(id) + fmt.Sprintf(`
+resource "octopusdeploy_feature_flag" "%[1]s" {
+  project_id   = octopusdeploy_project.%[1]s.id
+  name         = "%[1]s %[2]s"
+  description  = "%[2]s"
+  environments = []
+  %[3]s
+}`, id, description, attributes)
+	}
+	flag := "octopusdeploy_feature_flag." + id
+	holds := func(slug, tags string) resource.TestCheckFunc {
+		return resource.ComposeTestCheckFunc(resource.TestCheckResourceAttr(flag, "slug", slug), resource.TestCheckResourceAttr(flag, "tags.#", tags))
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: config("first", fmt.Sprintf(`tags = ["%s/one"]`, id)), Check: holds(id+"-first", "1")},
+			{Config: config("second", ""), Check: holds(id+"-first", "1")},
+			{Config: config("second", fmt.Sprintf("slug = \"%s-own\"\ntags = []", id)), Check: holds(id+"-own", "0")},
+			{Config: config("third", ""), Check: holds(id+"-own", "0")},
 		},
 	})
 }
@@ -542,9 +584,9 @@ func TestFlattenFeatureFlag(t *testing.T) {
 	require.Equal(t, "2026-05-01T10:00:00.000+00:00", model.Created.ValueString())
 	require.True(t, model.RolloutGroupID.IsNull())
 
-	// A flag that answers with no tags leaves the attribute null, which is what
-	// a configuration that does not set any holds.
-	require.True(t, model.Tags.IsNull())
+	// A flag that answers with no tags holds an empty set, because a configuration can name one.
+	require.False(t, model.Tags.IsNull())
+	require.Empty(t, model.Tags.Elements())
 
 	environments := model.Environments.Elements()
 	require.Len(t, environments, 1)

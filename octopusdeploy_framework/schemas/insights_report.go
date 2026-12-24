@@ -29,18 +29,18 @@ type InsightsReportEnvironmentGroupModel struct {
 }
 
 type InsightsReportResourceModel struct {
-	AllTenants        types.Bool                            `tfsdk:"all_tenants"`
-	ChannelIDs        types.List                            `tfsdk:"channel_ids"`
-	Description       types.String                          `tfsdk:"description"`
-	EnvironmentGroups []InsightsReportEnvironmentGroupModel `tfsdk:"environment_groups"`
-	Name              types.String                          `tfsdk:"name"`
-	ProjectGroupIDs   types.List                            `tfsdk:"project_group_ids"`
-	ProjectIDs        types.List                            `tfsdk:"project_ids"`
-	SpaceID           types.String                          `tfsdk:"space_id"`
-	TenantIDs         types.List                            `tfsdk:"tenant_ids"`
-	TenantMode        types.String                          `tfsdk:"tenant_mode"`
-	TenantTags        types.List                            `tfsdk:"tenant_tags"`
-	TimeZone          types.String                          `tfsdk:"time_zone"`
+	AllTenants        types.Bool   `tfsdk:"all_tenants"`
+	ChannelIDs        types.List   `tfsdk:"channel_ids"`
+	Description       types.String `tfsdk:"description"`
+	EnvironmentGroups types.List   `tfsdk:"environment_groups"`
+	Name              types.String `tfsdk:"name"`
+	ProjectGroupIDs   types.List   `tfsdk:"project_group_ids"`
+	ProjectIDs        types.List   `tfsdk:"project_ids"`
+	SpaceID           types.String `tfsdk:"space_id"`
+	TenantIDs         types.List   `tfsdk:"tenant_ids"`
+	TenantMode        types.String `tfsdk:"tenant_mode"`
+	TenantTags        types.List   `tfsdk:"tenant_tags"`
+	TimeZone          types.String `tfsdk:"time_zone"`
 
 	ResourceModel
 }
