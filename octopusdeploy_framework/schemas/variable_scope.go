@@ -98,7 +98,7 @@ func MapFromVariableScopeKeepingShape(variableScope variables.VariableScope, cur
 	kept := true
 	attributes := make(map[string]attr.Value, len(answered))
 	for name, values := range answered {
-		if list, ok := currentAttributes[name].(types.List); ok && !list.IsUnknown() && util.SameMembers(util.ExpandStringList(list), values) {
+		if list, ok := currentAttributes[name].(types.List); ok && !list.IsUnknown() && sameScopeMembers(name, util.ExpandStringList(list), values) {
 			attributes[name] = list
 			continue
 		}
@@ -115,6 +115,22 @@ func MapFromVariableScopeKeepingShape(variableScope variables.VariableScope, cur
 	}
 
 	return types.ListValueMust(objectType, []attr.Value{types.ObjectValueMust(VariableScopeObjectType(), attributes)})
+}
+
+// sameScopeMembers ignores the case of tenant tags, because Octopus looks them up that way and answers its own spelling.
+func sameScopeMembers(name string, current []string, answered []string) bool {
+	if name == variableScopeFieldNames.TenantTags {
+		current, answered = lowerCased(current), lowerCased(answered)
+	}
+	return util.SameMembers(current, answered)
+}
+
+func lowerCased(values []string) []string {
+	result := make([]string, len(values))
+	for i, value := range values {
+		result[i] = strings.ToLower(value)
+	}
+	return result
 }
 
 func MapToVariableScope(variableScope types.List) variables.VariableScope {

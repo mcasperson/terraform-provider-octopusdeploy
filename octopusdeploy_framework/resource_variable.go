@@ -12,6 +12,7 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -19,6 +20,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
+
+const variableUnconfirmedSummary = "the variable was written, but Octopus could not be asked whether it is still there"
 
 type variableTypeResource struct {
 	*Config
@@ -68,9 +71,6 @@ func (r *variableTypeResource) Configure(ctx context.Context, req resource.Confi
 }
 
 func (r *variableTypeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	var data schemas.VariableTypeResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
@@ -102,10 +102,19 @@ func (r *variableTypeResource) Create(ctx context.Context, req resource.CreateRe
 	// The variable itself must stay out of the log, because it can hold a secret.
 	tflog.Info(ctx, fmt.Sprintf("creating variable (%s)", name))
 
-	spaceID, err := r.addVariable(data.SpaceID.ValueString(), variableOwnerId.ValueString(), newVariable)
+	if newVariable.IsSensitive && newVariable.Value == "" {
+		resp.Diagnostics.AddError("create variable failed", fmt.Sprintf("the sensitive variable %s has no value", name))
+		return
+	}
+
+	change := addVariableChange(uuid.NewString(), newVariable)
+	spaceID, unconfirmed, err := writeVariableSet(ctx, r.Config.Client, data.SpaceID.ValueString(), variableOwnerId.ValueString(), change)
 	if err != nil {
 		resp.Diagnostics.AddError("create variable failed", err.Error())
 		return
+	}
+	if unconfirmed != nil {
+		resp.Diagnostics.AddWarning(variableUnconfirmedSummary, unconfirmed.Error())
 	}
 	newVariable.SpaceID = spaceID
 
@@ -157,9 +166,6 @@ func (r *variableTypeResource) Read(ctx context.Context, req resource.ReadReques
 }
 
 func (r *variableTypeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	var plan, state schemas.VariableTypeResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -193,14 +199,16 @@ func (r *variableTypeResource) Update(ctx context.Context, req resource.UpdateRe
 
 	updatedVariable.ID = state.ID.ValueString()
 
-	// Octopus matches on the ID, and so does the client, so the answer needs no searching.
-	variableSet, err := variables.UpdateSingle(r.Config.Client, plan.SpaceID.ValueString(), variableOwnerId.ValueString(), updatedVariable)
+	spaceID, unconfirmed, err := writeVariableSet(ctx, r.Config.Client, plan.SpaceID.ValueString(), variableOwnerId.ValueString(), updateVariableChange(updatedVariable))
 	if err != nil {
 		resp.Diagnostics.AddError("update variable failed", err.Error())
 		return
 	}
+	if unconfirmed != nil {
+		resp.Diagnostics.AddWarning(variableUnconfirmedSummary, unconfirmed.Error())
+	}
 
-	updatedVariable.SpaceID = variableSet.SpaceID
+	updatedVariable.SpaceID = spaceID
 
 	tflog.Info(ctx, fmt.Sprintf("variable updated (%s)", plan.ID))
 
@@ -209,9 +217,6 @@ func (r *variableTypeResource) Update(ctx context.Context, req resource.UpdateRe
 }
 
 func (r *variableTypeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	var data schemas.VariableTypeResourceModel
 
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
@@ -226,9 +231,14 @@ func (r *variableTypeResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	if _, err := variables.DeleteSingle(r.Config.Client, data.SpaceID.ValueString(), variableOwnerID.ValueString(), data.ID.ValueString()); err != nil && !isVariableNotFound(err) {
+	_, unconfirmed, err := writeVariableSet(ctx, r.Config.Client, data.SpaceID.ValueString(), variableOwnerID.ValueString(), deleteVariableChange(data.ID.ValueString()))
+	if err != nil && !isVariableNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete variable", err.Error())
 		return
+	}
+	// The variable set is gone together with its owner.
+	if unconfirmed != nil && !isVariableNotFound(unconfirmed) {
+		resp.Diagnostics.AddWarning(variableUnconfirmedSummary, unconfirmed.Error())
 	}
 
 	tflog.Info(ctx, fmt.Sprintf("variable deleted (%s)", data.ID))
@@ -320,37 +330,8 @@ func getVariableOwnerID(data *schemas.VariableTypeResourceModel) (*basetypes.Str
 	}
 }
 
-// addVariable adds a variable to the variable set of its owner, records the ID Octopus gave it, and
-// returns the space it is in. The new variable is the one that was not there before: its content does
-// not identify it, because Octopus trims names and variables with the same name can overlap in scope.
-func (r *variableTypeResource) addVariable(spaceID string, ownerID string, variable *variables.Variable) (string, error) {
-	variableSet, err := variables.GetAll(r.Config.Client, spaceID, ownerID)
-	if err != nil {
-		return "", err
-	}
-
-	existingIDs := make(map[string]bool, len(variableSet.Variables))
-	for _, existing := range variableSet.Variables {
-		existingIDs[existing.GetID()] = true
-	}
-
-	variableSet.Variables = append(variableSet.Variables, variable)
-	updatedSet, err := variables.Update(r.Config.Client, spaceID, ownerID, variableSet)
-	if err != nil {
-		return "", err
-	}
-
-	created, err := findCreatedVariable(existingIDs, updatedSet.Variables, variable)
-	if err != nil {
-		return "", fmt.Errorf("%w for owner ID %s", err, ownerID)
-	}
-
-	variable.ID = created.GetID()
-	return updatedSet.SpaceID, nil
-}
-
-// findCreatedVariable returns the variable that was not there before. Another client can add one
-// between the write and the read, so the name and the scope decide when there are several.
+// findCreatedVariable returns the variable that was not there before. The name and the scope decide when
+// there are several.
 func findCreatedVariable(existingIDs map[string]bool, answered []*variables.Variable, created *variables.Variable) (*variables.Variable, error) {
 	var added []*variables.Variable
 	for _, candidate := range answered {

@@ -2442,10 +2442,11 @@ Measured on `0.0.0-local` (issue #303).
   state of a resource. Planning with a view-only API key shows them.
 * A `Default` on an Optional+Computed attribute plans a change whenever the state holds something else. For a value that has no effect, use
   `UseStateForUnknown` and no default.
-* A variable set is written whole and the answer does not say which variable is new. `addVariable` compares the IDs before and after.
+* A variable set is written whole. Change one only through `writeVariableSet` (see "Variable sets: overlapping writes" below).
   `variables.MatchesScopeStrict` only checks that the first scope covers the second, so call it both ways to test for equality.
 * Octopus trims a variable's name but not its description, value or prompt label. It keeps scopes as sets, sorted and without duplicates, in
-  the case they were written in, and accepts IDs that do not exist. `MapFromVariableScopeKeepingShape` keeps what the author wrote.
+  the case they were written in, and accepts IDs that do not exist. Tenant tags are the exception: they must exist, and Octopus answers its own
+  spelling. `MapFromVariableScopeKeepingShape` keeps what the author wrote.
 * A variable cannot move to another owner. `owner_id` and `project_id` name the same thing, so `ModifyPlan` compares the owner rather than
   the attributes.
 * A role with `LibraryVariableSetView` and without `VariableView` can still read an unscoped variable of a library variable set.
@@ -2587,3 +2588,20 @@ Measured on `0.0.0-local` (issue #273).
 * Terraform cannot mask one entry of a map, nor one attribute in the computed list of an SDK data source. Mark the whole map as sensitive, and do
   not answer the secret from a data source (`flattenEndpointWithoutSecrets`).
 * Never log an entity with `%#v`. It hides values behind a nested pointer, but prints a secret in a plain string field, such as `Variable.Value`.
+
+## Variable sets: overlapping writes
+
+Measured on `0.0.0-local` (issue #29).
+
+* Octopus checks the version of a variable set when it reads the set, not when it saves it (`VariableSetEntityTypeConfiguration` turns the
+  concurrency token off). A write based on an older version is refused with a 400. Two writes handled at the same moment both succeed, get the
+  same version, and the last one removes the other. Octopus also writes the set itself when an environment, channel, runbook or target is deleted.
+* `writeVariableSet` repeats a refused write, and reads the set again after 0.5 seconds to see whether the change is still there. When another
+  client changed the set it looks again 2.5 seconds later: with eight clients that never pause, a change disappeared up to 0.9 seconds after its write.
+  `internal.Mutex` is not held while it waits, so 40 variables take about 6 seconds with the default parallelism.
+* Octopus keeps the ID a client gives a new variable. The provider chooses it, because "the variable that was not there before" can be that of another
+  client.
+* Judge a write by the answer to the `PUT`. `variables.Update` drops that answer and reads the set again, which can already hold another write.
+* A lost secret cannot be seen, because Octopus never returns it. It is written again, up to three times, when another client changed the set. Two
+  clients that change only secrets at the same moment are not detected, and nothing here protects a change made in the portal: that needs a fix in Octopus.
+* Tenant variables do not have this problem: six overlapping writes to one tenant were all kept.

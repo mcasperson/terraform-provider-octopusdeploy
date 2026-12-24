@@ -261,6 +261,53 @@ func TestAccVariableRefusesValuesThatNeverReachOctopus(t *testing.T) {
 	})
 }
 
+// Octopus finds a tenant tag in any case and answers its own spelling, which gave a change on every plan.
+func TestAccVariableTenantTagInAnotherCase(t *testing.T) {
+	space := NewTestSpace(t)
+	config := func(tags string) string {
+		return space.ProviderConfig() + fmt.Sprintf(`
+resource "octopusdeploy_tag_set" "region" {
+  name     = "Region"
+  space_id = %q
+}
+
+resource "octopusdeploy_tag" "region" {
+  count            = 2
+  name             = ["APAC", "EMEA"][count.index]
+  color            = "#333333"
+  tag_set_id       = octopusdeploy_tag_set.region.id
+  tag_set_space_id = %q
+}
+`, space.ID, space.ID) + variableTestOwner(space, "first") +
+			variableTestConfig(space, "test", "first", "Example", "value = \"x\"\ndepends_on = [octopusdeploy_tag.region]\nscope { tenant_tags = "+tags+" }")
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		// The framework also plans after each step, and expects no changes.
+		Steps: []resource.TestStep{
+			{
+				Config: config(`["region/emea", "REGION/apac"]`),
+				Check:  resource.TestCheckResourceAttr(variableTestResource, "scope.0.tenant_tags.0", "region/emea"),
+			},
+			{
+				Config: config(`["region/apac"]`),
+				Check: func(*terraform.State) error {
+					sets, err := allVariableSets(space)
+					if err != nil {
+						return err
+					}
+					if tags := sets[0].Variables[0].Scope.TenantTags; len(tags) != 1 || tags[0] != "Region/APAC" {
+						return fmt.Errorf("expected the variable to keep one tag, got %v", tags)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
 // A read that fails says nothing about the variable. It must be an error, and the variable must stay in
 // the state. A variable that is gone must not fail the destroy either.
 func TestAccVariableReadFailureIsReported(t *testing.T) {
