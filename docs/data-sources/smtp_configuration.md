@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_smtp_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Provides information about existing SMTP configurations. There is one SMTP configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without its password, which Octopus never returns..
+  Provides information about existing SMTP configurations. There is one SMTP configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without its password, which Octopus never returns.
 ---
 
 # octopusdeploy_smtp_configuration (Data Source)
 
-Provides information about existing SMTP configurations. There is one SMTP configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without its password, which Octopus never returns..
+Provides information about existing SMTP configurations. There is one SMTP configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without its password, which Octopus never returns.
 
 ## Example Usage
 

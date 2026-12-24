@@ -189,7 +189,7 @@ func (s SmtpConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 
 func (s SmtpConfigurationSchema) GetDatasourceSchema() datasourceSchema.Schema {
 	return datasourceSchema.Schema{
-		Description: util.GetDataSourceDescription(SmtpConfigurationResourceDescription + "s. There is one SMTP configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without its password, which Octopus never returns."),
+		Description: util.GetDataSourceDescription(SmtpConfigurationResourceDescription + "s. There is one SMTP configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without its password, which Octopus never returns"),
 		Attributes: map[string]datasourceSchema.Attribute{
 			"credentials": datasourceSchema.SingleNestedAttribute{
 				Description: "The credentials Octopus authenticates with when it sends mail, or null when it connects to the SMTP server anonymously. The password is never reported.",
