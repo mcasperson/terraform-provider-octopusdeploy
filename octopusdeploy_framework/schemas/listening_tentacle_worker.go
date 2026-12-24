@@ -20,7 +20,7 @@ func (m ListeningTentacleWorkerSchema) GetResourceSchema() resourceSchema.Schema
 			"is_disabled":       GetOptionalBooleanResourceAttribute("When disabled, worker will not be included in any deployments", false),
 			"machine_policy_id": GetRequiredStringResourceSchema("Select the machine policy"),
 			"uri": resourceSchema.StringAttribute{
-				Description: "The network address at which the Tentacle can be reached",
+				Description: "The network address at which the Tentacle can be reached, for example `https://tentacle.example.com:10933/`. Octopus answers it in its normalised form, such as with a slash after the port. A configured value that only differs in that way is kept as written.",
 				Required:    true,
 				Validators:  []validator.String{parsableURLValidator{}},
 			},

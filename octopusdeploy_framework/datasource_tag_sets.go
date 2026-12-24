@@ -80,7 +80,7 @@ func flattenTagSets(ctx context.Context, tagSets []*tagsets.TagSet) types.List {
 		tags := make([]attr.Value, len(tagSet.Tags))
 
 		for j, tag := range tagSet.Tags {
-			tags[j] = types.ObjectValueMust(schemas.GetTagAttrTypes(), map[string]attr.Value{
+			tags[j] = util.ObjectValue(schemas.GetTagAttrTypes(), map[string]attr.Value{
 				"id":                 types.StringValue(tag.ID),
 				"canonical_tag_name": types.StringValue(tag.CanonicalTagName),
 				"name":               types.StringValue(tag.Name),
@@ -96,7 +96,7 @@ func flattenTagSets(ctx context.Context, tagSets []*tagsets.TagSet) types.List {
 		}
 		scopes, _ := types.ListValueFrom(ctx, types.StringType, scopeStrings)
 
-		tfList[i] = types.ObjectValueMust(schemas.GetTagSetAttrTypes(), map[string]attr.Value{
+		tfList[i] = util.ObjectValue(schemas.GetTagSetAttrTypes(), map[string]attr.Value{
 			"id":          types.StringValue(tagSet.ID),
 			"name":        types.StringValue(tagSet.Name),
 			"description": types.StringValue(tagSet.Description),

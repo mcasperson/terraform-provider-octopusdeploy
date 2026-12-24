@@ -510,7 +510,7 @@ func flattenResourcePhasesDeprecated(phasesFromGo []*lifecycles.Phase, retention
 			attrs["release_retention_with_strategy"] = util.Ternary(goPhase.ReleaseRetentionPolicy != nil, flattenResourceRetention(goPhase.ReleaseRetentionPolicy), ListNullRetention)
 			attrs["tentacle_retention_with_strategy"] = util.Ternary(goPhase.TentacleRetentionPolicy != nil, flattenResourceRetention(goPhase.TentacleRetentionPolicy), ListNullRetention)
 		}
-		phasesList = append(phasesList, types.ObjectValueMust(phaseAttrTypes, attrs))
+		phasesList = append(phasesList, util.ObjectValue(phaseAttrTypes, attrs))
 	}
 	return types.ListValueMust(types.ObjectType{AttrTypes: phaseAttrTypes}, phasesList)
 
@@ -535,7 +535,7 @@ func flattenResourcePhases(goPhases []*lifecycles.Phase) types.List {
 			"release_retention_with_strategy":       util.Ternary(goPhase.ReleaseRetentionPolicy != nil, flattenResourceRetention(goPhase.ReleaseRetentionPolicy), ListNullRetention),
 			"tentacle_retention_with_strategy":      util.Ternary(goPhase.TentacleRetentionPolicy != nil, flattenResourceRetention(goPhase.TentacleRetentionPolicy), ListNullRetention),
 		}
-		phasesList = append(phasesList, types.ObjectValueMust(phaseAttrTypes, attrs))
+		phasesList = append(phasesList, util.ObjectValue(phaseAttrTypes, attrs))
 	}
 	return types.ListValueMust(types.ObjectType{AttrTypes: phaseAttrTypes}, phasesList)
 }
@@ -548,7 +548,7 @@ func flattenResourceRetention(retentionFromGo *core.RetentionPeriod) types.List 
 	return types.ListValueMust(
 		types.ObjectType{AttrTypes: retentionAttrTypes},
 		[]attr.Value{
-			types.ObjectValueMust(
+			util.ObjectValue(
 				retentionAttrTypes,
 				map[string]attr.Value{
 					"strategy":         types.StringValue(retentionFromGo.Strategy),
@@ -567,7 +567,7 @@ func flattenResourceRetentionWithoutStrategy(retentionFromGo *core.RetentionPeri
 	return types.ListValueMust(
 		types.ObjectType{AttrTypes: retentionAttrTypes},
 		[]attr.Value{
-			types.ObjectValueMust(
+			util.ObjectValue(
 				retentionAttrTypes,
 				map[string]attr.Value{
 					"quantity_to_keep":    types.Int64Value(int64(retentionFromGo.QuantityToKeep)),

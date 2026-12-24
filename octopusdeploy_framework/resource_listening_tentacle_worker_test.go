@@ -192,3 +192,39 @@ func testListeningTentacleWorkerCheckDestroy(s *terraform.State) error {
 
 	return nil
 }
+
+// Octopus answers the address the way .NET writes it. Found while testing issue #245.
+func TestAccListeningTentacleWorkerKeepsTheAddressAsWritten(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_listening_tentacle_worker." + localName
+	data := listeningTentacleWorkerTestData{name: localName, thumbprint: "96203ED84246201C26A2F4360D7CBC36AC1D232D"}
+
+	var steps []resource.TestStep
+	for _, address := range []string{
+		"https://listening.test",
+		"https://listening.test/",
+		"https://listening.test:10933",
+		"https://LISTENING.test:443",
+		"https://listening.test/a/../%7Eb",
+		"https://other.test",
+	} {
+		data.uri = address
+		steps = append(steps, resource.TestStep{
+			Config: testListeningTentacleWorkerCreate(data, localName),
+			Check:  resource.TestCheckResourceAttr(prefix, "uri", address),
+		})
+	}
+	steps = append(steps, resource.TestStep{
+		ResourceName:            prefix,
+		ImportState:             true,
+		ImportStateVerify:       true,
+		ImportStateVerifyIgnore: []string{"uri"},
+	})
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testListeningTentacleWorkerCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps:                    steps,
+	})
+}

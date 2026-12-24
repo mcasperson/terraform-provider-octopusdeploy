@@ -96,7 +96,7 @@ func flattenLibraryVariableSets(items []*variables.LibraryVariableSet) types.Lis
 			"template":     schemas.FlattenTemplates(libraryVariableSet.Templates),
 			"template_ids": schemas.FlattenTemplateIds(libraryVariableSet.Templates),
 		}
-		libraryVariableSetList = append(libraryVariableSetList, types.ObjectValueMust(schemas.GetLibraryVariableSetObjectType(), libraryVariableSetMap))
+		libraryVariableSetList = append(libraryVariableSetList, util.ObjectValue(schemas.GetLibraryVariableSetObjectType(), libraryVariableSetMap))
 	}
 
 	return types.ListValueMust(types.ObjectType{AttrTypes: schemas.GetLibraryVariableSetObjectType()}, libraryVariableSetList)

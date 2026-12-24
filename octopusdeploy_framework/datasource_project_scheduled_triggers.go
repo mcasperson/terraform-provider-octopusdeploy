@@ -105,7 +105,7 @@ func flattenProjectScheduledTriggerForDataSource(trigger *triggers.ProjectTrigge
 			sourceEnvironment = types.StringValue(action.SourceEnvironments[0])
 		}
 
-		deployLatestRelease = types.ObjectValueMust(schemas.DeployLatestReleaseActionObjectType(), map[string]attr.Value{
+		deployLatestRelease = util.ObjectValue(schemas.DeployLatestReleaseActionObjectType(), map[string]attr.Value{
 			"source_environment_id":      sourceEnvironment,
 			"destination_environment_id": types.StringValue(action.DestinationEnvironment),
 			"should_redeploy":            types.BoolValue(action.ShouldRedeploy),
@@ -121,13 +121,13 @@ func flattenProjectScheduledTriggerForDataSource(trigger *triggers.ProjectTrigge
 			gitReference = types.StringValue(action.VersionControlReference.GitRef)
 		}
 
-		deployNewRelease = types.ObjectValueMust(schemas.DeployNewReleaseActionObjectType(), map[string]attr.Value{
+		deployNewRelease = util.ObjectValue(schemas.DeployNewReleaseActionObjectType(), map[string]attr.Value{
 			"destination_environment_id": types.StringValue(action.Environment),
 			"git_reference":              gitReference,
 		})
 	case *actions.RunRunbookAction:
 		tenantIDs = action.Tenants
-		runRunbook = types.ObjectValueMust(schemas.RunRunbookActionObjectType(), map[string]attr.Value{
+		runRunbook = util.ObjectValue(schemas.RunRunbookActionObjectType(), map[string]attr.Value{
 			"runbook_id":             types.StringValue(action.Runbook),
 			"target_environment_ids": flattenTriggerStringList(action.Environments),
 		})
@@ -141,13 +141,13 @@ func flattenProjectScheduledTriggerForDataSource(trigger *triggers.ProjectTrigge
 	switch filter := trigger.Filter.(type) {
 	case *filters.OnceDailyScheduledTriggerFilter:
 		timezone = types.StringValue(filter.TimeZone)
-		onceDaily = types.ObjectValueMust(schemas.OnceDailyScheduleObjectType(), map[string]attr.Value{
+		onceDaily = util.ObjectValue(schemas.OnceDailyScheduleObjectType(), map[string]attr.Value{
 			"start_time":   types.StringValue(filter.Start.Format(filters.RFC3339NanoNoZone)),
 			"days_of_week": flattenTriggerWeekdays(filter.Days),
 		})
 	case *filters.ContinuousDailyScheduledTriggerFilter:
 		timezone = types.StringValue(filter.TimeZone)
-		continuousDaily = types.ObjectValueMust(schemas.ContinuousDailyScheduleObjectType(), map[string]attr.Value{
+		continuousDaily = util.ObjectValue(schemas.ContinuousDailyScheduleObjectType(), map[string]attr.Value{
 			"interval":        types.StringValue(triggerScheduleInterval(filter.Interval)),
 			"hour_interval":   flattenTriggerIntervalCount(filter.HourInterval),
 			"minute_interval": flattenTriggerIntervalCount(filter.MinuteInterval),
@@ -162,7 +162,7 @@ func flattenProjectScheduledTriggerForDataSource(trigger *triggers.ProjectTrigge
 			dayOfWeek = types.StringValue(filter.Day.String())
 		}
 
-		daysPerMonth = types.ObjectValueMust(schemas.DaysPerMonthScheduleObjectType(), map[string]attr.Value{
+		daysPerMonth = util.ObjectValue(schemas.DaysPerMonthScheduleObjectType(), map[string]attr.Value{
 			"start_time":            types.StringValue(filter.Start.Format(filters.RFC3339NanoNoZone)),
 			"monthly_schedule_type": types.StringValue(filter.MonthlySchedule.String()),
 			"date_of_month":         types.StringValue(filter.DateOfMonth),
@@ -171,12 +171,12 @@ func flattenProjectScheduledTriggerForDataSource(trigger *triggers.ProjectTrigge
 		})
 	case *filters.CronScheduledTriggerFilter:
 		timezone = types.StringValue(filter.TimeZone)
-		cronExpression = types.ObjectValueMust(schemas.CronExpressionScheduleObjectType(), map[string]attr.Value{
+		cronExpression = util.ObjectValue(schemas.CronExpressionScheduleObjectType(), map[string]attr.Value{
 			"cron_expression": types.StringValue(filter.CronExpression),
 		})
 	}
 
-	return types.ObjectValueMust(schemas.ProjectScheduledTriggerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(schemas.ProjectScheduledTriggerObjectType(), map[string]attr.Value{
 		"id":                           types.StringValue(trigger.GetID()),
 		"name":                         types.StringValue(trigger.Name),
 		"description":                  types.StringValue(trigger.Description),

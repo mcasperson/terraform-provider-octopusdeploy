@@ -82,7 +82,7 @@ resource "octopusdeploy_listening_tentacle_worker" "optionals" {
 - `machine_policy_id` (String) Select the machine policy
 - `name` (String) The name of this resource.
 - `thumbprint` (String) The X509 certificate thumbprint that securely identifies the Tentacle
-- `uri` (String) The network address at which the Tentacle can be reached
+- `uri` (String) The network address at which the Tentacle can be reached, for example `https://tentacle.example.com:10933/`. Octopus answers it in its normalised form, such as with a slash after the port. A configured value that only differs in that way is kept as written.
 - `worker_pool_ids` (Set of String) Select at least one worker pool for the worker
 
 ### Optional

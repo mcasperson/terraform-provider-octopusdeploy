@@ -167,7 +167,7 @@ func FlattenPollingTentacleWorker(worker *machines.Worker) (attr.Value, bool) {
 		uri = util.StringOrNull(endpoint.URI.String())
 	}
 
-	return types.ObjectValueMust(PollingTentacleWorkerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(PollingTentacleWorkerObjectType(), map[string]attr.Value{
 		"id":                types.StringValue(worker.GetID()),
 		"space_id":          types.StringValue(worker.SpaceID),
 		"name":              types.StringValue(worker.Name),

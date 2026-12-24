@@ -62,7 +62,7 @@ func MapFromVariableScope(variableScope variables.VariableScope) attr.Value {
 		variableScopeFieldNames.TenantTags:   util.Ternary(variableScope.TenantTags != nil, util.FlattenStringList(variableScope.TenantTags), types.ListNull(types.StringType)),
 	}
 
-	return types.ObjectValueMust(
+	return util.ObjectValue(
 		VariableScopeObjectType(),
 		flattenedScopes,
 	)
@@ -114,7 +114,7 @@ func MapFromVariableScopeKeepingShape(variableScope variables.VariableScope, cur
 		return types.ListNull(objectType)
 	}
 
-	return types.ListValueMust(objectType, []attr.Value{types.ObjectValueMust(VariableScopeObjectType(), attributes)})
+	return types.ListValueMust(objectType, []attr.Value{util.ObjectValue(VariableScopeObjectType(), attributes)})
 }
 
 // sameScopeMembers ignores the case of tenant tags, because Octopus looks them up that way and answers its own spelling.

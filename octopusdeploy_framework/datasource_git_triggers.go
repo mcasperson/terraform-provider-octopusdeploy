@@ -90,7 +90,7 @@ func flattenGitTriggerForDataSource(trigger *triggers.ProjectTrigger) types.Obje
 	sources := make([]attr.Value, 0)
 	if filter, ok := trigger.Filter.(*filters.GitTriggerFilter); ok {
 		for _, source := range filter.Sources {
-			sources = append(sources, types.ObjectValueMust(schemas.GitTriggerSourceObjectType(), map[string]attr.Value{
+			sources = append(sources, util.ObjectValue(schemas.GitTriggerSourceObjectType(), map[string]attr.Value{
 				"deployment_action_slug": types.StringValue(source.DeploymentActionSlug),
 				"git_dependency_name":    types.StringValue(source.GitDependencyName),
 				"include_file_paths":     flattenTriggerStringList(source.IncludeFilePaths),
@@ -99,7 +99,7 @@ func flattenGitTriggerForDataSource(trigger *triggers.ProjectTrigger) types.Obje
 		}
 	}
 
-	return types.ObjectValueMust(schemas.GitTriggerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(schemas.GitTriggerObjectType(), map[string]attr.Value{
 		"id":          types.StringValue(trigger.GetID()),
 		"name":        types.StringValue(trigger.Name),
 		"description": types.StringValue(trigger.Description),

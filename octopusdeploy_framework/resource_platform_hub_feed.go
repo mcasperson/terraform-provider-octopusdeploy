@@ -476,7 +476,7 @@ func flattenPlatformHubFeedForDataSource(feed *platformHubFeed) (attr.Value, dia
 }
 
 func platformHubFeedOidcAuthenticationValueFromModel(model *schemas.PlatformHubFeedOidcAuthenticationResourceModel) attr.Value {
-	return types.ObjectValueMust(schemas.PlatformHubFeedOidcAuthenticationObjectType(), map[string]attr.Value{
+	return util.ObjectValue(schemas.PlatformHubFeedOidcAuthenticationObjectType(), map[string]attr.Value{
 		"audience":         platformHubFeedKnownString(model.Audience),
 		"client_id":        platformHubFeedKnownString(model.ClientId),
 		"role_arn":         platformHubFeedKnownString(model.RoleArn),

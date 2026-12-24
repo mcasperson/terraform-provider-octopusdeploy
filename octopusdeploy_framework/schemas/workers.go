@@ -120,10 +120,18 @@ func FlattenWorker(worker *machines.Worker) attr.Value {
 	fingerprint := types.StringNull()
 	dotnetPlatform := types.StringNull()
 
+	// The client leaves the endpoint out when it does not know the communication style.
+	communicationStyle := types.StringNull()
+	if worker.Endpoint != nil {
+		communicationStyle = types.StringValue(worker.Endpoint.GetCommunicationStyle())
+	}
+
 	switch endpoint := worker.Endpoint.(type) {
 	case *machines.ListeningTentacleEndpoint:
 		proxyId = util.StringOrNull(endpoint.ProxyID)
-		uri = util.StringOrNull(endpoint.URI.String())
+		if endpoint.URI != nil {
+			uri = util.StringOrNull(endpoint.URI.String())
+		}
 		thumbprint = util.StringOrNull(endpoint.Thumbprint)
 	case *machines.PollingTentacleEndpoint:
 		if endpoint.URI != nil {
@@ -139,12 +147,12 @@ func FlattenWorker(worker *machines.Worker) attr.Value {
 		dotnetPlatform = util.StringOrNull(endpoint.DotNetCorePlatform)
 	}
 
-	return types.ObjectValueMust(WorkerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(WorkerObjectType(), map[string]attr.Value{
 		"id":                  types.StringValue(worker.GetID()),
 		"space_id":            types.StringValue(worker.SpaceID),
 		"name":                types.StringValue(worker.Name),
 		"is_disabled":         types.BoolValue(worker.IsDisabled),
-		"communication_style": types.StringValue(worker.Endpoint.GetCommunicationStyle()),
+		"communication_style": communicationStyle,
 		"health_status":       types.StringValue(worker.HealthStatus),
 		"machine_policy_id":   types.StringValue(worker.MachinePolicyID),
 		"worker_pool_ids":     types.ListValueMust(types.StringType, util.ToValueSlice(worker.WorkerPoolIDs)),

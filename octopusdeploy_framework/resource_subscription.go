@@ -351,7 +351,7 @@ func flattenTeamsChannels(api []subscriptions.TeamsChannelSubscriptionTarget, ex
 		if w.TeamName != nil {
 			teamNameValue = types.StringValue(*w.TeamName)
 		}
-		elements = append(elements, types.ObjectValueMust(teamsChannelAttrTypes, map[string]attr.Value{
+		elements = append(elements, util.ObjectValue(teamsChannelAttrTypes, map[string]attr.Value{
 			"id":          types.StringValue(w.Id),
 			"type":        types.StringValue(channelType),
 			"name":        types.StringValue(w.Name),

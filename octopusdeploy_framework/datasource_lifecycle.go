@@ -102,7 +102,7 @@ func flattenLifecyclesForDatasourceDeprecated(requestedLifecycles []*lifecycles.
 			"release_retention_policy":         flattenRetentionWithoutStrategyForDataSource(lifecycle.ReleaseRetentionPolicy),
 			"tentacle_retention_policy":        flattenRetentionWithoutStrategyForDataSource(lifecycle.TentacleRetentionPolicy),
 		}
-		lifecyclesList = append(lifecyclesList, types.ObjectValueMust(lifecycleAttrTypes, lifecycleMap))
+		lifecyclesList = append(lifecyclesList, util.ObjectValue(lifecycleAttrTypes, lifecycleMap))
 
 	}
 	return types.ListValueMust(types.ObjectType{AttrTypes: lifecycleAttrTypes}, lifecyclesList)
@@ -121,7 +121,7 @@ func flattenLifecyclesForDatasource(requestedLifecycles []*lifecycles.Lifecycle)
 			"release_retention_with_strategy":  flattenRetentionForDataSource(lifecycle.ReleaseRetentionPolicy),
 			"tentacle_retention_with_strategy": flattenRetentionForDataSource(lifecycle.TentacleRetentionPolicy),
 		}
-		lifecyclesList = append(lifecyclesList, types.ObjectValueMust(lifecycleAttrTypes, lifecycleMap))
+		lifecyclesList = append(lifecyclesList, util.ObjectValue(lifecycleAttrTypes, lifecycleMap))
 
 	}
 	return types.ListValueMust(types.ObjectType{AttrTypes: lifecycleAttrTypes}, lifecyclesList)
@@ -147,7 +147,7 @@ func flattenPhasesForDataSourceDeprecated(requestedPhases []*lifecycles.Phase) t
 			"release_retention_policy":              util.Ternary(goPhase.ReleaseRetentionPolicy != nil, flattenRetentionWithoutStrategyForDataSource(goPhase.ReleaseRetentionPolicy), ListNullRetentionWithoutStrategy),
 			"tentacle_retention_policy":             util.Ternary(goPhase.TentacleRetentionPolicy != nil, flattenRetentionWithoutStrategyForDataSource(goPhase.TentacleRetentionPolicy), ListNullRetentionWithoutStrategy),
 		}
-		phasesList = append(phasesList, types.ObjectValueMust(phaseAttrTypes, attrs))
+		phasesList = append(phasesList, util.ObjectValue(phaseAttrTypes, attrs))
 	}
 	return types.ListValueMust(types.ObjectType{AttrTypes: phaseAttrTypes}, phasesList)
 }
@@ -170,7 +170,7 @@ func flattenPhasesForDataSource(requestedPhases []*lifecycles.Phase) types.List 
 			"release_retention_with_strategy":       util.Ternary(goPhase.ReleaseRetentionPolicy != nil, flattenRetentionForDataSource(goPhase.ReleaseRetentionPolicy), ListNullRetention),
 			"tentacle_retention_with_strategy":      util.Ternary(goPhase.TentacleRetentionPolicy != nil, flattenRetentionForDataSource(goPhase.TentacleRetentionPolicy), ListNullRetention),
 		}
-		phasesList = append(phasesList, types.ObjectValueMust(phaseAttrTypes, attrs))
+		phasesList = append(phasesList, util.ObjectValue(phaseAttrTypes, attrs))
 	}
 	return types.ListValueMust(types.ObjectType{AttrTypes: phaseAttrTypes}, phasesList)
 }
@@ -183,7 +183,7 @@ func flattenRetentionForDataSource(requestedRetention *core.RetentionPeriod) typ
 	return types.ListValueMust(
 		types.ObjectType{AttrTypes: retentionAttrTypes},
 		[]attr.Value{
-			types.ObjectValueMust(
+			util.ObjectValue(
 				retentionAttrTypes,
 				map[string]attr.Value{
 					"strategy":         types.StringValue(requestedRetention.Strategy),
@@ -203,7 +203,7 @@ func flattenRetentionWithoutStrategyForDataSource(requestedRetention *core.Reten
 	return types.ListValueMust(
 		types.ObjectType{AttrTypes: retentionAttrTypes},
 		[]attr.Value{
-			types.ObjectValueMust(
+			util.ObjectValue(
 				retentionAttrTypes,
 				map[string]attr.Value{
 					"quantity_to_keep":    types.Int64Value(int64(requestedRetention.QuantityToKeep)),

@@ -566,7 +566,7 @@ func mapGitDependenciesToState(dependencies []*gitdependencies.GitDependency) ty
 
 	stateDependencies := make(map[string]attr.Value, len(dependencies))
 	for _, dependency := range dependencies {
-		stateDependency := types.ObjectValueMust(
+		stateDependency := util.ObjectValue(
 			schemas.ProcessStepGitDependencyAttributeTypes(),
 			map[string]attr.Value{
 				"repository_uri":       types.StringValue(dependency.RepositoryUri),
@@ -630,7 +630,7 @@ func mapPackageReferencesToState(references []*packages.PackageReference) (*sche
 			continue
 		}
 
-		statePackage := types.ObjectValueMust(
+		statePackage := util.ObjectValue(
 			schemas.ProcessStepPackageReferenceAttributeTypes(),
 			map[string]attr.Value{
 				"id":                   types.StringValue(packageReference.ID),

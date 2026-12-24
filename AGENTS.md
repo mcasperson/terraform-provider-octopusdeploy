@@ -2605,3 +2605,21 @@ Measured on `0.0.0-local` (issue #29).
 * A lost secret cannot be seen, because Octopus never returns it. It is written again, up to three times, when another client changed the set. Two
   clients that change only secrets at the same moment are not detected, and nothing here protects a change made in the portal: that needs a fix in Octopus.
 * Tenant variables do not have this problem: six overlapping writes to one tenant were all kept.
+
+## Building objects: `util.ObjectValue`, never `types.ObjectValueMust`
+
+Measured on `0.0.0-local` (issue #245).
+
+* `types.ObjectValueMust` crashes the provider when the values and the declared attributes differ. After a create, the entity is then in Octopus and
+  not in the state. `util.ObjectValue` uses null for an attribute that is missing or has the wrong type, and logs a `[WARN]` that names it. For a
+  value the configuration sets, Terraform then reports an inconsistent result and keeps the entity in the state.
+* A computed attribute has no such check, so there the log is the only sign. That is why the tests require the log to stay empty.
+  `TestEveryObjectIsBuiltWithoutPanicking` refuses `ObjectValueMust`, and a new mapper that is not in `objectMappers` (`object_value_mappers_test.go`).
+  `objectMappers` calls each mapper with an empty and with a filled answer. A mapper that switches on a type also needs its kinds listed.
+* Do not answer an unknown object for a mistake, as `types.ObjectValue` does. A create reports it, but in a refresh OpenTofu only prints
+  `Failed to marshal plan to json: value is not known`.
+* `types.ListValueMust`, `SetValueMust` and `MapValueMust` still panic for an element of another type or a nil element. The same tests cover the
+  ones inside a mapper.
+* `GET /api/deploymentfreezes` refuses a request without `skip` or `take`, and the client leaves out a `take` of 0.
+* The acceptance tests of the rate limiting policies and of Platform Hub version control change the server for good. Skip them in a full run, or read
+  the old values back from `GET /api/events?documentTypes=RateLimitingPolicies`.

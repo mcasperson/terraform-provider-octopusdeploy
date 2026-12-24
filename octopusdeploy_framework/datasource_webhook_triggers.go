@@ -97,13 +97,13 @@ func flattenWebhookTriggerForDataSource(trigger *triggers.ProjectTrigger) types.
 	tenantIDs := []string{}
 	if action, ok := trigger.Action.(*actions.RunRunbookAction); ok {
 		tenantIDs = action.Tenants
-		runRunbookAction = types.ObjectValueMust(schemas.RunRunbookActionObjectType(), map[string]attr.Value{
+		runRunbookAction = util.ObjectValue(schemas.RunRunbookActionObjectType(), map[string]attr.Value{
 			"runbook_id":             types.StringValue(action.Runbook),
 			"target_environment_ids": flattenTriggerStringList(action.Environments),
 		})
 	}
 
-	return types.ObjectValueMust(schemas.WebhookTriggerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(schemas.WebhookTriggerObjectType(), map[string]attr.Value{
 		"id":                 types.StringValue(trigger.GetID()),
 		"name":               types.StringValue(trigger.Name),
 		"description":        types.StringValue(trigger.Description),

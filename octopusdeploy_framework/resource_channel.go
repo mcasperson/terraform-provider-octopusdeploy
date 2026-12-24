@@ -398,7 +398,7 @@ func flattenChannelGitResourceRules(rules []channels.ChannelGitResourceRule, cur
 
 	flattenedRules := make([]attr.Value, 0, len(rules))
 	for _, rule := range rules {
-		flattenedRules = append(flattenedRules, types.ObjectValueMust(getChannelGitResourceRuleAttrTypes(), map[string]attr.Value{
+		flattenedRules = append(flattenedRules, util.ObjectValue(getChannelGitResourceRuleAttrTypes(), map[string]attr.Value{
 			"id":                     util.StringOrNull(rule.Id),
 			"rules":                  flattenChannelStringList(rule.Rules, types.ListNull(types.StringType)),
 			"git_dependency_actions": flattenDeploymentActionGitDependencies(rule.GitDependencyActions),
@@ -415,7 +415,7 @@ func flattenDeploymentActionGitDependencies(actions []gitdependencies.Deployment
 
 	flattenedActions := make([]attr.Value, 0, len(actions))
 	for _, action := range actions {
-		flattenedActions = append(flattenedActions, types.ObjectValueMust(getDeploymentActionGitDependencyAttrTypes(), map[string]attr.Value{
+		flattenedActions = append(flattenedActions, util.ObjectValue(getDeploymentActionGitDependencyAttrTypes(), map[string]attr.Value{
 			"deployment_action_slug": types.StringValue(action.DeploymentActionSlug),
 			"git_dependency_name":    types.StringValue(action.GitDependencyName),
 		}))
@@ -425,7 +425,7 @@ func flattenDeploymentActionGitDependencies(actions []gitdependencies.Deployment
 }
 
 func flattenChannelRule(rule *channels.ChannelRule) types.Object {
-	return types.ObjectValueMust(getChannelRuleAttrTypes(), map[string]attr.Value{
+	return util.ObjectValue(getChannelRuleAttrTypes(), map[string]attr.Value{
 		"action_package": flattenChannelRuleDeploymentActionPackages(rule.ActionPackages),
 		"id":             types.StringValue(rule.ID),
 		"tag":            util.StringOrNull(rule.Tag),
@@ -449,7 +449,7 @@ func flattenChannelRuleDeploymentActionPackages(actionPackages []packages.Deploy
 }
 
 func flattenChannelRuleDeploymentActionPackage(actionPackage *packages.DeploymentActionPackage) types.Object {
-	return types.ObjectValueMust(getChannelRuleDeploymentActionPackageAttrTypes(), map[string]attr.Value{
+	return util.ObjectValue(getChannelRuleDeploymentActionPackageAttrTypes(), map[string]attr.Value{
 		"deployment_action": types.StringValue(actionPackage.DeploymentAction),
 		"package_reference": util.StringOrNull(actionPackage.PackageReference),
 	})
@@ -523,7 +523,7 @@ func flattenChannelCustomFieldDefinitions(defs []channels.ChannelCustomFieldDefi
 
 	elems := make([]attr.Value, 0, len(defs))
 	for _, def := range defs {
-		elems = append(elems, types.ObjectValueMust(getChannelCustomFieldDefinitionAttrTypes(), map[string]attr.Value{
+		elems = append(elems, util.ObjectValue(getChannelCustomFieldDefinitionAttrTypes(), map[string]attr.Value{
 			"field_name":  types.StringValue(def.FieldName),
 			"description": types.StringValue(def.Description),
 		}))

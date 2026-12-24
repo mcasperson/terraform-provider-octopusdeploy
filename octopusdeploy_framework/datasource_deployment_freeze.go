@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"math"
 	"time"
 )
 
@@ -65,6 +66,11 @@ func (d *deploymentFreezeDataSource) Read(ctx context.Context, req datasource.Re
 		Status:          data.Status.ValueString(),
 		Skip:            int(data.Skip.ValueInt64()),
 		Take:            int(data.Take.ValueInt64()),
+	}
+
+	// Octopus refuses a request that does not say how many to return.
+	if query.Take == 0 {
+		query.Take = math.MaxInt32
 	}
 
 	util.DatasourceReading(ctx, "deployment freezes", query)
@@ -133,8 +139,8 @@ func mapFreezeToAttribute(ctx context.Context, freeze deploymentfreezes.Deployme
 	attrs := map[string]attr.Value{
 		"id":                               types.StringValue(freeze.ID),
 		"name":                             types.StringValue(freeze.Name),
-		"start":                            types.StringValue(freeze.Start.Format(time.RFC3339)),
-		"end":                              types.StringValue(freeze.End.Format(time.RFC3339)),
+		"start":                            formatFreezeTime(freeze.Start),
+		"end":                              formatFreezeTime(freeze.End),
 		"project_environment_scope":        scopeType,
 		"tenant_project_environment_scope": tenantScopesList,
 	}
@@ -144,11 +150,6 @@ func mapFreezeToAttribute(ctx context.Context, freeze deploymentfreezes.Deployme
 		if daysDiags.HasError() {
 			diags.Append(daysDiags...)
 			return nil, diags
-		}
-
-		endOnDate := types.StringNull()
-		if freeze.RecurringSchedule.EndOnDate != nil {
-			endOnDate = types.StringValue(freeze.RecurringSchedule.EndOnDate.Format(time.RFC3339))
 		}
 
 		endAfterOccurrences := types.Int64Value(int64(freeze.RecurringSchedule.EndAfterOccurrences))
@@ -168,7 +169,7 @@ func mapFreezeToAttribute(ctx context.Context, freeze deploymentfreezes.Deployme
 			"type":                  types.StringValue(string(freeze.RecurringSchedule.Type)),
 			"unit":                  types.Int64Value(int64(freeze.RecurringSchedule.Unit)),
 			"end_type":              types.StringValue(string(freeze.RecurringSchedule.EndType)),
-			"end_on_date":           endOnDate,
+			"end_on_date":           formatFreezeTime(freeze.RecurringSchedule.EndOnDate),
 			"end_after_occurrences": endAfterOccurrences,
 			"monthly_schedule_type": monthlyScheduleType,
 			"date_of_month":         dateOfMonth,
@@ -188,7 +189,14 @@ func mapFreezeToAttribute(ctx context.Context, freeze deploymentfreezes.Deployme
 		attrs["recurring_schedule"] = types.ObjectNull(freezeRecurringScheduleObjectType())
 	}
 
-	return types.ObjectValueMust(freezeObjectType(), attrs), diags
+	return util.ObjectValue(freezeObjectType(), attrs), diags
+}
+
+func formatFreezeTime(value *time.Time) types.String {
+	if value == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(value.Format(time.RFC3339))
 }
 
 func freezeRecurringScheduleObjectType() map[string]attr.Type {

@@ -170,10 +170,17 @@ func updateDataFromListeningTentacleWorker(ctx context.Context, data *schemas.Li
 	data.MachinePolicyID = types.StringValue(worker.MachinePolicyID)
 	data.WorkerPoolIDs, _ = types.SetValueFrom(ctx, types.StringType, worker.WorkerPoolIDs)
 
-	data.Uri = types.StringValue(endpoint.URI.String())
+	// Octopus keeps the address as a .NET Uri, the same way as an OIDC issuer, and adds a slash to a bare host.
+	answeredURI := ""
+	if endpoint.URI != nil {
+		answeredURI = endpoint.URI.String()
+	}
+	if !isSameOIDCIssuer(data.Uri.ValueString(), answeredURI) {
+		data.Uri = types.StringValue(answeredURI)
+	}
 	data.Thumbprint = types.StringValue(endpoint.Thumbprint)
-	if endpoint.ProxyID != "" {
-		data.ProxyID = types.StringValue(endpoint.ProxyID)
+	if endpoint.ProxyID != data.ProxyID.ValueString() {
+		data.ProxyID = util.StringOrNull(endpoint.ProxyID)
 	}
 	return nil
 }

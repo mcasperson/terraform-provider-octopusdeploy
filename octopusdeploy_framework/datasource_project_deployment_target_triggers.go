@@ -99,7 +99,7 @@ func flattenProjectDeploymentTargetTriggerForDataSource(trigger *triggers.Projec
 		roles = filter.Roles
 	}
 
-	return types.ObjectValueMust(schemas.ProjectDeploymentTargetTriggerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(schemas.ProjectDeploymentTargetTriggerObjectType(), map[string]attr.Value{
 		"id":               types.StringValue(trigger.GetID()),
 		"name":             types.StringValue(trigger.Name),
 		"description":      types.StringValue(trigger.Description),

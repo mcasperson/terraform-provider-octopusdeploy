@@ -54,17 +54,21 @@ func (d *serverNodesDataSource) Read(ctx context.Context, req datasource.ReadReq
 	objectType := types.ObjectType{AttrTypes: schemas.ServerNodeObjectType()}
 	elements := make([]attr.Value, 0, len(nodes))
 	for i := range nodes {
-		node := flattenServerNode(&nodes[i])
-		elements = append(elements, types.ObjectValueMust(objectType.AttrTypes, map[string]attr.Value{
-			"id":                     node.ID,
-			"name":                   node.Name,
-			"max_concurrent_tasks":   node.MaxConcurrentTasks,
-			"is_in_maintenance_mode": node.IsInMaintenanceMode,
-		}))
+		elements = append(elements, flattenServerNodeForDataSource(&nodes[i]))
 	}
 	list, diags := types.ListValue(objectType, elements)
 	resp.Diagnostics.Append(diags...)
 	data.ServerNodes = list
 	data.ID = types.StringValue("Server Nodes " + time.Now().UTC().String())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+func flattenServerNodeForDataSource(answered *serverNode) types.Object {
+	node := flattenServerNode(answered)
+	return util.ObjectValue(schemas.ServerNodeObjectType(), map[string]attr.Value{
+		"id":                     node.ID,
+		"name":                   node.Name,
+		"max_concurrent_tasks":   node.MaxConcurrentTasks,
+		"is_in_maintenance_mode": node.IsInMaintenanceMode,
+	})
 }

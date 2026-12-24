@@ -252,7 +252,7 @@ func mapProjectVersioningStrategyToState(versioningStrategy *projects.Versioning
 	if versioningStrategy.DonorPackage == nil || state.DonorPackage.IsNull() {
 		state.DonorPackage = types.ObjectNull(schemas.ProjectVersioningStrategyDonorPackageAttributeTypes())
 	} else {
-		state.DonorPackage = types.ObjectValueMust(
+		state.DonorPackage = util.ObjectValue(
 			schemas.ProjectVersioningStrategyDonorPackageAttributeTypes(),
 			map[string]attr.Value{
 				"deployment_action": types.StringValue(versioningStrategy.DonorPackage.DeploymentAction),

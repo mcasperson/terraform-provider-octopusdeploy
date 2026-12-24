@@ -94,13 +94,13 @@ func flattenBuiltInTriggerForDataSource(project *projects.Project) types.Object 
 		packageStepID = types.StringValue(strategy.ReleaseCreationPackageStepID)
 	}
 
-	return types.ObjectValueMust(schemas.BuiltInTriggerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(schemas.BuiltInTriggerObjectType(), map[string]attr.Value{
 		"id":                               types.StringValue(project.GetID()),
 		"space_id":                         types.StringValue(project.SpaceID),
 		"project_id":                       types.StringValue(project.GetID()),
 		"channel_id":                       types.StringValue(strategy.ChannelID),
 		"release_creation_package_step_id": packageStepID,
-		"release_creation_package": types.ObjectValueMust(schemas.ReleaseCreationPackageObjectType(), map[string]attr.Value{
+		"release_creation_package": util.ObjectValue(schemas.ReleaseCreationPackageObjectType(), map[string]attr.Value{
 			"deployment_action": types.StringValue(strategy.ReleaseCreationPackage.DeploymentAction),
 			"package_reference": types.StringValue(strategy.ReleaseCreationPackage.PackageReference),
 		}),

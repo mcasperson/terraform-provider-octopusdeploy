@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"fmt"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -110,7 +111,7 @@ func FlattenScriptModule(scriptModule *variables.ScriptModule) attr.Value {
 		"variable_set_id": types.StringValue(scriptModule.VariableSetID),
 	}
 
-	return types.ObjectValueMust(ScriptModuleObjectType(), attrs)
+	return util.ObjectValue(ScriptModuleObjectType(), attrs)
 }
 
 func ScriptObjectType() types.ObjectType {
@@ -199,7 +200,7 @@ func MapFromScriptModuleToState(data *ScriptModuleResourceModel) (*variables.Scr
 
 func flattenScript(scriptModule *variables.ScriptModule) []attr.Value {
 	return []attr.Value{
-		types.ObjectValueMust(map[string]attr.Type{
+		util.ObjectValue(map[string]attr.Type{
 			"body":   types.StringType,
 			"syntax": types.StringType,
 		}, map[string]attr.Value{

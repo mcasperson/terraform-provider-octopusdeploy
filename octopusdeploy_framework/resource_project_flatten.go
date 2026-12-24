@@ -167,7 +167,7 @@ func flattenConnectivityPolicy(policy *core.ConnectivityPolicy) types.List {
 		return types.ListNull(types.ObjectType{AttrTypes: getConnectivityPolicyAttrTypes()})
 	}
 
-	obj := types.ObjectValueMust(getConnectivityPolicyAttrTypes(), map[string]attr.Value{
+	obj := util.ObjectValue(getConnectivityPolicyAttrTypes(), map[string]attr.Value{
 		"allow_deployments_to_no_targets": types.BoolValue(policy.AllowDeploymentsToNoTargets),
 		"exclude_unhealthy_targets":       types.BoolValue(policy.ExcludeUnhealthyTargets),
 		"skip_machine_behavior":           types.StringValue(string(policy.SkipMachineBehavior)),
@@ -181,7 +181,7 @@ func flattenVersioningStrategy(strategy *projects.VersioningStrategy) types.List
 	if strategy == nil {
 		return types.ListNull(types.ObjectType{AttrTypes: getVersioningStrategyAttrTypes()})
 	}
-	obj := types.ObjectValueMust(getVersioningStrategyAttrTypes(), map[string]attr.Value{
+	obj := util.ObjectValue(getVersioningStrategyAttrTypes(), map[string]attr.Value{
 		"donor_package":         flattenDeploymentActionPackage(strategy.DonorPackage),
 		"donor_package_step_id": types.StringPointerValue(strategy.DonorPackageStepID),
 		"template":              types.StringValue(strategy.Template),
@@ -256,7 +256,7 @@ func flattenJiraServiceManagementExtensionSettings(settings *projects.JiraServic
 		return types.ListValueMust(types.ObjectType{AttrTypes: getJSMExtensionSettingsAttrTypes()}, []attr.Value{})
 	}
 
-	obj := types.ObjectValueMust(getJSMExtensionSettingsAttrTypes(), map[string]attr.Value{
+	obj := util.ObjectValue(getJSMExtensionSettingsAttrTypes(), map[string]attr.Value{
 		"connection_id":             types.StringValue(settings.ConnectionID()),
 		"is_enabled":                types.BoolValue(settings.IsChangeControlled()),
 		"service_desk_project_name": types.StringValue(settings.ServiceDeskProjectName),
@@ -270,7 +270,7 @@ func flattenServiceNowExtensionSettings(settings *projects.ServiceNowExtensionSe
 		return types.ListValueMust(types.ObjectType{AttrTypes: getServiceNowExtensionSettingsAttrTypes()}, []attr.Value{})
 	}
 
-	obj := types.ObjectValueMust(getServiceNowExtensionSettingsAttrTypes(), map[string]attr.Value{
+	obj := util.ObjectValue(getServiceNowExtensionSettingsAttrTypes(), map[string]attr.Value{
 		"connection_id":                       types.StringValue(settings.ConnectionID()),
 		"is_enabled":                          types.BoolValue(settings.IsChangeControlled()),
 		"is_state_automatically_transitioned": types.BoolValue(settings.IsStateAutomaticallyTransitioned),
@@ -293,7 +293,7 @@ func flattenTemplates(templates []actiontemplates.ActionTemplateParameter) types
 			defaultValue = util.StringOrNull(template.DefaultValue.Value)
 		}
 
-		obj := types.ObjectValueMust(getTemplateAttrTypes(), map[string]attr.Value{
+		obj := util.ObjectValue(getTemplateAttrTypes(), map[string]attr.Value{
 			"id":            types.StringValue(template.Resource.ID),
 			"name":          types.StringValue(template.Name),
 			"label":         util.StringOrNull(template.Label),
@@ -373,7 +373,7 @@ func flattenAutoDeployReleaseOverrides(overrides []projects.AutoDeployReleaseOve
 
 	overrideList := make([]attr.Value, 0, len(overrides))
 	for _, override := range overrides {
-		obj := types.ObjectValueMust(getAutoDeployReleaseOverrideAttrTypes(), map[string]attr.Value{
+		obj := util.ObjectValue(getAutoDeployReleaseOverrideAttrTypes(), map[string]attr.Value{
 			"environment_id": types.StringValue(override.EnvironmentID),
 			"release_id":     types.StringValue(override.ReleaseID),
 			"tenant_id":      types.StringValue(override.TenantID),
@@ -397,7 +397,7 @@ func flattenReleaseCreationStrategy(strategy *projects.ReleaseCreationStrategy) 
 		return types.ListValueMust(types.ObjectType{AttrTypes: getReleaseCreationStrategyAttrTypes()}, []attr.Value{})
 	}
 
-	obj := types.ObjectValueMust(getReleaseCreationStrategyAttrTypes(), map[string]attr.Value{
+	obj := util.ObjectValue(getReleaseCreationStrategyAttrTypes(), map[string]attr.Value{
 		"channel_id":                       types.StringValue(strategy.ChannelID),
 		"release_creation_package_step_id": types.StringValue(strategy.ReleaseCreationPackageStepID),
 		"release_creation_package":         flattenDeploymentActionPackage(strategy.ReleaseCreationPackage),
@@ -411,7 +411,7 @@ func flattenDeploymentActionPackage(pkg *packages.DeploymentActionPackage) types
 		return types.ListNull(types.ObjectType{AttrTypes: getDonorPackageAttrTypes()})
 	}
 
-	obj := types.ObjectValueMust(
+	obj := util.ObjectValue(
 		getDonorPackageAttrTypes(),
 		map[string]attr.Value{
 			"deployment_action": types.StringValue(pkg.DeploymentAction),

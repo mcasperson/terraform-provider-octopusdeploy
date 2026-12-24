@@ -233,7 +233,7 @@ func flattenRolloutGroupFeatureFlags(usages []rolloutGroupFeatureUsage) types.Li
 	flags := make([]attr.Value, 0, len(usages))
 
 	for _, usage := range usages {
-		flags = append(flags, types.ObjectValueMust(schemas.RolloutGroupFeatureFlagObjectType(), map[string]attr.Value{
+		flags = append(flags, util.ObjectValue(schemas.RolloutGroupFeatureFlagObjectType(), map[string]attr.Value{
 			"id":   types.StringValue(usage.ID),
 			"name": types.StringValue(usage.Name),
 		}))

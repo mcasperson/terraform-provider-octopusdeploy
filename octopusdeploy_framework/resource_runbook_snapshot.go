@@ -284,7 +284,7 @@ func flattenRunbookSnapshotSelectedPackages(chosen []runbookSnapshotSelectedPack
 	packages := make([]attr.Value, 0, len(chosen))
 
 	for _, chosenPackage := range chosen {
-		packages = append(packages, types.ObjectValueMust(schemas.RunbookSnapshotSelectedPackageObjectType(), map[string]attr.Value{
+		packages = append(packages, util.ObjectValue(schemas.RunbookSnapshotSelectedPackageObjectType(), map[string]attr.Value{
 			"action_name":            runbookSnapshotString(chosenPackage.ActionName),
 			"package_reference_name": runbookSnapshotString(chosenPackage.PackageReferenceName),
 			"step_name":              runbookSnapshotString(chosenPackage.StepName),

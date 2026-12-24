@@ -94,21 +94,21 @@ func flattenExternalFeedCreateReleaseTriggerForDataSource(trigger *triggers.Proj
 	if filter, ok := trigger.Filter.(*filters.FeedTriggerFilter); ok {
 		for _, watched := range filter.Packages {
 			if watched.PackageReference == "" {
-				primaryPackages = append(primaryPackages, types.ObjectValueMust(schemas.ExternalFeedPrimaryPackageObjectType(), map[string]attr.Value{
+				primaryPackages = append(primaryPackages, util.ObjectValue(schemas.ExternalFeedPrimaryPackageObjectType(), map[string]attr.Value{
 					"deployment_action_slug": types.StringValue(watched.DeploymentActionSlug),
 				}))
 
 				continue
 			}
 
-			packages = append(packages, types.ObjectValueMust(schemas.ExternalFeedPackageObjectType(), map[string]attr.Value{
+			packages = append(packages, util.ObjectValue(schemas.ExternalFeedPackageObjectType(), map[string]attr.Value{
 				"deployment_action_slug": types.StringValue(watched.DeploymentActionSlug),
 				"package_reference":      types.StringValue(watched.PackageReference),
 			}))
 		}
 	}
 
-	return types.ObjectValueMust(schemas.ExternalFeedCreateReleaseTriggerObjectType(), map[string]attr.Value{
+	return util.ObjectValue(schemas.ExternalFeedCreateReleaseTriggerObjectType(), map[string]attr.Value{
 		"id":              types.StringValue(trigger.GetID()),
 		"name":            types.StringValue(trigger.Name),
 		"description":     types.StringValue(trigger.Description),

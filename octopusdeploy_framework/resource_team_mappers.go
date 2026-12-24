@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -156,7 +157,7 @@ func mapExternalSecurityGroupsResourceToState(ctx context.Context, groups []core
 
 	groupList := make([]attr.Value, len(groups))
 	for i, group := range groups {
-		objectValue := types.ObjectValueMust(
+		objectValue := util.ObjectValue(
 			externalSecurityGroupObjectType.AttrTypes,
 			map[string]attr.Value{
 				"id":                  types.StringValue(group.ID),
@@ -222,7 +223,7 @@ func mapUserRoleSetResourceToState(ctx context.Context, userRoles []*userroles.S
 
 	roleList := make([]attr.Value, len(userRoles))
 	for i, role := range userRoles {
-		objectValue := types.ObjectValueMust(
+		objectValue := util.ObjectValue(
 			userRoleObjectType.AttrTypes,
 			map[string]attr.Value{
 				"id":                types.StringValue(role.ID),

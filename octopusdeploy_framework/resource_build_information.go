@@ -311,7 +311,7 @@ func flattenBuildInformationCommits(recorded []buildInformationCommit, configure
 	commits := make([]attr.Value, 0, len(recorded))
 
 	for _, commit := range recorded {
-		commits = append(commits, types.ObjectValueMust(schemas.BuildInformationCommitObjectType(), map[string]attr.Value{
+		commits = append(commits, util.ObjectValue(schemas.BuildInformationCommitObjectType(), map[string]attr.Value{
 			"id":       types.StringValue(commit.ID),
 			"comment":  buildInformationString(commit.Comment),
 			"link_url": buildInformationString(commit.LinkURL),
@@ -327,7 +327,7 @@ func flattenBuildInformationWorkItems(recorded []buildInformationWorkItem) types
 	workItems := make([]attr.Value, 0, len(recorded))
 
 	for _, workItem := range recorded {
-		workItems = append(workItems, types.ObjectValueMust(schemas.BuildInformationWorkItemObjectType(), map[string]attr.Value{
+		workItems = append(workItems, util.ObjectValue(schemas.BuildInformationWorkItemObjectType(), map[string]attr.Value{
 			"id":          types.StringValue(workItem.ID),
 			"link_url":    buildInformationString(workItem.LinkURL),
 			"source":      buildInformationString(workItem.Source),
