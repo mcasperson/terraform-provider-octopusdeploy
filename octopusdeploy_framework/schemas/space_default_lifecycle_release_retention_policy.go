@@ -14,7 +14,7 @@ type SpaceDefaultLifecycleReleaseRetentionPolicySchema struct{}
 
 func (s SpaceDefaultLifecycleReleaseRetentionPolicySchema) GetDatasourceSchema() ds.Schema {
 	return ds.Schema{
-		Description: "Manages a space's default retention policy for how releases are retained.",
+		Description: "Provides information about a space's default retention policy for how releases are retained.",
 		Attributes: map[string]ds.Attribute{
 			// request
 			"space_id": ds.StringAttribute{

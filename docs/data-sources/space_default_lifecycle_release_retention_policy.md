@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_space_default_lifecycle_release_retention_policy Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages a space's default retention policy for how releases are retained.
+  Provides information about a space's default retention policy for how releases are retained.
 ---
 
 # octopusdeploy_space_default_lifecycle_release_retention_policy (Data Source)
 
-Manages a space's default retention policy for how releases are retained.
+Provides information about a space's default retention policy for how releases are retained.
 
 ## Example Usage
 
