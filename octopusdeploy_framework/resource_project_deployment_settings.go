@@ -45,6 +45,11 @@ func (r *projectResource) ModifyPlan(ctx context.Context, req resource.ModifyPla
 		return
 	}
 
+	r.planProjectTemplate(ctx, config, &plan, state, resp)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	if !deploymentSettingsLocationChanged(plan, state) {
 		return
 	}
@@ -110,14 +115,22 @@ func gitPersistenceAttributes(model projectResourceModel) map[string]attr.Value 
 // projectUpdateRequest sends the two templates even when they are empty. Octopus
 // keeps the stored template when a request leaves it out, and the client library
 // leaves out an empty one, so without this a template could never be cleared.
+// The lifecycle is null instead of empty when the project template decides it.
 type projectUpdateRequest struct {
 	*projects.Project
 	DeploymentChangesTemplate *string `json:"DeploymentChangesTemplate,omitempty"`
 	ReleaseNotesTemplate      *string `json:"ReleaseNotesTemplate,omitempty"`
+	LifecycleID               *string `json:"LifecycleId"`
+
+	// Octopus keeps the project template when a request leaves it out.
+	ProjectTemplateDetails *projectTemplateDetails `json:"ProjectTemplateDetails,omitempty"`
 }
 
 func newProjectUpdateRequest(project *projects.Project, plan projectResourceModel, isGit bool) projectUpdateRequest {
 	request := projectUpdateRequest{Project: project}
+	if project.LifecycleID != "" {
+		request.LifecycleID = &project.LifecycleID
+	}
 	if isGit {
 		// Octopus refuses any template here for a version controlled project.
 		return request
@@ -134,9 +147,23 @@ func knownStringPointer(value types.String) *string {
 	return value.ValueStringPointer()
 }
 
-func (r *projectResource) updateProject(project *projects.Project, plan projectResourceModel, isGit bool) (*projectDocument, error) {
+// createProject leaves out the persistence settings, which Octopus only accepts for a project that exists.
+func (r *projectResource) createProject(project *projects.Project, plan projectResourceModel) (*projectDocument, error) {
+	project.PersistenceSettings = nil
+	request := newProjectUpdateRequest(project, plan, false)
+	request.ProjectTemplateDetails = expandProjectTemplateDetails(plan.ProjectTemplate)
+	return newclient.Add[projectDocument](r.Client, projectUpdateTemplate, project.SpaceID, request)
+}
+
+// updateProject names the project template only when the plan changes it, because Octopus looks the version up again and
+// refuses the update when it is no longer there.
+func (r *projectResource) updateProject(project *projects.Project, plan projectResourceModel, held *projectTemplateDetails, isGit bool) (*projectDocument, error) {
 	project.Links = nil
-	return newclient.Update[projectDocument](r.Client, projectUpdateTemplate, project.SpaceID, project.ID, newProjectUpdateRequest(project, plan, isGit))
+	request := newProjectUpdateRequest(project, plan, isGit)
+	if planned := expandProjectTemplateDetails(plan.ProjectTemplate); planned != nil && (held == nil || planned.Slug != held.Slug || planned.VersionMask != held.VersionMask) {
+		request.ProjectTemplateDetails = planned
+	}
+	return newclient.Update[projectDocument](r.Client, projectUpdateTemplate, project.SpaceID, project.ID, request)
 }
 
 func isGitProject(project *projects.Project) bool {

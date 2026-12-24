@@ -2665,3 +2665,26 @@ Measured on `0.0.0-local` (issue #341).
 * Library variable sets and script modules share a collection. Check `ContentType` when reading one by ID.
 * Octopus ignores case and surrounding white space when it compares names, across both kinds. It trims the name of the module but not the name
   inside the brackets, so take that from the answer to the first write.
+
+## Projects from a Platform Hub project template
+
+Measured on `0.0.0-local` (issue #311). `resource_project_project_template.go` holds all of it.
+
+* go-octopusdeploy does not know `ProjectTemplateDetails`, so the provider sends and reads it itself (`projectUpdateRequest`, `projectDocument`).
+  Octopus keeps the link when a `PUT` leaves it out. It never removes a link, and refuses another slug.
+* The values are written with `PUT /projects/{id}/template/parameters`, which replaces all of them. Octopus refuses a missing required value, a
+  name the version does not define, and a value of another type. `mergeProjectTemplateValues` sends back what the configuration does not name.
+* A plain value for a sensitive parameter is stored as plain text without an error, so the provider refuses it unless it contains `#{`.
+* The template decides `TenantedDeploymentMode`, and Octopus ignores the one in the request. When the template manages the channels and
+  lifecycles, `LifecycleId` is a slug from the template and the one in the request is ignored. The first update to a version that no longer
+  manages them picks a lifecycle itself, so it needs a second `PUT`.
+* A new project can only use the latest version. A project can't move to an older one.
+* A version controlled project keeps the values in `templated_project_values.ocl`, and refuses secrets there. A project that holds a secret
+  cannot be converted.
+* A project with values is not empty, so Octopus refuses to connect it to a repository that already holds a configuration. The create then starts
+  again without the values. It writes them first otherwise, so that a refused value leaves nothing in the repository.
+* Once a template is no longer shared, its values cannot be read and Octopus refuses every update. A refresh gives a warning and keeps the state.
+* Platform Hub works without a network: point it at `git http-backend`, as `newTestProjectTemplate` does. A template needs a step with a worker
+  pool parameter before it can be published, and a managed one also an `Environments` parameter, a lifecycle and a channel. Two writes to Platform
+  Hub at the same time can fail with a 404. The acceptance tests skip when they could not put the Platform Hub settings back.
+* The default branch of a new version controlled project cannot be protected, with or without a template: the conversion has to commit to it.

@@ -42,6 +42,7 @@ type projectResourceModel struct {
 	ProvisioningRunbookID                  types.String `tfsdk:"provisioning_runbook_id"`
 	ProjectTags                            types.Set    `tfsdk:"project_tags"`
 	Icon                                   types.Object `tfsdk:"icon"`
+	ProjectTemplate                        types.Object `tfsdk:"project_template"`
 
 	schemas.ResourceModel
 }

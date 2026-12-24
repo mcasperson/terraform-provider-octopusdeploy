@@ -115,6 +115,7 @@ Read-Only:
 - `name` (String) The name of the project in Octopus Deploy. This name must be unique.
 - `project_group_id` (String) The project group ID associated with this project.
 - `project_tags` (Set of String) A list of project tags associated with this resource.
+- `project_template` (Attributes) The Platform Hub project template of this project. It is null for a project without one. (see [below for nested schema](#nestedatt--projects--project_template))
 - `provisioning_runbook_id` (String) The ID of the runbook to run when provisioning an ephemeral environment for this project.
 - `release_creation_strategy` (Attributes List) The release creation strategy for the project. (see [below for nested schema](#nestedatt--projects--release_creation_strategy))
 - `release_notes_template` (String) The template to use for release notes.
@@ -212,6 +213,15 @@ Read-Only:
 - `connection_id` (String) The connection identifier for JSM.
 - `is_enabled` (Boolean) Whether the JSM extension is enabled.
 - `service_desk_project_name` (String) The JSM service desk project name.
+
+
+<a id="nestedatt--projects--project_template"></a>
+### Nested Schema for `projects.project_template`
+
+Read-Only:
+
+- `slug` (String) The slug of the project template.
+- `version_mask` (String) The versions of the template the project uses, such as `1.X`.
 
 
 <a id="nestedatt--projects--release_creation_strategy"></a>

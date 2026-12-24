@@ -23,24 +23,30 @@ type projectIcon struct {
 	Color string `json:"Color"`
 }
 
-// projectDocument is a project as Octopus answers it, with the icon the client library does not model.
+// projectDocument is a project as Octopus answers it, with the icon and the project template the client library does
+// not model.
 type projectDocument struct {
 	projects.Project
-	Icon *projectIcon
+	Icon                   *projectIcon
+	ProjectTemplateDetails *projectTemplateDetails
 }
 
 // UnmarshalJSON is needed because the one of the embedded project would otherwise read the whole
-// document and leave out the icon.
+// document and leave out the other fields.
 func (d *projectDocument) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &d.Project); err != nil {
 		return err
 	}
 
-	var fields struct{ Icon *projectIcon }
+	var fields struct {
+		Icon                   *projectIcon
+		ProjectTemplateDetails *projectTemplateDetails
+	}
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
 	d.Icon = fields.Icon
+	d.ProjectTemplateDetails = fields.ProjectTemplateDetails
 	return nil
 }
 

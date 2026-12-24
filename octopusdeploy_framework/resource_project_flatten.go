@@ -51,6 +51,7 @@ func flattenProject(ctx context.Context, document *projectDocument, state *proje
 		DeprovisioningRunbookID:         util.StringOrNull(project.DeprovisioningRunbookID),
 		ProvisioningRunbookID:           util.StringOrNull(project.ProvisioningRunbookID),
 		Icon:                            flattenProjectIcon(document.Icon),
+		ProjectTemplate:                 types.ObjectNull(getProjectTemplateAttrTypes()),
 	}
 
 	model.ID = types.StringValue(project.GetID())

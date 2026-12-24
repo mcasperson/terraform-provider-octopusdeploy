@@ -71,7 +71,7 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 			"is_disabled":                          util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Build(),
 			"is_discrete_channel_release":          util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Validators(stringvalidator.ConflictsWith(path.Expressions{path.MatchRoot("discrete_channel_release")}...)).Description("Treats releases of different channels to the same environment as a separate deployment dimension").Build(),
 			"is_version_controlled":                util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Build(),
-			"lifecycle_id":                         util.ResourceString().Required().Description("The lifecycle ID associated with this project.").Build(),
+			"lifecycle_id":                         util.ResourceString().Optional().Computed().Validators(stringvalidator.LengthAtLeast(1)).Description("The lifecycle ID associated with this project. Required, unless `project_template` names a template that manages the lifecycles of its projects. Octopus ignores it for such a template.").Build(),
 			"project_group_id":                     util.ResourceString().Required().Description("The project group ID associated with this project.").Build(),
 			"provisioning_runbook_id":              util.ResourceString().Optional().Description("The ID of the runbook to run when provisioning an ephemeral environment for this project.").Build(),
 			"tenanted_deployment_participation":    util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Description("The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.").Build(),
@@ -114,6 +114,7 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 					},
 				},
 			},
+			"project_template": getProjectTemplateResourceAttribute(),
 		},
 		Blocks: map[string]resourceSchema.Block{
 			// This is correct object that return from api for project object not a list string.
@@ -333,6 +334,7 @@ func getProjectsDataSourceAttribute() datasourceSchema.ListNestedAttribute {
 						"color": util.DataSourceString().Computed().Description("The background color of the icon.").Build(),
 					},
 				},
+				"project_template":                           getProjectTemplateDataSourceAttribute(),
 				"connectivity_policy":                        getDataSourceConnectivityPolicyAttribute(),
 				"git_library_persistence_settings":           getDataSourceGitPersistenceSettingsAttribute("library"),
 				"git_username_password_persistence_settings": getDataSourceGitPersistenceSettingsAttribute("username_password"),

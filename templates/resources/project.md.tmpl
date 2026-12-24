@@ -15,6 +15,10 @@ description: |-
 
 {{ tffile (printf "%s%s%s" "examples/resources/" .Name "/resource.tf") }}
 
+### Project from a Platform Hub project template
+
+{{ tffile (printf "%s%s%s" "examples/resources/" .Name "/project_template.tf") }}
+
 {{ .SchemaMarkdown | trimspace }}
 
 {{ if .HasImport -}}

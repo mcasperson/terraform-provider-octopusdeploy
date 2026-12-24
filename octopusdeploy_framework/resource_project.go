@@ -56,30 +56,42 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
+	resp.Diagnostics.Append(validateProjectTemplate(plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	project := expandProject(ctx, plan)
 	// PersistenceSettings.Password doesn't return from API so this is work around
 	persistenceSettings := project.PersistenceSettings
-	createdProject, err := projects.Add(r.Client, project)
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating project", err.Error())
+	gitSettings, isGit := persistenceSettings.(projects.GitPersistenceSettings)
+
+	createdProject := r.createConfiguredProject(ctx, project, plan, configuredIcon, true, resp)
+	if createdProject == nil {
 		return
 	}
 
-	projectID := createdProject.GetID()
-	recordCreatedEntity(ctx, resp, projectID, createdProject.SpaceID)
+	if isGit {
+		_, err := projects.ConvertToVCS(r.Client, createdProject, "Converting project to use VCS", "", gitSettings)
+		if err != nil && len(readProjectTemplateModel(plan.ProjectTemplate).parameterNames()) > 0 && isExistingConfigurationConflict(err) {
+			// Octopus connects only an empty project to a repository that already holds a configuration, and the
+			// parameter values cannot be taken out again. They are compared with those in the repository below.
+			if err := projects.DeleteByID(r.Client, createdProject.SpaceID, createdProject.ID); err != nil {
+				resp.Diagnostics.AddError("Error deleting the project that could not be converted", err.Error())
+				return
+			}
+			resp.State.RemoveResource(ctx)
 
-	// Before the conversion to version control, so that a refused icon leaves nothing in the repository
-	if err := writeProjectIcon(r.Client, createdProject.SpaceID, projectID, configuredIcon, nil); err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("icon"), "Error setting the icon of the created project", err.Error())
-		return
-	}
-
-	if persistenceSettings != nil && persistenceSettings.Type() == projects.PersistenceSettingsTypeVersionControlled {
-		_, err := projects.ConvertToVCS(r.Client, createdProject, "Converting project to use VCS", "", persistenceSettings.(projects.GitPersistenceSettings))
+			createdProject = r.createConfiguredProject(ctx, project, plan, configuredIcon, false, resp)
+			if createdProject == nil {
+				return
+			}
+			_, err = projects.ConvertToVCS(r.Client, createdProject, "Converting project to use VCS", "", gitSettings)
+		}
 		if err != nil {
 			resp.Diagnostics.AddError("Error converting project to VCS", err.Error())
 			// The delete needs the space, which the configuration can leave out
-			if err := projects.DeleteByID(r.Client, createdProject.SpaceID, projectID); err != nil {
+			if err := projects.DeleteByID(r.Client, createdProject.SpaceID, createdProject.ID); err != nil {
 				// The state still names the project, so the next apply deletes it
 				resp.Diagnostics.AddError("Error deleting the project that could not be converted", err.Error())
 				return
@@ -89,7 +101,7 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		}
 	}
 
-	createdDocument, err := getProject(r.Client, plan.SpaceID.ValueString(), projectID)
+	createdDocument, err := getProject(r.Client, plan.SpaceID.ValueString(), createdProject.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading created project", err.Error())
 		return
@@ -103,6 +115,8 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	keepPlannedProjectIcon(flattenedProject, plan)
+	keepConfiguredLifecycle(flattenedProject, createdDocument.ProjectTemplateDetails, plan.LifecycleID)
+	flattenedProject.ProjectTemplate = plan.ProjectTemplate
 
 	flattenedProject.Template, diags = matchTemplatesToConfiguration(ctx, flattenedProject.Template, plan.Template)
 	resp.Diagnostics.Append(diags...)
@@ -114,6 +128,9 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 	// keeps what the repository says, so the planned settings may still need writing.
 	if isGitProject(createdProject) {
 		err = r.writeGitDeploymentSettings(ctx, createdProject, plan)
+		if err == nil {
+			err = writeProjectTemplateValues(r.Client, createdProject, plan.ProjectTemplate, types.ObjectNull(getProjectTemplateAttrTypes()))
+		}
 	}
 	if err == nil {
 		err = r.updateStateWithDeploymentSettings(createdProject, flattenedProject, &plan)
@@ -125,6 +142,45 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 
 	diags = resp.State.Set(ctx, flattenedProject)
 	resp.Diagnostics.Append(diags...)
+}
+
+// createConfiguredProject creates a project in the database, together with what has to be there before it is converted to
+// version control. It answers nil when something failed, which the diagnostics then describe.
+func (r *projectResource) createConfiguredProject(ctx context.Context, project *projects.Project, plan projectResourceModel, icon types.Object, withTemplateValues bool, resp *resource.CreateResponse) *projects.Project {
+	document, err := r.createProject(project, plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating project", err.Error())
+		return nil
+	}
+
+	created := &document.Project
+	recordCreatedEntity(ctx, resp, created.GetID(), created.SpaceID)
+
+	resp.Diagnostics.Append(checkProjectTemplateApplied(document, plan)...)
+	if resp.Diagnostics.HasError() {
+		return nil
+	}
+
+	// Before the conversion, so that a refused icon leaves nothing in the repository
+	if err := writeProjectIcon(r.Client, created.SpaceID, created.GetID(), icon, nil); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("icon"), "Error setting the icon of the created project", err.Error())
+		return nil
+	}
+
+	// Also before the conversion: a refused value leaves nothing in the repository, and the first commit holds the values.
+	if withTemplateValues {
+		if err := writeProjectTemplateValues(r.Client, created, plan.ProjectTemplate, types.ObjectNull(getProjectTemplateAttrTypes())); err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("project_template"), "Error setting the parameter values of the created project", err.Error())
+			return nil
+		}
+	}
+	return created
+}
+
+// isExistingConfigurationConflict recognises the refusal to convert a project that is not empty to a repository folder
+// that already holds a configuration.
+func isExistingConfigurationConflict(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "already Octopus configuration in the repository")
 }
 
 func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -160,6 +216,17 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
+	keepConfiguredLifecycle(flattenedProject, document.ProjectTemplateDetails, state.LifecycleID)
+	flattenedProject.ProjectTemplate, err = readProjectTemplate(r.Client, document, state)
+	if err != nil {
+		// Not an error for the same reason as below. The template can also be unshared from the space.
+		resp.Diagnostics.AddAttributeWarning(
+			path.Root("project_template"),
+			"Could not read the parameter values of the project template",
+			fmt.Sprintf("The parameter values of project %q were not refreshed, so the state keeps their last known values: %s", project.Name, err),
+		)
+	}
+
 	if err := r.updateStateWithDeploymentSettings(project, flattenedProject, &state); err != nil {
 		// Not an error, because that would also block the plan that repairs it,
 		// such as one that selects another default branch.
@@ -191,6 +258,11 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
+	resp.Diagnostics.Append(validateProjectTemplate(plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	existingDocument, err := getProject(r.Client, plan.SpaceID.ValueString(), plan.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving project", err.Error())
@@ -211,6 +283,11 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	if updatedProject.PersistenceSettings != nil && updatedProject.PersistenceSettings.Type() == projects.PersistenceSettingsTypeVersionControlled {
 		if existingProject.PersistenceSettings == nil || existingProject.PersistenceSettings.Type() != projects.PersistenceSettingsTypeVersionControlled {
+			if err := r.writeProjectTemplateValuesBeforeConversion(existingDocument, plan, state); err != nil {
+				resp.Diagnostics.AddAttributeError(path.Root("project_template"), "Error updating the parameter values of the project", err.Error())
+				return
+			}
+
 			vcsProject, err := projects.ConvertToVCS(r.Client, existingProject, "Converting project to use VCS", "", updatedProject.PersistenceSettings.(projects.GitPersistenceSettings))
 			if err != nil {
 				resp.Diagnostics.AddError("Error converting project to VCS", err.Error())
@@ -278,12 +355,25 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
-	updatedDocument, err := r.updateProject(updatedProject, plan, isCaC)
+	updatedDocument, err := r.updateProject(updatedProject, plan, existingDocument.ProjectTemplateDetails, isCaC)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating project", err.Error())
 		return
 	}
+	if details := updatedDocument.ProjectTemplateDetails; details != nil && !details.ManagedChannelsAndLifecycles &&
+		plan.LifecycleID.ValueString() != "" && updatedDocument.LifecycleID != plan.LifecycleID.ValueString() {
+		// The first update to a version that no longer manages the lifecycles picks one, whatever the request names.
+		updatedDocument, err = r.updateProject(updatedProject, plan, details, isCaC)
+		if err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("lifecycle_id"), "Error updating the lifecycle of the project", err.Error())
+			return
+		}
+	}
 	updatedProject = &updatedDocument.Project
+	resp.Diagnostics.Append(checkProjectTemplateApplied(updatedDocument, plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	preserveGitPassword(updatedProject.PersistenceSettings, persistenceSettings)
 
@@ -294,12 +384,19 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		}
 	}
 
+	if err := writeProjectTemplateValues(r.Client, updatedProject, plan.ProjectTemplate, state.ProjectTemplate); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("project_template"), "Error updating the parameter values of the project", err.Error())
+		return
+	}
+
 	flattenedProject, diags := flattenProject(ctx, updatedDocument, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	keepPlannedProjectIcon(flattenedProject, plan)
+	keepConfiguredLifecycle(flattenedProject, updatedDocument.ProjectTemplateDetails, plan.LifecycleID)
+	flattenedProject.ProjectTemplate = plan.ProjectTemplate
 
 	flattenedProject.Template, diags = matchTemplatesToConfiguration(ctx, flattenedProject.Template, plan.Template)
 	resp.Diagnostics.Append(diags...)

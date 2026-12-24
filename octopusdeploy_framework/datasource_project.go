@@ -90,6 +90,7 @@ func (p *projectsDataSource) Read(ctx context.Context, req datasource.ReadReques
 		if resp.Diagnostics.HasError() {
 			return
 		}
+		flattenedProject.ProjectTemplate = flattenProjectTemplateForDataSource(project.ProjectTemplateDetails)
 		data.Projects = append(data.Projects, *flattenedProject)
 	}
 

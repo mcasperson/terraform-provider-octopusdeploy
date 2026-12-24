@@ -10,13 +10,15 @@ import (
 
 var _ resource.ResourceWithValidateConfig = &projectResource{}
 
-// ValidateConfig refuses a configuration that gives one setting two values.
+// ValidateConfig refuses a configuration that gives one setting two values, or that has no lifecycle.
 func (r *projectResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var config projectResourceModel
 	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	resp.Diagnostics.Append(validateProjectTemplate(config)...)
 
 	deprecated := config.AllowDeploymentsToNoTargets
 	if deprecated.IsNull() || deprecated.IsUnknown() || config.ConnectivityPolicy.IsUnknown() || len(config.ConnectivityPolicy.Elements()) == 0 {
