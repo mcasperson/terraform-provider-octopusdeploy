@@ -78,6 +78,9 @@ func resourceAzureServiceFabricClusterDeploymentTargetRead(ctx context.Context, 
 func resourceAzureServiceFabricClusterDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating Azure service fabric cluster deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandAzureServiceFabricClusterDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -85,6 +88,7 @@ func resourceAzureServiceFabricClusterDeploymentTargetUpdate(ctx context.Context
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setAzureServiceFabricClusterDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

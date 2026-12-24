@@ -6,12 +6,11 @@ import (
 )
 
 func expandKubernetesPodAuthentication(values interface{}) *machines.KubernetesPodAuthentication {
-	flattenedValues := values.([]interface{})
-	flattenedAuthentication := flattenedValues[0].(map[string]interface{})
+	flattenedAuthentication := firstBlock(values)
 
 	return &machines.KubernetesPodAuthentication{
 		AuthenticationType: "KubernetesPodService",
-		TokenPath:          flattenedAuthentication["token_path"].(string),
+		TokenPath:          blockValue[string](flattenedAuthentication, "token_path"),
 	}
 }
 

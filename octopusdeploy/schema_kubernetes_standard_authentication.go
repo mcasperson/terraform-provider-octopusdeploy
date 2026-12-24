@@ -6,11 +6,10 @@ import (
 )
 
 func expandKubernetesStandardAuthentication(values interface{}) *machines.KubernetesStandardAuthentication {
-	flattenedValues := values.([]interface{})
-	flattenedAuthentication := flattenedValues[0].(map[string]interface{})
+	flattenedAuthentication := firstBlock(values)
 
 	authentication := &machines.KubernetesStandardAuthentication{
-		AccountID: flattenedAuthentication["account_id"].(string),
+		AccountID: blockValue[string](flattenedAuthentication, "account_id"),
 	}
 
 	authentication.AuthenticationType = "KubernetesStandard"

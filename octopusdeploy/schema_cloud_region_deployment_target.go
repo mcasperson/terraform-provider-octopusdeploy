@@ -64,7 +64,7 @@ func getCloudRegionDeploymentTargetSchema() map[string]*schema.Schema {
 }
 
 func setCloudRegionDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.CloudRegionEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}

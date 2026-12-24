@@ -10,12 +10,11 @@ func expandOfflinePackageDropDestination(values interface{}) *machines.OfflinePa
 		return nil
 	}
 
-	flattenedValues := values.([]interface{})
-	flattenedEndpoint := flattenedValues[0].(map[string]interface{})
+	flattenedEndpoint := firstBlock(values)
 
 	return &machines.OfflinePackageDropDestination{
-		DestinationType: flattenedEndpoint["destination_type"].(string),
-		DropFolderPath:  flattenedEndpoint["drop_folder_path"].(string),
+		DestinationType: blockValue[string](flattenedEndpoint, "destination_type"),
+		DropFolderPath:  blockValue[string](flattenedEndpoint, "drop_folder_path"),
 	}
 }
 

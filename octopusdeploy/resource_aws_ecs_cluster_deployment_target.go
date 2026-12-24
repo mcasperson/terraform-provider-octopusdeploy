@@ -78,6 +78,9 @@ func resourceAwsEcsClusterDeploymentTargetRead(ctx context.Context, d *schema.Re
 func resourceAwsEcsClusterDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating Amazon ECS cluster deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandAwsEcsClusterDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -85,6 +88,7 @@ func resourceAwsEcsClusterDeploymentTargetUpdate(ctx context.Context, d *schema.
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setAwsEcsClusterDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

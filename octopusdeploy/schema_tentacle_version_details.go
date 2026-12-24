@@ -10,15 +10,14 @@ func expandTentacleVersionDetails(values interface{}) *machines.TentacleVersionD
 		return nil
 	}
 
-	flattenedValues := values.([]interface{})
-	flattenedTentacleVersionDetails := flattenedValues[0].(map[string]interface{})
+	flattenedTentacleVersionDetails := firstBlock(values)
 
-	version := flattenedTentacleVersionDetails["version"].(string)
+	version := blockValue[string](flattenedTentacleVersionDetails, "version")
 
 	return &machines.TentacleVersionDetails{
-		UpgradeLocked:    flattenedTentacleVersionDetails["upgrade_locked"].(bool),
-		UpgradeRequired:  flattenedTentacleVersionDetails["upgrade_required"].(bool),
-		UpgradeSuggested: flattenedTentacleVersionDetails["upgrade_suggested"].(bool),
+		UpgradeLocked:    blockValue[bool](flattenedTentacleVersionDetails, "upgrade_locked"),
+		UpgradeRequired:  blockValue[bool](flattenedTentacleVersionDetails, "upgrade_required"),
+		UpgradeSuggested: blockValue[bool](flattenedTentacleVersionDetails, "upgrade_suggested"),
 		Version:          version,
 	}
 }

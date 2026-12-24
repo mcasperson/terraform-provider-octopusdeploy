@@ -46,7 +46,7 @@ func flattenListeningTentacleDeploymentTarget(deploymentTarget *machines.Deploym
 	flattenedDeploymentTarget["certificate_signature_algorithm"] = endpointResource.CertificateSignatureAlgorithm
 	flattenedDeploymentTarget["proxy_id"] = endpointResource.ProxyID
 	flattenedDeploymentTarget["tentacle_version_details"] = flattenTentacleVersionDetails(endpointResource.TentacleVersionDetails)
-	flattenedDeploymentTarget["tentacle_url"] = endpointResource.URI.String()
+	flattenedDeploymentTarget["tentacle_url"] = urlString(endpointResource.URI)
 	return flattenedDeploymentTarget
 }
 
@@ -176,14 +176,14 @@ func getListeningTentacleDeploymentTargetSchema() map[string]*schema.Schema {
 }
 
 func setListeningTentacleDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.ListeningTentacleEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}
 
 	d.Set("certificate_signature_algorithm", endpointResource.CertificateSignatureAlgorithm)
 	d.Set("proxy_id", endpointResource.ProxyID)
-	d.Set("tentacle_url", endpointResource.URI.String())
+	d.Set("tentacle_url", urlString(endpointResource.URI))
 
 	if err := d.Set("tentacle_version_details", flattenTentacleVersionDetails(endpointResource.TentacleVersionDetails)); err != nil {
 		return fmt.Errorf("error setting tentacle_version_details: %s", err)

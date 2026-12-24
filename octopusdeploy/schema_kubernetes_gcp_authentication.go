@@ -6,18 +6,17 @@ import (
 )
 
 func expandKubernetesGcpAuthentication(values interface{}) *machines.KubernetesGcpAuthentication {
-	flattenedValues := values.([]interface{})
-	flattenedAuthentication := flattenedValues[0].(map[string]interface{})
+	flattenedAuthentication := firstBlock(values)
 
 	authentication := machines.NewKubernetesGcpAuthentication()
-	authentication.AccountID = flattenedAuthentication["account_id"].(string)
-	authentication.ClusterName = flattenedAuthentication["cluster_name"].(string)
-	authentication.ImpersonateServiceAccount = flattenedAuthentication["impersonate_service_account"].(bool)
-	authentication.Project = flattenedAuthentication["project"].(string)
-	authentication.Region = flattenedAuthentication["region"].(string)
-	authentication.ServiceAccountEmails = flattenedAuthentication["service_account_emails"].(string)
-	authentication.UseVmServiceAccount = flattenedAuthentication["use_vm_service_account"].(bool)
-	authentication.Zone = flattenedAuthentication["zone"].(string)
+	authentication.AccountID = blockValue[string](flattenedAuthentication, "account_id")
+	authentication.ClusterName = blockValue[string](flattenedAuthentication, "cluster_name")
+	authentication.ImpersonateServiceAccount = blockValue[bool](flattenedAuthentication, "impersonate_service_account")
+	authentication.Project = blockValue[string](flattenedAuthentication, "project")
+	authentication.Region = blockValue[string](flattenedAuthentication, "region")
+	authentication.ServiceAccountEmails = blockValue[string](flattenedAuthentication, "service_account_emails")
+	authentication.UseVmServiceAccount = blockValue[bool](flattenedAuthentication, "use_vm_service_account")
+	authentication.Zone = blockValue[string](flattenedAuthentication, "zone")
 	return authentication
 }
 

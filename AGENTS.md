@@ -2480,7 +2480,7 @@ Measured on `0.0.0-local` (issue #283).
 
 * Accounts, Platform Hub accounts and worker pools each hold every type in one collection, so a read by ID can answer any of them. Use
   `internal.AsAccount`, `internal.AsPlatformHubAccount` or `internal.AsWorkerPool` instead of a type assertion. Feeds use
-  `internal.AsFeed` (#282). Deployment targets (#286) have not been converted.
+  `internal.AsFeed` (#282), and deployment targets and workers `internal.AsEndpoint` (#286).
 * `TestReadReportsAnEntityOfAnotherType` and `TestEveryAccountResourceReportsAnotherAccountType` cover every such resource, and fail when a
   new one is not in their list.
 * The client's constructors, such as `accounts.NewTokenAccount`, answer nil for a blank name or secret. Return the error from the expand
@@ -2506,3 +2506,20 @@ added to `feedFixtures` in `resource_feed_failures_test.go`, which then covers i
 * `package_acquisition_location_options` is fixed for each type of feed. Any other value still ends in `Provider produced inconsistent
   result after apply`.
 * A download backoff of 0 is imported as 10, because the client also answers 0 for servers that do not send it.
+
+## Deployment targets and workers: endpoints, blocks and what can be missing
+
+Measured on `0.0.0-local` (issue #286).
+
+* All deployment targets share one collection, and so do all workers. Read the endpoint of an SDK target with
+  `deploymentTargetEndpoint`. The client leaves the endpoint nil for a communication style it does not know, and the authentication of a
+  Kubernetes target nil when Octopus answers none. A new resource has to be added to `endpointResources` in `endpoint_test.go`.
+* SDK v2 passes nil for a block whose values are all empty, such as `authentication {}`. Read a block with `firstBlock` and `blockValue`.
+* Do not make blocks that exclude each other Computed. Removing one block and adding another is then not planned, because the state keeps the
+  removed one. The read has to clear the blocks that are not in use.
+* A plan check can change Octopus between the plan and the apply (`betweenPlanAndApply`). It is the only way for an acceptance test to
+  reach a delete of something that is already gone.
+* Give `util.SplitCompositeId` the names of the parts. It refuses an import ID with parts that are missing, empty or left over.
+* A version controlled project has no `VersioningStrategy` in the database, so `octopusdeploy_project_versioning_strategy` refuses it. The
+  `versioning_strategy` of `octopusdeploy_project` writes to the repository.
+* A validator must skip unknown values. Terraform validates again during the apply, when they are known.

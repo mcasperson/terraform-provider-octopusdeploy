@@ -4,6 +4,7 @@ import (
 	"net/url"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -30,16 +31,15 @@ func expandKubernetesAgentWorker(kubernetesAgent *schema.ResourceData) *machines
 	return Worker
 }
 
-func flattenKubernetesAgentWorker(Worker *machines.Worker) map[string]interface{} {
+func flattenKubernetesAgentWorker(Worker *machines.Worker) (map[string]interface{}, error) {
 	if Worker == nil {
-		return nil
+		return nil, nil
 	}
 
-	if Worker.Endpoint.GetCommunicationStyle() != "KubernetesTentacle" {
-		return nil
+	endpoint, err := internal.AsEndpoint[*machines.KubernetesTentacleEndpoint](Worker.GetID(), Worker.Endpoint)
+	if err != nil {
+		return nil, err
 	}
-
-	endpoint := Worker.Endpoint.(*machines.KubernetesTentacleEndpoint)
 
 	flattenedWorker := map[string]interface{}{}
 	flattenedWorker["id"] = Worker.GetID()
@@ -49,7 +49,7 @@ func flattenKubernetesAgentWorker(Worker *machines.Worker) map[string]interface{
 	flattenedWorker["is_disabled"] = Worker.IsDisabled
 
 	flattenedWorker["thumbprint"] = endpoint.TentacleEndpointConfiguration.Thumbprint
-	flattenedWorker["uri"] = endpoint.TentacleEndpointConfiguration.URI.String()
+	flattenedWorker["uri"] = urlString(endpoint.TentacleEndpointConfiguration.URI)
 	flattenedWorker["communication_mode"] = endpoint.TentacleEndpointConfiguration.CommunicationMode
 	flattenedWorker["upgrade_locked"] = endpoint.UpgradeLocked
 	flattenedWorker["worker_pool_ids"] = Worker.WorkerPoolIDs
@@ -62,7 +62,7 @@ func flattenKubernetesAgentWorker(Worker *machines.Worker) map[string]interface{
 		flattenedWorker["agent_kubernetes_namespace"] = endpoint.KubernetesAgentDetails.KubernetesNamespace
 	}
 
-	return flattenedWorker
+	return flattenedWorker, nil
 }
 
 func getKubernetesAgentWorkerSchemaForDataSource() map[string]*schema.Schema {

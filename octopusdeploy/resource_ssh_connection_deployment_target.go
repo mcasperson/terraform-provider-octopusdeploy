@@ -77,6 +77,9 @@ func resourceSSHConnectionDeploymentTargetRead(ctx context.Context, d *schema.Re
 func resourceSSHConnectionDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating SSH connection deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandSSHConnectionDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -84,6 +87,7 @@ func resourceSSHConnectionDeploymentTargetUpdate(ctx context.Context, d *schema.
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setSSHConnectionDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

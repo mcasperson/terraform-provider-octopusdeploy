@@ -172,7 +172,7 @@ func getAzureServiceFabricClusterDeploymentTargetSchema() map[string]*schema.Sch
 }
 
 func setAzureServiceFabricClusterDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.AzureServiceFabricEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}

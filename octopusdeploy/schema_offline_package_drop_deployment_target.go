@@ -100,7 +100,7 @@ func getOfflinePackageDropDeploymentTargetSchema() map[string]*schema.Schema {
 }
 
 func setOfflinePackageDropDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.OfflinePackageDropEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}

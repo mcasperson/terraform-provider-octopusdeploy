@@ -6,6 +6,7 @@ import (
 	"fmt"
 	internalErrors "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"net/http"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tenants"
@@ -63,7 +64,11 @@ func (t *tenantProjectResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	tenant.ProjectEnvironments[plan.ProjectID.ValueString()] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
+	projectKey, _ := connectedProjectID(tenant, plan.ProjectID.ValueString())
+	if tenant.ProjectEnvironments == nil {
+		tenant.ProjectEnvironments = map[string][]string{}
+	}
+	tenant.ProjectEnvironments[projectKey] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
 
 	_, err = tenants.Update(t.Client, tenant)
 	if err != nil {
@@ -73,7 +78,7 @@ func (t *tenantProjectResource) Create(ctx context.Context, req resource.CreateR
 
 	plan.ID = types.StringValue(util.BuildCompositeId(spaceId, plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
 	plan.SpaceID = types.StringValue(spaceId)
-	plan.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[plan.ProjectID.ValueString()], plan.EnvironmentIDs)
+	plan.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[projectKey], plan.EnvironmentIDs)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	tflog.Info(ctx, fmt.Sprintf("tenant (%s) connected to project (%#v)", plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
@@ -86,7 +91,11 @@ func (t *tenantProjectResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	bits := util.SplitCompositeId(data.ID.ValueString())
+	bits, err := util.SplitCompositeId(data.ID.ValueString(), tenantProjectIDParts...)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load tenant project", err.Error())
+		return
+	}
 	spaceID := bits[0]
 	tenantID := bits[1]
 	projectID := bits[2]
@@ -99,11 +108,22 @@ func (t *tenantProjectResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	// The tenant and project are the two halves of the composite ID. An import
-	// only knows the ID, so both must be written back or the plan replaces the resource.
+	projectKey, connected := connectedProjectID(tenant, projectID)
+	if !connected {
+		tflog.Info(ctx, fmt.Sprintf("tenant (%s) is no longer connected to project (%s); deleting from state", tenantID, projectID))
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	// The tenant and project are the two halves of the composite ID. An import only knows the ID, so both must be written
+	// back or the plan replaces the resource. It can name them in another case, so take them as Octopus spells them.
+	if data.TenantID.IsNull() {
+		spaceID, tenantID, projectID = tenant.SpaceID, tenant.ID, projectKey
+		data.ID = types.StringValue(util.BuildCompositeId(spaceID, tenantID, projectID))
+	}
 	data.TenantID = types.StringValue(tenantID)
 	data.ProjectID = types.StringValue(projectID)
-	data.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[projectID], data.EnvironmentIDs)
+	data.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[projectKey], data.EnvironmentIDs)
 	data.SpaceID = types.StringValue(spaceID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -131,11 +151,16 @@ func (t *tenantProjectResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	tenant.ProjectEnvironments[plan.ProjectID.ValueString()] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
+	projectKey, _ := connectedProjectID(tenant, plan.ProjectID.ValueString())
+	if tenant.ProjectEnvironments == nil {
+		tenant.ProjectEnvironments = map[string][]string{}
+	}
+	tenant.ProjectEnvironments[projectKey] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
 
 	_, err = tenants.Update(t.Client, tenant)
 	if err != nil {
 		resp.Diagnostics.AddError("cannot update tenant environment", err.Error())
+		return
 	}
 
 	plan.ID = types.StringValue(util.BuildCompositeId(spaceId, plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
@@ -143,6 +168,19 @@ func (t *tenantProjectResource) Update(ctx context.Context, req resource.UpdateR
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	tflog.Info(ctx, fmt.Sprintf("updated tenant (%s) connection to project (%#v)", plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
+}
+
+var tenantProjectIDParts = []string{"SpaceID", "TenantID", "ProjectID"}
+
+// connectedProjectID finds the project among those the tenant is connected to, and answers its ID as Octopus spells it.
+// Octopus accepts an ID in any case. A project that is not connected keeps the given spelling.
+func connectedProjectID(tenant *tenants.Tenant, projectID string) (string, bool) {
+	for connected := range tenant.ProjectEnvironments {
+		if strings.EqualFold(connected, projectID) {
+			return connected, true
+		}
+	}
+	return projectID, false
 }
 
 func (t *tenantProjectResource) getSpaceId(plan schemas.TenantProjectResourceModel) string {
@@ -173,7 +211,7 @@ func expandTenantProjectEnvironmentIDs(environmentIDs types.Set) []string {
 // in an order of its own, which is why the attribute is a set; the value stays
 // null only when the author left the attribute out.
 func flattenTenantProjectEnvironmentIDs(environmentIDs []string, prior types.Set) types.Set {
-	if environmentIDs == nil && prior.IsNull() {
+	if len(environmentIDs) == 0 && prior.IsNull() {
 		return types.SetNull(types.StringType)
 	}
 
@@ -209,15 +247,24 @@ func (t *tenantProjectResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	delete(tenant.ProjectEnvironments, data.ProjectID.ValueString())
+	projectKey, connected := connectedProjectID(tenant, data.ProjectID.ValueString())
+	if !connected {
+		return
+	}
+	delete(tenant.ProjectEnvironments, projectKey)
 	_, err = tenants.Update(t.Client, tenant)
 	if err != nil {
 		resp.Diagnostics.AddError("cannot remove tenant environment", err.Error())
+		return
 	}
 
 	tflog.Info(ctx, fmt.Sprintf("tenant (%s) disconnected from project (%s)", data.TenantID.ValueString(), data.ProjectID.ValueString()))
 }
 
 func (t *tenantProjectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if _, err := util.SplitCompositeId(req.ID, tenantProjectIDParts...); err != nil {
+		resp.Diagnostics.AddError("Incorrect import identifier", err.Error()+" (e.g. Spaces-1:Tenants-1:Projects-1)")
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }

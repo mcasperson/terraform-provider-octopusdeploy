@@ -78,6 +78,9 @@ func resourcePollingTentacleDeploymentTargetRead(ctx context.Context, d *schema.
 func resourcePollingTentacleDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating polling tentacle deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandPollingTentacleDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -85,6 +88,7 @@ func resourcePollingTentacleDeploymentTargetUpdate(ctx context.Context, d *schem
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setPollingTentacleDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

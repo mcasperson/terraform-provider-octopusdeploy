@@ -37,7 +37,7 @@ func flattenPollingTentacleDeploymentTarget(deploymentTarget *machines.Deploymen
 	endpointResource, _ := machines.ToEndpointResource(deploymentTarget.Endpoint)
 	flattenedDeploymentTarget["certificate_signature_algorithm"] = endpointResource.CertificateSignatureAlgorithm
 	flattenedDeploymentTarget["tentacle_version_details"] = flattenTentacleVersionDetails(endpointResource.TentacleVersionDetails)
-	flattenedDeploymentTarget["tentacle_url"] = endpointResource.URI.String()
+	flattenedDeploymentTarget["tentacle_url"] = urlString(endpointResource.URI)
 	return flattenedDeploymentTarget
 }
 
@@ -97,7 +97,7 @@ func getPollingTentacleDeploymentTargetSchema(tentacleURLDiffSuppress schema.Sch
 }
 
 func setPollingTentacleDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.PollingTentacleEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}
@@ -108,7 +108,7 @@ func setPollingTentacleDeploymentTarget(ctx context.Context, d *schema.ResourceD
 		return fmt.Errorf("error setting tentacle_version_details: %s", err)
 	}
 
-	d.Set("tentacle_url", endpointResource.URI.String())
+	d.Set("tentacle_url", urlString(endpointResource.URI))
 
 	return setDeploymentTarget(ctx, d, deploymentTarget)
 }

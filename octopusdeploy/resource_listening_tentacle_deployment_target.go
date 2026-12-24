@@ -78,6 +78,9 @@ func resourceListeningTentacleDeploymentTargetRead(ctx context.Context, d *schem
 func resourceListeningTentacleDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating listening tentacle deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandListeningTentacleDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -85,6 +88,7 @@ func resourceListeningTentacleDeploymentTargetUpdate(ctx context.Context, d *sch
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setListeningTentacleDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

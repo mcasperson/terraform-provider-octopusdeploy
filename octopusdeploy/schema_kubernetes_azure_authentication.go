@@ -6,15 +6,14 @@ import (
 )
 
 func expandKubernetesAzureAuthentication(values interface{}) *machines.KubernetesAzureAuthentication {
-	flattenedValues := values.([]interface{})
-	flattenedAuthentication := flattenedValues[0].(map[string]interface{})
+	flattenedAuthentication := firstBlock(values)
 
 	authentication := machines.NewKubernetesAzureAuthentication()
-	authentication.AccountID = flattenedAuthentication["account_id"].(string)
+	authentication.AccountID = blockValue[string](flattenedAuthentication, "account_id")
 	authentication.AuthenticationType = "KubernetesAzure"
-	authentication.ClusterName = flattenedAuthentication["cluster_name"].(string)
-	authentication.ClusterResourceGroup = flattenedAuthentication["cluster_resource_group"].(string)
-	authentication.AdminLogin = flattenedAuthentication["admin_login"].(string)
+	authentication.ClusterName = blockValue[string](flattenedAuthentication, "cluster_name")
+	authentication.ClusterResourceGroup = blockValue[string](flattenedAuthentication, "cluster_resource_group")
+	authentication.AdminLogin = blockValue[string](flattenedAuthentication, "admin_login")
 
 	return authentication
 }

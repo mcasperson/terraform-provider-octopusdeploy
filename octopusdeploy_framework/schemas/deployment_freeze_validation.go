@@ -40,39 +40,39 @@ func (v daysOfWeekValidator) ValidateList(ctx context.Context, req validator.Lis
 		"Saturday":  6,
 	}
 
-	var days []string
-	req.ConfigValue.ElementsAs(ctx, &days, false)
+	// A day can be unknown while planning, for example when a variable holds it.
+	var days []types.String
+	resp.Diagnostics.Append(req.ConfigValue.ElementsAs(ctx, &days, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
-	for i := 1; i < len(days); i++ {
-		currentDay := days[i]
-		previousDay := days[i-1]
+	previousDay, previousPos := "", -1
+	for _, day := range days {
+		if day.IsUnknown() {
+			continue
+		}
 
-		currentPos, currentExists := validDays[currentDay]
-		previousPos, previousExists := validDays[previousDay]
-
-		if !currentExists {
-			resp.Diagnostics.AddError(
+		currentDay := day.ValueString()
+		currentPos, exists := validDays[currentDay]
+		if !exists {
+			resp.Diagnostics.AddAttributeError(
+				req.Path,
 				"Invalid day of week",
 				fmt.Sprintf("'%s' is not a valid day of week. Must be one of: Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday", currentDay),
 			)
 			return
 		}
 
-		if !previousExists {
-			resp.Diagnostics.AddError(
-				"Invalid day of week",
-				fmt.Sprintf("'%s' is not a valid day of week. Must be one of: Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday", previousDay),
-			)
-			return
-		}
-
 		if currentPos <= previousPos {
-			resp.Diagnostics.AddError(
+			resp.Diagnostics.AddAttributeError(
+				req.Path,
 				"Invalid day order",
 				fmt.Sprintf("Days of the week must be in order (Sunday through Saturday). Found '%s' after '%s'", currentDay, previousDay),
 			)
 			return
 		}
+		previousDay, previousPos = currentDay, currentPos
 	}
 }
 

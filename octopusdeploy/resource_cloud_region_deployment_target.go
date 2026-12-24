@@ -78,6 +78,9 @@ func resourceCloudRegionDeploymentTargetRead(ctx context.Context, d *schema.Reso
 func resourceCloudRegionDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating cloud region deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandCloudRegionDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -85,6 +88,7 @@ func resourceCloudRegionDeploymentTargetUpdate(ctx context.Context, d *schema.Re
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setCloudRegionDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

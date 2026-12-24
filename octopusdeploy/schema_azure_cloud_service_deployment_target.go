@@ -130,7 +130,7 @@ func getAzureCloudServiceDeploymentTargetSchema() map[string]*schema.Schema {
 }
 
 func setAzureCloudServiceDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.AzureCloudServiceEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}

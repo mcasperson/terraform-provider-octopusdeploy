@@ -65,6 +65,9 @@ func (d *deploymentFreezeProjectResource) Create(ctx context.Context, req resour
 		resp.Diagnostics.AddError("cannot load deployment freeze", err.Error())
 		return
 	}
+	if freeze.ProjectEnvironmentScope == nil {
+		freeze.ProjectEnvironmentScope = map[string][]string{}
+	}
 	freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
 
 	freeze, err = deploymentfreezes.Update(d.Client, freeze)
@@ -88,7 +91,11 @@ func (d *deploymentFreezeProjectResource) Read(ctx context.Context, req resource
 		return
 	}
 
-	bits := util.SplitCompositeId(data.ID.ValueString())
+	bits, err := util.SplitCompositeId(data.ID.ValueString(), "DeploymentFreezeID", "ProjectID")
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load deployment freeze project scope", err.Error())
+		return
+	}
 	freezeId := bits[0]
 	projectId := bits[1]
 
@@ -137,6 +144,9 @@ func (d *deploymentFreezeProjectResource) Update(ctx context.Context, req resour
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("updating project (%s) to deployment freeze (%s)", plan.ProjectID.ValueString(), plan.DeploymentFreezeID.ValueString()))
+	if freeze.ProjectEnvironmentScope == nil {
+		freeze.ProjectEnvironmentScope = map[string][]string{}
+	}
 	freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
 	_, err = deploymentfreezes.Update(d.Client, freeze)
 	if err != nil {

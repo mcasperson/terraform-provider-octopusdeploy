@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"net/url"
 
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -56,7 +57,10 @@ func (r *listeningTentacleWorkerResource) Create(ctx context.Context, req resour
 		return
 	}
 
-	updateDataFromListeningTentacleWorker(ctx, data, data.SpaceID.ValueString(), createdWorker)
+	if err := updateDataFromListeningTentacleWorker(ctx, data, data.SpaceID.ValueString(), createdWorker); err != nil {
+		resp.Diagnostics.AddError("unable to load listening tentacle worker", err.Error())
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("listening tentacle worker created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -80,12 +84,10 @@ func (r *listeningTentacleWorkerResource) Read(ctx context.Context, req resource
 		return
 	}
 
-	if worker.Endpoint.GetCommunicationStyle() != "TentaclePassive" {
-		resp.Diagnostics.AddError("unable to load listening tentacle worker", "found resource is not listening tentacle worker")
+	if err := updateDataFromListeningTentacleWorker(ctx, data, data.SpaceID.ValueString(), worker); err != nil {
+		resp.Diagnostics.AddError("unable to load listening tentacle worker", err.Error())
 		return
 	}
-
-	updateDataFromListeningTentacleWorker(ctx, data, data.SpaceID.ValueString(), worker)
 
 	tflog.Info(ctx, fmt.Sprintf("listening tentacle worker read (%s)", worker.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -113,7 +115,10 @@ func (r *listeningTentacleWorkerResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	updateDataFromListeningTentacleWorker(ctx, data, state.SpaceID.ValueString(), updatedWorker)
+	if err := updateDataFromListeningTentacleWorker(ctx, data, state.SpaceID.ValueString(), updatedWorker); err != nil {
+		resp.Diagnostics.AddError("unable to load listening tentacle worker", err.Error())
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("listening tentacle worker updated (%s)", data.ID))
 
@@ -153,7 +158,12 @@ func createListeningTentacleWorkerResource(ctx context.Context, data *schemas.Li
 	return worker
 }
 
-func updateDataFromListeningTentacleWorker(ctx context.Context, data *schemas.ListeningTentacleWorkerResourceModel, spaceId string, worker *machines.Worker) {
+func updateDataFromListeningTentacleWorker(ctx context.Context, data *schemas.ListeningTentacleWorkerResourceModel, spaceId string, worker *machines.Worker) error {
+	endpoint, err := internal.AsEndpoint[*machines.ListeningTentacleEndpoint](worker.GetID(), worker.Endpoint)
+	if err != nil {
+		return err
+	}
+
 	data.ID = types.StringValue(worker.ID)
 	data.SpaceID = types.StringValue(spaceId)
 	data.Name = types.StringValue(worker.Name)
@@ -161,12 +171,12 @@ func updateDataFromListeningTentacleWorker(ctx context.Context, data *schemas.Li
 	data.MachinePolicyID = types.StringValue(worker.MachinePolicyID)
 	data.WorkerPoolIDs, _ = types.SetValueFrom(ctx, types.StringType, worker.WorkerPoolIDs)
 
-	endpoint := worker.Endpoint.(*machines.ListeningTentacleEndpoint)
 	data.Uri = types.StringValue(endpoint.URI.String())
 	data.Thumbprint = types.StringValue(endpoint.Thumbprint)
 	if endpoint.ProxyID != "" {
 		data.ProxyID = types.StringValue(endpoint.ProxyID)
 	}
+	return nil
 }
 
 func (*listeningTentacleWorkerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

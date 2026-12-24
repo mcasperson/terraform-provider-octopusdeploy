@@ -40,7 +40,13 @@ func resourceKubernetesAgentWorkerRead(ctx context.Context, d *schema.ResourceDa
 		return errors.ProcessApiError(ctx, d, err, "kubernetes tentacle worker")
 	}
 
-	flattenedKubernetesAgentWorker := flattenKubernetesAgentWorker(Worker)
+	flattenedKubernetesAgentWorker, err := flattenKubernetesAgentWorker(Worker)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	// An import can name the machine in another case.
+	d.SetId(Worker.GetID())
 	for key, value := range flattenedKubernetesAgentWorker {
 		if key != "id" {
 			err := d.Set(key, value)
@@ -63,6 +69,9 @@ func resourceKubernetesAgentWorkerDelete(ctx context.Context, d *schema.Resource
 }
 
 func resourceKubernetesAgentWorkerUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	worker := expandKubernetesAgentWorker(d)
 	client := m.(*client.Client)
 
@@ -73,6 +82,7 @@ func resourceKubernetesAgentWorkerUpdate(ctx context.Context, d *schema.Resource
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	d.SetId(updatedWorker.GetID())
 
 	return nil

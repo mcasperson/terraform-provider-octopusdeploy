@@ -205,7 +205,11 @@ func (s *spaceResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	// refresh from the api
-	updatedSpace, _ := spaces.GetByID(s.Client, state.ID.ValueString())
+	updatedSpace, err := spaces.GetByID(s.Client, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("unable to read updated space", err.Error())
+		return
+	}
 	tflog.Debug(ctx, fmt.Sprintf("Update: updatedSpace: %+v", updatedSpace))
 
 	// update the plan for the managers teams
@@ -242,6 +246,9 @@ func (s *spaceResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	tflog.Info(ctx, fmt.Sprintf("deleting space (%s)", data.ID.ValueString()))
 
 	space, err := spaces.GetByID(s.Client, data.ID.ValueString())
+	if errors.IsNotFound(err) {
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("unable to read space", err.Error())
 		return

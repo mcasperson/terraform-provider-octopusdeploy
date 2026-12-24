@@ -179,6 +179,9 @@ func (f *deploymentFreezeResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	freeze, err := deploymentfreezes.GetById(f.Config.Client, state.GetID())
+	if errors.IsNotFound(err) {
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
 		return
@@ -187,6 +190,7 @@ func (f *deploymentFreezeResource) Delete(ctx context.Context, req resource.Dele
 	err = deploymentfreezes.Delete(f.Config.Client, freeze)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to delete deployment freeze", err.Error())
+		return
 	}
 
 	resp.State.RemoveResource(ctx)

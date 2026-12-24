@@ -39,7 +39,11 @@ func dataSourceKubernetesAgentWorkersRead(ctx context.Context, d *schema.Resourc
 
 	flattenedKubernetesAgents := []interface{}{}
 	for _, worker := range existingWorkers.Items {
-		flattenedKubernetesAgents = append(flattenedKubernetesAgents, flattenKubernetesAgentWorker(worker))
+		flattenedKubernetesAgent, err := flattenKubernetesAgentWorker(worker)
+		if err != nil {
+			return diag.FromErr(err)
+		}
+		flattenedKubernetesAgents = append(flattenedKubernetesAgents, flattenedKubernetesAgent)
 	}
 
 	err = d.Set("kubernetes_agent_workers", flattenedKubernetesAgents)

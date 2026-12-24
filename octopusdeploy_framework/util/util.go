@@ -199,8 +199,18 @@ func BuildCompositeId(keys ...string) string {
 	return strings.Join(keys, sep)
 }
 
-func SplitCompositeId(id string) []string {
-	return strings.Split(id, sep)
+// SplitCompositeId splits an ID made by BuildCompositeId. An imported ID can be anything, so it is an error when a part
+// is missing, empty or left over. The names describe the parts, such as SpaceID and TenantID.
+func SplitCompositeId(id string, names ...string) ([]string, error) {
+	parts := strings.Split(id, sep)
+	valid := len(parts) == len(names)
+	for _, part := range parts {
+		valid = valid && strings.TrimSpace(part) != ""
+	}
+	if !valid {
+		return nil, fmt.Errorf("incorrect identifier %q: expected %s", id, strings.Join(names, sep))
+	}
+	return parts, nil
 }
 
 func BuildStringSetOrEmpty(values []string) types.Set {
@@ -389,21 +399,23 @@ func containsAll(items, wanted []string) bool {
 	return true
 }
 
-// StringSlicesEqual compares two string slices for equality (ignoring order)
+// StringSlicesEqual reports whether both slices hold the same values equally often, in any order. Use SameMembers when
+// repeats do not matter.
 func StringSlicesEqual(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
 	}
 
-	aMap := make(map[string]bool)
+	counts := make(map[string]int, len(a))
 	for _, item := range a {
-		aMap[item] = true
+		counts[item]++
 	}
 
 	for _, item := range b {
-		if !aMap[item] {
+		if counts[item] == 0 {
 			return false
 		}
+		counts[item]--
 	}
 
 	return true

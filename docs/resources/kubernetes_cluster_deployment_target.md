@@ -57,7 +57,7 @@ resource "octopusdeploy_kubernetes_cluster_deployment_target" "k8s-target" {
 
 ### Required
 
-- `cluster_url` (String)
+- `cluster_url` (String) The URL of the Kubernetes API, such as `https://cluster.example.com`.
 - `environments` (List of String) A list of environment IDs associated with this resource.
 - `name` (String) The name of this resource.
 - `roles` (List of String)

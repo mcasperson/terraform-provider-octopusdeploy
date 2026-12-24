@@ -6,11 +6,10 @@ import (
 )
 
 func expandKubernetesCertificateAuthentication(values interface{}) *machines.KubernetesCertificateAuthentication {
-	flattenedValues := values.([]interface{})
-	flattenedAuthentication := flattenedValues[0].(map[string]interface{})
+	flattenedAuthentication := firstBlock(values)
 
 	authentication := &machines.KubernetesCertificateAuthentication{
-		ClientCertificate: flattenedAuthentication["client_certificate"].(string),
+		ClientCertificate: blockValue[string](flattenedAuthentication, "client_certificate"),
 	}
 
 	authentication.AuthenticationType = "KubernetesCertificate"

@@ -40,7 +40,13 @@ func resourceKubernetesAgentDeploymentTargetRead(ctx context.Context, d *schema.
 		return errors.ProcessApiError(ctx, d, err, "kubernetes tentacle deployment target")
 	}
 
-	flattenedKubernetesAgentDeploymentTarget := flattenKubernetesAgentDeploymentTarget(deploymentTarget)
+	flattenedKubernetesAgentDeploymentTarget, err := flattenKubernetesAgentDeploymentTarget(deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	// An import can name the machine in another case.
+	d.SetId(deploymentTarget.GetID())
 	for key, value := range flattenedKubernetesAgentDeploymentTarget {
 		if key != "id" {
 			err := d.Set(key, value)
@@ -63,6 +69,9 @@ func resourceKubernetesAgentDeploymentTargetDelete(ctx context.Context, d *schem
 }
 
 func resourceKubernetesAgentDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandKubernetesAgentDeploymentTarget(d)
 	client := m.(*client.Client)
 
@@ -73,6 +82,7 @@ func resourceKubernetesAgentDeploymentTargetUpdate(ctx context.Context, d *schem
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	d.SetId(updatedDeploymentTarget.GetID())
 
 	return nil

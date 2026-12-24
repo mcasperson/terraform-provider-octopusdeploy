@@ -78,6 +78,9 @@ func resourceKubernetesClusterDeploymentTargetRead(ctx context.Context, d *schem
 func resourceKubernetesClusterDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating Kubernetes cluster deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandKubernetesClusterDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -85,6 +88,7 @@ func resourceKubernetesClusterDeploymentTargetUpdate(ctx context.Context, d *sch
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setKubernetesClusterDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

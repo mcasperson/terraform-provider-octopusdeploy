@@ -6,19 +6,18 @@ import (
 )
 
 func expandKubernetesAwsAuthentication(values interface{}) *machines.KubernetesAwsAuthentication {
-	flattenedValues := values.([]interface{})
-	flattenedAuthentication := flattenedValues[0].(map[string]interface{})
+	flattenedAuthentication := firstBlock(values)
 
 	authentication := machines.NewKubernetesAwsAuthentication()
-	authentication.AccountID = flattenedAuthentication["account_id"].(string)
-	authentication.AssumedRoleARN = flattenedAuthentication["assumed_role_arn"].(string)
-	authentication.AssumedRoleSession = flattenedAuthentication["assumed_role_session"].(string)
-	authentication.AssumeRole = flattenedAuthentication["assume_role"].(bool)
-	authentication.AssumeRoleExternalID = flattenedAuthentication["assume_role_external_id"].(string)
-	authentication.AssumeRoleSessionDuration = flattenedAuthentication["assume_role_session_duration"].(int)
+	authentication.AccountID = blockValue[string](flattenedAuthentication, "account_id")
+	authentication.AssumedRoleARN = blockValue[string](flattenedAuthentication, "assumed_role_arn")
+	authentication.AssumedRoleSession = blockValue[string](flattenedAuthentication, "assumed_role_session")
+	authentication.AssumeRole = blockValue[bool](flattenedAuthentication, "assume_role")
+	authentication.AssumeRoleExternalID = blockValue[string](flattenedAuthentication, "assume_role_external_id")
+	authentication.AssumeRoleSessionDuration = blockValue[int](flattenedAuthentication, "assume_role_session_duration")
 	authentication.AuthenticationType = "KubernetesAws"
-	authentication.ClusterName = flattenedAuthentication["cluster_name"].(string)
-	authentication.UseInstanceRole = flattenedAuthentication["use_instance_role"].(bool)
+	authentication.ClusterName = blockValue[string](flattenedAuthentication, "cluster_name")
+	authentication.UseInstanceRole = blockValue[bool](flattenedAuthentication, "use_instance_role")
 	return authentication
 }
 

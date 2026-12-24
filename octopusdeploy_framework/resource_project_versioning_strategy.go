@@ -56,6 +56,11 @@ func (r *projectVersioningStrategyResource) Create(ctx context.Context, req reso
 		resp.Diagnostics.AddError("Failed to read associated project", err.Error())
 		return
 	}
+	if isVersionControlled(project) {
+		resp.Diagnostics.AddError("The versioning strategy is kept in the repository", versionControlledStrategyMessage(project))
+		return
+	}
+
 	versioningStrategy, mappingDiags := mapStateToProjectVersioningStrategy(ctx, &plan)
 	if mappingDiags.HasError() {
 		resp.Diagnostics.Append(mappingDiags...)
@@ -76,6 +81,10 @@ func (r *projectVersioningStrategyResource) Create(ctx context.Context, req reso
 		return
 	}
 
+	if updatedProject.VersioningStrategy == nil {
+		resp.Diagnostics.AddError("Octopus did not store the versioning strategy", "Octopus answered project "+updatedProject.GetID()+" without a versioning strategy.")
+		return
+	}
 	mapProjectVersioningStrategyToState(updatedProject.VersioningStrategy, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
@@ -98,6 +107,12 @@ func (r *projectVersioningStrategyResource) Read(ctx context.Context, req resour
 		resp.Diagnostics.AddError("Failed to read associated project", err.Error())
 		return
 	}
+	if project.VersioningStrategy == nil {
+		// The project was converted to version control, so Octopus moved the strategy to the repository.
+		log.Printf("[INFO] project (%s) holds no versioning strategy; deleting it from state", state.ProjectID.ValueString())
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	mapProjectVersioningStrategyToState(project.VersioningStrategy, &state)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
@@ -114,6 +129,11 @@ func (r *projectVersioningStrategyResource) Update(ctx context.Context, req reso
 	existingProject, err := projects.GetByID(r.Client, plan.SpaceID.ValueString(), plan.ProjectID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving associated project", err.Error())
+		return
+	}
+
+	if isVersionControlled(existingProject) {
+		resp.Diagnostics.AddError("The versioning strategy is kept in the repository", versionControlledStrategyMessage(existingProject))
 		return
 	}
 
@@ -136,6 +156,10 @@ func (r *projectVersioningStrategyResource) Update(ctx context.Context, req reso
 		return
 	}
 
+	if updatedProject.VersioningStrategy == nil {
+		resp.Diagnostics.AddError("Octopus did not store the versioning strategy", "Octopus answered project "+updatedProject.GetID()+" without a versioning strategy.")
+		return
+	}
 	mapProjectVersioningStrategyToState(updatedProject.VersioningStrategy, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
@@ -149,8 +173,15 @@ func (r *projectVersioningStrategyResource) Delete(ctx context.Context, req reso
 	}
 
 	project, err := projects.GetByID(r.Client, state.SpaceID.ValueString(), state.ProjectID.ValueString())
+	if errors.IsNotFound(err) {
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving project", err.Error())
+		return
+	}
+	if isVersionControlled(project) {
+		// The strategy in the repository is not the one that this resource wrote.
 		return
 	}
 
@@ -162,6 +193,15 @@ func (r *projectVersioningStrategyResource) Delete(ctx context.Context, req reso
 	}
 
 	resp.State.RemoveResource(ctx)
+}
+
+func isVersionControlled(project *projects.Project) bool {
+	return project.PersistenceSettings != nil && project.PersistenceSettings.Type() == projects.PersistenceSettingsTypeVersionControlled
+}
+
+func versionControlledStrategyMessage(project *projects.Project) string {
+	return "Project " + project.GetID() + " is version controlled, and this resource can only write to the database. " +
+		"Remove this resource, and use versioning_strategy of octopusdeploy_project instead."
 }
 
 func mapStateToProjectVersioningStrategy(ctx context.Context, state *schemas.ProjectVersioningStrategyModel) (*projects.VersioningStrategy, diag.Diagnostics) {

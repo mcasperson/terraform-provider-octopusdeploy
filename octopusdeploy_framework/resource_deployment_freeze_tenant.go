@@ -4,15 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
-	"net/http"
 )
 
 type deploymentFreezeTenantResource struct {
@@ -95,7 +94,11 @@ func (d *deploymentFreezeTenantResource) Read(ctx context.Context, req resource.
 		return
 	}
 
-	bits := util.SplitCompositeId(data.ID.ValueString())
+	bits, err := util.SplitCompositeId(data.ID.ValueString(), "DeploymentFreezeID", "TenantID", "ProjectID", "EnvironmentID")
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load deployment freeze tenant scope", err.Error())
+		return
+	}
 	freezeId := bits[0]
 	tenantId := bits[1]
 	projectId := bits[2]
@@ -103,18 +106,12 @@ func (d *deploymentFreezeTenantResource) Read(ctx context.Context, req resource.
 
 	freeze, err := deploymentfreezes.GetById(d.Client, freezeId)
 	if err != nil {
-		apiError, ok := err.(*core.APIError)
-		if !ok {
-			resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
-			return
-		}
-
-		if apiError.StatusCode == http.StatusNotFound {
+		if errors.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
 
-		resp.Diagnostics.AddError("unable to load deployment freeze", apiError.Error())
+		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
 		return
 	}
 
@@ -150,15 +147,16 @@ func (d *deploymentFreezeTenantResource) Update(ctx context.Context, req resourc
 
 	freeze, err := deploymentfreezes.GetById(d.Client, state.DeploymentFreezeID.ValueString())
 	if err != nil {
-		apiError := err.(*core.APIError)
-		if apiError.StatusCode != http.StatusNotFound {
-			resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
-			return
-		}
+		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
+		return
 	}
 
 	// Remove old scope
-	bits := util.SplitCompositeId(state.ID.ValueString())
+	bits, err := util.SplitCompositeId(state.ID.ValueString(), "DeploymentFreezeID", "TenantID", "ProjectID", "EnvironmentID")
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load deployment freeze tenant scope", err.Error())
+		return
+	}
 	oldTenantId := bits[1]
 	oldProjectId := bits[2]
 	oldEnvironmentId := bits[3]
@@ -205,15 +203,20 @@ func (d *deploymentFreezeTenantResource) Delete(ctx context.Context, req resourc
 
 	freeze, err := deploymentfreezes.GetById(d.Client, data.DeploymentFreezeID.ValueString())
 	if err != nil {
-		apiError := err.(*core.APIError)
-		if apiError.StatusCode != http.StatusNotFound {
-			resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
+		if errors.IsNotFound(err) {
+			// The scope is gone together with its freeze.
 			return
 		}
+		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
+		return
 	}
 
 	// Remove the tenant scope
-	bits := util.SplitCompositeId(data.ID.ValueString())
+	bits, err := util.SplitCompositeId(data.ID.ValueString(), "DeploymentFreezeID", "TenantID", "ProjectID", "EnvironmentID")
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load deployment freeze tenant scope", err.Error())
+		return
+	}
 	tenantId := bits[1]
 	projectId := bits[2]
 	environmentId := bits[3]
@@ -230,6 +233,7 @@ func (d *deploymentFreezeTenantResource) Delete(ctx context.Context, req resourc
 	freeze, err = deploymentfreezes.Update(d.Client, freeze)
 	if err != nil {
 		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove tenant scope (%s) from deployment freeze (%s)", data.TenantID.ValueString(), data.DeploymentFreezeID.ValueString()), err.Error())
+		return
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("tenant scope (%s) removed from deployment freeze (%s)", data.TenantID.ValueString(), data.DeploymentFreezeID.ValueString()))

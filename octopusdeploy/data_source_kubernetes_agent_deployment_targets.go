@@ -44,7 +44,11 @@ func dataSourceKubernetesAgentDeploymentTargetsRead(ctx context.Context, d *sche
 
 	flattenedKubernetesAgents := []interface{}{}
 	for _, deploymentTarget := range existingDeploymentTargets.Items {
-		flattenedKubernetesAgents = append(flattenedKubernetesAgents, flattenKubernetesAgentDeploymentTarget(deploymentTarget))
+		flattenedKubernetesAgent, err := flattenKubernetesAgentDeploymentTarget(deploymentTarget)
+		if err != nil {
+			return diag.FromErr(err)
+		}
+		flattenedKubernetesAgents = append(flattenedKubernetesAgents, flattenedKubernetesAgent)
 	}
 
 	err = d.Set("kubernetes_agent_deployment_targets", flattenedKubernetesAgents)

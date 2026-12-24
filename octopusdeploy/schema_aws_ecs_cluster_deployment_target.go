@@ -158,7 +158,7 @@ func getAwsEcsClusterDeploymentTargetSchema() map[string]*schema.Schema {
 }
 
 func setAwsEcsClusterDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.AwsEcsClusterEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}

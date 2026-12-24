@@ -106,7 +106,7 @@ func getSSHConnectionDeploymentTargetSchema() map[string]*schema.Schema {
 }
 
 func setSSHConnectionDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
-	endpointResource, err := machines.ToEndpointResource(deploymentTarget.Endpoint)
+	endpointResource, err := deploymentTargetEndpoint[*machines.SSHEndpoint](deploymentTarget)
 	if err != nil {
 		return err
 	}

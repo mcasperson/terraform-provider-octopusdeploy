@@ -48,7 +48,7 @@ var typedResources = map[string]struct {
 	"octopusdeploy_dynamic_worker_pool":        {"DynamicWorkerPool", map[string]string{"worker_type": "Ubuntu2204"}},
 }
 
-// fakeOctopus answers every read of an account or a pool with the document, and refuses every change.
+// fakeOctopus answers every read of an account, pool, target or worker with the document, and refuses every change.
 func fakeOctopus(t *testing.T, document *string) *client.Client {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -57,7 +57,8 @@ func fakeOctopus(t *testing.T, document *string) *client.Client {
 		case r.Method != http.MethodGet:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"ErrorMessage":"refused"}`))
-		case strings.Contains(r.URL.Path, "/accounts/") || strings.Contains(r.URL.Path, "/workerpools/"):
+		case strings.Contains(r.URL.Path, "/accounts/") || strings.Contains(r.URL.Path, "/workerpools/"),
+			strings.Contains(r.URL.Path, "/machines/") || strings.Contains(r.URL.Path, "/workers/"):
 			_, _ = w.Write([]byte(*document))
 		default:
 			_, _ = w.Write([]byte(`{"Application":"Octopus Deploy","Version":"2027.1.0","Links":{}}`))

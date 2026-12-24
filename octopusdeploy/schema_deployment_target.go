@@ -9,16 +9,17 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
+// expandDeploymentTarget leaves the endpoint to the caller, which builds it from the
+// attributes of its own resource. The endpoint block is not used.
 func expandDeploymentTarget(d *schema.ResourceData) *machines.DeploymentTarget {
 	deploymentMode := core.TenantedDeploymentMode(d.Get("tenanted_deployment_participation").(string))
-	endpoint := expandEndpoint(d.Get("endpoint"))
 	environments := getSliceFromTerraformTypeList(d.Get("environments"))
 	name := d.Get("name").(string)
 	roles := getSliceFromTerraformTypeList(d.Get("roles"))
 	tenantIDs := getSliceFromTerraformTypeList(d.Get("tenants"))
 	tenantTags := getSliceFromTerraformTypeList(d.Get("tenant_tags"))
 
-	deploymentTarget := machines.NewDeploymentTarget(name, endpoint, environments, roles)
+	deploymentTarget := machines.NewDeploymentTarget(name, nil, environments, roles)
 	deploymentTarget.ID = d.Id()
 	deploymentTarget.TenantedDeploymentMode = deploymentMode
 	deploymentTarget.TenantIDs = tenantIDs

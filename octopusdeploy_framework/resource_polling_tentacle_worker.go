@@ -8,6 +8,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/workers"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -177,10 +178,9 @@ func expandPollingTentacleWorker(ctx context.Context, data *schemas.PollingTenta
 func flattenPollingTentacleWorker(ctx context.Context, data *schemas.PollingTentacleWorkerResourceModel, spaceID string, worker *machines.Worker) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	endpoint, ok := worker.Endpoint.(*machines.PollingTentacleEndpoint)
-	if !ok || endpoint == nil {
-		diags.AddError("unable to load polling tentacle worker",
-			fmt.Sprintf("worker %s has communication style %q, not %q", worker.GetID(), worker.Endpoint.GetCommunicationStyle(), schemas.PollingTentacleCommunicationStyle))
+	endpoint, err := internal.AsEndpoint[*machines.PollingTentacleEndpoint](worker.GetID(), worker.Endpoint)
+	if err != nil {
+		diags.AddError("unable to load polling tentacle worker", err.Error())
 		return diags
 	}
 

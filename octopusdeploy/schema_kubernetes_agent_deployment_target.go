@@ -3,6 +3,7 @@ package octopusdeploy
 import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 	"net/url"
@@ -35,16 +36,15 @@ func expandKubernetesAgentDeploymentTarget(kubernetesAgent *schema.ResourceData)
 	return deploymentTarget
 }
 
-func flattenKubernetesAgentDeploymentTarget(deploymentTarget *machines.DeploymentTarget) map[string]interface{} {
+func flattenKubernetesAgentDeploymentTarget(deploymentTarget *machines.DeploymentTarget) (map[string]interface{}, error) {
 	if deploymentTarget == nil {
-		return nil
+		return nil, nil
 	}
 
-	if deploymentTarget.Endpoint.GetCommunicationStyle() != "KubernetesTentacle" {
-		return nil
+	endpoint, err := internal.AsEndpoint[*machines.KubernetesTentacleEndpoint](deploymentTarget.GetID(), deploymentTarget.Endpoint)
+	if err != nil {
+		return nil, err
 	}
-
-	endpoint := deploymentTarget.Endpoint.(*machines.KubernetesTentacleEndpoint)
 
 	flattenedDeploymentTarget := map[string]interface{}{}
 	flattenedDeploymentTarget["id"] = deploymentTarget.GetID()
@@ -59,7 +59,7 @@ func flattenKubernetesAgentDeploymentTarget(deploymentTarget *machines.Deploymen
 	flattenedDeploymentTarget["tenant_tags"] = deploymentTarget.TenantTags
 
 	flattenedDeploymentTarget["thumbprint"] = endpoint.TentacleEndpointConfiguration.Thumbprint
-	flattenedDeploymentTarget["uri"] = endpoint.TentacleEndpointConfiguration.URI.String()
+	flattenedDeploymentTarget["uri"] = urlString(endpoint.TentacleEndpointConfiguration.URI)
 	flattenedDeploymentTarget["communication_mode"] = endpoint.TentacleEndpointConfiguration.CommunicationMode
 	flattenedDeploymentTarget["default_namespace"] = endpoint.DefaultNamespace
 	flattenedDeploymentTarget["upgrade_locked"] = endpoint.UpgradeLocked
@@ -72,7 +72,7 @@ func flattenKubernetesAgentDeploymentTarget(deploymentTarget *machines.Deploymen
 		flattenedDeploymentTarget["agent_kubernetes_namespace"] = endpoint.KubernetesAgentDetails.KubernetesNamespace
 	}
 
-	return flattenedDeploymentTarget
+	return flattenedDeploymentTarget, nil
 }
 
 func getKubernetesAgentDeploymentTargetSchemaForDataSource() map[string]*schema.Schema {

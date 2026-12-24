@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/workers"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -54,7 +55,10 @@ func (r *sshConnectionWorkerResource) Create(ctx context.Context, req resource.C
 		return
 	}
 
-	updateDataFromSSHConnectionWorker(ctx, data, data.SpaceID.ValueString(), createdWorker)
+	if err := updateDataFromSSHConnectionWorker(ctx, data, data.SpaceID.ValueString(), createdWorker); err != nil {
+		resp.Diagnostics.AddError("unable to load SSH connection worker", err.Error())
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("SSH connection worker created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -78,12 +82,10 @@ func (r *sshConnectionWorkerResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 
-	if worker.Endpoint.GetCommunicationStyle() != "Ssh" {
-		resp.Diagnostics.AddError("unable to load SSH connection worker", "found resource is not SSH connection worker")
+	if err := updateDataFromSSHConnectionWorker(ctx, data, data.SpaceID.ValueString(), worker); err != nil {
+		resp.Diagnostics.AddError("unable to load SSH connection worker", err.Error())
 		return
 	}
-
-	updateDataFromSSHConnectionWorker(ctx, data, data.SpaceID.ValueString(), worker)
 
 	tflog.Info(ctx, fmt.Sprintf("SSH connection worker read (%s)", worker.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -111,7 +113,10 @@ func (r *sshConnectionWorkerResource) Update(ctx context.Context, req resource.U
 		return
 	}
 
-	updateDataFromSSHConnectionWorker(ctx, data, state.SpaceID.ValueString(), updatedWorker)
+	if err := updateDataFromSSHConnectionWorker(ctx, data, state.SpaceID.ValueString(), updatedWorker); err != nil {
+		resp.Diagnostics.AddError("unable to load SSH connection worker", err.Error())
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("SSH connection worker updated (%s)", data.ID))
 
@@ -152,7 +157,12 @@ func createSSHConnectionWorkerResource(ctx context.Context, data *schemas.SSHCon
 	return worker
 }
 
-func updateDataFromSSHConnectionWorker(ctx context.Context, data *schemas.SSHConnectionWorkerResourceModel, spaceId string, worker *machines.Worker) {
+func updateDataFromSSHConnectionWorker(ctx context.Context, data *schemas.SSHConnectionWorkerResourceModel, spaceId string, worker *machines.Worker) error {
+	endpoint, err := internal.AsEndpoint[*machines.SSHEndpoint](worker.GetID(), worker.Endpoint)
+	if err != nil {
+		return err
+	}
+
 	data.ID = types.StringValue(worker.ID)
 	data.SpaceID = types.StringValue(spaceId)
 	data.Name = types.StringValue(worker.Name)
@@ -160,7 +170,6 @@ func updateDataFromSSHConnectionWorker(ctx context.Context, data *schemas.SSHCon
 	data.MachinePolicyID = types.StringValue(worker.MachinePolicyID)
 	data.WorkerPoolIDs, _ = types.SetValueFrom(ctx, types.StringType, worker.WorkerPoolIDs)
 
-	endpoint := worker.Endpoint.(*machines.SSHEndpoint)
 	data.AccountId = types.StringValue(endpoint.AccountID)
 	data.Host = types.StringValue(endpoint.Host)
 	data.Port = types.Int64Value(int64(endpoint.Port))
@@ -169,6 +178,7 @@ func updateDataFromSSHConnectionWorker(ctx context.Context, data *schemas.SSHCon
 	if endpoint.ProxyID != "" {
 		data.ProxyID = types.StringValue(endpoint.ProxyID)
 	}
+	return nil
 }
 
 func (*sshConnectionWorkerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

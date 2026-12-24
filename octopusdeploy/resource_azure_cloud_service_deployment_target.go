@@ -89,6 +89,9 @@ func resourceAzureCloudServiceDeploymentTargetRead(ctx context.Context, d *schem
 func resourceAzureCloudServiceDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating Azure cloud service deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandAzureCloudServiceDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -96,6 +99,7 @@ func resourceAzureCloudServiceDeploymentTargetUpdate(ctx context.Context, d *sch
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setAzureCloudServiceDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

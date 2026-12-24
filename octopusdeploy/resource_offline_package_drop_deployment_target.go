@@ -78,6 +78,9 @@ func resourceOfflinePackageDropDeploymentTargetRead(ctx context.Context, d *sche
 func resourceOfflinePackageDropDeploymentTargetUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] updating offline package drop deployment target (%s)", d.Id())
 
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
 	deploymentTarget := expandOfflinePackageDropDeploymentTarget(d)
 	client := m.(*client.Client)
 	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
@@ -85,6 +88,7 @@ func resourceOfflinePackageDropDeploymentTargetUpdate(ctx context.Context, d *sc
 		return diag.FromErr(err)
 	}
 
+	d.Partial(false)
 	if err := setOfflinePackageDropDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
 		return diag.FromErr(err)
 	}

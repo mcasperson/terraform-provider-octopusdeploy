@@ -5,7 +5,10 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -22,81 +25,55 @@ func NewStrategyAttributeValidator(forStrategy string) *strategyAttributeValidat
 	}
 }
 
-// ValidateString implements validator.String.
-func (r *strategyAttributeValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	matchedPaths, diags := req.Config.PathMatches(ctx, req.PathExpression.AtParent().AtName("strategy"))
-	resp.Diagnostics.Append(diags...)
-
-	var strategy attr.Value = nil
-	for _, p := range matchedPaths {
-		d := req.Config.GetAttribute(ctx, p, &strategy)
-		resp.Diagnostics.Append(d...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-
-	if strategy.IsNull() || strategy.IsUnknown() {
-		return
-	}
-
-	if strategy.Equal(types.StringValue("Count")) && (req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown()) {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
-			"Missing Required Field",
-			fmt.Sprintf("%s is required when the strategy is 'Count'.", req.Path),
-		)
-		return
-	}
-	if strategy.Equal(types.StringValue("Forever")) && !req.ConfigValue.IsNull() {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
-			"Invalid Field",
-			fmt.Sprintf("%s must not be set when the strategy is 'Forever'.", req.Path),
-		)
-		return
-	}
-}
-
 func (r *strategyAttributeValidator) Description(context.Context) string {
 	return fmt.Sprintf("This field is required when the strategy is set to '%s' and must be omitted when the strategy is not '%s'.", r.strategy, r.strategy)
 }
 
-func (r *strategyAttributeValidator) MarkdownDescription(context.Context) string {
-	return fmt.Sprintf("This field is required when the strategy is set to '%s' and must be omitted when the strategy is not '%s'.", r.strategy, r.strategy)
+func (r *strategyAttributeValidator) MarkdownDescription(ctx context.Context) string {
+	return r.Description(ctx)
 }
 
+// ValidateString implements validator.String.
+func (r *strategyAttributeValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	resp.Diagnostics.Append(r.validate(ctx, req.Config, req.Path, req.PathExpression, req.ConfigValue)...)
+}
+
+// ValidateInt64 implements validator.Int64.
 func (r *strategyAttributeValidator) ValidateInt64(ctx context.Context, req validator.Int64Request, resp *validator.Int64Response) {
-	matchedPaths, diags := req.Config.PathMatches(ctx, req.PathExpression.AtParent().AtName("strategy"))
-	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(r.validate(ctx, req.Config, req.Path, req.PathExpression, req.ConfigValue)...)
+}
 
-	var strategy attr.Value = nil
-	for _, p := range matchedPaths {
-		d := req.Config.GetAttribute(ctx, p, &strategy)
-		resp.Diagnostics.Append(d...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
+func (r *strategyAttributeValidator) validate(ctx context.Context, config tfsdk.Config, attributePath path.Path, expression path.Expression, value attr.Value) diag.Diagnostics {
+	// A value that is not known yet can still turn out to be null.
+	if value.IsUnknown() {
+		return nil
 	}
 
-	if strategy.IsNull() || strategy.IsUnknown() {
-		return
+	matchedPaths, diags := config.PathMatches(ctx, expression.AtParent().AtName("strategy"))
+	if diags.HasError() || len(matchedPaths) == 0 {
+		return diags
 	}
 
-	if strategy.Equal(types.StringValue(r.strategy)) && (req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown()) {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
+	var strategy types.String
+	diags.Append(config.GetAttribute(ctx, matchedPaths[0], &strategy)...)
+	if diags.HasError() || strategy.IsNull() || strategy.IsUnknown() {
+		return diags
+	}
+
+	isRequired := strategy.ValueString() == r.strategy
+	if isRequired && value.IsNull() {
+		diags.AddAttributeError(
+			attributePath,
 			"Missing Required Field",
-			fmt.Sprintf("Attribute %s is required when the strategy is '%s'.", req.Path, r.strategy),
+			fmt.Sprintf("Attribute %s is required when the strategy is '%s'.", attributePath, r.strategy),
 		)
-		return
 	}
-	if !strategy.Equal(types.StringValue(r.strategy)) && !req.ConfigValue.IsNull() {
-		resp.Diagnostics.AddAttributeError(
-			req.Path,
+	if !isRequired && !value.IsNull() {
+		diags.AddAttributeError(
+			attributePath,
 			"Invalid Field",
-			fmt.Sprintf("Attribute %s must not be set when the strategy is '%s'.", req.Path, strategy),
+			fmt.Sprintf("Attribute %s must not be set when the strategy is '%s'.", attributePath, strategy.ValueString()),
 		)
-		return
 	}
+	return diags
 }
