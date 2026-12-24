@@ -36,10 +36,14 @@ resource "octopusdeploy_rollout_group" "checkout" {
   name       = "checkout cohort"
 }
 
+# The data sources that filter only by project would otherwise be read before
+# the group above exists, and answer empty, so each one waits for the group.
+
 # every rollout group of a project; rollout groups are scoped to a project, so
 # the project is always required
 data "octopusdeploy_rollout_groups" "all" {
   project_id = octopusdeploy_project.billing.id
+  depends_on = [octopusdeploy_rollout_group.checkout]
 }
 
 # the group with exactly this name; Octopus compares group names
@@ -48,12 +52,14 @@ data "octopusdeploy_rollout_groups" "all" {
 data "octopusdeploy_rollout_groups" "checkout" {
   project_id = octopusdeploy_project.billing.id
   name       = "checkout cohort"
+  depends_on = [octopusdeploy_rollout_group.checkout]
 }
 
 # every group whose name contains "cohort"
 data "octopusdeploy_rollout_groups" "cohorts" {
   project_id   = octopusdeploy_project.billing.id
   partial_name = "cohort"
+  depends_on   = [octopusdeploy_rollout_group.checkout]
 }
 
 # specific groups by ID
@@ -67,10 +73,11 @@ data "octopusdeploy_rollout_groups" "second_page" {
   project_id = octopusdeploy_project.billing.id
   skip       = 10
   take       = 10
+  depends_on = [octopusdeploy_rollout_group.checkout]
 }
 
-# a space other than the one the provider is configured with, which is where the
-# project and therefore its groups live
+# space_id names the space that holds the project and its groups. Here that is
+# the provider's own space, but it can name any space the project lives in.
 data "octopusdeploy_rollout_groups" "other_space" {
   project_id = octopusdeploy_project.billing.id
   space_id   = octopusdeploy_rollout_group.checkout.space_id
