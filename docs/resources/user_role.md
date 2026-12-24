@@ -29,16 +29,12 @@ provider "octopusdeploy" {
 }
 
 resource "octopusdeploy_user_role" "example" {
-  can_be_deleted             = true
+  # Leave can_be_deleted and the *_permission_descriptions attributes out: Octopus
+  # sets them itself, and writing them can never converge.
   description                = "Responsible for all development-related operations."
   granted_space_permissions  = ["DeploymentCreate", "DeploymentDelete", "DeploymentView"]
   granted_system_permissions = ["SpaceCreate"]
   name                       = "Developer Managers"
-  space_permission_descriptions = [
-    "Delete deployments (restrictable to Environments, Projects, Tenants)",
-    "Deploy releases to target environments (restrictable to Environments, Projects, Tenants)",
-    "View deployments (restrictable to Environments, Projects, Tenants)"
-  ]
 }
 ```
 
@@ -47,18 +43,18 @@ resource "octopusdeploy_user_role" "example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
+- `name` (String) The name of this user role. Octopus stores it exactly as written, including any leading or trailing spaces, and refuses a name another user role already holds (`A user role with this name already exists. Please choose a different name.`). A name of 200 characters is accepted; a longer one is answered with a 500 error about truncating the database column, which is not a message a client can act on.
 
 ### Optional
 
-- `can_be_deleted` (Boolean)
+- `can_be_deleted` (Boolean) Whether Octopus allows this user role to be deleted. Octopus stores `true` for every role this resource writes, whatever is sent, so `false` never converges and every plan shows `true -> false`. Leave the attribute out, or set it to `true`.
 - `description` (String) The description of this user role.
-- `granted_space_permissions` (Set of String)
-- `granted_system_permissions` (List of String)
+- `granted_space_permissions` (Set of String) The space permissions this user role grants, by Octopus permission name, for example `DeploymentView`. Octopus refuses an unknown name, and refuses a system-only permission such as `SpaceCreate` here (`The following are not valid Space permissions: SpaceCreate.`). The attribute is a set, so the order written is not significant.
+- `granted_system_permissions` (List of String) The system permissions this user role grants, by Octopus permission name, for example `SpaceCreate`. Octopus adds the permissions a grant depends on (granting `SpaceDelete` also grants `SpaceView`) and answers the list in alphabetical order, so write the list alphabetically and include the implied permissions. Otherwise every plan shows a diff.
 - `id` (String) The unique ID for this resource.
-- `space_permission_descriptions` (List of String)
-- `supported_restrictions` (List of String)
-- `system_permission_descriptions` (List of String)
+- `space_permission_descriptions` (List of String) The descriptions Octopus gives the space permissions this user role grants. Octopus derives them from `granted_space_permissions`, so leave the attribute out. A list that does not match what Octopus derives, such as one that omits the description of a permission added later, plans a removal on every run.
+- `supported_restrictions` (List of String) Octopus ignores this value on create and on update, and never returns one, so any value shows as an addition on every plan. Leave the attribute out.
+- `system_permission_descriptions` (List of String) The descriptions Octopus gives the system permissions this user role grants. Octopus derives them from `granted_system_permissions`, so leave the attribute out.
 
 ## Import
 
