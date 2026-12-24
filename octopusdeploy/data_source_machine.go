@@ -2,6 +2,7 @@ package octopusdeploy
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
@@ -129,13 +130,15 @@ func dataMachineReadByName(d *schema.ResourceData, m interface{}) error {
 			d.Set("endpoint_id", endpointResource.GetID())
 			d.Set("endpoint_proxyid", endpointResource.ProxyID)
 			if tvd := endpointResource.TentacleVersionDetails; tvd != nil {
-				d.Set("endpoint_tentacleversiondetails_upgradelocked", tvd.UpgradeLocked)
-				d.Set("endpoint_tentacleversiondetails_upgraderequired", tvd.UpgradeRequired)
-				d.Set("endpoint_tentacleversiondetails_upgradesuggested", tvd.UpgradeSuggested)
+				d.Set("endpoint_tentacleversiondetails_upgradelocked", strconv.FormatBool(tvd.UpgradeLocked))
+				d.Set("endpoint_tentacleversiondetails_upgraderequired", strconv.FormatBool(tvd.UpgradeRequired))
+				d.Set("endpoint_tentacleversiondetails_upgradesuggested", strconv.FormatBool(tvd.UpgradeSuggested))
 				d.Set("endpoint_tentacleversiondetails_version", tvd.Version)
 			}
 			d.Set("endpoint_thumbprint", endpointResource.Thumbprint)
-			d.Set("endpoint_uri", endpointResource.URI)
+			if endpointResource.URI != nil {
+				d.Set("endpoint_uri", endpointResource.URI.String())
+			}
 			d.Set("environments", machine.EnvironmentIDs)
 			d.Set("haslatestcalamari", machine.HasLatestCalamari)
 			d.Set("isdisabled", machine.IsDisabled)

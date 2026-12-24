@@ -37,7 +37,7 @@ resource "octopusdeploy_listening_tentacle_deployment_target" "example" {
   name                              = "Example listening tentacle target"
   roles                             = ["web"]
   tenanted_deployment_participation = "Untenanted"
-  tentacle_url                      = "https://localhost:10933"
+  tentacle_url                      = "https://localhost:10933/"
   thumbprint                        = "4E8FF0D8E2A54E5C7B0E9C0D6A2B1F3C4D5E6F70"
 }
 
