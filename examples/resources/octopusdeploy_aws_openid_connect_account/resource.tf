@@ -43,10 +43,9 @@ resource "octopusdeploy_tenant" "example" {
 
 # The name must be unique in the space and no longer than 200 characters: a
 # duplicate is refused with 'This account name has already been used. Please
-# choose a different name.' Octopus trims surrounding whitespace from the role
-# ARN, the region and the session duration, so write those values without any
-# padding - a padded value is stored trimmed and then disagrees with the
-# configuration in every later plan.
+# choose a different name.' Octopus trims surrounding whitespace from the name,
+# the description, the role ARN and the region, and the provider ignores the
+# difference.
 #
 # Octopus never contacts AWS when the account is saved. The role ARN only has to
 # be non-empty, the region is stored unvalidated, and the subject keys are not

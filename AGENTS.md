@@ -2420,3 +2420,10 @@ Measured while fixing `octopusdeploy_external_feed_create_release_trigger` (issu
 * A trigger `PUT` without `IsDisabled: true` enables the trigger. A resource with no attribute for it must read the trigger first and
   change only what it manages.
 * `importProjectTrigger` handles `<space-id>:<trigger-id>` for the SDK trigger resources.
+* `client.<Service>.Update` uses the provider's space as well, and for accounts it also runs the client library's own validation,
+  which create does not (issue #45). Use the package function, such as `accounts.Update(client, account)`.
+* `importFromSpace` handles `<space-id>:<id>` for any SDK resource with a `space_id`. Of the SDK accounts, only
+  `octopusdeploy_aws_openid_connect_account` uses it; the others can still only be imported from the provider's space, and most of
+  them still panic when the ID belongs to another type of account (issue #283).
+* The acceptance tests in `octopusdeploy/` that read through `octoClient` panic, because nothing sets it. Put acceptance tests for SDK
+  resources in `octopusdeploy_framework/`.
