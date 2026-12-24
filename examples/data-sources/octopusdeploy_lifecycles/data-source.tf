@@ -14,8 +14,7 @@ provider "octopusdeploy" {
 }
 
 data "octopusdeploy_lifecycles" "example" {
-  ids          = ["Lifecycles-123", "Lifecycles-321"]
-  partial_name = "Defau"
-  skip         = 5
+  partial_name = "Default Lifecycle"
+  skip         = 0
   take         = 100
 }
