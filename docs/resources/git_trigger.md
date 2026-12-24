@@ -120,7 +120,7 @@ resource "octopusdeploy_git_trigger" "example" {
 
 - `description` (String) The description of this Git trigger..
 - `is_disabled` (Boolean) Disables the trigger from being run when set.
-- `space_id` (String) The space ID associated with this Git trigger. Octopus cannot move a trigger to another space, so changing this replaces the trigger.
+- `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing this replaces the trigger.
 
 ### Read-Only
 

@@ -4,13 +4,13 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/triggers"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 func TestAccOctopusDeployProjectScheduledTriggerBasic(t *testing.T) {
-	t.Skip("Skipping test due to SDK issue - flattenProjectScheduledTrigger includes 'id' which causes panic when set")
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_scheduled_trigger." + localName
@@ -30,18 +30,18 @@ func TestAccOctopusDeployProjectScheduledTriggerBasic(t *testing.T) {
 	triggerDescription := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:             testAccProjectScheduledTriggerCheckDestroy,
+		CheckDestroy:             testAccCheckNoTriggersLeft(space),
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Check: resource.ComposeTestCheckFunc(
-					testAccProjectScheduledTriggerExists(prefix),
+					testAccProjectScheduledTriggerExists(space, prefix),
 					resource.TestCheckResourceAttr(prefix, "name", triggerName),
 					resource.TestCheckResourceAttr(prefix, "description", triggerDescription),
 					resource.TestCheckResourceAttr(prefix, "space_id", space.ID),
 					resource.TestCheckResourceAttrSet(prefix, "project_id"),
-					// resource.TestCheckResourceAttr(prefix, "is_disabled", "false"),
+					resource.TestCheckResourceAttr(prefix, "is_disabled", "false"),
 					resource.TestCheckResourceAttr(prefix, "timezone", "UTC"),
 					resource.TestCheckResourceAttr(prefix, "cron_expression_schedule.#", "1"),
 					resource.TestCheckResourceAttr(prefix, "cron_expression_schedule.0.cron_expression", "0 0 6 * * MON-FRI"),
@@ -57,7 +57,6 @@ func TestAccOctopusDeployProjectScheduledTriggerBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectScheduledTriggerUpdate(t *testing.T) {
-	t.Skip("Skipping test due to SDK issue - flattenProjectScheduledTrigger includes 'id' which causes panic when set")
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_scheduled_trigger." + localName
@@ -79,22 +78,22 @@ func TestAccOctopusDeployProjectScheduledTriggerUpdate(t *testing.T) {
 	newTriggerDescription := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:             testAccProjectScheduledTriggerCheckDestroy,
+		CheckDestroy:             testAccCheckNoTriggersLeft(space),
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Check: resource.ComposeTestCheckFunc(
-					testAccProjectScheduledTriggerExists(prefix),
+					testAccProjectScheduledTriggerExists(space, prefix),
 					resource.TestCheckResourceAttr(prefix, "name", triggerName),
 					resource.TestCheckResourceAttr(prefix, "description", triggerDescription),
-					// resource.TestCheckResourceAttr(prefix, "is_disabled", "false"),
+					resource.TestCheckResourceAttr(prefix, "is_disabled", "false"),
 				),
 				Config: testAccProjectScheduledTriggerBasic(space.ID, localName, lifecycleLocalName, lifecycleName, projectGroupLocalName, projectGroupName, projectLocalName, projectName, projectDescription, environmentLocalName, environmentName, environmentDescription, triggerName, triggerDescription),
 			},
 			{
 				Check: resource.ComposeTestCheckFunc(
-					testAccProjectScheduledTriggerExists(prefix),
+					testAccProjectScheduledTriggerExists(space, prefix),
 					resource.TestCheckResourceAttr(prefix, "name", newTriggerName),
 					resource.TestCheckResourceAttr(prefix, "description", newTriggerDescription),
 					resource.TestCheckResourceAttr(prefix, "is_disabled", "true"),
@@ -107,7 +106,6 @@ func TestAccOctopusDeployProjectScheduledTriggerUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectScheduledTriggerOnceDailySchedule(t *testing.T) {
-	t.Skip("Skipping test due to SDK days_of_week type conversion issue")
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_scheduled_trigger." + localName
@@ -127,13 +125,13 @@ func TestAccOctopusDeployProjectScheduledTriggerOnceDailySchedule(t *testing.T) 
 	triggerDescription := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:             testAccProjectScheduledTriggerCheckDestroy,
+		CheckDestroy:             testAccCheckNoTriggersLeft(space),
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Check: resource.ComposeTestCheckFunc(
-					testAccProjectScheduledTriggerExists(prefix),
+					testAccProjectScheduledTriggerExists(space, prefix),
 					resource.TestCheckResourceAttr(prefix, "name", triggerName),
 					resource.TestCheckResourceAttr(prefix, "once_daily_schedule.#", "1"),
 					resource.TestCheckResourceAttr(prefix, "once_daily_schedule.0.start_time", "2024-01-01T08:00:00"),
@@ -148,7 +146,6 @@ func TestAccOctopusDeployProjectScheduledTriggerOnceDailySchedule(t *testing.T) 
 }
 
 func TestAccOctopusDeployProjectScheduledTriggerImport(t *testing.T) {
-	t.Skip("Skipping test due to SDK issue - flattenProjectScheduledTrigger includes 'id' which causes panic when set")
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_project_scheduled_trigger." + localName
@@ -168,7 +165,7 @@ func TestAccOctopusDeployProjectScheduledTriggerImport(t *testing.T) {
 	triggerDescription := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:             testAccProjectScheduledTriggerCheckDestroy,
+		CheckDestroy:             testAccCheckNoTriggersLeft(space),
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
@@ -176,11 +173,10 @@ func TestAccOctopusDeployProjectScheduledTriggerImport(t *testing.T) {
 				Config: testAccProjectScheduledTriggerBasic(space.ID, localName, lifecycleLocalName, lifecycleName, projectGroupLocalName, projectGroupName, projectLocalName, projectName, projectDescription, environmentLocalName, environmentName, environmentDescription, triggerName, triggerDescription),
 			},
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"project_id", "id", "is_disabled"},
-				ImportStateIdFunc:       testAccProjectScheduledTriggerImportStateIdFunc(resourceName),
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testAccProjectScheduledTriggerImportStateIdFunc(resourceName),
 			},
 		},
 	})
@@ -285,29 +281,15 @@ func testAccProjectScheduledTriggerDependencies(spaceID, lifecycleLocalName, lif
 		projectLocalName, spaceID, projectDescription, lifecycleLocalName, projectName, projectGroupLocalName)
 }
 
-func testAccProjectScheduledTriggerExists(prefix string) resource.TestCheckFunc {
+func testAccProjectScheduledTriggerExists(space *TestSpace, prefix string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		triggerID := s.RootModule().Resources[prefix].Primary.ID
-		if _, err := octoClient.ProjectTriggers.GetByID(triggerID); err != nil {
+		if _, err := triggers.GetById(space.Client, space.ID, triggerID); err != nil {
 			return err
 		}
 
 		return nil
 	}
-}
-
-func testAccProjectScheduledTriggerCheckDestroy(s *terraform.State) error {
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "octopusdeploy_project_scheduled_trigger" {
-			continue
-		}
-
-		if trigger, err := octoClient.ProjectTriggers.GetByID(rs.Primary.ID); err == nil {
-			return fmt.Errorf("project scheduled trigger (%s) still exists", trigger.GetID())
-		}
-	}
-
-	return nil
 }
 
 func testAccProjectScheduledTriggerImportStateIdFunc(resourceName string) resource.ImportStateIdFunc {

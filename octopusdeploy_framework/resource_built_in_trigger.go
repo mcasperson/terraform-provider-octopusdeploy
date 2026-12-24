@@ -35,18 +35,14 @@ func (r *builtInTriggerResource) Configure(_ context.Context, req resource.Confi
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// ImportState takes the ID of a project in the provider's space, or the ID of its
+// space and its own ID separated by a colon.
 func (r *builtInTriggerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	empty := &schemas.BuiltInTriggerResourceModel{
-		SpaceID:                      types.StringValue(""),
-		ProjectID:                    types.StringValue(req.ID),
-		ChannelID:                    types.StringNull(),
-		ReleaseCreationPackageStepID: types.StringNull(),
-		ReleaseCreationPackage: schemas.ReleaseCreationPackageModel{
-			DeploymentAction: types.StringNull(),
-			PackageReference: types.StringNull(),
-		},
+		ReleaseCreationPackage: schemas.ReleaseCreationPackageModel{},
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, empty)...)
+	importFromTriggerSpace(ctx, req, resp, "project_id", "ProjectId", "Projects-1")
 }
 
 func (r *builtInTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -167,6 +163,10 @@ func (r *builtInTriggerResource) Delete(ctx context.Context, req resource.Delete
 	projectId := state.ProjectID.ValueString()
 	project, err := projects.GetByID(r.Client, state.SpaceID.ValueString(), projectId)
 	if err != nil {
+		// The trigger is a setting of the project, so it is gone with the project.
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Failed to read associated project for built-in trigger", err.Error())
 		return
 	}
@@ -216,10 +216,15 @@ func mapBuiltInTriggerToState(project *projects.Project, state *schemas.BuiltInT
 		state.ReleaseCreationPackageStepID = types.StringValue(releaseStrategy.ReleaseCreationPackageStepID)
 	}
 
-	state.ChannelID = types.StringValue(releaseStrategy.ChannelID)
-	state.ReleaseCreationPackage.PackageReference = types.StringValue(releaseStrategy.ReleaseCreationPackage.PackageReference)
+	imported := state.ChannelID.IsNull()
+	state.ChannelID = keepIDCase(state.ChannelID, releaseStrategy.ChannelID)
+	// Octopus answers an empty reference for the primary package of the step, which
+	// a configuration can also leave out. An import has no channel yet.
+	if reference := releaseStrategy.ReleaseCreationPackage.PackageReference; reference != "" || imported || !state.ReleaseCreationPackage.PackageReference.IsNull() {
+		state.ReleaseCreationPackage.PackageReference = types.StringValue(reference)
+	}
 	state.ReleaseCreationPackage.DeploymentAction = types.StringValue(releaseStrategy.ReleaseCreationPackage.DeploymentAction)
-	state.SpaceID = types.StringValue(project.SpaceID)
+	state.SpaceID = keepIDCase(state.SpaceID, project.SpaceID)
 
 	return true
 }

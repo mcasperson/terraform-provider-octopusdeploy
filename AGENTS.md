@@ -2372,13 +2372,25 @@ Measured on `2027.1.1061` (issue #261).
 * `client.ProjectTriggers.GetByID` and `DeleteByID` always use the provider's space. Use `triggers.GetById` and
   `triggers.DeleteById`, which take the space.
 * `PUT` keeps the description when the request leaves it out, and go-octopusdeploy leaves out an empty one
-  (`omitempty`), hence `gitTriggerUpdateRequest`. The same client type serves every other kind of trigger, and those
-  resources have not been checked for it.
+  (`omitempty`). It also clears the `FormValues` of a runbook action, which the client does not know. Update every kind of
+  trigger with `internal.UpdateProjectTrigger`, which handles both.
 * `PUT` refuses to move a trigger to another project, so `project_id` and `space_id` replace the trigger.
 * Octopus trims the name and the description. `keepUntrimmedValue` keeps the configured value when only the surrounding
   white space differs.
 * A channel can have only one Git trigger. Two created at the same time can both pass that check, so a fixture that breaks
   the rule sometimes works.
+
+## Scheduled, webhook and built-in triggers
+
+Measured on `0.0.0-local` (issue #264).
+
+* `getTriggerSpaceIDResourceSchema` and `getTriggerProjectIDResourceSchema` declare the two IDs for the Plugin Framework triggers.
+  `importFromTriggerSpace`, `keepIDCase` and `keepEqualIDSet` (`trigger_state.go`) handle the rest of what they share.
+* Octopus adds the days of a schedule up as flags, so Monday twice is Tuesday. Remove repeated days before sending them.
+* `filters.WeekdayString` and the other parsers of the client answer the first value together with their error. Use `expandEnum`.
+* A `DiffSuppressFunc` has no effect inside a `TypeSet` block, because any difference makes it another element. Keep the configured
+  spelling in the state instead, as `setProjectScheduledTrigger` does.
+* `continuous_daily_schedule` takes `OnceHourly` and `OnceEveryMinute` only. Octopus refuses `OnceDaily`.
 
 ## Step template parameters: one default, two attributes
 

@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -17,11 +18,13 @@ func GetRunRunbookActionResourceSchema(isRequired bool) resourceSchema.SingleNes
 		Attributes: map[string]resourceSchema.Attribute{
 			"runbook_id": GetRequiredStringResourceSchema("The ID of the runbook to run."),
 			"target_environment_ids": resourceSchema.ListAttribute{
-				Description: "The IDs of the environments to run the runbook in. At least one is required.",
+				Description: "The IDs of the environments to run the runbook in. At least one is required. The order is not significant.",
 				ElementType: types.StringType,
 				Required:    true,
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
+					noNullListElementsValidator{},
+					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
 				},
 			},
 		},

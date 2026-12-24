@@ -99,7 +99,7 @@ resource "octopusdeploy_webhook_trigger" "my_api_key_trigger" {
 ### Required
 
 - `name` (String) The name of this resource.
-- `project_id` (String) The ID of the project to attach the trigger.
+- `project_id` (String) The ID of the project to attach the trigger. Octopus cannot move a trigger to another project, so changing this replaces the trigger.
 - `run_runbook_action` (Attributes) Runs a runbook when the trigger fires. (see [below for nested schema](#nestedatt--run_runbook_action))
 
 ### Optional
@@ -108,8 +108,8 @@ resource "octopusdeploy_webhook_trigger" "my_api_key_trigger" {
 - `is_disabled` (Boolean) Disables the trigger from being run when set.
 - `require_api_key` (Boolean) Authenticate using an Octopus API key, sent in the 'X-Octopus-ApiKey' header.
 - `secret` (String, Sensitive) The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set. Octopus never returns the secret, so an import cannot read it and the first apply after an import writes it back.
-- `space_id` (String) The space ID associated with this webhook trigger.
-- `tenant_ids` (List of String) The IDs of the tenants trigger should apply to.
+- `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing this replaces the trigger.
+- `tenant_ids` (List of String) The IDs of the tenants trigger should apply to. The order is not significant.
 
 ### Read-Only
 
@@ -122,7 +122,7 @@ resource "octopusdeploy_webhook_trigger" "my_api_key_trigger" {
 Required:
 
 - `runbook_id` (String) The ID of the runbook to run.
-- `target_environment_ids` (List of String) The IDs of the environments to run the runbook in. At least one is required.
+- `target_environment_ids` (List of String) The IDs of the environments to run the runbook in. At least one is required. The order is not significant.
 
 ## Import
 
@@ -131,5 +131,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# A trigger in the space the provider is configured for
 terraform import [options] octopusdeploy_webhook_trigger.<name> <trigger-id>
+
+# A trigger in another space
+terraform import [options] octopusdeploy_webhook_trigger.<name> <space-id>:<trigger-id>
 ```

@@ -139,7 +139,7 @@ resource "octopusdeploy_built_in_trigger" "example" {
 ### Optional
 
 - `release_creation_package_step_id` (String) The ID of the deployment action that acquires the watched package. Octopus works this out from the watched package and answers it, so it cannot be set: naming any value here, including the ID octopusdeploy_process_step reports (which is the step ID, not the action ID), fails the apply with 'Provider produced inconsistent result after apply'.
-- `space_id` (String) Space ID of the associated project.
+- `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing this replaces the trigger.
 
 <a id="nestedatt--release_creation_package"></a>
 ### Nested Schema for `release_creation_package`
@@ -148,3 +148,17 @@ Optional:
 
 - `deployment_action` (String) Deployment action. Name the step exactly as it is named in the deployment process, or give the ID of its action; Octopus matches only those two and refuses a step slug with 'The package step provided could not be found in the project's deployment process'.
 - `package_reference` (String) Package reference. Name the package reference of that step - the key of its entry in the step's packages - or the ID Octopus gives it, not the package ID. The watched package has to come from the Octopus Server built-in feed; Octopus refuses one from any other feed with 'The Automatic Release Creation (ARC) package must be sourced from the Octopus built-in feed'.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# The built-in trigger is a setting of the project, so it is imported by the ID of the project
+terraform import [options] octopusdeploy_built_in_trigger.<name> <project-id>
+
+# A project in another space
+terraform import [options] octopusdeploy_built_in_trigger.<name> <space-id>:<project-id>
+```

@@ -50,14 +50,12 @@ resource "octopusdeploy_project_scheduled_trigger" "cron_example" {
   }
 }
 
-# Runs once a day on the listed days. Octopus returns days_of_week from Sunday to
-# Saturday, so list the days in that order; any other order is planned as a
-# change on every plan.
+# Runs once a day on the listed days. space_id is left out, so the trigger uses the
+# space the provider is configured for.
 resource "octopusdeploy_project_scheduled_trigger" "once_daily_example" {
   name        = "Once daily example"
   description = "Creates and deploys a new release once a day"
   project_id  = octopusdeploy_project.example.id
-  space_id    = octopusdeploy_project.example.space_id
   timezone    = "UTC"
 
   deploy_new_release_action {

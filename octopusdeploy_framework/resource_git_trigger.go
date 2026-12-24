@@ -7,20 +7,17 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/filters"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/triggers"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
-
-const gitTriggerTemplate = "/api/{spaceId}/projecttriggers/{id}"
 
 type gitTriggerResource struct {
 	*Config
@@ -47,19 +44,7 @@ func (r *gitTriggerResource) Configure(_ context.Context, req resource.Configure
 // ImportState takes the ID of a trigger in the provider's space, or the ID of its
 // space and its own ID separated by a colon.
 func (r *gitTriggerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	triggerID := req.ID
-	if spaceID, id, hasSpace := strings.Cut(req.ID, ":"); hasSpace {
-		if spaceID == "" || id == "" || strings.Contains(id, ":") {
-			resp.Diagnostics.AddError(
-				"Incorrect Import Identifier",
-				fmt.Sprintf("Expected import identifier with format: TriggerId or SpaceId:TriggerId (e.g. ProjectTriggers-1 or Spaces-2:ProjectTriggers-1). Got: %q", req.ID),
-			)
-			return
-		}
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("space_id"), spaceID)...)
-		triggerID = id
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), triggerID)...)
+	importFromTriggerSpace(ctx, req, resp, "id", "TriggerId", "ProjectTriggers-1")
 }
 
 func (r *gitTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -133,13 +118,7 @@ func (r *gitTriggerResource) Update(ctx context.Context, req resource.UpdateRequ
 	}
 	gitTrigger.ID = data.ID.ValueString()
 
-	updatedGitTrigger, err := newclient.Update[triggers.ProjectTrigger](
-		r.Client,
-		gitTriggerTemplate,
-		gitTrigger.SpaceID,
-		gitTrigger.ID,
-		gitTriggerUpdateRequest{ProjectTrigger: gitTrigger, Description: gitTrigger.Description},
-	)
+	updatedGitTrigger, err := internal.UpdateProjectTrigger(r.Client, gitTrigger)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update Git Trigger", err.Error())
 		return
@@ -162,18 +141,11 @@ func (r *gitTriggerResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 
-	if err := triggers.DeleteById(r.Client, data.SpaceId.ValueString(), data.ID.ValueString()); err != nil {
+	// A trigger that is already gone, for example with its project, is deleted.
+	if err := triggers.DeleteById(r.Client, data.SpaceId.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete Git Trigger", err.Error())
 		return
 	}
-}
-
-// gitTriggerUpdateRequest sends the description even when it is empty. Octopus
-// keeps the stored description when a request leaves it out, and the client
-// leaves an empty one out.
-type gitTriggerUpdateRequest struct {
-	*triggers.ProjectTrigger
-	Description string `json:"Description"`
 }
 
 // expandGitTrigger loads the project of the trigger, because the trigger takes
@@ -210,10 +182,10 @@ func flattenGitTrigger(gitTrigger *triggers.ProjectTrigger, data *schemas.GitTri
 	data.ID = types.StringValue(gitTrigger.GetID())
 	data.Name = keepUntrimmedValue(data.Name, gitTrigger.Name)
 	data.Description = keepUntrimmedValue(data.Description, gitTrigger.Description)
-	data.ProjectId = types.StringValue(gitTrigger.ProjectID)
-	data.SpaceId = types.StringValue(gitTrigger.SpaceID)
+	data.ProjectId = keepIDCase(data.ProjectId, gitTrigger.ProjectID)
+	data.SpaceId = keepIDCase(data.SpaceId, gitTrigger.SpaceID)
 	data.IsDisabled = types.BoolValue(gitTrigger.IsDisabled)
-	data.ChannelId = types.StringValue(action.ChannelID)
+	data.ChannelId = keepIDCase(data.ChannelId, action.ChannelID)
 	data.Sources = convertGitTriggerSourcesToList(filter.Sources)
 	return nil
 }

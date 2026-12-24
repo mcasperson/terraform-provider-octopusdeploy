@@ -1,12 +1,14 @@
 package schemas
 
 import (
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -35,12 +37,8 @@ func (w WebhookTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 			"id":          GetIdResourceSchema(),
 			"name":        GetNameResourceSchema(true),
 			"description": GetDescriptionResourceSchema("webhook trigger"),
-			"space_id":    GetSpaceIdResourceSchema("webhook trigger"),
-			"project_id": util.ResourceString().
-				Description("The ID of the project to attach the trigger.").
-				PlanModifiers(stringplanmodifier.RequiresReplace()).
-				Required().
-				Build(),
+			"space_id":    getTriggerSpaceIDResourceSchema(),
+			"project_id":  getTriggerProjectIDResourceSchema("The ID of the project to attach the trigger. Octopus cannot move a trigger to another project, so changing this replaces the trigger."),
 			"is_disabled": GetOptionalBooleanResourceAttribute("Disables the trigger from being run when set.", false),
 			"secret": GetSensitiveResourceSchema(
 				"The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set. Octopus never returns the secret, so an import cannot read it and the first apply after an import writes it back.", false),
@@ -54,9 +52,10 @@ func (w WebhookTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"tenant_ids": resourceSchema.ListAttribute{
-				Description: "The IDs of the tenants trigger should apply to.",
+				Description: "The IDs of the tenants trigger should apply to. The order is not significant.",
 				ElementType: types.StringType,
 				Optional:    true,
+				Validators:  []validator.List{noNullListElementsValidator{}, listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
 			},
 			// Required - this trigger only allows RunRunbook action at this stage.
 			"run_runbook_action": GetRunRunbookActionResourceSchema(true),

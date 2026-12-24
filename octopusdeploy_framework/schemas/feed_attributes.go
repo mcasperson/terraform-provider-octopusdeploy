@@ -1,9 +1,7 @@
 package schemas
 
 import (
-	"context"
 	"math"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -24,32 +22,9 @@ func GetFeedSpaceIdResourceSchema(resourceDescription string) resourceSchema.Att
 		Computed:    true,
 		Optional:    true,
 		PlanModifiers: []planmodifier.String{
-			feedSpaceIDPlanModifier{},
+			spaceIDPlanModifier{},
 		},
 	}
-}
-
-type feedSpaceIDPlanModifier struct{}
-
-func (feedSpaceIDPlanModifier) Description(context.Context) string {
-	return "Replaces the feed when the space changes."
-}
-
-func (m feedSpaceIDPlanModifier) MarkdownDescription(ctx context.Context) string {
-	return m.Description(ctx)
-}
-
-func (feedSpaceIDPlanModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	// Earlier versions stored an empty space for an imported feed, which says nothing about where it is.
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.StateValue.ValueString() == "" {
-		return
-	}
-	if req.ConfigValue.IsNull() {
-		resp.PlanValue = req.StateValue
-		return
-	}
-	// Octopus accepts a space ID in any case.
-	resp.RequiresReplace = req.ConfigValue.IsUnknown() || !strings.EqualFold(req.ConfigValue.ValueString(), req.StateValue.ValueString())
 }
 
 // GetDownloadAttemptsResourceSchema carries the limits Octopus has for every feed

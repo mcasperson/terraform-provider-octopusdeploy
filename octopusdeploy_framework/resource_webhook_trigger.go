@@ -9,6 +9,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/filters"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/triggers"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -43,8 +44,10 @@ func (r *webhookTriggerResource) Configure(_ context.Context, req resource.Confi
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// ImportState takes the ID of a trigger in the provider's space, or the ID of its
+// space and its own ID separated by a colon.
 func (r *webhookTriggerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFromTriggerSpace(ctx, req, resp, "id", "TriggerId", "ProjectTriggers-1")
 }
 
 func (r *webhookTriggerResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
@@ -115,28 +118,10 @@ func (r *webhookTriggerResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
-	createdFilter, ok := createdWebhookTrigger.Filter.(*filters.WebhookTriggerFilter)
-	if !ok {
-		resp.Diagnostics.AddError("unexpected trigger filter type", fmt.Sprintf("expected a webhook trigger filter but got %T", createdWebhookTrigger.Filter))
+	if err := flattenWebhookTrigger(createdWebhookTrigger, data); err != nil {
+		resp.Diagnostics.AddError("unable to create webhook trigger", err.Error())
 		return
 	}
-
-	createdAction, ok := createdWebhookTrigger.Action.(*actions.RunRunbookAction)
-	if !ok {
-		resp.Diagnostics.AddError("unexpected trigger action type", fmt.Sprintf("expected a run runbook action but got %T", createdWebhookTrigger.Action))
-		return
-	}
-
-	data.ID = types.StringValue(createdWebhookTrigger.GetID())
-	data.Name = types.StringValue(createdWebhookTrigger.Name)
-	data.Description = keepUntrimmedValue(data.Description, createdWebhookTrigger.Description)
-	data.ProjectId = types.StringValue(createdWebhookTrigger.ProjectID)
-	data.SpaceId = types.StringValue(createdWebhookTrigger.SpaceID)
-	data.IsDisabled = types.BoolValue(createdWebhookTrigger.IsDisabled)
-	data.WebhookId = types.StringValue(createdFilter.WebhookID)
-	data.RequireApiKey = types.BoolValue(createdFilter.RequireAPIKey)
-	data.RunRunbookAction = flattenRunRunbookAction(createdAction, data.RunRunbookAction)
-	data.TenantIds = flattenStringList(createdAction.Tenants, data.TenantIds)
 
 	tflog.Info(ctx, fmt.Sprintf("webhook trigger created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -161,37 +146,17 @@ func (r *webhookTriggerResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 
-	webhookFilter, ok := webhookTrigger.Filter.(*filters.WebhookTriggerFilter)
-	if !ok {
-		resp.Diagnostics.AddError("unexpected trigger filter type", fmt.Sprintf("expected a webhook trigger filter but got %T", webhookTrigger.Filter))
+	if err := flattenWebhookTrigger(webhookTrigger, data); err != nil {
+		resp.Diagnostics.AddError("unable to load webhook trigger", err.Error())
 		return
 	}
-
-	runRunbookAction, ok := webhookTrigger.Action.(*actions.RunRunbookAction)
-	if !ok {
-		resp.Diagnostics.AddError("unexpected trigger action type", fmt.Sprintf("expected a run runbook action but got %T", webhookTrigger.Action))
-		return
-	}
-
-	data.ID = types.StringValue(webhookTrigger.GetID())
-	data.Name = types.StringValue(webhookTrigger.Name)
-	// Read the description too, or an import plans an update that sets it again.
-	data.Description = keepUntrimmedValue(data.Description, webhookTrigger.Description)
-	data.ProjectId = types.StringValue(webhookTrigger.ProjectID)
-	data.SpaceId = types.StringValue(webhookTrigger.SpaceID)
-	data.IsDisabled = types.BoolValue(webhookTrigger.IsDisabled)
-	data.WebhookId = types.StringValue(webhookFilter.WebhookID)
-	data.RequireApiKey = types.BoolValue(webhookFilter.RequireAPIKey)
-	data.RunRunbookAction = flattenRunRunbookAction(runRunbookAction, data.RunRunbookAction)
-	data.TenantIds = flattenStringList(runRunbookAction.Tenants, data.TenantIds)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
 func (r *webhookTriggerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data, state *schemas.WebhookTriggerResourceModel
+	var data *schemas.WebhookTriggerResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -200,38 +165,32 @@ func (r *webhookTriggerResource) Update(ctx context.Context, req resource.Update
 
 	client := r.Config.Client
 
-	webhookTrigger, err := triggers.GetById(client, state.SpaceId.ValueString(), data.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("unable to load webhook trigger", err.Error())
-		return
-	}
-
-	action := expandRunRunbookAction(data)
-	filter := expandWebhookTriggerFilter(data)
 	project, err := projects.GetByID(client, data.SpaceId.ValueString(), data.ProjectId.ValueString())
-
 	if err != nil {
 		resp.Diagnostics.AddError("could not find project", err.Error())
 		return
 	}
 
-	updatedWebhookTrigger := triggers.NewProjectTrigger(
+	webhookTrigger := triggers.NewProjectTrigger(
 		data.Name.ValueString(),
 		data.Description.ValueString(),
 		data.IsDisabled.ValueBool(),
 		project,
-		action,
-		filter,
+		expandRunRunbookAction(data),
+		expandWebhookTriggerFilter(data),
 	)
-	updatedWebhookTrigger.ID = webhookTrigger.ID
+	webhookTrigger.ID = data.ID.ValueString()
 
-	updatedWebhookTrigger, err = triggers.Update(client, updatedWebhookTrigger)
+	updatedWebhookTrigger, err := internal.UpdateProjectTrigger(client, webhookTrigger)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update webhook trigger", err.Error())
 		return
 	}
 
-	data.WebhookId = state.WebhookId
+	if err := flattenWebhookTrigger(updatedWebhookTrigger, data); err != nil {
+		resp.Diagnostics.AddError("unable to update webhook trigger", err.Error())
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("webhook trigger updated (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -246,10 +205,37 @@ func (r *webhookTriggerResource) Delete(ctx context.Context, req resource.Delete
 
 	client := r.Config.Client
 
-	if err := triggers.DeleteById(client, data.SpaceId.ValueString(), data.ID.ValueString()); err != nil {
+	// A trigger that is already gone, for example with its project, is deleted.
+	if err := triggers.DeleteById(client, data.SpaceId.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete webhook trigger", err.Error())
 		return
 	}
+}
+
+// flattenWebhookTrigger writes what Octopus answered into data, which holds the
+// planned or the prior values. Every kind of trigger lives in one collection, so
+// an imported ID can name a trigger of another kind.
+func flattenWebhookTrigger(trigger *triggers.ProjectTrigger, data *schemas.WebhookTriggerResourceModel) error {
+	filter, ok := trigger.Filter.(*filters.WebhookTriggerFilter)
+	if !ok {
+		return fmt.Errorf("project trigger %s in space %s is not a webhook trigger", trigger.GetID(), trigger.SpaceID)
+	}
+	action, ok := trigger.Action.(*actions.RunRunbookAction)
+	if !ok {
+		return fmt.Errorf("the webhook trigger %s in space %s does not run a runbook, which this resource cannot manage", trigger.GetID(), trigger.SpaceID)
+	}
+
+	data.ID = types.StringValue(trigger.GetID())
+	data.Name = keepUntrimmedValue(data.Name, trigger.Name)
+	data.Description = keepUntrimmedValue(data.Description, trigger.Description)
+	data.ProjectId = keepIDCase(data.ProjectId, trigger.ProjectID)
+	data.SpaceId = keepIDCase(data.SpaceId, trigger.SpaceID)
+	data.IsDisabled = types.BoolValue(trigger.IsDisabled)
+	data.WebhookId = types.StringValue(filter.WebhookID)
+	data.RequireApiKey = types.BoolValue(filter.RequireAPIKey)
+	data.RunRunbookAction = flattenRunRunbookAction(action, data.RunRunbookAction)
+	data.TenantIds = keepEqualIDSet(data.TenantIds, action.Tenants)
+	return nil
 }
 
 func expandWebhookTriggerFilter(data *schemas.WebhookTriggerResourceModel) *filters.WebhookTriggerFilter {
@@ -278,13 +264,12 @@ func expandRunRunbookAction(data *schemas.WebhookTriggerResourceModel) *actions.
 }
 
 func flattenRunRunbookAction(action *actions.RunRunbookAction, current *schemas.RunRunbookActionModel) *schemas.RunRunbookActionModel {
-	currentEnvironmentIds := types.ListNull(types.StringType)
-	if current != nil {
-		currentEnvironmentIds = current.TargetEnvironmentIds
+	if current == nil {
+		current = &schemas.RunRunbookActionModel{RunbookId: types.StringNull(), TargetEnvironmentIds: types.ListNull(types.StringType)}
 	}
 
 	return &schemas.RunRunbookActionModel{
-		RunbookId:            types.StringValue(action.Runbook),
-		TargetEnvironmentIds: flattenStringList(action.Environments, currentEnvironmentIds),
+		RunbookId:            keepIDCase(current.RunbookId, action.Runbook),
+		TargetEnvironmentIds: keepEqualIDSet(current.TargetEnvironmentIds, action.Environments),
 	}
 }

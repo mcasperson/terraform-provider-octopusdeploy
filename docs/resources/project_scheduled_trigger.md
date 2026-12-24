@@ -64,14 +64,12 @@ resource "octopusdeploy_project_scheduled_trigger" "cron_example" {
   }
 }
 
-# Runs once a day on the listed days. Octopus returns days_of_week from Sunday to
-# Saturday, so list the days in that order; any other order is planned as a
-# change on every plan.
+# Runs once a day on the listed days. space_id is left out, so the trigger uses the
+# space the provider is configured for.
 resource "octopusdeploy_project_scheduled_trigger" "once_daily_example" {
   name        = "Once daily example"
   description = "Creates and deploys a new release once a day"
   project_id  = octopusdeploy_project.example.id
-  space_id    = octopusdeploy_project.example.space_id
   timezone    = "UTC"
 
   deploy_new_release_action {
@@ -89,23 +87,23 @@ resource "octopusdeploy_project_scheduled_trigger" "once_daily_example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
-- `project_id` (String) The ID of the project to attach the trigger.
-- `space_id` (String) The space ID where this trigger's project exists.
+- `name` (String) The name of the trigger. Octopus removes white space around it.
+- `project_id` (String) The ID of the project to attach the trigger. Changing it replaces the trigger, because Octopus can't move a trigger to another project.
 
 ### Optional
 
-- `channel_id` (String) The channel ID to use when creating the release. Will use the default channel if left blank.
-- `continuous_daily_schedule` (Block Set, Max: 1) The daily schedule for the trigger. (see [below for nested schema](#nestedblock--continuous_daily_schedule))
-- `cron_expression_schedule` (Block Set, Max: 1) The cron expression schedule for the trigger. (see [below for nested schema](#nestedblock--cron_expression_schedule))
-- `days_per_month_schedule` (Block Set, Max: 1) The daily schedule for the trigger. (see [below for nested schema](#nestedblock--days_per_month_schedule))
+- `channel_id` (String) The ID of the channel to use when creating the release. Octopus uses the default channel when this is left out. A trigger that runs a runbook does not use it.
+- `continuous_daily_schedule` (Block Set, Max: 1) Runs the trigger repeatedly between two times of the day, on the given days of the week. Exactly one schedule is required. (see [below for nested schema](#nestedblock--continuous_daily_schedule))
+- `cron_expression_schedule` (Block Set, Max: 1) Runs the trigger on the schedule of a cron expression. Exactly one schedule is required. (see [below for nested schema](#nestedblock--cron_expression_schedule))
+- `days_per_month_schedule` (Block Set, Max: 1) Runs the trigger once a month. Exactly one schedule is required. (see [below for nested schema](#nestedblock--days_per_month_schedule))
 - `deploy_latest_release_action` (Block Set, Max: 1) Configuration for deploying the latest release. Can not be used with 'deploy_new_release_action' or 'run_runbook_action'. (see [below for nested schema](#nestedblock--deploy_latest_release_action))
 - `deploy_new_release_action` (Block Set, Max: 1) Configuration for deploying a new release. Can not be used with 'deploy_latest_release_action' or 'run_runbook_action'. (see [below for nested schema](#nestedblock--deploy_new_release_action))
-- `description` (String) A description of the trigger.
+- `description` (String) A description of the trigger. Octopus removes white space around it.
 - `is_disabled` (Boolean) Indicates whether the trigger is disabled.
-- `once_daily_schedule` (Block Set, Max: 1) The daily schedule for the trigger. (see [below for nested schema](#nestedblock--once_daily_schedule))
+- `once_daily_schedule` (Block Set, Max: 1) Runs the trigger once a day, on the given days of the week. Exactly one schedule is required. (see [below for nested schema](#nestedblock--once_daily_schedule))
 - `run_runbook_action` (Block Set, Max: 1) Configuration for running a runbook. Can not be used with 'deploy_latest_release_action' or 'deploy_new_release_action'. (see [below for nested schema](#nestedblock--run_runbook_action))
-- `tenant_ids` (List of String) The IDs of the tenants to deploy to.
+- `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing it replaces the trigger.
+- `tenant_ids` (List of String) The IDs of the tenants to deploy to. The order is not significant.
 - `timezone` (String) The timezone for the trigger.
 
 ### Read-Only
@@ -117,10 +115,10 @@ resource "octopusdeploy_project_scheduled_trigger" "once_daily_example" {
 
 Required:
 
-- `days_of_week` (List of String) The days of the week to run the trigger.
-- `interval` (String) The interval in minutes to run the trigger.
-- `run_after` (String) The time of day to start the trigger.
-- `run_until` (String) The time of day to end the trigger.
+- `days_of_week` (List of String) The days of the week to run the trigger, such as `Monday`. The order is not significant.
+- `interval` (String) How often to run the trigger: `OnceHourly` with `hour_interval`, or `OnceEveryMinute` with `minute_interval`. Octopus refuses `OnceDaily` here; use `once_daily_schedule` instead.
+- `run_after` (String) The time of day to start the trigger. Write it as a date and time without a time zone, such as `2026-01-01T09:00:00`; `timezone` gives the zone.
+- `run_until` (String) The time of day to end the trigger. Write it as a date and time without a time zone, such as `2026-01-01T09:00:00`; `timezone` gives the zone.
 
 Optional:
 
@@ -142,7 +140,7 @@ Required:
 Required:
 
 - `monthly_schedule_type` (String) The type of monthly schedule to run the trigger
-- `start_time` (String) The time of day to start the trigger.
+- `start_time` (String) The time of day to start the trigger. Write it as a date and time without a time zone, such as `2026-01-01T09:00:00`; `timezone` gives the zone.
 
 Optional:
 
@@ -181,8 +179,8 @@ Optional:
 
 Required:
 
-- `days_of_week` (List of String) The days of the week to run the trigger. Octopus returns them from Sunday to Saturday whatever order they were written in, so list them in that order: any other order is planned as a change on every plan.
-- `start_time` (String) The time of day to start the trigger.
+- `days_of_week` (List of String) The days of the week to run the trigger, such as `Monday`. The order is not significant.
+- `start_time` (String) The time of day to start the trigger. Write it as a date and time without a time zone, such as `2026-01-01T09:00:00`; `timezone` gives the zone.
 
 
 <a id="nestedblock--run_runbook_action"></a>
@@ -191,12 +189,16 @@ Required:
 Required:
 
 - `runbook_id` (String) The ID of the runbook to run.
-- `target_environment_ids` (List of String) The IDs of the environments to run the runbook in.
+- `target_environment_ids` (List of String) The IDs of the environments to run the runbook in. The order is not significant.
 
 ## Import
 
 Import is supported using the following syntax:
 
 ```shell
+# A trigger in the space the provider is configured for
 terraform import [options] octopusdeploy_project_scheduled_trigger.<name> <trigger-id>
+
+# A trigger in another space
+terraform import [options] octopusdeploy_project_scheduled_trigger.<name> <space-id>:<trigger-id>
 ```

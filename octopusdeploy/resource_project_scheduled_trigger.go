@@ -2,13 +2,14 @@ package octopusdeploy
 
 import (
 	"context"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/triggers"
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"log"
 )
 
 func resourceProjectScheduledTrigger() *schema.Resource {
@@ -16,7 +17,7 @@ func resourceProjectScheduledTrigger() *schema.Resource {
 		CreateContext: resourceProjectScheduledTriggerCreate,
 		DeleteContext: resourceProjectScheduledTriggerDelete,
 		Description:   "This resource manages a scheduled trigger for a project or runbook in Octopus Deploy.",
-		Importer:      getImporter(),
+		Importer:      &schema.ResourceImporter{StateContext: importProjectTrigger},
 		ReadContext:   resourceProjectScheduledTriggerRead,
 		Schema:        getProjectScheduledTriggerSchema(),
 		UpdateContext: resourceProjectScheduledTriggerUpdate,
@@ -25,105 +26,69 @@ func resourceProjectScheduledTrigger() *schema.Resource {
 
 func resourceProjectScheduledTriggerRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*client.Client)
-	spaceId := d.Get("space_id").(string)
-	spaceId = util.Ternary(len(spaceId) > 0, spaceId, client.GetSpaceID())
 
-	scheduledTrigger, err := triggers.GetById(client, spaceId, d.Id())
-
-	if scheduledTrigger == nil {
-		d.SetId("")
-		if err != nil {
-			return diag.FromErr(err)
-		}
-
-		return nil
+	scheduledTrigger, err := triggers.GetById(client, d.Get("space_id").(string), d.Id())
+	if err != nil {
+		return errors.ProcessApiError(ctx, d, err, "project scheduled trigger")
 	}
 
-	flattenedScheduledTrigger := flattenProjectScheduledTrigger(scheduledTrigger)
-	for key, value := range flattenedScheduledTrigger {
-		// The trigger's own id is the resource id, which the SDK holds separately;
-		// setting it like an attribute panics because this schema has no "id".
-		if key == "id" {
-			continue
-		}
-
-		err := d.Set(key, value)
-		if err != nil {
-			return nil
-		}
-	}
-
-	return nil
+	return diag.FromErr(setProjectScheduledTrigger(d, scheduledTrigger))
 }
 
 func resourceProjectScheduledTriggerCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*client.Client)
-	projectId := d.Get("project_id").(string)
-	spaceId := d.Get("space_id").(string)
-	project, err := projects.GetByID(client, spaceId, projectId)
+
+	project, err := projects.GetByID(client, d.Get("space_id").(string), d.Get("project_id").(string))
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
 	expandedScheduledTrigger, err := expandProjectScheduledTrigger(d, project)
-
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
 	scheduledTrigger, err := triggers.Add(client, expandedScheduledTrigger)
-
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	if isEmpty(scheduledTrigger.GetID()) {
-		log.Println("ID is nil")
-	} else {
-		d.SetId(scheduledTrigger.GetID())
-	}
-
-	return nil
-}
-
-func resourceProjectScheduledTriggerUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
-	client := m.(*client.Client)
-	projectId := d.Get("project_id").(string)
-	spaceId := d.Get("space_id").(string)
-	project, err := projects.GetByID(client, spaceId, projectId)
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	expandedScheduledTrigger, err := expandProjectScheduledTrigger(d, project)
-
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	expandedScheduledTrigger.ID = d.Id()
-
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	scheduledTrigger, err := triggers.Update(client, expandedScheduledTrigger)
 	if err != nil {
 		return diag.FromErr(err)
 	}
 
 	d.SetId(scheduledTrigger.GetID())
+	return diag.FromErr(setProjectScheduledTrigger(d, scheduledTrigger))
+}
 
-	return nil
+func resourceProjectScheduledTriggerUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
+	client := m.(*client.Client)
+
+	// Without this the planned values are written to the state when the update fails.
+	d.Partial(true)
+
+	project, err := projects.GetByID(client, d.Get("space_id").(string), d.Get("project_id").(string))
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	expandedScheduledTrigger, err := expandProjectScheduledTrigger(d, project)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	expandedScheduledTrigger.ID = d.Id()
+
+	scheduledTrigger, err := internal.UpdateProjectTrigger(client, expandedScheduledTrigger)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	d.Partial(false)
+	return diag.FromErr(setProjectScheduledTrigger(d, scheduledTrigger))
 }
 
 func resourceProjectScheduledTriggerDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	client := m.(*client.Client)
-	spaceId := d.Get("space_id").(string)
-	err := triggers.DeleteById(client, spaceId, d.Id())
 
-	if err != nil {
-		return diag.FromErr(err)
+	if err := triggers.DeleteById(client, d.Get("space_id").(string), d.Id()); err != nil {
+		// A trigger that is already gone, for example with its project, is deleted.
+		return errors.ProcessApiError(ctx, d, err, "project scheduled trigger")
 	}
 
 	d.SetId("")

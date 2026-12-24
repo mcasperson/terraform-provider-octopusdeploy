@@ -5,7 +5,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -31,16 +30,8 @@ func (r BuiltInTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 			"rather than being a record of its own, so a project has at most one built-in trigger, and creating or " +
 			"destroying this resource writes or clears that setting.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"project_id": util.ResourceString().
-				Description("The ID of the project the trigger will be attached to. The trigger is a setting of the project, so changing this moves the setting to the new project.").
-				PlanModifiers(stringplanmodifier.RequiresReplace()).
-				Required().
-				Build(),
-			"space_id": util.ResourceString().
-				Description("Space ID of the associated project.").
-				Optional().
-				Computed().
-				Build(),
+			"project_id": getTriggerProjectIDResourceSchema("The ID of the project the trigger will be attached to. The trigger is a setting of the project, so changing this moves the setting to the new project."),
+			"space_id":   getTriggerSpaceIDResourceSchema(),
 			"channel_id": util.ResourceString().
 				Description("The ID of the channel in which triggered release will be created. It has to be a channel of the project - Octopus refuses another project's channel with 'The specified Automatic Release Creation channel belongs to a different project.' and an unknown ID with a 404 - and a channel is required whenever the project has more than one.").
 				Required().
