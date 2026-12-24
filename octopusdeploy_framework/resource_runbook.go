@@ -134,7 +134,10 @@ func (r *runbookTypeResource) Read(ctx context.Context, req resource.ReadRequest
 	runbooksAreInGit, err := internal.CheckRunbookInGit(r.Config.Client, state.SpaceID.ValueString(), state.ProjectID.ValueString())
 
 	if err != nil {
-		resp.Diagnostics.AddError("failed to check runbook git ref", err.Error())
+		// Octopus deletes the runbooks of a project together with the project
+		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, schemas.RunbookResourceDescription); err != nil {
+			resp.Diagnostics.AddError("failed to check runbook git ref", err.Error())
+		}
 		return
 	}
 

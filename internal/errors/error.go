@@ -2,6 +2,7 @@ package errors
 
 import (
 	"context"
+	"errors"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"log"
 	"net/http"
@@ -23,10 +24,8 @@ func ProcessApiError(ctx context.Context, d *schema.ResourceData, err error, res
 		return nil
 	}
 
-	if apiError, ok := err.(*core.APIError); ok {
-		if apiError.StatusCode == http.StatusNotFound {
-			return DeleteFromState(ctx, d, resource)
-		}
+	if IsNotFound(err) {
+		return DeleteFromState(ctx, d, resource)
 	}
 
 	return diag.FromErr(err)
@@ -38,16 +37,20 @@ func DeleteFromStateV2(ctx context.Context, resp *resource.ReadResponse, resourc
 	return nil
 }
 
+// IsNotFound reports whether Octopus answered that the entity does not exist. The client only sets the status code to 404
+// when the answer came from Octopus, so a page from a proxy or a failed connection is not mistaken for a missing entity.
+func IsNotFound(err error) bool {
+	var apiError *core.APIError
+	return errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound
+}
+
+// ProcessApiErrorV2 handles the error of a failed read. An entity that no longer exists is removed from the state, so
+// Terraform plans to create it again, and nil is returned. Every other error says nothing about the entity: it is
+// returned, and the caller must report it.
 func ProcessApiErrorV2(ctx context.Context, resp *resource.ReadResponse, resource schemas.IResourceModel, err error, resourceDescription string) error {
-	if err == nil {
-		return nil
+	if IsNotFound(err) {
+		return DeleteFromStateV2(ctx, resp, resource, resourceDescription)
 	}
 
-	if apiError, ok := err.(*core.APIError); ok {
-		if apiError.StatusCode == http.StatusNotFound {
-			return DeleteFromStateV2(ctx, resp, resource, resourceDescription)
-		}
-	}
-
-	return nil
+	return err
 }

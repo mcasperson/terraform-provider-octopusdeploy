@@ -241,13 +241,15 @@ func (r *processChildStepsOrderResource) Read(ctx context.Context, req resource.
 
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
-		resp.Diagnostics.Append(diags...)
+		handleProcessReadDiagnostics(ctx, resp, diags)
 		return
 	}
 
 	parent, ok := process.FindStepByID(parentId)
 	if !ok {
-		resp.Diagnostics.AddError("Error reading process child steps order", fmt.Sprintf("Unable to find a parent step (id: %s)", parentId))
+		// Octopus deletes the child steps together with their parent
+		tflog.Info(ctx, fmt.Sprintf("parent step (id: %s) not found, removing from state ...", parentId))
+		resp.State.RemoveResource(ctx)
 		return
 	}
 

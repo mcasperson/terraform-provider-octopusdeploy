@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/environments/v2/parentenvironments"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/spaces"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -76,6 +77,12 @@ func (r *parentEnvironmentResource) Read(ctx context.Context, req resource.ReadR
 
 	parentEnvironment, err := parentenvironments.GetByID(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
 	if err != nil {
+		// For a space that no longer exists, this endpoint answers 400 "The SpaceId field is required." rather than 404
+		if !errors.IsNotFound(err) && state.SpaceID.ValueString() != "" {
+			if _, spaceErr := spaces.GetByID(r.Client, state.SpaceID.ValueString()); errors.IsNotFound(spaceErr) {
+				err = spaceErr
+			}
+		}
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "parentEnvironmentResource"); err != nil {
 			resp.Diagnostics.AddError("unable to load parent environment", err.Error())
 		}

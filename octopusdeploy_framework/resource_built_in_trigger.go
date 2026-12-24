@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/packages"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -97,6 +98,11 @@ func (r *builtInTriggerResource) Read(ctx context.Context, req resource.ReadRequ
 	projectId := state.ProjectID.ValueString()
 	project, err := projects.GetByID(r.Client, state.SpaceID.ValueString(), projectId)
 	if err != nil {
+		if errors.IsNotFound(err) {
+			tflog.Info(ctx, fmt.Sprintf("project (%s) of the built-in trigger not found, removing from state ...", projectId))
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Failed to read associated project for built-in trigger", err.Error())
 		return
 	}

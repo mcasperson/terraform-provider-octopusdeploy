@@ -3,15 +3,14 @@ package octopusdeploy_framework
 import (
 	"context"
 	"log"
-	"net/http"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/packages"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -54,14 +53,7 @@ func (r *projectVersioningStrategyResource) Create(ctx context.Context, req reso
 
 	project, err := projects.GetByID(r.Client, plan.SpaceID.ValueString(), plan.ProjectID.ValueString())
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok {
-			if apiError.StatusCode == http.StatusNotFound {
-				log.Printf("[INFO] associated project (%s) not found; deleting version strategy from state", plan.ProjectID.ValueString())
-				resp.State.RemoveResource(ctx)
-			}
-		} else {
-			resp.Diagnostics.AddError("Failed to read associated project", err.Error())
-		}
+		resp.Diagnostics.AddError("Failed to read associated project", err.Error())
 		return
 	}
 	versioningStrategy, mappingDiags := mapStateToProjectVersioningStrategy(ctx, &plan)
@@ -80,16 +72,7 @@ func (r *projectVersioningStrategyResource) Create(ctx context.Context, req reso
 
 	updatedProject, err := projects.GetByID(r.Client, plan.SpaceID.ValueString(), plan.ProjectID.ValueString())
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok {
-			if apiError.StatusCode == http.StatusNotFound {
-				log.Printf("[INFO] associated project (%s) not found; deleting version strategy from state", plan.ProjectID.ValueString())
-				resp.State.RemoveResource(ctx)
-			} else {
-				resp.Diagnostics.AddError("Failed to read associated project", err.Error())
-			}
-		} else {
-			resp.Diagnostics.AddError("Failed to read associated project", err.Error())
-		}
+		resp.Diagnostics.AddError("Failed to read associated project", err.Error())
 		return
 	}
 
@@ -107,14 +90,12 @@ func (r *projectVersioningStrategyResource) Read(ctx context.Context, req resour
 
 	project, err := projects.GetByID(r.Client, state.SpaceID.ValueString(), state.ProjectID.ValueString())
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok {
-			if apiError.StatusCode == http.StatusNotFound {
-				log.Printf("[INFO] associated project (%s) not found; deleting version strategy from state", state.ProjectID.ValueString())
-				resp.State.RemoveResource(ctx)
-			}
-		} else {
-			resp.Diagnostics.AddError("Failed to read associated project", err.Error())
+		if errors.IsNotFound(err) {
+			log.Printf("[INFO] associated project (%s) not found; deleting version strategy from state", state.ProjectID.ValueString())
+			resp.State.RemoveResource(ctx)
+			return
 		}
+		resp.Diagnostics.AddError("Failed to read associated project", err.Error())
 		return
 	}
 	mapProjectVersioningStrategyToState(project.VersioningStrategy, &state)

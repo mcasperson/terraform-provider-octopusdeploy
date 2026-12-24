@@ -226,23 +226,19 @@ func (r *processTemplatedChildStepResource) Read(ctx context.Context, req resour
 	templateId := data.TemplateID.ValueString()
 	templateVersion := data.TemplateVersion.ValueInt32()
 
-	template, templateDiags := loadActionTemplate(r.Config.Client, spaceId, templateId, templateVersion)
-	if templateDiags.HasError() {
-		resp.Diagnostics.Append(templateDiags...)
-		return
-	}
-
 	tflog.Info(ctx, fmt.Sprintf("reading process step with template (%s)", data.ID))
 
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
-		resp.Diagnostics.Append(diags...)
+		handleProcessReadDiagnostics(ctx, resp, diags)
 		return
 	}
 
 	parent, ok := process.FindStepByID(parentId)
 	if !ok {
-		resp.Diagnostics.AddError("unable to find parent step '%s'", parentId)
+		// Octopus deletes the child steps together with their parent
+		tflog.Info(ctx, fmt.Sprintf("parent step (id: %s) not found, removing from state ...", parentId))
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
@@ -251,6 +247,12 @@ func (r *processTemplatedChildStepResource) Read(ctx context.Context, req resour
 		// Remove from state when action is not found in the step, so terraform will try to recreate it
 		tflog.Info(ctx, fmt.Sprintf("reading process child step (id: %s), but not found, removing from state ...", actionId))
 		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	template, templateDiags := loadActionTemplate(r.Config.Client, spaceId, templateId, templateVersion)
+	if templateDiags.HasError() {
+		resp.Diagnostics.Append(templateDiags...)
 		return
 	}
 

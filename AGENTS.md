@@ -2456,3 +2456,18 @@ Measured on `0.0.0-local` (issue #111).
   inserted at the front takes the values of the phase that was there.
 * `lifecycles.NewLifecycle` trims the name.
 * Every lifecycle needs a phase that is not optional, and only one phase may leave out its environments.
+
+## Failed reads: only a 404 from Octopus means the entity is gone
+
+Measured on `0.0.0-local` (issue #263).
+
+* Report every other failure and leave the state alone. `errors.ProcessApiErrorV2` does both, and `errors.IsNotFound` is the test on its own.
+  `TestEveryResourceReportsAFailedRead` runs every Framework resource against eight kinds of failure, so a new resource is covered without a
+  test of its own. If its read needs an ID in a certain form, add it to `readFailureAttributes`.
+* go-octopusdeploy takes a failure without a body as success: a read answers an entity with no values, and a delete succeeds. A load balancer
+  answers like that while Octopus restarts, and the old build then planned to destroy resources. `errors.NewErrorBodyHTTPClient` gives such a
+  response a body. Both halves of the provider use it.
+* Octopus deletes what belongs to a project, runbook, tenant or step together with it. A read that loads the parent first must also treat a
+  missing parent as "gone", or the plan fails until the resource is removed from the state by hand. For processes,
+  `handleProcessReadDiagnostics` does this.
+* `parentEnvironments` answers 400 `The SpaceId field is required.` for a space that does not exist. The other endpoints answer 404.

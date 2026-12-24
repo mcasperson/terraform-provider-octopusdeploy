@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/retention"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -95,7 +96,12 @@ func (s *spaceDefaultRunbookRetentionPolicyResource) Read(ctx context.Context, r
 		RetentionType: retention.RunbookRetentionType,
 	}
 	policy, err := retention.Get(s.Client, query)
-	if err != nil {
+	if err != nil {		if errors.IsNotFound(err) {
+			// The policy belongs to the space, so it is only missing when the space is
+			resp.State.RemoveResource(ctx)
+			return
+		}
+
 		resp.Diagnostics.AddError("Failed to read retention policy", err.Error())
 		return
 	}

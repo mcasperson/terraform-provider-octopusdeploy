@@ -3,15 +3,14 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/filters"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/triggers"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -104,14 +103,9 @@ func (r *gitTriggerResource) Read(ctx context.Context, req resource.ReadRequest,
 
 	gitTrigger, err := triggers.GetById(r.Client, data.SpaceId.ValueString(), data.ID.ValueString())
 	if err != nil {
-		// errors.ProcessApiErrorV2 drops every error that is not a 404, which would
-		// report a trigger that could not be read as unchanged.
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			tflog.Info(ctx, fmt.Sprintf("Git Trigger (%s) not found; deleting from state", data.ID))
-			resp.State.RemoveResource(ctx)
-			return
+		if err := errors.ProcessApiErrorV2(ctx, resp, data, err, "Git Trigger"); err != nil {
+			resp.Diagnostics.AddError("unable to load Git Trigger", err.Error())
 		}
-		resp.Diagnostics.AddError("unable to load Git Trigger", err.Error())
 		return
 	}
 

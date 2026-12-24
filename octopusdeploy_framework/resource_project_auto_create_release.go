@@ -6,6 +6,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deployments"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -151,6 +152,12 @@ func (r *projectAutoCreateReleaseResource) Read(ctx context.Context, req resourc
 	// Get deployment process to derive project ID
 	deploymentProcess, err := deployments.GetDeploymentProcessByID(r.Client, spaceID, deploymentProcessID)
 	if err != nil {
+		if errors.IsNotFound(err) {
+			// Octopus deletes the deployment process together with its project
+			tflog.Info(ctx, fmt.Sprintf("Deployment process %s not found, removing from state", deploymentProcessID))
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Failed to read deployment process", fmt.Sprintf("Unable to read deployment process with ID %s: %s", deploymentProcessID, err.Error()))
 		return
 	}
@@ -160,6 +167,11 @@ func (r *projectAutoCreateReleaseResource) Read(ctx context.Context, req resourc
 	// Get the project
 	project, err := projects.GetByID(r.Client, spaceID, projectID)
 	if err != nil {
+		if errors.IsNotFound(err) {
+			tflog.Info(ctx, fmt.Sprintf("Project %s not found, removing from state", projectID))
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Failed to read project", fmt.Sprintf("Unable to read project with ID %s: %s", projectID, err.Error()))
 		return
 	}

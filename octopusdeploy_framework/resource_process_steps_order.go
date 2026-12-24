@@ -193,7 +193,7 @@ func (r *processStepsOrderResource) Read(ctx context.Context, req resource.ReadR
 	processId := data.ProcessID.ValueString()
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
-		resp.Diagnostics.Append(diags...)
+		handleProcessReadDiagnostics(ctx, resp, diags)
 		return
 	}
 

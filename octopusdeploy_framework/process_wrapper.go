@@ -1,15 +1,19 @@
 package octopusdeploy_framework
 
 import (
+	"context"
 	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deployments"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/runbookprocess"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/runbooks"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"strings"
 )
 
@@ -51,6 +55,36 @@ func findDeploymentStepByName(steps []*deployments.DeploymentStep, name string) 
 	return nil, false
 }
 
+// processNotFoundDiagnostic is the error for a process that no longer exists, or whose project or runbook no longer does.
+type processNotFoundDiagnostic struct {
+	diag.ErrorDiagnostic
+}
+
+func processLoadDiagnostic(summary string, err error) diag.Diagnostic {
+	diagnostic := diag.NewErrorDiagnostic(summary, err.Error())
+	if errors.IsNotFound(err) {
+		return processNotFoundDiagnostic{diagnostic}
+	}
+
+	return diagnostic
+}
+
+// handleProcessReadDiagnostics handles the diagnostics of a process that could not be loaded while reading a resource.
+//
+// Octopus deletes a process and its steps together with the project or runbook that owns them, so a resource whose
+// process is gone is removed from the state, and Terraform plans to create it again.
+func handleProcessReadDiagnostics(ctx context.Context, resp *resource.ReadResponse, diags diag.Diagnostics) {
+	for _, diagnostic := range diags {
+		if _, notFound := diagnostic.(processNotFoundDiagnostic); notFound {
+			tflog.Info(ctx, fmt.Sprintf("process not found, removing from state: %s", diagnostic.Detail()))
+			resp.State.RemoveResource(ctx)
+			return
+		}
+	}
+
+	resp.Diagnostics.Append(diags...)
+}
+
 // loadProcessWrapperByProcessId determines projectId before loading deployment or runbook process.
 //
 // Returns wrapper of the process or error when process is not found or warning when corresponding project is version controlled.
@@ -61,8 +95,7 @@ func loadProcessWrapperByProcessId(client *client.Client, spaceId string, proces
 	case "runbook":
 		runbook, err := runbooks.GetByID(client, spaceId, ownerId)
 		if err != nil {
-			runbookNotFound := diag.NewErrorDiagnostic("Unable to load runbook for process", err.Error())
-			return nil, diag.Diagnostics{runbookNotFound}
+			return nil, diag.Diagnostics{processLoadDiagnostic("Unable to load runbook for process", err)}
 		}
 
 		return loadProcessWrapper(client, spaceId, runbook.ProjectID, processId)
@@ -81,7 +114,7 @@ func loadProcessWrapper(client *client.Client, spaceId string, projectId string,
 	// Load corresponding project to check if it's version controlled
 	project, projectError := projects.GetByID(client, spaceId, projectId)
 	if projectError != nil {
-		diags.AddError("Unable to load project for the process", projectError.Error())
+		diags.Append(processLoadDiagnostic("Unable to load project for the process", projectError))
 		return nil, diags
 	}
 
@@ -94,7 +127,7 @@ func loadProcessWrapper(client *client.Client, spaceId string, projectId string,
 	case "deployment":
 		process, processError := deployments.GetDeploymentProcessByID(client, spaceId, processId)
 		if processError != nil {
-			diags.AddError("Unable to load deployment process", processError.Error())
+			diags.Append(processLoadDiagnostic("Unable to load deployment process", processError))
 			return nil, diags
 		}
 
@@ -102,7 +135,7 @@ func loadProcessWrapper(client *client.Client, spaceId string, projectId string,
 	case "runbook":
 		process, runbookError := runbookprocess.GetByID(client, spaceId, processId)
 		if runbookError != nil {
-			diags.AddError("Unable to load runbook process", runbookError.Error())
+			diags.Append(processLoadDiagnostic("Unable to load runbook process", runbookError))
 			return nil, diags
 		}
 
