@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_audit_stream_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Provides information about existing audit stream configurations. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without the credentials it holds, which Octopus never returns..
+  Provides information about existing audit stream configurations. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without the credentials it holds, which Octopus never returns.
 ---
 
 # octopusdeploy_audit_stream_configuration (Data Source)
 
-Provides information about existing audit stream configurations. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without the credentials it holds, which Octopus never returns..
+Provides information about existing audit stream configurations. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without the credentials it holds, which Octopus never returns.
 
 ## Example Usage
 
@@ -42,12 +42,15 @@ output "audit_events_are_streamed" {
 
 # Which destination the instance holds, and what of it Octopus reports. A Sumo
 # Logic configuration reports that it holds one and nothing else, because the URL
-# of a Sumo Logic source is the credential that reaches it.
+# of a Sumo Logic source is the credential that reaches it. Whether the block is
+# present is the only thing reported about it, so that boolean is marked as not
+# sensitive: comparing the sensitive block against null would otherwise make the
+# whole output sensitive, and Terraform would refuse to show it.
 output "audit_stream_destination" {
   value = {
     open_telemetry = try(data.octopusdeploy_audit_stream_configuration.current.open_telemetry.endpoint, null)
     splunk         = try(data.octopusdeploy_audit_stream_configuration.current.splunk.endpoint, null)
-    sumo_logic     = data.octopusdeploy_audit_stream_configuration.current.sumo_logic != null
+    sumo_logic     = nonsensitive(data.octopusdeploy_audit_stream_configuration.current.sumo_logic != null)
   }
 }
 

@@ -185,7 +185,7 @@ func (s AuditStreamConfigurationSchema) GetResourceConfigValidators() []resource
 
 func (s AuditStreamConfigurationSchema) GetDatasourceSchema() datasourceSchema.Schema {
 	return datasourceSchema.Schema{
-		Description: util.GetDataSourceDescription(AuditStreamConfigurationResourceDescription + "s. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without the credentials it holds, which Octopus never returns."),
+		Description: util.GetDataSourceDescription(AuditStreamConfigurationResourceDescription + "s. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and it is reported without the credentials it holds, which Octopus never returns"),
 		Attributes: map[string]datasourceSchema.Attribute{
 			"active": datasourceSchema.BoolAttribute{
 				Description: "Whether Octopus streams its audit events to the configured destination.",
