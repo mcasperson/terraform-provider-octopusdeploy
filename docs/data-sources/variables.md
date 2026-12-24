@@ -49,7 +49,7 @@ data "octopusdeploy_variables" "example" {
 
 - `description` (String) The description of this variable.
 - `id` (String) The identifier of the variable to find.
-- `is_editable` (Boolean) Indicates whether or not this variable is considered editable.
+- `is_editable` (Boolean) Whether the user the provider authenticates as can edit this variable.
 - `is_sensitive` (Boolean) Indicates whether or not this resource is considered sensitive and should be kept secret.
 - `prompt` (Attributes List) (see [below for nested schema](#nestedatt--prompt))
 - `sensitive_value` (String, Sensitive)

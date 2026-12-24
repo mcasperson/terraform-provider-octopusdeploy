@@ -2,7 +2,6 @@ package schemas
 
 import (
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"strings"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -10,6 +9,8 @@ import (
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -116,7 +117,7 @@ func (v VariableSchema) GetDatasourceSchema() datasourceSchema.Schema {
 				Description: "The description of this variable.",
 			},
 			VariableSchemaAttributeNames.IsEditable: datasourceSchema.BoolAttribute{
-				Description: "Indicates whether or not this variable is considered editable.",
+				Description: "Whether the user the provider authenticates as can edit this variable.",
 				Computed:    true,
 			},
 			VariableSchemaAttributeNames.IsSensitive: datasourceSchema.BoolAttribute{
@@ -163,11 +164,15 @@ func (v VariableSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			VariableSchemaAttributeNames.IsEditable: resourceSchema.BoolAttribute{
-				Default:            booldefault.StaticBool(true),
-				Description:        "Indicates whether or not this variable is considered editable.",
+				// There is no default on purpose: a default would plan a change whenever the state
+				// holds another value, and nothing Octopus does can make that change take effect.
+				Description:        "Has no effect. Octopus ignores this value, and the provider does not read it back, because Octopus reports whether the calling user can edit the variable rather than a property of the variable.",
 				Optional:           true,
 				Computed:           true,
 				DeprecationMessage: "This attribute will change to readonly in the future; please do not manually provide this value as it is not intended to be user managed, any value set will be ignored.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
 			},
 			VariableSchemaAttributeNames.IsSensitive: GetOptionalBooleanResourceAttribute("Indicates whether or not this resource is considered sensitive and should be kept secret.", false),
 			VariableSchemaAttributeNames.SensitiveValue: resourceSchema.StringAttribute{

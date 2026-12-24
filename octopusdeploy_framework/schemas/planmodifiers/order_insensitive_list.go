@@ -8,9 +8,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 )
 
-// OrderInsensitiveList returns a plan modifier that ignores the order of elements in a list.
-// This fixes issues where APIs return scope values in a different order than submitted,
-// causing unwanted Terraform plan differences.
+// OrderInsensitiveList returns a plan modifier that ignores the order of the elements in a list,
+// and how often each one is repeated. Octopus keeps variable scopes as sets, so it answers them
+// sorted and without duplicates.
 func OrderInsensitiveList() planmodifier.List {
 	return orderInsensitiveListModifier{}
 }
@@ -18,7 +18,7 @@ func OrderInsensitiveList() planmodifier.List {
 type orderInsensitiveListModifier struct{}
 
 func (m orderInsensitiveListModifier) Description(_ context.Context) string {
-	return "Ignores order differences between planned and actual list values"
+	return "Ignores order and repetition differences between planned and actual list values"
 }
 
 func (m orderInsensitiveListModifier) MarkdownDescription(ctx context.Context) string {
@@ -45,8 +45,8 @@ func (m orderInsensitiveListModifier) PlanModifyList(ctx context.Context, req pl
 	planStrings := util.ExpandStringList(req.PlanValue)
 	stateStrings := util.ExpandStringList(req.StateValue)
 
-	// If the sorted content matches, keep the current state value to prevent drift
-	if util.StringSlicesEqual(planStrings, stateStrings) {
+	// If the members match, keep the current state value to prevent drift
+	if util.SameMembers(planStrings, stateStrings) {
 		resp.PlanValue = req.StateValue
 	}
 }

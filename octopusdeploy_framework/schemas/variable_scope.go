@@ -68,6 +68,55 @@ func MapFromVariableScope(variableScope variables.VariableScope) attr.Value {
 	)
 }
 
+// MapFromVariableScopeKeepingShape flattens a scope the way the configuration or the state wrote it.
+// Octopus keeps each list as a set and cannot tell an empty list, or an empty block, from an omitted
+// one, so a value that only differs in that respect is left as it was.
+func MapFromVariableScopeKeepingShape(variableScope variables.VariableScope, current types.List) types.List {
+	objectType := types.ObjectType{AttrTypes: VariableScopeObjectType()}
+
+	var currentAttributes map[string]attr.Value
+	if len(current.Elements()) > 0 {
+		if object, ok := current.Elements()[0].(types.Object); ok {
+			currentAttributes = object.Attributes()
+		}
+	}
+
+	if variableScope.IsEmpty() && currentAttributes == nil {
+		return types.ListNull(objectType)
+	}
+
+	answered := map[string][]string{
+		variableScopeFieldNames.Actions:      variableScope.Actions,
+		variableScopeFieldNames.Channels:     variableScope.Channels,
+		variableScopeFieldNames.Environments: variableScope.Environments,
+		variableScopeFieldNames.Machines:     variableScope.Machines,
+		variableScopeFieldNames.Processes:    variableScope.ProcessOwners,
+		variableScopeFieldNames.Roles:        variableScope.Roles,
+		variableScopeFieldNames.TenantTags:   variableScope.TenantTags,
+	}
+
+	kept := true
+	attributes := make(map[string]attr.Value, len(answered))
+	for name, values := range answered {
+		if list, ok := currentAttributes[name].(types.List); ok && !list.IsUnknown() && util.SameMembers(util.ExpandStringList(list), values) {
+			attributes[name] = list
+			continue
+		}
+		kept = false
+		attributes[name] = types.ListNull(types.StringType)
+		if len(values) > 0 {
+			attributes[name] = util.FlattenStringList(values)
+		}
+	}
+
+	// The scope was removed from a variable that had one, rather than written as empty.
+	if variableScope.IsEmpty() && !kept {
+		return types.ListNull(objectType)
+	}
+
+	return types.ListValueMust(objectType, []attr.Value{types.ObjectValueMust(VariableScopeObjectType(), attributes)})
+}
+
 func MapToVariableScope(variableScope types.List) variables.VariableScope {
 	if variableScope.IsNull() || len(variableScope.Elements()) == 0 {
 		return variables.VariableScope{}

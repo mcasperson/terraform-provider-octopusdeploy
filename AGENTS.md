@@ -2427,3 +2427,19 @@ Measured while fixing `octopusdeploy_external_feed_create_release_trigger` (issu
   them still panic when the ID belongs to another type of account (issue #283).
 * The acceptance tests in `octopusdeploy/` that read through `octoClient` panic, because nothing sets it. Put acceptance tests for SDK
   resources in `octopusdeploy_framework/`.
+
+## Variables: values that depend on the caller, and finding what was created
+
+Measured on `0.0.0-local` (issue #303).
+
+* `IsEditable` says whether the calling user can edit the variable, and Octopus ignores it in a request. Do not copy such a value into the
+  state of a resource. Planning with a view-only API key shows them.
+* A `Default` on an Optional+Computed attribute plans a change whenever the state holds something else. For a value that has no effect, use
+  `UseStateForUnknown` and no default.
+* A variable set is written whole and the answer does not say which variable is new. `addVariable` compares the IDs before and after.
+  `variables.MatchesScopeStrict` only checks that the first scope covers the second, so call it both ways to test for equality.
+* Octopus trims a variable's name but not its description, value or prompt label. It keeps scopes as sets, sorted and without duplicates, in
+  the case they were written in, and accepts IDs that do not exist. `MapFromVariableScopeKeepingShape` keeps what the author wrote.
+* A variable cannot move to another owner. `owner_id` and `project_id` name the same thing, so `ModifyPlan` compares the owner rather than
+  the attributes.
+* A role with `LibraryVariableSetView` and without `VariableView` can still read an unscoped variable of a library variable set.

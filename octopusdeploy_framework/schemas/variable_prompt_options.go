@@ -108,17 +108,14 @@ func MapFromDisplaySettings(displaySettings *resources.DisplaySettings) attr.Val
 	}
 
 	attrs := map[string]attr.Value{
-		VariableSchemaAttributeNames.ControlType: types.StringValue(string(displaySettings.ControlType)),
+		VariableSchemaAttributeNames.ControlType:  types.StringValue(string(displaySettings.ControlType)),
+		VariableSchemaAttributeNames.SelectOption: types.ListNull(types.ObjectType{AttrTypes: VariableSelectOptionsObjectType()}),
 	}
-	if displaySettings.ControlType == resources.ControlTypeSelect {
-		if len(displaySettings.SelectOptions) > 0 {
-			attrs[VariableSchemaAttributeNames.SelectOption] = types.ListValueMust(
-				types.ObjectType{AttrTypes: VariableSelectOptionsObjectType()},
-				MapFromSelectOptions(displaySettings.SelectOptions),
-			)
-		}
-	} else {
-		attrs[VariableSchemaAttributeNames.SelectOption] = types.ListNull(types.ObjectType{AttrTypes: VariableSelectOptionsObjectType()})
+	if displaySettings.ControlType == resources.ControlTypeSelect && len(displaySettings.SelectOptions) > 0 {
+		attrs[VariableSchemaAttributeNames.SelectOption] = types.ListValueMust(
+			types.ObjectType{AttrTypes: VariableSelectOptionsObjectType()},
+			MapFromSelectOptions(displaySettings.SelectOptions),
+		)
 	}
 
 	return types.ObjectValueMust(
@@ -186,6 +183,35 @@ func MapToDisplaySettings(displaySettings types.List) *resources.DisplaySettings
 	}
 
 	return resources.NewDisplaySettings(controlType, selectOptions)
+}
+
+// VariablePromptHasUnusedSelectOptions reports whether a prompt names select options for a control
+// that is known not to be a select. They never reach Octopus.
+func VariablePromptHasUnusedSelectOptions(prompt types.List) bool {
+	for _, element := range prompt.Elements() {
+		promptObject, ok := element.(types.Object)
+		if !ok {
+			continue
+		}
+		displaySettings, ok := promptObject.Attributes()[VariableSchemaAttributeNames.DisplaySettings].(types.List)
+		if !ok {
+			continue
+		}
+		for _, setting := range displaySettings.Elements() {
+			settingObject, ok := setting.(types.Object)
+			if !ok {
+				continue
+			}
+			controlType, _ := settingObject.Attributes()[VariableSchemaAttributeNames.ControlType].(types.String)
+			options, _ := settingObject.Attributes()[VariableSchemaAttributeNames.SelectOption].(types.List)
+			if !controlType.IsNull() && !controlType.IsUnknown() &&
+				controlType.ValueString() != displaySettingsControlTypeNames.Select && len(options.Elements()) > 0 {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 func MapToSelectOptions(selectOptions types.List) []*resources.SelectOption {

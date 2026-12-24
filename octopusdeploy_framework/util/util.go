@@ -368,6 +368,27 @@ func SliceFind[T any](slice []T, predicate func(T) bool) *T {
 	return nil
 }
 
+// SameMembers reports whether two string slices hold the same members, ignoring their order and
+// how often each member is repeated.
+func SameMembers(a, b []string) bool {
+	return containsAll(a, b) && containsAll(b, a)
+}
+
+func containsAll(items, wanted []string) bool {
+	known := make(map[string]bool, len(items))
+	for _, item := range items {
+		known[item] = true
+	}
+
+	for _, item := range wanted {
+		if !known[item] {
+			return false
+		}
+	}
+
+	return true
+}
+
 // StringSlicesEqual compares two string slices for equality (ignoring order)
 func StringSlicesEqual(a, b []string) bool {
 	if len(a) != len(b) {

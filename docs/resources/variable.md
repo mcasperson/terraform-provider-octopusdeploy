@@ -213,7 +213,7 @@ resource "octopusdeploy_variable" "certificate_variable" {
 ### Optional
 
 - `description` (String) The description of this variable.
-- `is_editable` (Boolean, Deprecated) Indicates whether or not this variable is considered editable.
+- `is_editable` (Boolean, Deprecated) Has no effect. Octopus ignores this value, and the provider does not read it back, because Octopus reports whether the calling user can edit the variable rather than a property of the variable.
 - `is_sensitive` (Boolean) Indicates whether or not this resource is considered sensitive and should be kept secret.
 - `owner_id` (String) The ID of the project or library variable set that owns this variable, such as `Projects-123`.
 - `project_id` (String, Deprecated)
@@ -278,4 +278,7 @@ Import is supported using the following syntax:
 
 ```shell
 terraform import [options] octopusdeploy_variable.<name> <owner-id>:<variable-id>
+
+# A variable outside the space of the provider
+terraform import [options] octopusdeploy_variable.<name> <space-id>:<owner-id>:<variable-id>
 ```
