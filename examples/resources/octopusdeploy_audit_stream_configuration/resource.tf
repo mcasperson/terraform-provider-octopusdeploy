@@ -43,10 +43,12 @@ resource "octopusdeploy_audit_stream_configuration" "audit_log" {
 # An OpenTelemetry collector names the protocol it speaks, the headers to send and
 # a secret that the endpoint and the header values stand in for with `#{Secret}`,
 # which Octopus expands when it connects. A secret that nothing names, and a
-# `#{Secret}` that no secret backs, are both refused:
+# `#{Secret}` that no secret backs, are both refused. Only the secret is stored as
+# a credential, so do not write one into a header directly. Octopus adds /v1/logs
+# to the endpoint unless it is there already:
 #
 #   open_telemetry = {
-#     endpoint = "https://otel.example.com:4318/v1/logs?token=#{Secret}"
+#     endpoint = "https://otel.example.com:4318"
 #     protocol = "HttpProtobuf"
 #     headers = {
 #       Authorization = "Bearer #{Secret}"

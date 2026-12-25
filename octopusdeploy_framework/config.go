@@ -25,6 +25,9 @@ type Config struct {
 	OctopusVersion string
 	// Can be nil when server doesn't support feature toggles API endpoint
 	FeatureToggles map[string]bool
+
+	// Set once a resource of this run has written the audit stream configuration. Guarded by auditStreamLock.
+	auditStreamWritten bool
 }
 
 func (c *Config) SetOctopus(ctx context.Context) diag.Diagnostics {

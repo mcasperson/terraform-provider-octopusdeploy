@@ -2753,3 +2753,16 @@ Measured on `0.0.0-local` with a mock Artifactory (adversarial test of `octopusd
 * `feedStoredPassword` shows a password that was removed in Octopus. `feedPasswordUpdate` keeps one that Terraform does not know, and `checkUnnamedPassword` refuses to send that one to another server. The other feeds do not use these yet, so
   an update after an import should still remove their password (read from the code, not tested).
 * Octopus deletes a feed that a deployment process uses, without an error.
+
+## Audit stream: one setting, and a connection that is built later
+
+Measured on `0.0.0-local` with a mock collector (adversarial test of `octopusdeploy_audit_stream_configuration`).
+
+* `PUT /api/audit-stream` answers 200 before Octopus builds the connection (`TheAuditStreamerIsUpdated`). When that fails, nothing is streamed and only the server log says so. The checks in
+  `audit_stream_configuration_validators.go` are what .NET and gRPC refuse in a header. .NET also parses other known headers, such as `Accept` and `Date`, which are not checked.
+* Octopus keeps the Splunk token when a request names none, also for a new endpoint. A `NewValue` of `""` removes it. `HasValue` is always true for Splunk and Sumo Logic, so it says nothing.
+* Terraform does not order the create and the destroy of a renamed resource. `Config.auditStreamWritten` makes the destroy leave the settings alone, and a second write fail, within one run. Check any other
+  resource that clears a setting there is only one of when it is destroyed for the same problem.
+* `AuditStreamConfigurationConverter` reads the body with `JObject`, which turns texts that look like dates into another form and drops `$id` and similar names.
+* Octopus adds `/v1/logs` (`HttpProtobuf`) or `/services/collector/event` (Splunk) to the text of the endpoint unless it ends with it. A `#` at the end of the endpoint keeps that out of a query.
+* These tests write the one setting of the server, so do not run them twice at the same time.

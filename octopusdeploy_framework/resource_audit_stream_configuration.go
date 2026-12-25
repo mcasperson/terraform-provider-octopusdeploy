@@ -2,16 +2,18 @@ package octopusdeploy_framework
 
 import (
 	"context"
-	"net/http"
+	"fmt"
+	"sync"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 type auditStreamConfigurationResource struct {
@@ -20,6 +22,7 @@ type auditStreamConfigurationResource struct {
 
 var _ resource.Resource = &auditStreamConfigurationResource{}
 var _ resource.ResourceWithConfigValidators = &auditStreamConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &auditStreamConfigurationResource{}
 var _ resource.ResourceWithImportState = &auditStreamConfigurationResource{}
 
 func NewAuditStreamConfigurationResource() resource.Resource {
@@ -43,7 +46,71 @@ func (r *auditStreamConfigurationResource) Configure(_ context.Context, req reso
 }
 
 func (r *auditStreamConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.AuditStreamConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for audit stream configuration",
+			fmt.Sprintf("There is only one audit stream configuration per Octopus Server. Import it with the ID %q.", schemas.AuditStreamConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan warns about a destination that this resource is about to replace, and about a token it is about to remove.
+func (r *auditStreamConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	// The destination can be unknown while planning, so only its values are read.
+	endpointPath := path.Root("splunk").AtName("endpoint")
+	tokenPath := path.Root("splunk").AtName("event_collector_token")
+	var planned, plannedToken types.String
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, endpointPath, &planned)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, tokenPath, &plannedToken)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if !req.State.Raw.IsNull() {
+		var held, heldToken types.String
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, endpointPath, &held)...)
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, tokenPath, &heldToken)...)
+		if planned.IsUnknown() || plannedToken.IsUnknown() || planned.IsNull() || held.IsNull() {
+			return
+		}
+		if plannedToken.IsNull() && heldToken.IsNull() && !isSameFeedServer(planned.ValueString(), held.ValueString()) {
+			resp.Diagnostics.AddAttributeWarning(tokenPath, "The Splunk token in Octopus will be removed",
+				"The endpoint moves to another server and the configuration names no token. If Octopus holds one, it is removed, so that it is not sent to the new server. Set event_collector_token to the token of the new server.")
+		}
+		return
+	}
+
+	configuration, err := getAuditStreamConfiguration(r.Client)
+	if err != nil {
+		// The apply reports a server that cannot be reached.
+		tflog.Debug(ctx, "unable to look for an existing audit stream configuration: "+err.Error())
+		return
+	}
+	if configuration.Stream == nil {
+		return
+	}
+
+	var plannedOpenTelemetry types.String
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("open_telemetry").AtName("endpoint"), &plannedOpenTelemetry)...)
+	kind, held, wanted := "Sumo Logic", (*string)(nil), types.StringNull()
+	switch {
+	case configuration.Stream.OpenTelemetryEndpoint != nil:
+		kind, held, wanted = "OpenTelemetry", configuration.Stream.OpenTelemetryEndpoint, plannedOpenTelemetry
+	case configuration.Stream.SplunkEndpoint != nil:
+		kind, held, wanted = "Splunk", configuration.Stream.SplunkEndpoint, planned
+	}
+	// Without a token in the configuration, the one Octopus holds is removed, also when the address stays the same.
+	removesToken := configuration.Stream.SplunkEndpoint != nil && plannedToken.IsNull()
+	if held != nil && *held == wanted.ValueString() && !removesToken {
+		return
+	}
+	// The address can hold a credential, so it is not shown.
+	resp.Diagnostics.AddWarning("Octopus already has an audit stream",
+		fmt.Sprintf("This Octopus Server has a %s destination that this resource does not manage yet. Applying the plan replaces it, with its credential, for the whole server. To manage the existing one, import it with the ID %q. If another resource manages it, keep only one of them.", kind, schemas.AuditStreamConfigurationID))
 }
 
 func (r *auditStreamConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -55,7 +122,13 @@ func (r *auditStreamConfigurationResource) Create(ctx context.Context, req resou
 		return
 	}
 
-	configuration, err := modifyAuditStreamConfiguration(r.Client, auditStreamConfigurationRequest(&plan))
+	// A token that belongs to a destination this resource replaces is never kept.
+	request := auditStreamConfigurationRequest(&plan)
+	if plan.Splunk != nil && plan.Splunk.EventCollectorToken.IsNull() {
+		request.Stream.SplunkEventCollectorToken = removedAuditStreamToken()
+	}
+
+	configuration, err := r.write(request)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to create audit stream configuration", err.Error())
 		return
@@ -78,7 +151,7 @@ func (r *auditStreamConfigurationResource) Read(ctx context.Context, req resourc
 
 	configuration, err := getAuditStreamConfiguration(r.Client)
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+		if errors.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -106,13 +179,19 @@ func (r *auditStreamConfigurationResource) Read(ctx context.Context, req resourc
 func (r *auditStreamConfigurationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	util.Update(ctx, schemas.AuditStreamConfigurationResourceDescription)
 
-	var plan schemas.AuditStreamConfigurationResourceModel
+	var plan, prior schemas.AuditStreamConfigurationResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	configuration, err := modifyAuditStreamConfiguration(r.Client, auditStreamConfigurationRequest(&plan))
+	request := auditStreamConfigurationRequest(&plan)
+	if removesAuditStreamToken(plan.Splunk, prior.Splunk) {
+		request.Stream.SplunkEventCollectorToken = removedAuditStreamToken()
+	}
+
+	configuration, err := r.write(request)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update audit stream configuration", err.Error())
 		return
@@ -129,13 +208,59 @@ func (r *auditStreamConfigurationResource) Update(ctx context.Context, req resou
 func (r *auditStreamConfigurationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	util.Delete(ctx, schemas.AuditStreamConfigurationResourceDescription)
 
+	auditStreamLock.Lock()
+	defer auditStreamLock.Unlock()
+
+	// Terraform does not order the destroy of a resource and the create of the one that takes its place, as when the
+	// resource is renamed or has create_before_destroy. Clearing the configuration last would stop the new stream.
+	if r.Config.auditStreamWritten {
+		resp.Diagnostics.AddWarning("The audit stream was left in place",
+			"Another audit stream configuration resource wrote the settings during this run, so they were not cleared. There is only one audit stream configuration per Octopus Server.")
+		return
+	}
+
 	if err := clearAuditStreamConfiguration(r.Client); err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+		if errors.IsNotFound(err) {
 			return
 		}
 
 		resp.Diagnostics.AddError("unable to clear the audit stream configuration", err.Error())
 	}
+}
+
+// auditStreamLock lets one resource at a time write the configuration, which there is only one of.
+var auditStreamLock sync.Mutex
+
+// write refuses to write the configuration twice in one run, because two resources would then undo each other in every
+// apply. The one that was written first stays.
+func (r *auditStreamConfigurationResource) write(request *auditStreamConfiguration) (*auditStreamConfiguration, error) {
+	auditStreamLock.Lock()
+	defer auditStreamLock.Unlock()
+
+	if r.Config.auditStreamWritten {
+		return nil, fmt.Errorf("another audit stream configuration resource has already written the settings during this run. There is only one audit stream configuration per Octopus Server, so keep only one of the resources")
+	}
+	configuration, err := modifyAuditStreamConfiguration(r.Client, request)
+	if err == nil {
+		r.Config.auditStreamWritten = true
+	}
+	return configuration, err
+}
+
+// removesAuditStreamToken says whether an update has to remove the Splunk token. Octopus keeps the one it holds when a
+// request names none, and would send it to a new address. A token that neither the configuration nor the state names is
+// kept while the server stays the same.
+func removesAuditStreamToken(plan, prior *schemas.SplunkStreamResourceModel) bool {
+	if plan == nil || !plan.EventCollectorToken.IsNull() {
+		return false
+	}
+	return prior == nil || !prior.EventCollectorToken.IsNull() || !isSameFeedServer(plan.Endpoint.ValueString(), prior.Endpoint.ValueString())
+}
+
+// removedAuditStreamToken is the token that replaces the stored one with an empty one, which is how Octopus drops it.
+func removedAuditStreamToken() *auditStreamSecret {
+	empty := ""
+	return &auditStreamSecret{HasValue: true, NewValue: &empty}
 }
 
 // auditStreamConfiguration is the AuditStreamConfigurationResource the audit
@@ -263,7 +388,7 @@ func splunkStreamRequest(stream *schemas.SplunkStreamResourceModel) *auditStream
 	}
 
 	// Octopus keeps the token of a destination it already holds whenever a
-	// request names no new one, and offers no way of clearing it.
+	// request names no new one. removesAuditStreamToken says when to clear it.
 	if !auditStreamValueIsBlank(stream.EventCollectorToken) {
 		token := stream.EventCollectorToken.ValueString()
 		target.SplunkEventCollectorToken = &auditStreamSecret{HasValue: true, NewValue: &token}
@@ -350,8 +475,8 @@ func flattenAuditStreamConfiguration(configuration *auditStreamConfiguration, mo
 		}
 
 		// Octopus reports the token of a Splunk destination as stored whether or
-		// not it is, and cannot be told to drop one, so the token this resource
-		// holds is the token it asks Octopus to hold.
+		// not it is, so the token this resource holds is the token it asks
+		// Octopus to hold.
 		if previousSplunk != nil && !auditStreamValueIsBlank(previousSplunk.EventCollectorToken) {
 			splunk.EventCollectorToken = previousSplunk.EventCollectorToken
 		}

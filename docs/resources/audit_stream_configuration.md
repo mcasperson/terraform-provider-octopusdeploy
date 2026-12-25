@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_audit_stream_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages audit stream configurations in Octopus Deploy. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus applies it to every space at once. Octopus replaces the whole configuration with each change, so an attribute left out of this resource is cleared in Octopus as well, and it holds the configuration whether or not a destination is set for it. Naming a destination this resource does not currently hold replaces that destination outright, credential included.
+  This resource manages audit stream configurations in Octopus Deploy. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus applies it to every space at once. Octopus replaces the whole configuration with each change, so an attribute left out of this resource is cleared in Octopus as well, and it holds the configuration whether or not a destination is set for it. Naming a destination this resource does not currently hold replaces that destination outright, credential included. Creating this resource also replaces a destination that was configured elsewhere, and the plan warns about that. Use one resource for each instance: two of them overwrite each other, and destroying one stops the stream of the other. Octopus does not check that it can reach the destination, so check that events arrive.
 ---
 
 # octopusdeploy_audit_stream_configuration (Resource)
 
-This resource manages audit stream configurations in Octopus Deploy. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus applies it to every space at once. Octopus replaces the whole configuration with each change, so an attribute left out of this resource is cleared in Octopus as well, and it holds the configuration whether or not a destination is set for it. Naming a destination this resource does not currently hold replaces that destination outright, credential included.
+This resource manages audit stream configurations in Octopus Deploy. There is one audit stream configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus applies it to every space at once. Octopus replaces the whole configuration with each change, so an attribute left out of this resource is cleared in Octopus as well, and it holds the configuration whether or not a destination is set for it. Naming a destination this resource does not currently hold replaces that destination outright, credential included. Creating this resource also replaces a destination that was configured elsewhere, and the plan warns about that. Use one resource for each instance: two of them overwrite each other, and destroying one stops the stream of the other. Octopus does not check that it can reach the destination, so check that events arrive.
 
 ## Example Usage
 
@@ -58,10 +58,12 @@ resource "octopusdeploy_audit_stream_configuration" "audit_log" {
 # An OpenTelemetry collector names the protocol it speaks, the headers to send and
 # a secret that the endpoint and the header values stand in for with `#{Secret}`,
 # which Octopus expands when it connects. A secret that nothing names, and a
-# `#{Secret}` that no secret backs, are both refused:
+# `#{Secret}` that no secret backs, are both refused. Only the secret is stored as
+# a credential, so do not write one into a header directly. Octopus adds /v1/logs
+# to the endpoint unless it is there already:
 #
 #   open_telemetry = {
-#     endpoint = "https://otel.example.com:4318/v1/logs?token=#{Secret}"
+#     endpoint = "https://otel.example.com:4318"
 #     protocol = "HttpProtobuf"
 #     headers = {
 #       Authorization = "Bearer #{Secret}"
@@ -86,7 +88,7 @@ resource "octopusdeploy_audit_stream_configuration" "audit_log" {
 
 ### Optional
 
-- `active` (Boolean) Whether Octopus streams its audit events to the configured destination. Leaving it out has Octopus stream nothing, which keeps the destination configured without sending anything to it.
+- `active` (Boolean) Whether Octopus streams its audit events to the configured destination. This is `false` when it is left out: the destination stays configured, but Octopus sends nothing to it.
 - `description` (String) A note Octopus shows beside the configuration, which is empty when it is left out.
 - `open_telemetry` (Attributes) The OpenTelemetry collector Octopus streams its audit events to. Exactly one of `open_telemetry`, `splunk` and `sumo_logic` is configured; Octopus holds one destination, so naming a second replaces the first. (see [below for nested schema](#nestedatt--open_telemetry))
 - `splunk` (Attributes) The Splunk HTTP Event Collector Octopus streams its audit events to. Exactly one of `open_telemetry`, `splunk` and `sumo_logic` is configured; Octopus holds one destination, so naming a second replaces the first. (see [below for nested schema](#nestedatt--splunk))
@@ -101,13 +103,13 @@ resource "octopusdeploy_audit_stream_configuration" "audit_log" {
 
 Required:
 
-- `endpoint` (String) The HTTP or HTTPS URL of the collector endpoint Octopus sends audit events to, which Octopus refuses as any other kind of URL with `The provided OpenTelemetry endpoint URL is not a valid HTTP(S) URL.` It may name `#{Secret}`, which Octopus replaces with the value of `secret` when it connects.
+- `endpoint` (String) The HTTP or HTTPS URL of the collector endpoint Octopus sends audit events to, which cannot contain a user name or password. With `HttpProtobuf`, Octopus adds `/v1/logs` to the end unless the URL already ends with it. A query therefore needs the whole path in front of it and a `#` at the end, such as `https://otel.example.com:4318/v1/logs?token=#{Secret}#`. It may name `#{Secret}`, which Octopus replaces with the value of `secret` when it connects.
 
 Optional:
 
-- `headers` (Map of String) The headers Octopus sends with each request to the collector, which are none when this is left out - Octopus holds an empty set as no headers at all. Their values may name `#{Secret}`, which Octopus replaces with `secret` when it connects. An empty set cannot be asked for here, because Octopus answers one as no headers and the configuration would then never match.
-- `protocol` (String) The protocol the collector speaks, which is `HttpProtobuf` or `Grpc`. Octopus reads one that is left out as `HttpProtobuf` and refuses any other name with `Requested value '<name>' was not found.`
-- `secret` (String, Sensitive) The credential Octopus substitutes for `#{Secret}` in `endpoint` and in the values of `headers`. Octopus never returns it, so it is kept in the state of this resource and re-applied whenever the configuration is written. Octopus refuses both halves of the pairing: a secret that no endpoint or header names, with `A secret has been provided but it is not used in the endpoint URL or the header values`, and a destination naming the token while the write carries no secret, with `No secret has been provided but the endpoint URL or the header values have the secret substitution token`. The credential can therefore only be dropped together with the token it stands for.
+- `headers` (Map of String) The headers Octopus sends with each request to the collector, which are none when this is left out - Octopus holds an empty set as no headers at all. Their values may name `#{Secret}`, which Octopus replaces with `secret` when it connects. An empty set cannot be asked for here, because Octopus answers one as no headers and the configuration would then never match. Only `secret` is stored as a credential: Octopus returns the headers as they are, and Terraform shows them. Names and values that stop the stream are refused while planning, such as `Content-Type`, a value with a line break or that is not ASCII, or an `Authorization` header without a scheme.
+- `protocol` (String) The protocol the collector speaks, which is `HttpProtobuf` or `Grpc`. This is `HttpProtobuf` when it is left out.
+- `secret` (String, Sensitive) The credential Octopus substitutes for `#{Secret}` in `endpoint` and in the values of `headers`. Octopus never returns it, so it is kept in the state of this resource and re-applied whenever the configuration is written. A secret that no endpoint or header names is refused while planning, and so is the token without a secret. Remove both to drop the credential.
 
 
 <a id="nestedatt--splunk"></a>
@@ -115,11 +117,11 @@ Optional:
 
 Required:
 
-- `endpoint` (String) The HTTP or HTTPS URL of the HTTP Event Collector Octopus sends audit events to, which Octopus refuses as any other kind of URL with `The provided Splunk endpoint URL is not a valid HTTP(S) URL.`
+- `endpoint` (String) The HTTP or HTTPS URL of the HTTP Event Collector Octopus sends audit events to, which cannot contain a user name or password. Octopus adds `/services/collector/event` to the end unless the URL already ends with it.
 
 Optional:
 
-- `event_collector_token` (String, Sensitive) The token of the HTTP Event Collector, which Octopus never returns - it reports a token as stored whether or not the destination has one - so this resource holds the only copy of it and re-applies it whenever the configuration is written. A destination can be created without one, which Octopus accepts and stores as no token at all. Octopus keeps the token it holds whenever a write names no new one and offers no way to drop it, so leaving this out of an existing configuration leaves that token in place; naming another destination, or removing this resource, is what removes it.
+- `event_collector_token` (String, Sensitive) The token of the HTTP Event Collector, which Octopus never returns - it reports a token as stored whether or not the destination has one - so this resource holds the only copy of it and re-applies it whenever the configuration is written. Removing it from the configuration removes it in Octopus. A token that neither the configuration nor the state names, as after an import, is kept until `endpoint` moves to another scheme, host or port. It is then removed, with a warning, so that Octopus does not send it to the new server. A token that was changed in Octopus is not shown.
 
 
 <a id="nestedatt--sumo_logic"></a>
@@ -127,7 +129,7 @@ Optional:
 
 Required:
 
-- `endpoint` (String, Sensitive) The HTTP or HTTPS URL of the Sumo Logic hosted collector Octopus sends audit events to. Octopus keeps it as a secret and never returns it, and refuses a value it cannot read as an HTTP or HTTPS URL with `The provided Sumo Logic endpoint URL is not a valid HTTP(S) URL.` It has to be named whenever the block is, because Octopus has no destination to take the URL from until this one exists.
+- `endpoint` (String, Sensitive) The HTTP or HTTPS URL of the Sumo Logic hosted collector Octopus sends audit events to. Octopus keeps it as a secret and never returns it, so a URL that was changed in Octopus is not shown. It cannot contain a user name or password.
 
 ## Import
 
