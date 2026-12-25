@@ -303,3 +303,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_webhook_triggers` | | |
 | `octopusdeploy_worker_pools` | | |
 | `octopusdeploy_workers` | | |
+
+# Testing strategies
+
+This section details successful adversarial testing strategies for the provider's resources and data sources. It is intended to be a living document, updated as new strategies are discovered and tested.
