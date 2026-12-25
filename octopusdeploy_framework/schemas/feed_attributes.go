@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -21,6 +22,8 @@ func GetFeedSpaceIdResourceSchema(resourceDescription string) resourceSchema.Att
 		Description: "The space ID associated with this " + resourceDescription + ". Changing this replaces the feed.",
 		Computed:    true,
 		Optional:    true,
+		// Octopus answers the default space for an empty one, after it has created the feed.
+		Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
 		PlanModifiers: []planmodifier.String{
 			spaceIDPlanModifier{},
 		},

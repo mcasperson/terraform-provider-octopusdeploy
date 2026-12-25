@@ -2741,3 +2741,15 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_argocd_gateway`).
   must be preserved. `ModifyPlan` then plans `id` as unknown.
 * The environments and tenants accept a slug and answer an ID, so slugs are refused while planning.
 * `webURLValidator` is for addresses the portal shows as a link. Octopus accepts any absolute URI, including `javascript:`.
+
+## Artifactory Generic feeds: addresses, layouts and passwords
+
+Measured on `0.0.0-local` with a mock Artifactory (adversarial test of `octopusdeploy_artifactory_generic_feed`).
+
+* Octopus appends `/artifactory/api/search/aql` to the text of `feed_uri`, so the URI must not end in `/artifactory` or have a query. It ignores a user name in the URI.
+* Octopus sends credentials only when the password is not blank. A username alone means anonymous access. A password alone is sent with an empty username.
+* A layout needs the named groups `module` and `baseRev`, and the file name has to contain the `module`. Octopus answers without versions otherwise, not with an error.
+* Octopus trims `feed_uri` only. Compare the other values of this feed with `feedExactString`, not `feedOptionalString`.
+* `feedStoredPassword` shows a password that was removed in Octopus. `feedPasswordUpdate` keeps one that Terraform does not know, and `checkUnnamedPassword` refuses to send that one to another server. The other feeds do not use these yet, so
+  an update after an import should still remove their password (read from the code, not tested).
+* Octopus deletes a feed that a deployment process uses, without an error.

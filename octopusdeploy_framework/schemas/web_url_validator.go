@@ -33,23 +33,30 @@ func (v webURLValidator) ValidateString(ctx context.Context, req validator.Strin
 
 	value := req.ConfigValue.ValueString()
 	problem := ""
-	// The errors of url.Parse repeat the value, which can hold a password.
-	parsed, err := url.Parse(value)
-	switch {
-	case value == "" || strings.TrimSpace(value) != value:
+	if value == "" || strings.TrimSpace(value) != value {
 		problem = "it is empty, or starts or ends with white space"
-	case err != nil:
-		problem = "it is not a valid URL"
-	case !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https"):
-		problem = "it does not start with http:// or https://"
-	case parsed.Hostname() == "":
-		problem = "it has no host"
-	case parsed.User != nil:
-		problem = "it contains a user name or password, which everyone who can see the entity can read"
-	case len(utf16.Encode([]rune(value))) > v.maxLength:
+	} else if _, problem = parseWebURL(value); problem == "" && len(utf16.Encode([]rune(value))) > v.maxLength {
 		problem = "it is too long"
-	default:
+	}
+	if problem == "" {
 		return
 	}
 	resp.Diagnostics.AddAttributeError(req.Path, "Invalid URL", fmt.Sprintf("Attribute %s %s: %s. Leave the attribute out to have no URL.", req.Path, v.Description(ctx), problem))
+}
+
+// parseWebURL says what is wrong with an address that has to be an http or https URL without credentials. The problem
+// never repeats the value, which can hold a password.
+func parseWebURL(value string) (*url.URL, string) {
+	parsed, err := url.Parse(value)
+	switch {
+	case err != nil:
+		return nil, "it is not a valid URL"
+	case !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https"):
+		return nil, "it does not start with http:// or https://"
+	case parsed.Hostname() == "":
+		return nil, "it has no host"
+	case parsed.User != nil:
+		return nil, "it contains a user name or password, which everyone who can see the entity can read"
+	}
+	return parsed, ""
 }

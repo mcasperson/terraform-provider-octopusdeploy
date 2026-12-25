@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_artifactory_generic_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages an Artifactory Generic feed in Octopus Deploy, which serves packages out of a JFrog Artifactory generic repository. Octopus fixes the package acquisition locations of this feed type to Server and ExecutionTarget, so package_acquisition_location_options cannot be set.
+  This resource manages an Artifactory Generic feed in Octopus Deploy, which serves packages out of a JFrog Artifactory generic repository. Octopus fixes the package acquisition locations of this feed type to Server and ExecutionTarget, so package_acquisition_location_options should be left out.
 ---
 
 # octopusdeploy_artifactory_generic_feed (Resource)
 
-This resource manages an Artifactory Generic feed in Octopus Deploy, which serves packages out of a JFrog Artifactory generic repository. Octopus fixes the package acquisition locations of this feed type to `Server` and `ExecutionTarget`, so `package_acquisition_location_options` cannot be set.
+This resource manages an Artifactory Generic feed in Octopus Deploy, which serves packages out of a JFrog Artifactory generic repository. Octopus fixes the package acquisition locations of this feed type to `Server` and `ExecutionTarget`, so `package_acquisition_location_options` should be left out.
 
 ## Example Usage
 
@@ -28,40 +28,37 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# An Artifactory Generic feed indexes the artifacts of a JFrog Artifactory generic
-# repository so they can be used as packages. Octopus requires the repository key,
-# and the feed URI must be a valid URI written without a trailing slash - Octopus
-# trims a trailing slash off the value, which is not the value the provider was
-# given, so the apply fails.
+# An Artifactory Generic feed reads the artifacts of a JFrog Artifactory generic
+# repository as packages. The feed URI is the address of the server without the
+# /artifactory part, because Octopus adds /artifactory/api/search/aql itself.
+# Octopus sends the username only together with a password.
 resource "octopusdeploy_artifactory_generic_feed" "artifacts" {
   name       = "Example Artifactory feed (OK to Delete)"
-  feed_uri   = "https://artifactory.example.org/artifactory"
+  feed_uri   = "https://artifactory.example.org"
   repository = "generic"
   username   = "artifactory-readonly"
   password   = "ArtifactoryReadOnly01!"
 }
 
-# The layout expression is how Octopus reads a package name, version and extension
-# out of an artifact path, so it must define the named groups orgPath, module,
-# baseRev and ext. Octopus compiles the expression when the feed is saved and
-# refuses a malformed one with "The Artifactory feed layout regex is not a valid
-# regular expression". Leaving it out makes Octopus match paths with its own
-# Maven-style layout.
+# The layout expression is how Octopus reads a package out of the path of an
+# artifact, here org/acme/lib/lib-1.0.0.zip. The named group module is the name of
+# the package and baseRev its version, and without them Octopus finds no version.
+# The name of the file has to contain the module. Octopus refuses a malformed
+# expression when the feed is saved. Leaving it out makes Octopus match paths with
+# its own Maven-style layout.
 resource "octopusdeploy_artifactory_generic_feed" "versioned_artifacts" {
   name         = "Example Artifactory versioned (OK to Delete)"
-  feed_uri     = "https://artifactory.example.org/artifactory"
+  feed_uri     = "https://artifactory.example.org"
   repository   = "release-artifacts"
-  layout_regex = "(?<orgPath>.+?)/(?<module>[^/]+)/(?<baseRev>[^/]+)\\.(?<ext>[^/]+)"
+  layout_regex = "(?<orgPath>.+)/(?<module>[^/]+)-(?<baseRev>[0-9][^/]*)\\.(?<ext>zip|nupkg|tar\\.gz)$"
 }
 
-# Octopus fixes the package acquisition locations of this feed type to Server and
-# ExecutionTarget, so package_acquisition_location_options is left out here: a
-# configuration naming anything else is written, then answered with the fixed pair,
-# and the apply fails. An anonymous repository needs neither username nor password,
-# and the password is never read back, so an imported feed starts without one.
+# An anonymous repository needs neither a username nor a password. Octopus fixes the
+# package acquisition locations of this feed type to Server and ExecutionTarget, so
+# package_acquisition_location_options is left out.
 resource "octopusdeploy_artifactory_generic_feed" "anonymous_artifacts" {
   name       = "Example Artifactory anonymous (OK to Delete)"
-  feed_uri   = "https://artifactory.example.org/artifactory"
+  feed_uri   = "https://artifactory.example.org"
   repository = "public-artifacts"
 }
 
@@ -76,17 +73,17 @@ output "artifacts_feed_id" {
 
 ### Required
 
-- `feed_uri` (String) The URI of the Artifactory instance holding the packages, such as `https://artifactory.example.org/artifactory`. This must be a valid URI. Octopus stores it without a trailing slash.
+- `feed_uri` (String) The URL of the Artifactory instance holding the packages, such as `https://artifactory.example.org`. Leave out the `/artifactory` part, because Octopus adds `/artifactory/api/search/aql` itself. It must be an `http` or `https` URL without a user name, password, query or fragment.
 - `name` (String) The name of this resource.
 - `repository` (String) The key of the Artifactory generic repository the packages are read from, such as `generic-local`.
 
 ### Optional
 
-- `layout_regex` (String) A regular expression which reads a package name, version and extension out of each artifact path in the repository, using named groups such as `(?<module>[^/]+)`. Octopus validates the pattern when the feed is saved and rejects a malformed one. When this is omitted, Octopus matches paths with its own Maven-style layout.
-- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this for each type of feed and ignores what is sent, so any other value ends with an error. Leave this out.
-- `password` (String, Sensitive) The password associated with this resource.
+- `layout_regex` (String) A .NET regular expression which reads the package out of the path of each artifact in the repository. The named group `module` holds the name of the package and `baseRev` its version, and without them no version is found. `orgPath` and `ext` are optional. The name of the file has to contain the `module`. Octopus refuses a malformed expression when the feed is saved. When this is omitted, Octopus uses its own Maven-style layout.
+- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this to `Server` and `ExecutionTarget`, and any other value is refused. Leave this out.
+- `password` (String, Sensitive) The password or access token Octopus sends to Artifactory. Octopus never returns it, so an imported feed starts without one. An update keeps a password that only Octopus knows, but it can't follow the feed to another server or space: name it here to change `feed_uri` or `space_id`. Removing a password from the configuration removes it from Octopus.
 - `space_id` (String) The space ID associated with this artifactory generic feed. Changing this replaces the feed.
-- `username` (String, Sensitive) The username associated with this resource.
+- `username` (String, Sensitive) The username Octopus sends to Artifactory. Octopus sends it only together with a `password`, and reads the repository anonymously otherwise.
 
 ### Read-Only
 

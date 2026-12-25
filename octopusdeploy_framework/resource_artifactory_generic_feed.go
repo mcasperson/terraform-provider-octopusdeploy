@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
@@ -10,6 +11,8 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
@@ -25,7 +28,10 @@ func NewArtifactoryGenericFeedResource() resource.Resource {
 	return &artifactoryGenericFeedTypeResource{}
 }
 
-var _ resource.ResourceWithImportState = &artifactoryGenericFeedTypeResource{}
+var (
+	_ resource.ResourceWithImportState = &artifactoryGenericFeedTypeResource{}
+	_ resource.ResourceWithModifyPlan  = &artifactoryGenericFeedTypeResource{}
+)
 
 func (r *artifactoryGenericFeedTypeResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("artifactory_generic_feed")
@@ -37,6 +43,52 @@ func (r *artifactoryGenericFeedTypeResource) Schema(ctx context.Context, req res
 
 func (r *artifactoryGenericFeedTypeResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.Config = ResourceConfiguration(req, resp)
+}
+
+// ModifyPlan reports a change that would lose or leak a stored password while planning.
+func (r *artifactoryGenericFeedTypeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.Config == nil || req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var plan, state *schemas.ArtifactoryGenericFeedTypeResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	r.checkUnnamedPassword(plan, state, &resp.Diagnostics)
+}
+
+// checkUnnamedPassword refuses to move a feed whose password only Octopus knows. An update would send the password to
+// another server, and a replacement in another space would lose it.
+func (r *artifactoryGenericFeedTypeResource) checkUnnamedPassword(plan, state *schemas.ArtifactoryGenericFeedTypeResourceModel, diags *diag.Diagnostics) {
+	if plan.Password.IsUnknown() || plan.Password.ValueString() != "" || state.Password.ValueString() != "" {
+		return
+	}
+
+	attribute, consequence := "", ""
+	switch {
+	case !plan.SpaceID.IsUnknown() && state.SpaceID.ValueString() != "" && !strings.EqualFold(plan.SpaceID.ValueString(), state.SpaceID.ValueString()):
+		attribute, consequence = "space_id", "The feed is replaced, and the new one would have no password."
+	case !plan.FeedUri.IsUnknown() && !isSameFeedServer(plan.FeedUri.ValueString(), state.FeedUri.ValueString()):
+		attribute, consequence = "feed_uri", "Octopus would send the password to the new server."
+	default:
+		return
+	}
+
+	feed, err := feeds.GetByID(r.Config.Client, state.SpaceID.ValueString(), state.ID.ValueString())
+	if errors.IsNotFound(err) {
+		return
+	}
+	if err != nil {
+		diags.AddError("unable to load artifactoryGeneric feed", err.Error())
+		return
+	}
+	if password := feed.GetPassword(); password != nil && password.HasValue {
+		diags.AddAttributeError(path.Root(attribute), "The feed has a password that the configuration does not name",
+			fmt.Sprintf("Octopus holds a password for the feed %s, and %s changes. %s Set password to the one to use, or remove it in Octopus first.", state.ID.ValueString(), attribute, consequence))
+	}
 }
 
 func (r *artifactoryGenericFeedTypeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -96,6 +148,7 @@ func (r *artifactoryGenericFeedTypeResource) Read(ctx context.Context, req resou
 		return
 	}
 	updateDataFromArtifactoryGenericFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), artifactoryGenericFeed)
+	data.Password = feedStoredPassword(data.Password, artifactoryGenericFeed.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("ArtifactoryGeneric feed read (%s)", artifactoryGenericFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -118,6 +171,13 @@ func (r *artifactoryGenericFeedTypeResource) Update(ctx context.Context, req res
 		return
 	}
 	feed.ID = state.ID.ValueString()
+	feed.Password = feedPasswordUpdate(data.Password, state.Password)
+
+	// The address can be unknown while planning.
+	r.checkUnnamedPassword(data, state, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("updating ArtifactoryGeneric feed (%s)", data.ID))
 
@@ -182,9 +242,9 @@ func updateDataFromArtifactoryGenericFeed(data *schemas.ArtifactoryGenericFeedTy
 	data.FeedUri = artifactoryFeedURI(data.FeedUri, feed.FeedURI)
 	data.Name = types.StringValue(feed.Name)
 	data.SpaceID = types.StringValue(spaceId)
-	data.Username = feedOptionalString(data.Username, feed.Username)
+	data.Username = feedExactString(data.Username, feed.Username)
 	data.Repository = types.StringValue(feed.Repository)
-	data.LayoutRegex = feedOptionalString(data.LayoutRegex, feed.LayoutRegex)
+	data.LayoutRegex = feedExactString(data.LayoutRegex, feed.LayoutRegex)
 
 	packageAcquisitionLocationOptionsList := make([]attr.Value, len(feed.PackageAcquisitionLocationOptions))
 	for i, option := range feed.PackageAcquisitionLocationOptions {

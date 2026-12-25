@@ -3,9 +3,11 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -27,6 +29,53 @@ func feedOptionalString(current types.String, answered string) types.String {
 		return types.StringNull()
 	}
 	return types.StringValue(answered)
+}
+
+// feedExactString is feedOptionalString for a value Octopus stores as it is, where
+// white space makes a difference.
+func feedExactString(current types.String, answered string) types.String {
+	if answered == "" && strings.TrimSpace(current.ValueString()) != "" {
+		return types.StringNull()
+	}
+	if answered == "" || current.ValueString() == answered {
+		return current
+	}
+	return types.StringValue(answered)
+}
+
+// feedStoredPassword forgets a password that Octopus no longer holds, so that the
+// plan adds it again. Octopus only says whether there is one.
+func feedStoredPassword(current types.String, answered *core.SensitiveValue) types.String {
+	if answered != nil && !answered.HasValue {
+		return types.StringNull()
+	}
+	return current
+}
+
+// feedPasswordUpdate keeps a password that neither the configuration nor the state
+// names, as after an import. A password that was removed from the configuration is
+// in the state, and is cleared.
+func feedPasswordUpdate(planned, prior types.String) *core.SensitiveValue {
+	if planned.ValueString() == "" && prior.ValueString() == "" {
+		return &core.SensitiveValue{HasValue: true}
+	}
+	return core.NewSensitiveValue(planned.ValueString())
+}
+
+// isSameFeedServer compares the scheme, host and port of two addresses.
+func isSameFeedServer(one, other string) bool {
+	origin := func(address string) string {
+		parsed, err := url.Parse(strings.TrimSpace(address))
+		if err != nil {
+			return address
+		}
+		port := parsed.Port()
+		if port == "" {
+			port = map[string]string{"http": "80", "https": "443"}[parsed.Scheme]
+		}
+		return strings.ToLower(parsed.Scheme + "://" + parsed.Hostname() + ":" + port)
+	}
+	return origin(one) == origin(other)
 }
 
 // artifactoryFeedURI also ignores the trailing slashes Octopus removes from the
