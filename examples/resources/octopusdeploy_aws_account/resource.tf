@@ -39,9 +39,10 @@ resource "octopusdeploy_tenant" "example" {
   tenant_tags = [octopusdeploy_tag.example.canonical_tag_name]
 }
 
-# The name must be unique in the space and no longer than 200 characters, and
-# Octopus trims surrounding whitespace from the name, the access key and the
-# region, so write those values without any padding.
+# The name must be unique in the space and no longer than 200 characters.
+#
+# An account without environments can be used in every environment of the space, so
+# name the environments to limit it. An empty list does not disable the account.
 #
 # Octopus does not contact AWS when the account is saved - the credentials are only
 # used when a step runs - so a placeholder key pair can be stored before it is

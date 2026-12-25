@@ -53,9 +53,10 @@ resource "octopusdeploy_tenant" "example" {
   tenant_tags = [octopusdeploy_tag.example.canonical_tag_name]
 }
 
-# The name must be unique in the space and no longer than 200 characters, and
-# Octopus trims surrounding whitespace from the name, the access key and the
-# region, so write those values without any padding.
+# The name must be unique in the space and no longer than 200 characters.
+#
+# An account without environments can be used in every environment of the space, so
+# name the environments to limit it. An empty list does not disable the account.
 #
 # Octopus does not contact AWS when the account is saved - the credentials are only
 # used when a step runs - so a placeholder key pair can be stored before it is
@@ -80,19 +81,19 @@ resource "octopusdeploy_aws_account" "example" {
 
 ### Required
 
-- `access_key` (String) The access key associated with this AWS account. Octopus trims surrounding whitespace and requires what is left to be non-empty, answering `Access Key is required.` otherwise, so write the value without padding - a padded value is stored trimmed and the apply fails with `Provider produced inconsistent result after apply`.
-- `name` (String) The name of this resource.
-- `secret_key` (String, Sensitive) The secret key associated with this AWS account. Octopus never returns the value - it answers `{"HasValue": true, "NewValue": null}` - and requires a secret on create and on every modify, answering `Secret Key is required.` when none is sent, so the secret cannot be cleared by leaving it out. `terraform import` therefore adopts everything else and the first plan after the import writes this value back.
+- `access_key` (String) The access key associated with this AWS account. It must not be blank. Octopus removes surrounding white space.
+- `name` (String) The name of this resource. It must be unique in the space, have at most 200 characters, and not be `all`. Octopus removes surrounding white space.
+- `secret_key` (String, Sensitive) The secret key associated with this AWS account. It must not be blank. Octopus never returns it, so a key that was changed in Octopus is not shown in a plan, and the first plan after an import writes this value. Octopus stores the key exactly as it is written, so a line break at the end, as `file()` returns it, makes the key useless; the plan warns about surrounding white space. Use `trimspace()` to remove it.
 
 ### Optional
 
 - `description` (String) The description of this AWS account.
-- `environments` (List of String) A list of environment IDs associated with this AWS account. Every ID must name an environment in the account's space: an unknown ID is refused with `The following resources were not found: Environments-…` and an environment from another space with `Resource is not found or it doesn't exist in the current space context.`. Octopus stores the list as part of the account document, so the order written here is the order that comes back, and an empty list clears the scope.
-- `region` (String) The AWS region for this account, for example `us-east-2`. Octopus stores any value and checks none of it when the account is saved - the region is only consulted when a step uses the account - so a misspelled region is stored until then. Leave this attribute out when no region is wanted; an empty string is answered as null, which fails the apply with `Provider produced inconsistent result after apply`.
-- `space_id` (String) The space ID associated with this AWS account.
-- `tenant_tags` (List of String) A list of tenant tags associated with this AWS account. Each entry is a canonical tag name in the form `TagSetName/TagName` naming a tag that exists in the account's space. A tag name written any other way is refused with `'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for example 'Region/APAC')`; one that names no tag is refused with `Unable to find matching tag from canonical tag name …`.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. Defaults to `Untenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this AWS account. Every ID must name a tenant in the account's space, otherwise the request is refused with `The following resources were not found: Tenants-…`. Octopus stores the list as part of the account document, so the order written here is the order that comes back, and an empty list clears the scope.
+- `environments` (List of String) The IDs of the environments whose deployments can use this AWS account. **An account without environments can be used in every environment of the space**, so leaving this out or setting it to `[]` opens the account instead of closing it. The plan warns when an account loses its last environment. Every ID must name an environment in the account's space. Octopus ignores the order, the case and repeated IDs.
+- `region` (String) The AWS region for this account, for example `us-east-2`. Octopus does not check it when the account is saved, so a misspelled region only fails when it is used. Leave this out, or use an empty string, for no region.
+- `space_id` (String) The space ID associated with this AWS account. Defaults to the space of the provider. Changing this replaces the account.
+- `tenant_tags` (List of String) The tenant tags of this AWS account, in the form `TagSetName/TagName`. Deployments for a tenant with one of these tags can use the account. Each tag must exist in the account's space. Leaving this out keeps the tags Octopus holds; use `[]` to remove them. Octopus ignores the order, the case and repeated tags.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this account. `Untenanted` allows only deployments without a tenant, and cannot be combined with `tenants` or `tenant_tags`. `Tenanted` allows only deployments for the tenants in `tenants` and `tenant_tags`, and needs at least one of them. `TenantedOrUntenanted` allows both. When this is left out, a new account is `Tenanted` if it names tenants or tenant tags and `Untenanted` if not, and an existing `TenantedOrUntenanted` account stays that way.
+- `tenants` (List of String) The IDs of the tenants whose deployments can use this AWS account. Every ID must name a tenant in the account's space. An account without tenants and tenant tags cannot be used for any tenant. Leaving this out keeps the tenants Octopus holds; use `[]` to remove them. Octopus ignores the order, the case and repeated IDs.
 
 ### Read-Only
 
@@ -103,10 +104,10 @@ resource "octopusdeploy_aws_account" "example" {
 Import is supported using the following syntax:
 
 ```shell
-# The import ID is the account's own ID, and the account is looked for in the space
-# the provider is configured for, so an account held in another space cannot be
-# imported from here - Terraform reports "Cannot import non-existent remote object".
 # Octopus never returns the secret key, so the first plan after the import writes the
-# configured secret_key back.
+# configured secret_key. Name the environments, tenants and tenant_tags the account has.
 terraform import [options] octopusdeploy_aws_account.<name> <account-id>
+
+# An account in a space other than the one of the provider needs the ID of its space.
+terraform import [options] octopusdeploy_aws_account.<name> <space-id>:<account-id>
 ```

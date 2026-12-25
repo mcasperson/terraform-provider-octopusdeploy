@@ -1045,17 +1045,11 @@ that is not a member of that enum), so a configuration naming anything else is a
 fixed pair and fails with `Provider produced inconsistent result after apply … new element 1 has
 appeared`. The attribute would have to go. A `feed_uri` with a trailing slash used to fail the same way
 and now keeps the configured spelling (issue #282).
-`octopusdeploy_aws_account` cannot take a padded string either, measured on `2027.1.1061`: Octopus
-trims `Name`, `AccessKey` and `Region` as it maps the request
-(`AmazonWebServicesAccountDetailsMapper.CreateModel`), so `region = "  us-east-2  "` is stored as
-`us-east-2` and the apply ends with `Provider produced inconsistent result after apply … .region:
-was cty.StringVal("  us-east-2  "), but now cty.StringVal("us-east-2")` (the name and access key
-fail the same way); and `region = ""` fails the same shape, `.region: was cty.StringVal(""), but now
-null`, because `flattenAmazonWebServicesAccount` answers an empty region as null - leave the
-attribute out to have no region. Related Octopus quirk worth knowing before making any account
+`octopusdeploy_aws_account` keeps a padded string or an empty region as it is configured (see "AWS accounts:
+what an empty scope means"); Octopus trims `Name`, `AccessKey` and `Region`, but not the secret key. Related Octopus quirk worth knowing before making any account
 secret Optional: the AWS validator requires the secret on modify as well as create, so a modify
-naming no secret is refused `Secret Key is required.` even though `{"HasValue": false}` keeps the
-stored secret for other account types.
+that clears it (`{"HasValue": false}`) is refused with `Secret Key is required.`, while
+`{"HasValue": true}` without a value keeps the stored secret.
 
 An `octopusdeploy_aws_account` scope is validated against the space that holds the account: an
 unknown environment or tenant id is refused with `The following resources were not found:
@@ -2784,3 +2778,17 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_authorization_serv
 * `redirectHostValidator` follows `AllowedRedirectUriIdnHost.Validate`, including the old IPv4 spellings of .NET (`127.1`, `0x7f.1`). It does not decode `xn--` names, so Octopus refuses a bad one during the apply.
 * Octopus names every bad host in one refusal, so one write can compare thousands of them with the validator.
 * A server with an outbound proxy cannot resolve OAuth clients (`CimdClientResolver`), so `/oauth/authorize` answers `The client could not be resolved.` there.
+
+## AWS accounts: what an empty scope means
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_account`). What a deployment may use was read from `ValidatingAccountRetriever` and
+`TenantTagsScopingValidator`, not tried with a deployment.
+
+* An account without environments can be used in every environment. An account without tenants can be used for no tenant. `Untenanted` allows only deployments
+  without a tenant, so a change from `Tenanted` to `Untenanted` opens an account for them.
+* Octopus refuses to delete an environment, tenant or tag that an account uses, so a scope only becomes empty through an edit.
+* The tenants, tags and mode are Optional and Computed. `Update` sends what Octopus holds now for the ones the configuration leaves out, and answers what was planned.
+* Octopus turns `Untenanted` into `Tenanted` when there are tenants, and refuses `Tenanted` without any. `accountTenantedMode` plans the result when no mode is named.
+* With `ignore_changes = [secret_key]` the plan of an imported account has no secret, although the attribute is required. Send `{"HasValue": true}` then.
+* A diagnostic with an attribute path makes Terraform print that line of the configuration. For a sensitive attribute, use one without a path.
+* The other account resources have not been checked for these problems.
