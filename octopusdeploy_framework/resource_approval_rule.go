@@ -591,9 +591,9 @@ func sameApprovalRuleScopes[T interface{ key() string }](first []T, second []T) 
 	return slices.Equal(keys(first), keys(second))
 }
 
-// flattenApprovalRuleApprovers returns current when Octopus holds the same IDs,
+// keepSetOfEqualIDs returns current when Octopus holds the same IDs,
 // which keeps the case the configuration uses.
-func flattenApprovalRuleApprovers(current types.Set, answered []string) types.Set {
+func keepSetOfEqualIDs(current types.Set, answered []string) types.Set {
 	if !current.IsNull() && !current.IsUnknown() && approvalRuleIDKey(expandApprovalRuleStrings(current)) == approvalRuleIDKey(answered) {
 		return current
 	}
@@ -729,8 +729,8 @@ func flattenApprovalRule(rule *approvalRule, model *schemas.ApprovalRuleResource
 	model.AllowSelfApproval = types.BoolValue(rule.AllowSelfApproval)
 	model.IsDisabled = types.BoolValue(rule.IsDisabled)
 
-	model.ApprovingUserIDs = flattenApprovalRuleApprovers(model.ApprovingUserIDs, rule.ApprovingUserIDs)
-	model.ApprovingTeamIDs = flattenApprovalRuleApprovers(model.ApprovingTeamIDs, rule.ApprovingTeamIDs)
+	model.ApprovingUserIDs = keepSetOfEqualIDs(model.ApprovingUserIDs, rule.ApprovingUserIDs)
+	model.ApprovingTeamIDs = keepSetOfEqualIDs(model.ApprovingTeamIDs, rule.ApprovingTeamIDs)
 
 	currentTagScopes := expandApprovalRuleTagScopes(context.Background(), model.TagScopes, diags)
 	if model.TagScopes.IsNull() || model.TagScopes.IsUnknown() || !sameApprovalRuleScopes(currentTagScopes, rule.TagScopes) {

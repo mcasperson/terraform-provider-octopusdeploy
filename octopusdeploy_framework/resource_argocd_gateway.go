@@ -2,13 +2,15 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"math"
-	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -25,6 +27,7 @@ type argoCDGatewayResource struct {
 
 var _ resource.Resource = &argoCDGatewayResource{}
 var _ resource.ResourceWithImportState = &argoCDGatewayResource{}
+var _ resource.ResourceWithModifyPlan = &argoCDGatewayResource{}
 
 func NewArgoCDGatewayResource() resource.Resource {
 	return &argoCDGatewayResource{}
@@ -43,7 +46,88 @@ func (r *argoCDGatewayResource) Configure(_ context.Context, req resource.Config
 }
 
 func (r *argoCDGatewayResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFromTriggerSpace(ctx, req, resp, "id", "ArgoCDGatewayId", "ArgoCDGateways-1")
+}
+
+// ModifyPlan decides whether a change replaces the gateway, and reports a plan
+// that lets the gateway deploy to more than the author may expect.
+func (r *argoCDGatewayResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var config, plan schemas.ArgoCDGatewayResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if req.State.Raw.IsNull() {
+		if config.EnvironmentIDs.IsNull() || isKnownEmptySet(config.EnvironmentIDs) {
+			resp.Diagnostics.AddAttributeWarning(path.Root("environment_ids"), "The Argo CD gateway can deploy to every environment",
+				fmt.Sprintf("The Argo CD gateway %q is created without environments. Octopus lets such a gateway deploy to every environment of the space. Name the environments in environment_ids to limit it.", plan.Name.ValueString()))
+		}
+		return
+	}
+
+	var state schemas.ArgoCDGatewayResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	sameID := func(planned, current types.String) bool {
+		return !planned.IsUnknown() && strings.EqualFold(planned.ValueString(), current.ValueString())
+	}
+	sameClient, sameTenants := sameID(plan.ClientID, state.ClientID), sameArgoCDGatewayScope(plan.TenantIDs, state.TenantIDs)
+	replaced := !sameClient || !sameID(plan.SpaceID, state.SpaceID)
+	if !sameClient {
+		resp.RequiresReplace = append(resp.RequiresReplace, path.Root("client_id"))
+	}
+	if !sameTenants && !plan.PreserveAuthenticationToken.ValueBool() {
+		resp.RequiresReplace = append(resp.RequiresReplace, path.Root("tenant_ids"))
+		replaced = true
+	}
+
+	if !sameTenants && !replaced {
+		// The gateway is registered again, which gives it another ID. Octopus
+		// only answers a token when it no longer knows the client.
+		for _, attribute := range []string{"id", "authentication_token", "certificate_thumbprint"} {
+			resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(attribute), types.StringUnknown())...)
+		}
+	}
+
+	for _, scope := range []struct {
+		attribute, members        string
+		configured, planned, held types.Set
+	}{
+		{"environment_ids", "environment", config.EnvironmentIDs, plan.EnvironmentIDs, state.EnvironmentIDs},
+		{"tenant_ids", "tenant", config.TenantIDs, plan.TenantIDs, state.TenantIDs},
+	} {
+		if len(scope.held.Elements()) == 0 {
+			continue
+		}
+		held := strings.Join(expandArgoCDGatewayStringSet(scope.held), ", ")
+		if replaced && scope.configured.IsNull() {
+			resp.Diagnostics.AddAttributeError(path.Root(scope.attribute), "The replacement would lose the scope of the Argo CD gateway",
+				fmt.Sprintf("This change replaces the Argo CD gateway %s, which is limited to %s. The configuration does not name them, so the new gateway would serve every %s. Set %s to the ones the new gateway may use, or to [] to allow every %s.", state.GetID(), held, scope.members, scope.attribute, scope.members))
+		} else if isKnownEmptySet(scope.planned) {
+			resp.Diagnostics.AddAttributeWarning(path.Root(scope.attribute), "The Argo CD gateway will serve every "+scope.members,
+				fmt.Sprintf("The Argo CD gateway %s is limited to %s. An empty %s does not disable the gateway: it lets the gateway serve every %s of the space.", state.GetID(), held, scope.attribute, scope.members))
+		}
+	}
+}
+
+// lockArgoCDGatewayClient makes the registrations and removals of one client ID
+// wait for each other. Octopus keeps one credential for a client ID, for every
+// space. Two registrations at the same time both try to create it, and one
+// fails. Two removals at the same time each see the other gateway, and leave
+// the credential behind, still valid.
+func lockArgoCDGatewayClient(clientID string) (unlock func()) {
+	key := "argocd-gateway-client-" + strings.ToLower(clientID)
+	internal.KeyedMutex.Lock(key)
+	return func() { internal.KeyedMutex.Unlock(key) }
 }
 
 func (r *argoCDGatewayResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -57,6 +141,7 @@ func (r *argoCDGatewayResource) Create(ctx context.Context, req resource.CreateR
 
 	spaceID := resolveArgoCDGatewaySpaceID(r.Client, plan.SpaceID)
 	request := expandArgoCDGatewayRegistration(&plan)
+	defer lockArgoCDGatewayClient(request.ClientID)()
 
 	// Registering a client ID that the space already uses silently retires the
 	// gateway that holds it - Octopus deletes that document and allocates a new
@@ -74,27 +159,35 @@ func (r *argoCDGatewayResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	// The first request never replaces a token. An answer without one means that
+	// Octopus already knew the client, which nothing else in the API reveals: it
+	// can be registered in another space, or by a gateway this user cannot see.
+	request.PreserveAuthenticationToken = true
 	registration, err := registerArgoCDGateway(r.Client, spaceID, request)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to create Argo CD gateway", err.Error())
 		return
 	}
 
-	var state schemas.ArgoCDGatewayResourceModel
-	flattenArgoCDGateway(registration.Resource, &state, &resp.Diagnostics)
-	state.PreserveAuthenticationToken = plan.PreserveAuthenticationToken
-
-	// The token and the thumbprint are handed out by the registration endpoint
-	// only; Octopus never returns them again.
-	if registration.AuthenticationToken != "" {
-		state.AuthenticationToken = types.StringValue(registration.AuthenticationToken)
+	model := plan
+	flattenArgoCDGatewayRegistration(registration, &model, &resp.Diagnostics)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	if resp.Diagnostics.HasError() || registration.AuthenticationToken != "" || plan.PreserveAuthenticationToken.ValueBool() {
+		return
 	}
 
-	if registration.CertificateThumbprint != "" {
-		state.CertificateThumbprint = types.StringValue(registration.CertificateThumbprint)
+	request.PreserveAuthenticationToken = false
+	registration, err = registerArgoCDGateway(r.Client, spaceID, request)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to create Argo CD gateway", "The gateway was registered, but Octopus did not replace its authentication token: "+err.Error())
+		return
 	}
+	resp.Diagnostics.AddAttributeWarning(path.Root("preserve_authentication_token"), "The authentication token of an existing client was replaced",
+		fmt.Sprintf("Octopus already had an authentication token for the client ID %s, for example because the gateway is registered in another space. Registering %s replaced it. An installation that uses the old token can no longer connect, and the authentication_token of the other registrations is no longer valid. Set preserve_authentication_token = true to share the token instead.", request.ClientID, registration.Resource.ID))
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	model = plan
+	flattenArgoCDGatewayRegistration(registration, &model, &resp.Diagnostics)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
 func (r *argoCDGatewayResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -111,6 +204,25 @@ func (r *argoCDGatewayResource) Read(ctx context.Context, req resource.ReadReque
 		}
 		return
 	}
+	if !strings.EqualFold(gateway.ID, state.GetID()) {
+		resp.Diagnostics.AddError("unable to load Argo CD gateway", fmt.Sprintf("Octopus answered %q when asked for Argo CD gateway %q", gateway.ID, state.GetID()))
+		return
+	}
+
+	// A plan only shows this when the configuration names the scope.
+	for _, scope := range []struct {
+		attribute, members string
+		held               types.Set
+		answered           []string
+	}{
+		{"environment_ids", "environment", state.EnvironmentIDs, gateway.EnvironmentIDs},
+		{"tenant_ids", "tenant", state.TenantIDs, gateway.TenantIDs},
+	} {
+		if len(scope.held.Elements()) > 0 && len(scope.answered) == 0 {
+			resp.Diagnostics.AddAttributeWarning(path.Root(scope.attribute), "The Argo CD gateway now serves every "+scope.members,
+				fmt.Sprintf("The Argo CD gateway %s was limited to %s. Octopus no longer holds any %s for it, because the gateway was edited or they were deleted, so it serves every %s of the space.", gateway.ID, strings.Join(expandArgoCDGatewayStringSet(scope.held), ", "), scope.members, scope.members))
+		}
+	}
 
 	// The read starts from the stored state rather than an empty model so that
 	// the authentication token and the certificate thumbprint survive every
@@ -123,37 +235,43 @@ func (r *argoCDGatewayResource) Read(ctx context.Context, req resource.ReadReque
 func (r *argoCDGatewayResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	util.Update(ctx, schemas.ArgoCDGatewayResourceDescription)
 
-	var plan schemas.ArgoCDGatewayResourceModel
+	var plan, state schemas.ArgoCDGatewayResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var state schemas.ArgoCDGatewayResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	request := expandArgoCDGatewayUpdate(&plan)
+	model := plan
+	model.AuthenticationToken = state.AuthenticationToken
+	model.CertificateThumbprint = state.CertificateThumbprint
+	spaceID := resolveArgoCDGatewaySpaceID(r.Client, plan.SpaceID)
 
-	if _, err := updateArgoCDGateway(r.Client, resolveArgoCDGatewaySpaceID(r.Client, plan.SpaceID), plan.GetID(), request); err != nil {
-		resp.Diagnostics.AddError("unable to update Argo CD gateway", err.Error())
+	if !sameArgoCDGatewayScope(plan.TenantIDs, state.TenantIDs) {
+		// The modify endpoint has no tenants. Registering the client again
+		// removes the old gateway in the same request.
+		request := expandArgoCDGatewayRegistration(&plan)
+		request.PreserveAuthenticationToken = true
+		defer lockArgoCDGatewayClient(request.ClientID)()
+
+		registration, err := registerArgoCDGateway(r.Client, spaceID, request)
+		if err != nil {
+			resp.Diagnostics.AddError("unable to update Argo CD gateway", err.Error())
+			return
+		}
+		flattenArgoCDGatewayRegistration(registration, &model, &resp.Diagnostics)
+		resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 		return
 	}
 
-	// The gateway is read back rather than taken from the modify response, which
-	// answers with the environment IDs in an order of its own making.
-	gateway, err := getArgoCDGateway(r.Client, resolveArgoCDGatewaySpaceID(r.Client, plan.SpaceID), plan.GetID())
+	gateway, err := updateArgoCDGateway(r.Client, spaceID, state.GetID(), expandArgoCDGatewayUpdate(&plan))
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update Argo CD gateway", err.Error())
 		return
 	}
 
-	flattenArgoCDGateway(gateway, &state, &resp.Diagnostics)
-	state.PreserveAuthenticationToken = plan.PreserveAuthenticationToken
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	flattenArgoCDGateway(gateway, &model, &resp.Diagnostics)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
 func (r *argoCDGatewayResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -165,11 +283,8 @@ func (r *argoCDGatewayResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	if err := deleteArgoCDGateway(r.Client, resolveArgoCDGatewaySpaceID(r.Client, state.SpaceID), state.GetID()); err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			return
-		}
-
+	defer lockArgoCDGatewayClient(state.ClientID.ValueString())()
+	if err := deleteArgoCDGateway(r.Client, resolveArgoCDGatewaySpaceID(r.Client, state.SpaceID), state.GetID()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete Argo CD gateway", err.Error())
 	}
 }
@@ -209,7 +324,7 @@ type argoCDGatewayRegistrationRequest struct {
 	Environments                []string `json:"Environments"`
 	WebUIURI                    *string  `json:"WebUIUri"`
 	Tenants                     []string `json:"Tenants"`
-	PreserveAuthenticationToken *bool    `json:"PreserveAuthenticationToken"`
+	PreserveAuthenticationToken bool     `json:"PreserveAuthenticationToken"`
 }
 
 // argoCDGatewayUpdateRequest is the body the modify endpoint accepts. Octopus
@@ -272,28 +387,41 @@ func resolveArgoCDGatewaySpaceID(client newclient.Client, spaceID types.String) 
 }
 
 func argoCDGatewaysPath(spaceID string) string {
-	return fmt.Sprintf("/api/%s/argocdgateways", spaceID)
+	return fmt.Sprintf("/api/%s/argocdgateways", url.PathEscape(spaceID))
 }
 
 func argoCDGatewayPath(spaceID string, id string) string {
-	return fmt.Sprintf("%s/%s", argoCDGatewaysPath(spaceID), id)
+	return fmt.Sprintf("%s/%s", argoCDGatewaysPath(spaceID), url.PathEscape(id))
 }
 
 // argoCDGatewaySummariesPath addresses the list endpoint, which lives under a
 // different name to the gateways it lists because it answers with instances of
 // Argo CD rather than with the gateway documents themselves.
 func argoCDGatewaySummariesPath(spaceID string) string {
-	return fmt.Sprintf("/api/%s/argocdinstances/summaries?skip=0&take=%d", spaceID, math.MaxInt32)
+	return fmt.Sprintf("/api/%s/argocdinstances/summaries?skip=0&take=%d", url.PathEscape(spaceID), math.MaxInt32)
 }
 
+var errNoArgoCDGateway = stderrors.New("Octopus answered without a gateway")
+
 func registerArgoCDGateway(client newclient.Client, spaceID string, request *argoCDGatewayRegistrationRequest) (*argoCDGatewayRegistrationResponse, error) {
-	return newclient.Post[argoCDGatewayRegistrationResponse](client.HttpSession(), argoCDGatewaysPath(spaceID), request)
+	response, err := newclient.Post[argoCDGatewayRegistrationResponse](client.HttpSession(), argoCDGatewaysPath(spaceID), request)
+	if err != nil {
+		return nil, err
+	}
+	if response.Resource == nil {
+		return nil, errNoArgoCDGateway
+	}
+
+	return response, nil
 }
 
 func getArgoCDGateway(client newclient.Client, spaceID string, id string) (*argoCDGateway, error) {
 	response, err := newclient.Get[argoCDGatewayResponse](client.HttpSession(), argoCDGatewayPath(spaceID, id))
 	if err != nil {
 		return nil, err
+	}
+	if response.Resource == nil {
+		return nil, errNoArgoCDGateway
 	}
 
 	return response.Resource, nil
@@ -303,6 +431,9 @@ func updateArgoCDGateway(client newclient.Client, spaceID string, id string, req
 	response, err := newclient.Post[argoCDGatewayResponse](client.HttpSession(), argoCDGatewayPath(spaceID, id), request)
 	if err != nil {
 		return nil, err
+	}
+	if response.Resource == nil {
+		return nil, errNoArgoCDGateway
 	}
 
 	return response.Resource, nil
@@ -324,42 +455,61 @@ func listArgoCDGatewaySummaries(client newclient.Client, spaceID string) ([]*arg
 	return response.Resources, nil
 }
 
+// argoCDGatewayClientIDs holds the client ID of every gateway that was read by
+// findArgoCDGatewayByClientID. It never changes for a gateway, and without this
+// each of many creates would read every gateway of the space again.
+var argoCDGatewayClientIDs sync.Map
+
+type argoCDGatewayKey struct {
+	client newclient.Client
+	id     string
+}
+
 // findArgoCDGatewayByClientID answers with the gateway of a space that registers
 // a client ID, or with nil when none does. The summaries carry no client ID, so
-// each gateway has to be read to compare it; a space holds a handful of
-// gateways, and this only runs while one is being created.
-func findArgoCDGatewayByClientID(client newclient.Client, spaceID string, clientID string) (*argoCDGateway, error) {
+// each gateway has to be read once to compare it.
+func findArgoCDGatewayByClientID(client newclient.Client, spaceID string, clientID string) (*argoCDGatewaySummary, error) {
 	summaries, err := listArgoCDGatewaySummaries(client, spaceID)
 	if err != nil {
 		return nil, err
 	}
 
 	for _, summary := range summaries {
-		gateway, err := getArgoCDGateway(client, spaceID, summary.ID)
-		if err != nil {
-			if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+		key := argoCDGatewayKey{client, summary.ID}
+		known, found := argoCDGatewayClientIDs.Load(key)
+		if !found {
+			gateway, err := getArgoCDGateway(client, spaceID, summary.ID)
+			if errors.IsNotFound(err) {
 				continue
 			}
-
-			return nil, err
+			if err != nil {
+				return nil, err
+			}
+			known = gateway.ClientID
+			argoCDGatewayClientIDs.Store(key, known)
 		}
 
-		if strings.EqualFold(gateway.ClientID, clientID) {
-			return gateway, nil
+		if strings.EqualFold(known.(string), clientID) {
+			return summary, nil
 		}
 	}
 
 	return nil, nil
 }
 
+// sameArgoCDGatewayScope reports whether a planned scope is the one the gateway
+// has. Octopus ignores the case of an ID.
+func sameArgoCDGatewayScope(planned types.Set, held types.Set) bool {
+	return !planned.IsUnknown() && approvalRuleIDKey(expandArgoCDGatewayStringSet(planned)) == approvalRuleIDKey(expandArgoCDGatewayStringSet(held))
+}
+
 func expandArgoCDGatewayRegistration(model *schemas.ArgoCDGatewayResourceModel) *argoCDGatewayRegistrationRequest {
 	return &argoCDGatewayRegistrationRequest{
-		Name:                        model.Name.ValueString(),
-		ClientID:                    model.ClientID.ValueString(),
-		Environments:                expandArgoCDGatewayStringSet(model.EnvironmentIDs),
-		WebUIURI:                    optionalArgoCDGatewayString(model.WebUIURI),
-		Tenants:                     expandArgoCDGatewayStringSet(model.TenantIDs),
-		PreserveAuthenticationToken: optionalArgoCDGatewayBool(model.PreserveAuthenticationToken),
+		Name:         model.Name.ValueString(),
+		ClientID:     model.ClientID.ValueString(),
+		Environments: expandArgoCDGatewayStringSet(model.EnvironmentIDs),
+		WebUIURI:     optionalArgoCDGatewayString(model.WebUIURI),
+		Tenants:      expandArgoCDGatewayStringSet(model.TenantIDs),
 	}
 }
 
@@ -399,18 +549,6 @@ func optionalArgoCDGatewayString(value types.String) *string {
 	return &result
 }
 
-// optionalArgoCDGatewayBool leaves preserve_authentication_token unsent when the
-// author did not set it, which makes Octopus regenerate the token - the behaviour
-// the endpoint itself defaults to.
-func optionalArgoCDGatewayBool(value types.Bool) *bool {
-	if value.IsNull() || value.IsUnknown() {
-		return nil
-	}
-
-	result := value.ValueBool()
-	return &result
-}
-
 // argoCDGatewayStringOrNull reads a nullable property of a gateway.
 func argoCDGatewayStringOrNull(value *string) types.String {
 	if value == nil {
@@ -442,17 +580,24 @@ func flattenArgoCDGatewayInstallDetails(details *argoCDGatewayInstallDetails, di
 	return value
 }
 
-// flattenArgoCDGatewayStringSet writes a scope of a gateway as a set, empty rather
-// than null when the gateway holds none. Octopus answers an empty scope as an empty
-// collection, and a null attribute would leave an author with a scope their
-// configuration does not describe.
-func flattenArgoCDGatewayStringSet(values []string) types.Set {
-	elements := make([]attr.Value, 0, len(values))
-	for _, value := range values {
-		elements = append(elements, types.StringValue(value))
+// flattenArgoCDGatewayRegistration copies the answer to a registration, which is
+// the only one with the token and the thumbprint. An answer without a token
+// leaves a token the model already has.
+func flattenArgoCDGatewayRegistration(registration *argoCDGatewayRegistrationResponse, model *schemas.ArgoCDGatewayResourceModel, diags *diag.Diagnostics) {
+	flattenArgoCDGateway(registration.Resource, model, diags)
+	for _, answer := range []struct {
+		value     string
+		attribute *types.String
+	}{
+		{registration.AuthenticationToken, &model.AuthenticationToken},
+		{registration.CertificateThumbprint, &model.CertificateThumbprint},
+	} {
+		if answer.value != "" {
+			*answer.attribute = types.StringValue(answer.value)
+		} else if answer.attribute.IsUnknown() {
+			*answer.attribute = types.StringNull()
+		}
 	}
-
-	return types.SetValueMust(types.StringType, elements)
 }
 
 // flattenArgoCDGateway copies a gateway read from the API into a Terraform
@@ -466,9 +611,9 @@ func flattenArgoCDGateway(gateway *argoCDGateway, model *schemas.ArgoCDGatewayRe
 	}
 
 	model.ID = types.StringValue(gateway.ID)
-	model.SpaceID = types.StringValue(gateway.SpaceID)
+	model.SpaceID = keepIDCase(model.SpaceID, gateway.SpaceID)
 	model.Name = types.StringValue(gateway.Name)
-	model.ClientID = types.StringValue(gateway.ClientID)
+	model.ClientID = keepIDCase(model.ClientID, gateway.ClientID)
 	model.HealthStatus = types.StringValue(gateway.HealthStatus)
 	model.HealthLastChecked = argoCDGatewayStringOrNull(gateway.HealthLastChecked)
 	model.HealthCheckServerTaskID = argoCDGatewayStringOrNull(gateway.HealthCheckServerTaskID)
@@ -477,8 +622,8 @@ func flattenArgoCDGateway(gateway *argoCDGateway, model *schemas.ArgoCDGatewayRe
 	// Octopus keeps both scopes in a set and answers them in an order of its own, so
 	// they are held as sets: the order an author writes them in is not part of the
 	// value, which leaves nothing for an apply to disagree with its plan over.
-	model.EnvironmentIDs = flattenArgoCDGatewayStringSet(gateway.EnvironmentIDs)
-	model.TenantIDs = flattenArgoCDGatewayStringSet(gateway.TenantIDs)
+	model.EnvironmentIDs = keepSetOfEqualIDs(model.EnvironmentIDs, gateway.EnvironmentIDs)
+	model.TenantIDs = keepSetOfEqualIDs(model.TenantIDs, gateway.TenantIDs)
 }
 
 func flattenArgoCDGatewayForDataSource(summary *argoCDGatewaySummary, gateway *argoCDGateway, diags *diag.Diagnostics) attr.Value {

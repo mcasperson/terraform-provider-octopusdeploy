@@ -1,12 +1,14 @@
 package schemas
 
 import (
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -70,6 +72,13 @@ type ArgoCDGatewaysDataSourceModel struct {
 	Take           types.Int64  `tfsdk:"take"`
 }
 
+// Octopus accepts a slug where it expects one of these IDs, but answers the ID.
+var (
+	argoCDGatewaySpaceID       = regexp.MustCompile(`^(?i:Spaces)-[0-9]+$`)
+	argoCDGatewayEnvironmentID = regexp.MustCompile(`^(?i:Environments)-[0-9]+$`)
+	argoCDGatewayTenantID      = regexp.MustCompile(`^(?i:Tenants)-[0-9]+$`)
+)
+
 type ArgoCDGatewaySchema struct{}
 
 var _ EntitySchema = ArgoCDGatewaySchema{}
@@ -78,55 +87,56 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: util.GetResourceSchemaDescription(ArgoCDGatewayResourceDescription),
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":   GetIdResourceSchema(),
-			"name": GetNameResourceSchema(true),
-			"space_id": resourceSchema.StringAttribute{
-				Description: "The space ID associated with this " + ArgoCDGatewayResourceDescription + ". Octopus holds a gateway in one space, so naming another space registers the same installation there rather than moving the gateway.",
-				Optional:    true,
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-					stringplanmodifier.UseStateForUnknown(),
+			"id": GetIdResourceSchema(),
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of the gateway, which is unique in its space. At most 200 characters.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.UTF8LengthBetween(1, 200),
+					stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be blank"),
 				},
 			},
+			"space_id": resourceSchema.StringAttribute{
+				Description:   "The space ID associated with this " + ArgoCDGatewayResourceDescription + ". Defaults to the space the provider is configured for. Octopus holds a gateway in one space, so changing this removes the registration and registers the installation in the other space. When no other space registers the same `client_id`, Octopus removes the authentication token as well and hands out a new one, whatever `preserve_authentication_token` says.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(argoCDGatewaySpaceID, "must be the ID of a space, such as Spaces-1")},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
+			},
 			"client_id": resourceSchema.StringAttribute{
-				Description: "The identity the gateway installation presents to Octopus when it connects over gRPC. Octopus stores this as the ID of a gRPC client, which it creates during registration; the Argo CD gateway installation is configured with the same value, so changing it here disconnects the gateway and replaces the registration.",
+				Description: "The identity the gateway installation presents to Octopus when it connects over gRPC. Octopus stores this as the ID of a gRPC client, which it creates during registration; the Argo CD gateway installation is configured with the same value, so changing it here disconnects the gateway and replaces the registration. Upper and lower case are the same.",
 				Required:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(uuidRegex, "must be a valid UUID"),
 				},
 			},
 			"environment_ids": util.ResourceSet(types.StringType).
-				Description("The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway - Octopus rejects one it cannot see in that space with `An environment '…' was not found`. Leaving this attribute out keeps the environments the gateway already has, while an empty set removes them. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.").
+				Description("The IDs of the environments this gateway can deploy to. **A gateway without environments can deploy to every environment of the space**, so an empty set does not disable a gateway but opens it. Leaving this attribute out keeps the environments the gateway already has, which is none for a new gateway. Octopus also removes an environment from the gateway when the environment is deleted, and deleting the last one opens the gateway. The provider gives a warning whenever a gateway is created without environments or loses all of them. Every environment must belong to the same space as the gateway - Octopus rejects one it cannot see in that space with `An environment '…' was not found`. Slugs are not accepted. The order is not significant.").
 				Optional().
 				Computed().
 				PlanModifiers(
 					// Leaving the attribute out of the configuration keeps the
 					// environments the gateway already has; the modify endpoint
 					// replaces them with whatever it is sent, so an unknown plan
-					// value would otherwise be answered as an empty set.
+					// value would otherwise be answered as an empty set, which
+					// opens the gateway to every environment.
 					setplanmodifier.UseStateForUnknown(),
 				).
+				Validators(noNullElementsValidator{}, setvalidator.ValueStringsAre(stringvalidator.RegexMatches(argoCDGatewayEnvironmentID, "must be the ID of an environment, such as Environments-1. Use the id of an octopusdeploy_environment"))).
 				Build(),
 			"tenant_ids": util.ResourceSet(types.StringType).
-				Description("The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered - a modify request that names different tenants is ignored - so changing them replaces the gateway. Octopus keeps these in a set, so writing the same tenants in a different order does not replace it.").
+				Description("The IDs of the tenants this gateway is restricted to. A gateway without tenants serves every tenant. Leaving this attribute out keeps the tenants the gateway already has. Octopus only accepts tenants while a gateway is being registered, so changing them replaces the gateway, which gives it a new authentication token. With `preserve_authentication_token = true` the gateway is registered again in place instead: it gets a new `id` and keeps its token. The order is not significant, and slugs are not accepted.").
 				Optional().
 				Computed().
-				PlanModifiers(
-					// The tenants have to be known at plan time for the replacement
-					// rule below to mean anything: an attribute an author leaves unset
-					// would otherwise plan as unknown, which is a change, which would
-					// replace the gateway on every apply.
-					setplanmodifier.UseStateForUnknown(),
-					setplanmodifier.RequiresReplace(),
-				).
+				// Whether a change replaces the gateway depends on
+				// preserve_authentication_token, see ModifyPlan of the resource.
+				PlanModifiers(setplanmodifier.UseStateForUnknown()).
+				Validators(noNullElementsValidator{}, setvalidator.ValueStringsAre(stringvalidator.RegexMatches(argoCDGatewayTenantID, "must be the ID of a tenant, such as Tenants-1. Use the id of an octopusdeploy_tenant"))).
 				Build(),
 			"web_ui_uri": resourceSchema.StringAttribute{
-				Description: "The URI of the Argo CD web interface this gateway fronts, which Octopus links to from its own user interface.",
+				Description: "The URL of the Argo CD web interface this gateway fronts, which Octopus links to from its own user interface. It must be an `http` or `https` URL of at most 512 characters, and cannot contain a user name or password.",
 				Optional:    true,
+				Validators:  []validator.String{webURLValidator{maxLength: 512}},
 			},
 			"health_status": resourceSchema.StringAttribute{
 				Description: "How Octopus currently sees the gateway. Valid values are `Unknown`, `Healthy`, `ArgoCDConnectionIssues` or `Unavailable`. Octopus maintains this with its own health check, so it is read only; a gateway whose installation has never connected is reported as `Unavailable`.",
@@ -167,7 +177,7 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"authentication_token": resourceSchema.StringAttribute{
-				Description: "The secret the gateway installation authenticates to Octopus with. Octopus returns it when the gateway is registered and never again, so it is null for a gateway that was imported, and for one re-registered with `preserve_authentication_token` set.",
+				Description: "The secret the gateway installation authenticates to Octopus with. Octopus returns it when the gateway is registered and never again, so it is null for a gateway that was imported, and for one that was created with `preserve_authentication_token` for a client ID Octopus already knew. The value is no longer valid once the same `client_id` is registered elsewhere without `preserve_authentication_token`.",
 				Computed:    true,
 				Sensitive:   true,
 				PlanModifiers: []planmodifier.String{
@@ -182,11 +192,8 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"preserve_authentication_token": resourceSchema.BoolAttribute{
-				Description: "Whether re-registering the gateway keeps the authentication token it already has. Octopus regenerates the token otherwise, which invalidates a gateway installation that is already running. Only one gateway installation can use a given token, so this is what lets the same gateway be registered in more than one space.",
+				Description: "Whether registering the gateway keeps the authentication token that Octopus already holds for the `client_id`. Octopus holds one token for a client ID and shares it between spaces, so this is what lets the same gateway be registered in more than one space. When this is not `true`, registering a client ID that Octopus already knows replaces its token, which disconnects an installation that uses the old one; the provider gives a warning when that happens. It also decides how a change of `tenant_ids` is made. Changing only this attribute does not register the gateway again, and leaves its token alone.",
 				Optional:    true,
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.RequiresReplace(),
-				},
 			},
 		},
 	}
@@ -226,12 +233,12 @@ func (a ArgoCDGatewaySchema) GetDatasourceSchema() datasourceSchema.Schema {
 							Computed:    true,
 						},
 						"environment_ids": datasourceSchema.ListAttribute{
-							Description: "The IDs of the environments this gateway deploys to.",
+							Description: "The IDs of the environments this gateway can deploy to. A gateway without environments can deploy to every environment of the space.",
 							Computed:    true,
 							ElementType: types.StringType,
 						},
 						"tenant_ids": datasourceSchema.ListAttribute{
-							Description: "The IDs of the tenants this gateway is restricted to.",
+							Description: "The IDs of the tenants this gateway is restricted to. A gateway without tenants serves every tenant.",
 							Computed:    true,
 							ElementType: types.StringType,
 						},

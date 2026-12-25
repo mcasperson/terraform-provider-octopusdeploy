@@ -130,7 +130,7 @@ Read-Only:
 
 - `application_count` (Number) The number of Argo CD applications Octopus has seen on this gateway.
 - `client_id` (String) The identity the gateway installation presents to Octopus when it connects over gRPC.
-- `environment_ids` (List of String) The IDs of the environments this gateway deploys to.
+- `environment_ids` (List of String) The IDs of the environments this gateway can deploy to. A gateway without environments can deploy to every environment of the space.
 - `health_check_server_task_id` (String) The ID of the Octopus task running the health check for this gateway.
 - `health_last_checked` (String) The date and time Octopus last ran the health check for this gateway.
 - `health_status` (String) How Octopus currently sees the gateway.
@@ -138,7 +138,7 @@ Read-Only:
 - `install_details` (Attributes) The versions Octopus recorded the first time the gateway installation connected to it. It is null until the gateway connects. (see [below for nested schema](#nestedatt--argocd_gateways--install_details))
 - `name` (String) The name of this resource.
 - `space_id` (String) The space ID associated with this Argo CD gateway.
-- `tenant_ids` (List of String) The IDs of the tenants this gateway is restricted to.
+- `tenant_ids` (List of String) The IDs of the tenants this gateway is restricted to. A gateway without tenants serves every tenant.
 - `web_ui_uri` (String) The URI of the Argo CD web interface this gateway fronts.
 
 <a id="nestedatt--argocd_gateways--install_details"></a>

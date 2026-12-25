@@ -61,12 +61,13 @@ output "argo_cd_server_thumbprint" {
   value = octopusdeploy_argocd_gateway.production.certificate_thumbprint
 }
 
-# A gateway can be limited to particular tenants, which Octopus only accepts
-# while the gateway is being registered - a modify request naming different
-# tenants is ignored - so changing the tenants replaces the registration. The
-# environments are held in a set, so writing them in another order does not;
-# leaving them out keeps the environments the gateway already has, and an empty
-# set clears them.
+# A gateway can be limited to particular tenants. Octopus only accepts them while
+# the gateway is being registered, so changing the tenants replaces the gateway and
+# its token. With preserve_authentication_token = true the gateway keeps its token.
+#
+# Always name the environments. A gateway without environments is not disabled: it
+# can deploy to every environment of the space. Leaving environment_ids out keeps
+# the environments the gateway already has.
 resource "octopusdeploy_argocd_gateway" "paid_tenants" {
   name            = "Paid tenants Argo CD (OK to Delete)"
   client_id       = "0f9c8b6d-2a1e-4c3f-9f7b-2d5e4a3b1c9f"
@@ -78,7 +79,8 @@ resource "octopusdeploy_argocd_gateway" "paid_tenants" {
 # one credential per client ID and shares it between spaces, so the second
 # registration asks for the credential of the first with
 # preserve_authentication_token, and waits for the first registration to be
-# written. Only the first registration is answered with a token.
+# written. Without preserve_authentication_token it would replace the token, and
+# disconnect the installation. Only the first registration is answered with a token.
 resource "octopusdeploy_space" "reporting" {
   name                 = "Argo CD reporting (OK to Delete)"
   space_managers_teams = ["teams-everyone"]
@@ -119,20 +121,20 @@ output "installed_gateway_details" {
 
 ### Required
 
-- `client_id` (String) The identity the gateway installation presents to Octopus when it connects over gRPC. Octopus stores this as the ID of a gRPC client, which it creates during registration; the Argo CD gateway installation is configured with the same value, so changing it here disconnects the gateway and replaces the registration.
-- `name` (String) The name of this resource.
+- `client_id` (String) The identity the gateway installation presents to Octopus when it connects over gRPC. Octopus stores this as the ID of a gRPC client, which it creates during registration; the Argo CD gateway installation is configured with the same value, so changing it here disconnects the gateway and replaces the registration. Upper and lower case are the same.
+- `name` (String) The name of the gateway, which is unique in its space. At most 200 characters.
 
 ### Optional
 
-- `environment_ids` (Set of String) The IDs of the environments this gateway deploys to. A gateway that names no environments can serve no deployment, and every environment must belong to the same space as the gateway - Octopus rejects one it cannot see in that space with `An environment '…' was not found`. Leaving this attribute out keeps the environments the gateway already has, while an empty set removes them. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.
-- `preserve_authentication_token` (Boolean) Whether re-registering the gateway keeps the authentication token it already has. Octopus regenerates the token otherwise, which invalidates a gateway installation that is already running. Only one gateway installation can use a given token, so this is what lets the same gateway be registered in more than one space.
-- `space_id` (String) The space ID associated with this Argo CD gateway. Octopus holds a gateway in one space, so naming another space registers the same installation there rather than moving the gateway.
-- `tenant_ids` (Set of String) The IDs of the tenants this gateway is restricted to. Octopus only accepts tenants while a gateway is being registered - a modify request that names different tenants is ignored - so changing them replaces the gateway. Octopus keeps these in a set, so writing the same tenants in a different order does not replace it.
-- `web_ui_uri` (String) The URI of the Argo CD web interface this gateway fronts, which Octopus links to from its own user interface.
+- `environment_ids` (Set of String) The IDs of the environments this gateway can deploy to. **A gateway without environments can deploy to every environment of the space**, so an empty set does not disable a gateway but opens it. Leaving this attribute out keeps the environments the gateway already has, which is none for a new gateway. Octopus also removes an environment from the gateway when the environment is deleted, and deleting the last one opens the gateway. The provider gives a warning whenever a gateway is created without environments or loses all of them. Every environment must belong to the same space as the gateway - Octopus rejects one it cannot see in that space with `An environment '…' was not found`. Slugs are not accepted. The order is not significant.
+- `preserve_authentication_token` (Boolean) Whether registering the gateway keeps the authentication token that Octopus already holds for the `client_id`. Octopus holds one token for a client ID and shares it between spaces, so this is what lets the same gateway be registered in more than one space. When this is not `true`, registering a client ID that Octopus already knows replaces its token, which disconnects an installation that uses the old one; the provider gives a warning when that happens. It also decides how a change of `tenant_ids` is made. Changing only this attribute does not register the gateway again, and leaves its token alone.
+- `space_id` (String) The space ID associated with this Argo CD gateway. Defaults to the space the provider is configured for. Octopus holds a gateway in one space, so changing this removes the registration and registers the installation in the other space. When no other space registers the same `client_id`, Octopus removes the authentication token as well and hands out a new one, whatever `preserve_authentication_token` says.
+- `tenant_ids` (Set of String) The IDs of the tenants this gateway is restricted to. A gateway without tenants serves every tenant. Leaving this attribute out keeps the tenants the gateway already has. Octopus only accepts tenants while a gateway is being registered, so changing them replaces the gateway, which gives it a new authentication token. With `preserve_authentication_token = true` the gateway is registered again in place instead: it gets a new `id` and keeps its token. The order is not significant, and slugs are not accepted.
+- `web_ui_uri` (String) The URL of the Argo CD web interface this gateway fronts, which Octopus links to from its own user interface. It must be an `http` or `https` URL of at most 512 characters, and cannot contain a user name or password.
 
 ### Read-Only
 
-- `authentication_token` (String, Sensitive) The secret the gateway installation authenticates to Octopus with. Octopus returns it when the gateway is registered and never again, so it is null for a gateway that was imported, and for one re-registered with `preserve_authentication_token` set.
+- `authentication_token` (String, Sensitive) The secret the gateway installation authenticates to Octopus with. Octopus returns it when the gateway is registered and never again, so it is null for a gateway that was imported, and for one that was created with `preserve_authentication_token` for a client ID Octopus already knew. The value is no longer valid once the same `client_id` is registered elsewhere without `preserve_authentication_token`.
 - `certificate_thumbprint` (String) The thumbprint of the certificate the gateway uses to verify its connection to the Octopus server.
 - `health_check_server_task_id` (String) The ID of the Octopus task that ran the most recent health check for this gateway. It is null until Octopus queues the first check, and the task it names has usually finished by the time it is read.
 - `health_last_checked` (String) The date and time Octopus last ran the health check for this gateway. It is null until the first check runs.
@@ -158,10 +160,12 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# A gateway is addressed by its own identifier, so the provider must be
-# configured with the space the gateway belongs to before it can be imported. The
-# authentication token is not recovered by an import, because Octopus answers with
-# it only while a gateway is being registered.
+# The authentication token is not recovered by an import, because Octopus answers
+# with it only while a gateway is being registered.
+
+# A gateway in the space the provider is configured for
 terraform import [options] octopusdeploy_argocd_gateway.<name> <argocd-gateway-id>
-terraform import octopusdeploy_argocd_gateway.production ArgoCDGateways-1
+
+# A gateway in another space
+terraform import [options] octopusdeploy_argocd_gateway.<name> <space-id>:<argocd-gateway-id>
 ```

@@ -570,7 +570,8 @@ delete env: 200
 delete space:            <- empty body, i.e. deleted
 ```
 
-Neither hazard is fixed in the provider, and neither should be papered over there: a provider that
+The provider has since got a lock per client ID (see "Argo CD gateways: an empty scope means everything"),
+so the race only remains between separate Terraform runs. The rest should not be papered over: a provider that
 retried a registration on that error string, or cancelled server tasks it did not queue, would be
 hiding two Octopus defects. They are worth reporting upstream - the registration should take a
 lock or an upsert on `GrpcClient_ClientId`, and deleting a gateway should cancel the health check it
@@ -2724,3 +2725,19 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_approval_rule`).
   Concurrent creates and updates did not deadlock.
 * The approvers and scopes default to an empty set, unlike the `users` of a team. An approver that is no longer in the configuration must not be able to approve.
 * Octopus can hold the same scope twice, or a tag twice in one scope. The framework refuses a set with repeated elements, so remove them before building one.
+
+## Argo CD gateways: an empty scope means everything
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_argocd_gateway`).
+
+* A gateway without environments can deploy to every environment, and one without tenants serves every tenant (read from `ArgoCDApplicationRepository`, not tried with a deployment). Octopus
+  removes a deleted environment from the gateway, so deleting the last one opens it. That is why `environment_ids` has no empty default, and why the
+  provider warns when a scope becomes empty and refuses a replacement that would lose it.
+* The credential belongs to the client ID (`dbo.GrpcClient`), not to the gateway, and is shared by all spaces. It goes away with the last gateway. Take
+  `lockArgoCDGatewayClient` around every registration and removal.
+* Nothing in the API says whether Octopus knows a client ID. `Create` therefore registers with `PreserveAuthenticationToken: true` first. An answer without a
+  token means that the client existed, and only then a second registration replaces the token.
+* The modify endpoint has no tenants. Registering again removes the old gateway in the same request and gives a new ID, so `Update` does that when the token
+  must be preserved. `ModifyPlan` then plans `id` as unknown.
+* The environments and tenants accept a slug and answer an ID, so slugs are refused while planning.
+* `webURLValidator` is for addresses the portal shows as a link. Octopus accepts any absolute URI, including `javascript:`.

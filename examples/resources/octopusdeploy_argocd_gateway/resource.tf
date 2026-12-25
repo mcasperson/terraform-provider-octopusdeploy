@@ -46,12 +46,13 @@ output "argo_cd_server_thumbprint" {
   value = octopusdeploy_argocd_gateway.production.certificate_thumbprint
 }
 
-# A gateway can be limited to particular tenants, which Octopus only accepts
-# while the gateway is being registered - a modify request naming different
-# tenants is ignored - so changing the tenants replaces the registration. The
-# environments are held in a set, so writing them in another order does not;
-# leaving them out keeps the environments the gateway already has, and an empty
-# set clears them.
+# A gateway can be limited to particular tenants. Octopus only accepts them while
+# the gateway is being registered, so changing the tenants replaces the gateway and
+# its token. With preserve_authentication_token = true the gateway keeps its token.
+#
+# Always name the environments. A gateway without environments is not disabled: it
+# can deploy to every environment of the space. Leaving environment_ids out keeps
+# the environments the gateway already has.
 resource "octopusdeploy_argocd_gateway" "paid_tenants" {
   name            = "Paid tenants Argo CD (OK to Delete)"
   client_id       = "0f9c8b6d-2a1e-4c3f-9f7b-2d5e4a3b1c9f"
@@ -63,7 +64,8 @@ resource "octopusdeploy_argocd_gateway" "paid_tenants" {
 # one credential per client ID and shares it between spaces, so the second
 # registration asks for the credential of the first with
 # preserve_authentication_token, and waits for the first registration to be
-# written. Only the first registration is answered with a token.
+# written. Without preserve_authentication_token it would replace the token, and
+# disconnect the installation. Only the first registration is answered with a token.
 resource "octopusdeploy_space" "reporting" {
   name                 = "Argo CD reporting (OK to Delete)"
   space_managers_teams = ["teams-everyone"]
