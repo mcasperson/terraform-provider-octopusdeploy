@@ -68,6 +68,7 @@ func (r *configurationSectionResource) ModifyPlan(ctx context.Context, req resou
 			return
 		}
 	}
+	r.warnAboutSwitchedOffSettings(configured, req.Plan.Raw, &resp.Diagnostics)
 	if req.State.Raw.IsNull() {
 		return
 	}
@@ -82,6 +83,54 @@ func (r *configurationSectionResource) ModifyPlan(ctx context.Context, req resou
 	if removed := configurationRemovedSettings(before, configured); len(removed) > 0 {
 		resp.Diagnostics.AddWarning(fmt.Sprintf("%s settings that are no longer managed stay in effect", r.section.Title),
 			fmt.Sprintf("%s: removed from the configuration, but Octopus keeps the value. To change it, set the attribute to the value you want, such as [] or \"\" to clear it, and apply before you remove it. Ignore this when another resource manages the setting now. The warning ends when this resource is next updated.", strings.Join(removed, ", ")))
+	}
+}
+
+// warnAboutSwitchedOffSettings says that a setting the configuration names does nothing, because the one that turns it on
+// is off. When the configuration leaves that one out, nothing else in the plan shows it.
+func (r *configurationSectionResource) warnAboutSwitchedOffSettings(configured map[string]tftypes.Value, plan tftypes.Value, diags *diag.Diagnostics) {
+	planned, err := configurationAttributes(plan)
+	if err != nil {
+		return
+	}
+
+	for _, switched := range r.section.Switched {
+		if _, named := configured[switched.Setting]; !named {
+			continue
+		}
+
+		_, configuresSwitch := configured[switched.Switch]
+		value := planned[switched.Switch]
+		var on bool
+		switch {
+		case value.IsKnown() && !value.IsNull():
+			if value.As(&on) != nil {
+				continue
+			}
+		case configuresSwitch || r.Config == nil:
+			continue
+		default:
+			// The resource is not created yet, so only Octopus knows. The apply reports a failed read.
+			server, err := readConfigurationSection(r.Client, r.section)
+			if err != nil {
+				continue
+			}
+			held, known := server[r.section.Field(switched.Switch).JSON].(bool)
+			on = held || !known
+		}
+		if on {
+			continue
+		}
+
+		advice := "Set " + switched.Switch + " to true to use it."
+		if !configuresSwitch {
+			if claimed, found := r.Config.claimedConfigurationSetting(r.section, switched.Switch); found && claimed.Equal(tftypes.NewValue(tftypes.Bool, true)) {
+				continue
+			}
+			advice = "The configuration leaves " + switched.Switch + " out, and it is off in Octopus. Set it to true. Ignore this when another resource does that in the same apply."
+		}
+		diags.AddAttributeWarning(path.Root(switched.Setting), fmt.Sprintf("%s has no effect", switched.Setting),
+			fmt.Sprintf("%s is off: %s. %s", switched.Switch, switched.Consequence, advice))
 	}
 }
 
@@ -175,12 +224,28 @@ func (r *configurationSectionResource) claimConfigurationSettings(settings map[s
 		if !value.IsFullyKnown() {
 			continue
 		}
-		claimed, found := r.Config.configurationClaims.LoadOrStore(r.section.GetWritePath()+" "+name, value)
+		claimed, found := r.Config.configurationClaims.LoadOrStore(configurationClaimKey(r.section, name), value)
 		if found && !claimed.(tftypes.Value).Equal(value) {
 			return fmt.Errorf("another resource gives %s a different value. There is only one set of %s settings per Octopus Server, so let one resource manage this setting", name, r.section.Title)
 		}
 	}
 	return nil
+}
+
+func configurationClaimKey(section schemas.ConfigurationSection, name string) string {
+	return section.GetWritePath() + " " + name
+}
+
+// claimedConfigurationSetting answers the value that a resource in this run gives a setting.
+func (c *Config) claimedConfigurationSetting(section schemas.ConfigurationSection, name string) (tftypes.Value, bool) {
+	if c == nil {
+		return tftypes.Value{}, false
+	}
+	claimed, found := c.configurationClaims.Load(configurationClaimKey(section, name))
+	if !found {
+		return tftypes.Value{}, false
+	}
+	return claimed.(tftypes.Value), true
 }
 
 // restoreConfigurationSection undoes what a refused write left behind. Octopus applies a write to its cached settings

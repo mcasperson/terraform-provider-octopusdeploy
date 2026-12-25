@@ -69,11 +69,8 @@ type ConfigurationField struct {
 	// saves them, which would leave the configuration disagreeing with the
 	// settings and core rejecting the apply.
 	NoBlankItems bool
-	// LowercaseItems rejects an element of a ConfigurationStringList holding
-	// upper-case ASCII letters. Some sections lower-case such an element as
-	// they save it, which leaves the configuration disagreeing with the
-	// settings in exactly the same way.
-	LowercaseItems bool
+	// UniqueItems rejects a repeated element of a ConfigurationStringList.
+	UniqueItems bool
 	// Min and Max bound a ConfigurationInt. They apply when Max is set.
 	Min, Max int64
 	// Validators check a ConfigurationString, or each element of a ConfigurationStringList.
@@ -115,6 +112,14 @@ type ConfigurationSection struct {
 	Fields  []ConfigurationField
 	// Ordered lists pairs of ConfigurationInt fields of which Octopus refuses the first when it is larger than the second.
 	Ordered []ConfigurationOrder
+	// Switched lists settings that do nothing while another one is off.
+	Switched []ConfigurationSwitch
+}
+
+// ConfigurationSwitch names two top-level fields by their Terraform attribute. Octopus ignores Setting while the
+// ConfigurationBool Switch is false. Consequence says what that means.
+type ConfigurationSwitch struct {
+	Setting, Switch, Consequence string
 }
 
 // ConfigurationOrder names two fields by their Terraform attribute.
@@ -162,13 +167,6 @@ const configurationSecretNote = " Octopus never returns this value, so the provi
 var configurationNotBlank = regexp.MustCompile(`\S`)
 
 const configurationNotBlankMessage = "must not be blank, as Octopus drops blank entries from this list when it saves it"
-
-// Octopus lower-cases the ASCII letters of the host names in some of its string
-// lists as it saves them, so an element with upper-case letters never comes
-// back as written and core rejects the apply. Reject it while planning instead.
-var configurationIsLowercase = regexp.MustCompile(`^[^A-Z]+$`)
-
-const configurationIsLowercaseMessage = "must be written in lower case, as Octopus lower-cases this list when it saves it"
 
 // GetResourceSchema builds the resource schema from the section's fields.
 func (s ConfigurationSection) GetResourceSchema() resourceSchema.Schema {
@@ -268,9 +266,8 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			validators = append(validators, listvalidator.ValueStringsAre(
 				stringvalidator.RegexMatches(configurationNotBlank, configurationNotBlankMessage)))
 		}
-		if field.LowercaseItems {
-			validators = append(validators, listvalidator.ValueStringsAre(
-				stringvalidator.RegexMatches(configurationIsLowercase, configurationIsLowercaseMessage)))
+		if field.UniqueItems {
+			validators = append(validators, listvalidator.UniqueValues())
 		}
 		return resourceSchema.ListAttribute{
 			Description:   description,

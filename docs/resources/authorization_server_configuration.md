@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_authorization_server_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+  Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. A change also applies to clients that are already signed in: when one of them next renews its access and its redirect is no longer allowed, Octopus ends its session and the user has to sign in again. Versions of Octopus that still have a feature toggle for MCP OAuth refuse any change to these settings while it is off. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_authorization_server_configuration (Resource)
 
-Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. Octopus refuses any change to these settings while its MCP OAuth feature is switched off, with `Authorization Server settings cannot be changed because the MCP OAuth feature is not enabled.` There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+Manages where OAuth clients of the Octopus Server's own authorization server, such as IDE extensions and AI agents, may be redirected after they sign in. A change also applies to clients that are already signed in: when one of them next renews its access and its redirect is no longer allowed, Octopus ends its session and the user has to sign in again. Versions of Octopus that still have a feature toggle for MCP OAuth refuse any change to these settings while it is off. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 
@@ -33,8 +33,8 @@ provider "octopusdeploy" {
 # settings and destroying it leaves them as they are. Any attribute left out of
 # the configuration keeps the value the server already holds.
 resource "octopusdeploy_authorization_server_configuration" "example" {
-  # While this is off, Octopus allows any redirect that is not to localhost and
-  # never consults the list below.
+  # Set this together with the list below. While it is off, Octopus allows a
+  # redirect to any host and the list does nothing, also when it is empty.
   is_redirect_uri_allowlist_enabled = true
 
   # This applies whether or not the allowlist is enforced. Only "localhost", a
@@ -43,15 +43,13 @@ resource "octopusdeploy_authorization_server_configuration" "example" {
   # app.localhost, whatever these settings say.
   allow_loopback_redirect_uris = true
 
-  # Each entry matches exactly that host, not its subdomains, and has to be a
-  # bare host name in lower case - no scheme, port, path, wildcard, trailing
-  # dot, IP address or duplicate - with internationalised domains written in
-  # punycode, such as xn--bcher-kva.example. Octopus lower-cases what it saves,
-  # so an upper-case entry is refused here rather than silently rewritten.
+  # Each entry matches exactly that host, not its subdomains. Write the host
+  # name only, in lower case, and an international domain in its punycode form,
+  # such as xn--bcher-kva.example.
   #
-  # The list is written whole, so an entry that is left out here is removed.
-  # A new instance is seeded with the first six hosts below; the seventh is a
-  # tool of your own. [] empties the list.
+  # The list is written whole, so a host that is left out here is removed. A new
+  # instance starts with the first six hosts below; the seventh is a tool of
+  # your own. [] allows no host.
   allowed_redirect_uri_idn_hosts = [
     "claude.ai",
     "chatgpt.com",
@@ -70,8 +68,8 @@ resource "octopusdeploy_authorization_server_configuration" "example" {
 ### Optional
 
 - `allow_loopback_redirect_uris` (Boolean) Whether OAuth clients may redirect back to localhost, such as desktop tools and IDE extensions. On by default, and applied whether or not the allowlist is enforced. Only `localhost`, a 127.0.0.0/8 address and `::1` count as localhost: Octopus refuses a redirect to a spelling that merely reaches the machine, such as `http://127.1/` or `app.localhost`, whatever these settings say.
-- `allowed_redirect_uri_idn_hosts` (List of String) The exact hosts OAuth clients may redirect to when the allowlist is enforced, in ASCII form. Each entry matches only that host, not its subdomains. Enter internationalised domains in punycode, for example xn--bcher-kva.example. Keep the list lower case: Octopus lower-cases what it saves, so an upper-case entry would leave the configuration disagreeing with the settings. Octopus rejects anything that is not a bare lower-case host name, naming the entry it disliked: `'…': not a valid host name. Enter the host name only, without spaces, wildcards, a scheme, port, path or trailing dot.` for a scheme, port, path, wildcard, space, trailing dot or a host over 253 characters, `'…': IP addresses are not supported, enter a host name.` for an address, `'…': already in the list.` for a host the list already holds, `'…': loopback hosts are controlled by the localhost setting, not the allowlist.` for `localhost` itself, and `enter the ASCII form '…' instead.` for a domain written with non-ASCII letters. On a new instance Octopus seeds the list with `claude.ai`, `chatgpt.com`, `vscode.dev`, `grok.com`, `console.x.ai` and `www.cursor.com`; the provider writes the list whole, so a configuration naming fewer hosts removes the rest, and `[]` empties the list.
-- `is_redirect_uri_allowlist_enabled` (Boolean) Whether OAuth clients may only redirect to hosts on the allowlist. Localhost redirects are controlled separately. On by default. While this is off, Octopus allows any redirect that is not to localhost, and `allowed_redirect_uri_idn_hosts` is not consulted at all.
+- `allowed_redirect_uri_idn_hosts` (List of String) The hosts OAuth clients may redirect to when `is_redirect_uri_allowlist_enabled` is on. An entry matches that host exactly, on any port and path and with http or https, but none of its subdomains. Write the host name only, in lower case: a scheme, port, path, wildcard, trailing dot, IP address, `localhost` or repeated host is refused. Write an international domain in its punycode form, for example `xn--bcher-kva.example`. A name that ends in `.localhost` never matches. A new instance starts with `claude.ai`, `chatgpt.com`, `vscode.dev`, `grok.com`, `console.x.ai` and `www.cursor.com`. The list is written whole, so a host that is left out of it is removed, and `[]` allows no host.
+- `is_redirect_uri_allowlist_enabled` (Boolean) Whether OAuth clients may only redirect to hosts on the allowlist. Localhost redirects are controlled separately. On by default. While this is off, Octopus allows a redirect to any other host, and `allowed_redirect_uri_idn_hosts` does nothing, also when it is `[]`. Set it to `true` together with that list: when it is left out, the value in Octopus applies, and the plan only warns if that is off.
 
 ### Read-Only
 

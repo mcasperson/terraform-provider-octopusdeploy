@@ -1607,12 +1607,8 @@ How Octopus behaves, all measured on the source-built server, and what the engin
   before checking that the host is in canonical IDNA form), so a configuration naming
   `["Tools.Example.com"]` ends with `Provider produced inconsistent result after apply …
   .allowed_redirect_uri_idn_hosts[0]: was cty.StringVal("Tools.Example.com"), but now
-  cty.StringVal("tools.example.com")`. Such a field is declared `LowercaseItems` and the engine
-  rejects that element while planning. What the same validator rejects for any other reason does come
-  back as an API error naming the entry, which is actionable: a scheme, port, path, wildcard, space,
-  trailing dot or over-long host, an IP address, a host the list already holds (compared
-  case-insensitively), `localhost` itself, and a domain with non-ASCII letters, for which Octopus
-  names the punycode form it wants.
+  cty.StringVal("tools.example.com")`. `redirectHostValidator` refuses
+  that and the other values Octopus refuses while planning. See "Authorization server settings".
 * **Connection lists carry server-assigned Ids.** ServiceNow, Jira Service Management and Azure DevOps
   connections have an `Id` Octopus uses to match them, and each holds secrets. The engine matches
   configured items to stored ones by a `Key` field (`connection_name`, or `base_url` for Azure DevOps),
@@ -2778,3 +2774,13 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_authentication_con
 * `Validators` of a `ConfigurationField` check a string, or each element of a list of strings.
 * The private state holds the settings that the last apply named, so that the plan can warn about one that was removed. A plan without changes does not store it, so the warning stays until the next update.
 * `Config.configurationClaims` holds the value each setting gets in this run, so two resources that disagree fail while planning. Do not write a setting twice in one run on purpose.
+
+## Authorization server settings: a list that needs a switch
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_authorization_server_configuration`).
+
+* Octopus ignores `AllowedRedirectUriIdnHosts` while `IsRedirectUriAllowlistEnabled` is false, and then allows every host. Describe such a pair in `Switched` of the section, and the plan
+  warns when the configuration names the list while the switch is off, also when the switch is only off in Octopus.
+* `redirectHostValidator` follows `AllowedRedirectUriIdnHost.Validate`, including the old IPv4 spellings of .NET (`127.1`, `0x7f.1`). It does not decode `xn--` names, so Octopus refuses a bad one during the apply.
+* Octopus names every bad host in one refusal, so one write can compare thousands of them with the validator.
+* A server with an outbound proxy cannot resolve OAuth clients (`CimdClientResolver`), so `/oauth/authorize` answers `The client could not be resolved.` there.
