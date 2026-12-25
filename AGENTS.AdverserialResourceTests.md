@@ -12,297 +12,297 @@ A name that appears in both tables is a separate resource and data source, and e
 
 ## Resources
 
-| Resource | Verified | Notes | Judge Results |
-|---|---|---|---|
-| `octopusdeploy_approval_rule` | | | |
-| `octopusdeploy_archive_limit_configuration` | | | |
-| `octopusdeploy_argocd_gateway` | | | |
-| `octopusdeploy_artifactory_generic_feed` | | | |
-| `octopusdeploy_audit_stream_configuration` | | | |
-| `octopusdeploy_authentication_configuration` | | | |
-| `octopusdeploy_authorization_server_configuration` | | | |
-| `octopusdeploy_aws_account` | | | |
-| `octopusdeploy_aws_ecs_cluster_deployment_target` | | | |
-| `octopusdeploy_aws_elastic_container_registry` | | | |
-| `octopusdeploy_aws_openid_connect_account` | | | |
-| `octopusdeploy_azure_cloud_service_deployment_target` | | | |
-| `octopusdeploy_azure_container_registry` | | | |
-| `octopusdeploy_azure_devops_issue_tracker_configuration` | | | |
-| `octopusdeploy_azure_openid_connect` | | | |
-| `octopusdeploy_azure_service_fabric_cluster_deployment_target` | | | |
-| `octopusdeploy_azure_service_principal` | | | |
-| `octopusdeploy_azure_subscription_account` | | | |
-| `octopusdeploy_azure_web_app_deployment_target` | | | |
-| `octopusdeploy_build_information` | | | |
-| `octopusdeploy_built_in_feed` | | | |
-| `octopusdeploy_built_in_rate_limiting_policy` | | | |
-| `octopusdeploy_built_in_trigger` | | | |
-| `octopusdeploy_certificate` | | | |
-| `octopusdeploy_channel` | | | |
-| `octopusdeploy_cloud_region_deployment_target` | | | |
-| `octopusdeploy_community_step_template` | | | |
-| `octopusdeploy_dashboard_configuration` | | | |
-| `octopusdeploy_deployment_freeze` | | | |
-| `octopusdeploy_deployment_freeze_project` | | | |
-| `octopusdeploy_deployment_freeze_tenant` | | | |
-| `octopusdeploy_deployment_target_tag` | | | |
-| `octopusdeploy_deprecations_configuration` | | | |
-| `octopusdeploy_docker_container_registry` | | | |
-| `octopusdeploy_dynamic_worker_pool` | | | |
-| `octopusdeploy_entra_id_authentication_configuration` | | | |
-| `octopusdeploy_environment` | | | |
-| `octopusdeploy_environment_sort_order` | | | |
-| `octopusdeploy_event_retention_configuration` | | | |
-| `octopusdeploy_external_feed_create_release_trigger` | | | |
-| `octopusdeploy_feature_configuration` | | | |
-| `octopusdeploy_feature_flag` | | | |
-| `octopusdeploy_gcp_account` | | | |
-| `octopusdeploy_gcp_openid_connect_account` | | | |
-| `octopusdeploy_gcs_storage_feed` | | | |
-| `octopusdeploy_generic_oidc_account` | | | |
-| `octopusdeploy_generic_oidc_authentication_configuration` | | | |
-| `octopusdeploy_git_commit_signing_configuration` | | | |
-| `octopusdeploy_git_credential` | | | |
-| `octopusdeploy_git_trigger` | | | |
-| `octopusdeploy_github_connection` | | | |
-| `octopusdeploy_github_issue_tracker_configuration` | | | |
-| `octopusdeploy_github_repository_feed` | | | |
-| `octopusdeploy_gitlab_connection` | | | |
-| `octopusdeploy_google_container_registry` | | | |
-| `octopusdeploy_google_workspace_authentication_configuration` | | | |
-| `octopusdeploy_guest_authentication_configuration` | | | |
-| `octopusdeploy_helm_feed` | | | |
-| `octopusdeploy_insights_report` | | | |
-| `octopusdeploy_jira_integration_configuration` | | | |
-| `octopusdeploy_jira_service_management_integration_configuration` | | | |
-| `octopusdeploy_kubernetes_agent_deployment_target` | | | |
-| `octopusdeploy_kubernetes_agent_worker` | | | |
-| `octopusdeploy_kubernetes_cluster_deployment_target` | | | |
-| `octopusdeploy_kubernetes_monitor` | | | |
-| `octopusdeploy_ldap_authentication_configuration` | | | |
-| `octopusdeploy_library_variable_set` | | | |
-| `octopusdeploy_license` | | | |
-| `octopusdeploy_lifecycle` | | | |
-| `octopusdeploy_listening_tentacle_deployment_target` | | | |
-| `octopusdeploy_listening_tentacle_worker` | | | |
-| `octopusdeploy_machine_configuration` | | | |
-| `octopusdeploy_machine_policy` | | | |
-| `octopusdeploy_machine_proxy` | | | |
-| `octopusdeploy_maintenance_configuration` | | | |
-| `octopusdeploy_maven_feed` | | | |
-| `octopusdeploy_mcp_configuration` | | | |
-| `octopusdeploy_npm_feed` | | | |
-| `octopusdeploy_nuget_feed` | | | |
-| `octopusdeploy_oci_registry_feed` | | | |
-| `octopusdeploy_octopus_approvals_configuration` | | | |
-| `octopusdeploy_octopus_id_authentication_configuration` | | | |
-| `octopusdeploy_offline_package_drop_deployment_target` | | | |
-| `octopusdeploy_okta_authentication_configuration` | | | |
-| `octopusdeploy_open_telemetry_trace_file_export_configuration` | | | |
-| `octopusdeploy_parent_environment` | | | |
-| `octopusdeploy_performance_configuration` | | | |
-| `octopusdeploy_platform_hub_aws_account` | | | |
-| `octopusdeploy_platform_hub_aws_openid_connect_account` | | | |
-| `octopusdeploy_platform_hub_azure_oidc_account` | | | |
-| `octopusdeploy_platform_hub_azure_service_principal_account` | | | |
-| `octopusdeploy_platform_hub_azure_subscription_account` | | | |
-| `octopusdeploy_platform_hub_certificate` | | | |
-| `octopusdeploy_platform_hub_feed` | | | |
-| `octopusdeploy_platform_hub_gcp_account` | | | |
-| `octopusdeploy_platform_hub_gcp_openid_connect_account` | | | |
-| `octopusdeploy_platform_hub_generic_oidc_account` | | | |
-| `octopusdeploy_platform_hub_git_credential` | | | |
-| `octopusdeploy_platform_hub_github_connection` | | | |
-| `octopusdeploy_platform_hub_ssh_key_git_credential` | | | |
-| `octopusdeploy_platform_hub_username_password_account` | | | |
-| `octopusdeploy_platform_hub_version_control_anonymous_settings` | | | |
-| `octopusdeploy_platform_hub_version_control_github_settings` | | | |
-| `octopusdeploy_platform_hub_version_control_library_settings` | | | |
-| `octopusdeploy_platform_hub_version_control_username_password_settings` | | | |
-| `octopusdeploy_polling_subscription_id` | | | |
-| `octopusdeploy_polling_tentacle_deployment_target` | | | |
-| `octopusdeploy_polling_tentacle_worker` | | | |
-| `octopusdeploy_process` | | | |
-| `octopusdeploy_process_child_step` | | | |
-| `octopusdeploy_process_child_steps_order` | | | |
-| `octopusdeploy_process_step` | | | |
-| `octopusdeploy_process_steps_order` | | | |
-| `octopusdeploy_process_templated_child_step` | | | |
-| `octopusdeploy_process_templated_step` | | | |
-| `octopusdeploy_project` | | | |
-| `octopusdeploy_project_auto_create_release` | | | |
-| `octopusdeploy_project_deployment_freeze` | | | |
-| `octopusdeploy_project_deployment_target_trigger` | | | |
-| `octopusdeploy_project_group` | | | |
-| `octopusdeploy_project_scheduled_trigger` | | | |
-| `octopusdeploy_project_versioning_strategy` | | | |
-| `octopusdeploy_pypi_feed` | | | |
-| `octopusdeploy_retention_default_configuration` | | | |
-| `octopusdeploy_retention_schedule_configuration` | | | |
-| `octopusdeploy_rollout_group` | | | |
-| `octopusdeploy_runbook` | | | |
-| `octopusdeploy_runbook_snapshot` | | | |
-| `octopusdeploy_s3_feed` | | | |
-| `octopusdeploy_scoped_user_role` | | | |
-| `octopusdeploy_script_module` | | | |
-| `octopusdeploy_server_configuration` | | | |
-| `octopusdeploy_server_node` | | | |
-| `octopusdeploy_service_account_oidc_identity` | | | |
-| `octopusdeploy_servicenow_integration_configuration` | | | |
-| `octopusdeploy_signing_key_configuration` | | | |
-| `octopusdeploy_smtp_configuration` | | | |
-| `octopusdeploy_space` | | | |
-| `octopusdeploy_space_default_lifecycle_release_retention_policy` | | | |
-| `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | | |
-| `octopusdeploy_space_default_runbook_retention_policy` | | | |
-| `octopusdeploy_ssh_connection_deployment_target` | | | |
-| `octopusdeploy_ssh_connection_worker` | | | |
-| `octopusdeploy_ssh_key_account` | | | |
-| `octopusdeploy_ssh_key_git_credential` | | | |
-| `octopusdeploy_ssh_known_host` | | | |
-| `octopusdeploy_static_worker_pool` | | | |
-| `octopusdeploy_step_template` | | | |
-| `octopusdeploy_subscription` | | | |
-| `octopusdeploy_tag` | x | 2026-12-23, `2027.1.1061`, OpenTofu v1.13.12, with the fix for #304. IDs stay the same through colour, description, sort order, name and case-only edits, alone and in parallel, on tags used by a tenant, environment, project and deployment target. Also tried: omitted and zero `sort_order`, renaming the tag set in the same apply, transfer to another tag set, a tag set in another space, import then edit, import of an unknown ID, and rename, recreate and delete outside Terraform. Bad colours, names with `/`, empty names and duplicate names are refused by Octopus and change nothing. Swapping two names in one apply is refused, because tags are written one at a time; go through a temporary name. Not tried: an API key with restricted permissions. | |
-| `octopusdeploy_tag_set` | | | |
-| `octopusdeploy_tag_set_sort_order` | | | |
-| `octopusdeploy_team` | | | |
-| `octopusdeploy_telemetry_configuration` | | | |
-| `octopusdeploy_tenant` | | | |
-| `octopusdeploy_tenant_common_variable` | | | |
-| `octopusdeploy_tenant_project` | | | |
-| `octopusdeploy_tenant_project_variable` | | | |
-| `octopusdeploy_tentacle_certificate` | | | |
-| `octopusdeploy_token_account` | | | |
-| `octopusdeploy_upgrade_configuration` | | | |
-| `octopusdeploy_user` | | | |
-| `octopusdeploy_user_api_key` | | | |
-| `octopusdeploy_user_role` | | | |
-| `octopusdeploy_username_password_account` | | | |
-| `octopusdeploy_username_password_authentication_configuration` | | | |
-| `octopusdeploy_variable` | | | |
-| `octopusdeploy_web_portal_configuration` | | | |
-| `octopusdeploy_webhook_trigger` | | | |
-| `octopusdeploy_worker_pool_sort_order` | | | |
+| Resource | Verified | Notes | Judge Results | Judge Notes |
+|---|---|---|---|---|
+| `octopusdeploy_approval_rule` | | | | |
+| `octopusdeploy_archive_limit_configuration` | | | | |
+| `octopusdeploy_argocd_gateway` | | | | |
+| `octopusdeploy_artifactory_generic_feed` | | | | |
+| `octopusdeploy_audit_stream_configuration` | | | | |
+| `octopusdeploy_authentication_configuration` | | | | |
+| `octopusdeploy_authorization_server_configuration` | | | | |
+| `octopusdeploy_aws_account` | | | | |
+| `octopusdeploy_aws_ecs_cluster_deployment_target` | | | | |
+| `octopusdeploy_aws_elastic_container_registry` | | | | |
+| `octopusdeploy_aws_openid_connect_account` | | | | |
+| `octopusdeploy_azure_cloud_service_deployment_target` | | | | |
+| `octopusdeploy_azure_container_registry` | | | | |
+| `octopusdeploy_azure_devops_issue_tracker_configuration` | | | | |
+| `octopusdeploy_azure_openid_connect` | | | | |
+| `octopusdeploy_azure_service_fabric_cluster_deployment_target` | | | | |
+| `octopusdeploy_azure_service_principal` | | | | |
+| `octopusdeploy_azure_subscription_account` | | | | |
+| `octopusdeploy_azure_web_app_deployment_target` | | | | |
+| `octopusdeploy_build_information` | | | | |
+| `octopusdeploy_built_in_feed` | | | | |
+| `octopusdeploy_built_in_rate_limiting_policy` | | | | |
+| `octopusdeploy_built_in_trigger` | | | | |
+| `octopusdeploy_certificate` | | | | |
+| `octopusdeploy_channel` | | | | |
+| `octopusdeploy_cloud_region_deployment_target` | | | | |
+| `octopusdeploy_community_step_template` | | | | |
+| `octopusdeploy_dashboard_configuration` | | | | |
+| `octopusdeploy_deployment_freeze` | | | | |
+| `octopusdeploy_deployment_freeze_project` | | | | |
+| `octopusdeploy_deployment_freeze_tenant` | | | | |
+| `octopusdeploy_deployment_target_tag` | | | | |
+| `octopusdeploy_deprecations_configuration` | | | | |
+| `octopusdeploy_docker_container_registry` | | | | |
+| `octopusdeploy_dynamic_worker_pool` | | | | |
+| `octopusdeploy_entra_id_authentication_configuration` | | | | |
+| `octopusdeploy_environment` | | | | |
+| `octopusdeploy_environment_sort_order` | | | | |
+| `octopusdeploy_event_retention_configuration` | | | | |
+| `octopusdeploy_external_feed_create_release_trigger` | | | | |
+| `octopusdeploy_feature_configuration` | | | | |
+| `octopusdeploy_feature_flag` | | | | |
+| `octopusdeploy_gcp_account` | | | | |
+| `octopusdeploy_gcp_openid_connect_account` | | | | |
+| `octopusdeploy_gcs_storage_feed` | | | | |
+| `octopusdeploy_generic_oidc_account` | | | | |
+| `octopusdeploy_generic_oidc_authentication_configuration` | | | | |
+| `octopusdeploy_git_commit_signing_configuration` | | | | |
+| `octopusdeploy_git_credential` | | | | |
+| `octopusdeploy_git_trigger` | | | | |
+| `octopusdeploy_github_connection` | | | | |
+| `octopusdeploy_github_issue_tracker_configuration` | | | | |
+| `octopusdeploy_github_repository_feed` | | | | |
+| `octopusdeploy_gitlab_connection` | | | | |
+| `octopusdeploy_google_container_registry` | | | | |
+| `octopusdeploy_google_workspace_authentication_configuration` | | | | |
+| `octopusdeploy_guest_authentication_configuration` | | | | |
+| `octopusdeploy_helm_feed` | | | | |
+| `octopusdeploy_insights_report` | | | | |
+| `octopusdeploy_jira_integration_configuration` | | | | |
+| `octopusdeploy_jira_service_management_integration_configuration` | | | | |
+| `octopusdeploy_kubernetes_agent_deployment_target` | | | | |
+| `octopusdeploy_kubernetes_agent_worker` | | | | |
+| `octopusdeploy_kubernetes_cluster_deployment_target` | | | | |
+| `octopusdeploy_kubernetes_monitor` | | | | |
+| `octopusdeploy_ldap_authentication_configuration` | | | | |
+| `octopusdeploy_library_variable_set` | | | | |
+| `octopusdeploy_license` | | | | |
+| `octopusdeploy_lifecycle` | | | | |
+| `octopusdeploy_listening_tentacle_deployment_target` | | | | |
+| `octopusdeploy_listening_tentacle_worker` | | | | |
+| `octopusdeploy_machine_configuration` | | | | |
+| `octopusdeploy_machine_policy` | | | | |
+| `octopusdeploy_machine_proxy` | | | | |
+| `octopusdeploy_maintenance_configuration` | | | | |
+| `octopusdeploy_maven_feed` | | | | |
+| `octopusdeploy_mcp_configuration` | | | | |
+| `octopusdeploy_npm_feed` | | | | |
+| `octopusdeploy_nuget_feed` | | | | |
+| `octopusdeploy_oci_registry_feed` | | | | |
+| `octopusdeploy_octopus_approvals_configuration` | | | | |
+| `octopusdeploy_octopus_id_authentication_configuration` | | | | |
+| `octopusdeploy_offline_package_drop_deployment_target` | | | | |
+| `octopusdeploy_okta_authentication_configuration` | | | | |
+| `octopusdeploy_open_telemetry_trace_file_export_configuration` | | | | |
+| `octopusdeploy_parent_environment` | | | | |
+| `octopusdeploy_performance_configuration` | | | | |
+| `octopusdeploy_platform_hub_aws_account` | | | | |
+| `octopusdeploy_platform_hub_aws_openid_connect_account` | | | | |
+| `octopusdeploy_platform_hub_azure_oidc_account` | | | | |
+| `octopusdeploy_platform_hub_azure_service_principal_account` | | | | |
+| `octopusdeploy_platform_hub_azure_subscription_account` | | | | |
+| `octopusdeploy_platform_hub_certificate` | | | | |
+| `octopusdeploy_platform_hub_feed` | | | | |
+| `octopusdeploy_platform_hub_gcp_account` | | | | |
+| `octopusdeploy_platform_hub_gcp_openid_connect_account` | | | | |
+| `octopusdeploy_platform_hub_generic_oidc_account` | | | | |
+| `octopusdeploy_platform_hub_git_credential` | | | | |
+| `octopusdeploy_platform_hub_github_connection` | | | | |
+| `octopusdeploy_platform_hub_ssh_key_git_credential` | | | | |
+| `octopusdeploy_platform_hub_username_password_account` | | | | |
+| `octopusdeploy_platform_hub_version_control_anonymous_settings` | | | | |
+| `octopusdeploy_platform_hub_version_control_github_settings` | | | | |
+| `octopusdeploy_platform_hub_version_control_library_settings` | | | | |
+| `octopusdeploy_platform_hub_version_control_username_password_settings` | | | | |
+| `octopusdeploy_polling_subscription_id` | | | | |
+| `octopusdeploy_polling_tentacle_deployment_target` | | | | |
+| `octopusdeploy_polling_tentacle_worker` | | | | |
+| `octopusdeploy_process` | | | | |
+| `octopusdeploy_process_child_step` | | | | |
+| `octopusdeploy_process_child_steps_order` | | | | |
+| `octopusdeploy_process_step` | | | | |
+| `octopusdeploy_process_steps_order` | | | | |
+| `octopusdeploy_process_templated_child_step` | | | | |
+| `octopusdeploy_process_templated_step` | | | | |
+| `octopusdeploy_project` | | | | |
+| `octopusdeploy_project_auto_create_release` | | | | |
+| `octopusdeploy_project_deployment_freeze` | | | | |
+| `octopusdeploy_project_deployment_target_trigger` | | | | |
+| `octopusdeploy_project_group` | | | | |
+| `octopusdeploy_project_scheduled_trigger` | | | | |
+| `octopusdeploy_project_versioning_strategy` | | | | |
+| `octopusdeploy_pypi_feed` | | | | |
+| `octopusdeploy_retention_default_configuration` | | | | |
+| `octopusdeploy_retention_schedule_configuration` | | | | |
+| `octopusdeploy_rollout_group` | | | | |
+| `octopusdeploy_runbook` | | | | |
+| `octopusdeploy_runbook_snapshot` | | | | |
+| `octopusdeploy_s3_feed` | | | | |
+| `octopusdeploy_scoped_user_role` | | | | |
+| `octopusdeploy_script_module` | | | | |
+| `octopusdeploy_server_configuration` | | | | |
+| `octopusdeploy_server_node` | | | | |
+| `octopusdeploy_service_account_oidc_identity` | | | | |
+| `octopusdeploy_servicenow_integration_configuration` | | | | |
+| `octopusdeploy_signing_key_configuration` | | | | |
+| `octopusdeploy_smtp_configuration` | | | | |
+| `octopusdeploy_space` | | | | |
+| `octopusdeploy_space_default_lifecycle_release_retention_policy` | | | | |
+| `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | | | |
+| `octopusdeploy_space_default_runbook_retention_policy` | | | | |
+| `octopusdeploy_ssh_connection_deployment_target` | | | | |
+| `octopusdeploy_ssh_connection_worker` | | | | |
+| `octopusdeploy_ssh_key_account` | | | | |
+| `octopusdeploy_ssh_key_git_credential` | | | | |
+| `octopusdeploy_ssh_known_host` | | | | |
+| `octopusdeploy_static_worker_pool` | | | | |
+| `octopusdeploy_step_template` | | | | |
+| `octopusdeploy_subscription` | | | | |
+| `octopusdeploy_tag` | x | 2026-12-23, `2027.1.1061`, OpenTofu v1.13.12, with the fix for #304. IDs stay the same through colour, description, sort order, name and case-only edits, alone and in parallel, on tags used by a tenant, environment, project and deployment target. Also tried: omitted and zero `sort_order`, renaming the tag set in the same apply, transfer to another tag set, a tag set in another space, import then edit, import of an unknown ID, and rename, recreate and delete outside Terraform. Bad colours, names with `/`, empty names and duplicate names are refused by Octopus and change nothing. Swapping two names in one apply is refused, because tags are written one at a time; go through a temporary name. Not tried: an API key with restricted permissions. | | |
+| `octopusdeploy_tag_set` | | | | |
+| `octopusdeploy_tag_set_sort_order` | | | | |
+| `octopusdeploy_team` | | | | |
+| `octopusdeploy_telemetry_configuration` | | | | |
+| `octopusdeploy_tenant` | | | | |
+| `octopusdeploy_tenant_common_variable` | | | | |
+| `octopusdeploy_tenant_project` | | | | |
+| `octopusdeploy_tenant_project_variable` | | | | |
+| `octopusdeploy_tentacle_certificate` | | | | |
+| `octopusdeploy_token_account` | | | | |
+| `octopusdeploy_upgrade_configuration` | | | | |
+| `octopusdeploy_user` | | | | |
+| `octopusdeploy_user_api_key` | | | | |
+| `octopusdeploy_user_role` | | | | |
+| `octopusdeploy_username_password_account` | | | | |
+| `octopusdeploy_username_password_authentication_configuration` | | | | |
+| `octopusdeploy_variable` | | | | |
+| `octopusdeploy_web_portal_configuration` | | | | |
+| `octopusdeploy_webhook_trigger` | | | | |
+| `octopusdeploy_worker_pool_sort_order` | | | | |
 
 ## Data sources
 
-| Data source | Verified | Notes | Judge Results |
-|---|---|---|---|
-| `octopusdeploy_accounts` | | | |
-| `octopusdeploy_approval_rules` | | | |
-| `octopusdeploy_archive_limit_configuration` | | | |
-| `octopusdeploy_argocd_gateways` | | | |
-| `octopusdeploy_audit_stream_configuration` | | | |
-| `octopusdeploy_authentication_configuration` | | | |
-| `octopusdeploy_authorization_server_configuration` | | | |
-| `octopusdeploy_aws_ecs_cluster_deployment_targets` | | | |
-| `octopusdeploy_azure_cloud_service_deployment_targets` | | | |
-| `octopusdeploy_azure_devops_issue_tracker_configuration` | | | |
-| `octopusdeploy_azure_service_fabric_cluster_deployment_targets` | | | |
-| `octopusdeploy_azure_web_app_deployment_targets` | | | |
-| `octopusdeploy_build_information` | | | |
-| `octopusdeploy_built_in_feed` | | | |
-| `octopusdeploy_built_in_triggers` | | | |
-| `octopusdeploy_certificates` | | | |
-| `octopusdeploy_channels` | | | |
-| `octopusdeploy_cloud_region_deployment_targets` | | | |
-| `octopusdeploy_community_step_template` | | | |
-| `octopusdeploy_dashboard_configuration` | | | |
-| `octopusdeploy_deployment_freezes` | | | |
-| `octopusdeploy_deployment_target_tags` | | | |
-| `octopusdeploy_deployment_targets` | | | |
-| `octopusdeploy_deprecations_configuration` | | | |
-| `octopusdeploy_entra_id_authentication_configuration` | | | |
-| `octopusdeploy_environments` | | | |
-| `octopusdeploy_event_retention_configuration` | | | |
-| `octopusdeploy_external_feed_create_release_triggers` | | | |
-| `octopusdeploy_feature_configuration` | | | |
-| `octopusdeploy_feature_flags` | | | |
-| `octopusdeploy_feeds` | | | |
-| `octopusdeploy_gcp_openid_connect_accounts` | | | |
-| `octopusdeploy_generic_oidc_authentication_configuration` | | | |
-| `octopusdeploy_git_commit_signing_configuration` | | | |
-| `octopusdeploy_git_credentials` | | | |
-| `octopusdeploy_git_triggers` | | | |
-| `octopusdeploy_github_connections` | | | |
-| `octopusdeploy_github_issue_tracker_configuration` | | | |
-| `octopusdeploy_gitlab_connections` | | | |
-| `octopusdeploy_google_workspace_authentication_configuration` | | | |
-| `octopusdeploy_guest_authentication_configuration` | | | |
-| `octopusdeploy_insights_reports` | | | |
-| `octopusdeploy_jira_integration_configuration` | | | |
-| `octopusdeploy_jira_service_management_integration_configuration` | | | |
-| `octopusdeploy_kubernetes_agent_deployment_targets` | | | |
-| `octopusdeploy_kubernetes_agent_workers` | | | |
-| `octopusdeploy_kubernetes_cluster_deployment_targets` | | | |
-| `octopusdeploy_ldap_authentication_configuration` | | | |
-| `octopusdeploy_library_variable_sets` | | | |
-| `octopusdeploy_license` | | | |
-| `octopusdeploy_lifecycles` | | | |
-| `octopusdeploy_listening_tentacle_deployment_targets` | | | |
-| `octopusdeploy_machine` | | | |
-| `octopusdeploy_machine_configuration` | | | |
-| `octopusdeploy_machine_policies` | | | |
-| `octopusdeploy_machine_proxies` | | | |
-| `octopusdeploy_maintenance_configuration` | | | |
-| `octopusdeploy_mcp_configuration` | | | |
-| `octopusdeploy_octopus_approvals_configuration` | | | |
-| `octopusdeploy_octopus_id_authentication_configuration` | | | |
-| `octopusdeploy_offline_package_drop_deployment_targets` | | | |
-| `octopusdeploy_okta_authentication_configuration` | | | |
-| `octopusdeploy_open_telemetry_trace_file_export_configuration` | | | |
-| `octopusdeploy_parent_environments` | | | |
-| `octopusdeploy_performance_configuration` | | | |
-| `octopusdeploy_platform_hub_azure_subscription_accounts` | | | |
-| `octopusdeploy_platform_hub_certificates` | | | |
-| `octopusdeploy_platform_hub_feeds` | | | |
-| `octopusdeploy_platform_hub_gcp_openid_connect_accounts` | | | |
-| `octopusdeploy_platform_hub_github_connections` | | | |
-| `octopusdeploy_platform_hub_ssh_key_git_credentials` | | | |
-| `octopusdeploy_platform_hub_version_control_settings` | | | |
-| `octopusdeploy_polling_tentacle_deployment_targets` | | | |
-| `octopusdeploy_polling_tentacle_workers` | | | |
-| `octopusdeploy_project_deployment_target_triggers` | | | |
-| `octopusdeploy_project_groups` | | | |
-| `octopusdeploy_project_scheduled_triggers` | | | |
-| `octopusdeploy_projects` | | | |
-| `octopusdeploy_retention_default_configuration` | | | |
-| `octopusdeploy_retention_schedule_configuration` | | | |
-| `octopusdeploy_rollout_groups` | | | |
-| `octopusdeploy_runbook_snapshots` | | | |
-| `octopusdeploy_runbooks` | | | |
-| `octopusdeploy_script_modules` | | | |
-| `octopusdeploy_server_configuration` | | | |
-| `octopusdeploy_server_nodes` | | | |
-| `octopusdeploy_service_account_oidc_identity` | | | |
-| `octopusdeploy_servicenow_integration_configuration` | | | |
-| `octopusdeploy_signing_key_configuration` | | | |
-| `octopusdeploy_smtp_configuration` | | | |
-| `octopusdeploy_space` | | | |
-| `octopusdeploy_space_default_lifecycle_release_retention_policy` | | | |
-| `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | | |
-| `octopusdeploy_space_default_runbook_retention_policy` | | | |
-| `octopusdeploy_spaces` | | | |
-| `octopusdeploy_ssh_connection_deployment_targets` | | | |
-| `octopusdeploy_ssh_key_git_credentials` | | | |
-| `octopusdeploy_ssh_known_hosts` | | | |
-| `octopusdeploy_step_template` | | | |
-| `octopusdeploy_tag_sets` | | | |
-| `octopusdeploy_teams` | | | |
-| `octopusdeploy_telemetry_configuration` | | | |
-| `octopusdeploy_tenant_projects` | | | |
-| `octopusdeploy_tenants` | | | |
-| `octopusdeploy_upgrade_configuration` | | | |
-| `octopusdeploy_user_api_keys` | | | |
-| `octopusdeploy_user_roles` | | | |
-| `octopusdeploy_username_password_authentication_configuration` | | | |
-| `octopusdeploy_users` | | | |
-| `octopusdeploy_variables` | | | |
-| `octopusdeploy_web_portal_configuration` | | | |
-| `octopusdeploy_webhook_triggers` | | | |
-| `octopusdeploy_worker_pools` | | | |
-| `octopusdeploy_workers` | | | |
+| Data source | Verified | Notes | Judge Results | Judge Notes |
+|---|---|---|---|---|
+| `octopusdeploy_accounts` | | | | |
+| `octopusdeploy_approval_rules` | | | | |
+| `octopusdeploy_archive_limit_configuration` | | | | |
+| `octopusdeploy_argocd_gateways` | | | | |
+| `octopusdeploy_audit_stream_configuration` | | | | |
+| `octopusdeploy_authentication_configuration` | | | | |
+| `octopusdeploy_authorization_server_configuration` | | | | |
+| `octopusdeploy_aws_ecs_cluster_deployment_targets` | | | | |
+| `octopusdeploy_azure_cloud_service_deployment_targets` | | | | |
+| `octopusdeploy_azure_devops_issue_tracker_configuration` | | | | |
+| `octopusdeploy_azure_service_fabric_cluster_deployment_targets` | | | | |
+| `octopusdeploy_azure_web_app_deployment_targets` | | | | |
+| `octopusdeploy_build_information` | | | | |
+| `octopusdeploy_built_in_feed` | | | | |
+| `octopusdeploy_built_in_triggers` | | | | |
+| `octopusdeploy_certificates` | | | | |
+| `octopusdeploy_channels` | | | | |
+| `octopusdeploy_cloud_region_deployment_targets` | | | | |
+| `octopusdeploy_community_step_template` | | | | |
+| `octopusdeploy_dashboard_configuration` | | | | |
+| `octopusdeploy_deployment_freezes` | | | | |
+| `octopusdeploy_deployment_target_tags` | | | | |
+| `octopusdeploy_deployment_targets` | | | | |
+| `octopusdeploy_deprecations_configuration` | | | | |
+| `octopusdeploy_entra_id_authentication_configuration` | | | | |
+| `octopusdeploy_environments` | | | | |
+| `octopusdeploy_event_retention_configuration` | | | | |
+| `octopusdeploy_external_feed_create_release_triggers` | | | | |
+| `octopusdeploy_feature_configuration` | | | | |
+| `octopusdeploy_feature_flags` | | | | |
+| `octopusdeploy_feeds` | | | | |
+| `octopusdeploy_gcp_openid_connect_accounts` | | | | |
+| `octopusdeploy_generic_oidc_authentication_configuration` | | | | |
+| `octopusdeploy_git_commit_signing_configuration` | | | | |
+| `octopusdeploy_git_credentials` | | | | |
+| `octopusdeploy_git_triggers` | | | | |
+| `octopusdeploy_github_connections` | | | | |
+| `octopusdeploy_github_issue_tracker_configuration` | | | | |
+| `octopusdeploy_gitlab_connections` | | | | |
+| `octopusdeploy_google_workspace_authentication_configuration` | | | | |
+| `octopusdeploy_guest_authentication_configuration` | | | | |
+| `octopusdeploy_insights_reports` | | | | |
+| `octopusdeploy_jira_integration_configuration` | | | | |
+| `octopusdeploy_jira_service_management_integration_configuration` | | | | |
+| `octopusdeploy_kubernetes_agent_deployment_targets` | | | | |
+| `octopusdeploy_kubernetes_agent_workers` | | | | |
+| `octopusdeploy_kubernetes_cluster_deployment_targets` | | | | |
+| `octopusdeploy_ldap_authentication_configuration` | | | | |
+| `octopusdeploy_library_variable_sets` | | | | |
+| `octopusdeploy_license` | | | | |
+| `octopusdeploy_lifecycles` | | | | |
+| `octopusdeploy_listening_tentacle_deployment_targets` | | | | |
+| `octopusdeploy_machine` | | | | |
+| `octopusdeploy_machine_configuration` | | | | |
+| `octopusdeploy_machine_policies` | | | | |
+| `octopusdeploy_machine_proxies` | | | | |
+| `octopusdeploy_maintenance_configuration` | | | | |
+| `octopusdeploy_mcp_configuration` | | | | |
+| `octopusdeploy_octopus_approvals_configuration` | | | | |
+| `octopusdeploy_octopus_id_authentication_configuration` | | | | |
+| `octopusdeploy_offline_package_drop_deployment_targets` | | | | |
+| `octopusdeploy_okta_authentication_configuration` | | | | |
+| `octopusdeploy_open_telemetry_trace_file_export_configuration` | | | | |
+| `octopusdeploy_parent_environments` | | | | |
+| `octopusdeploy_performance_configuration` | | | | |
+| `octopusdeploy_platform_hub_azure_subscription_accounts` | | | | |
+| `octopusdeploy_platform_hub_certificates` | | | | |
+| `octopusdeploy_platform_hub_feeds` | | | | |
+| `octopusdeploy_platform_hub_gcp_openid_connect_accounts` | | | | |
+| `octopusdeploy_platform_hub_github_connections` | | | | |
+| `octopusdeploy_platform_hub_ssh_key_git_credentials` | | | | |
+| `octopusdeploy_platform_hub_version_control_settings` | | | | |
+| `octopusdeploy_polling_tentacle_deployment_targets` | | | | |
+| `octopusdeploy_polling_tentacle_workers` | | | | |
+| `octopusdeploy_project_deployment_target_triggers` | | | | |
+| `octopusdeploy_project_groups` | | | | |
+| `octopusdeploy_project_scheduled_triggers` | | | | |
+| `octopusdeploy_projects` | | | | |
+| `octopusdeploy_retention_default_configuration` | | | | |
+| `octopusdeploy_retention_schedule_configuration` | | | | |
+| `octopusdeploy_rollout_groups` | | | | |
+| `octopusdeploy_runbook_snapshots` | | | | |
+| `octopusdeploy_runbooks` | | | | |
+| `octopusdeploy_script_modules` | | | | |
+| `octopusdeploy_server_configuration` | | | | |
+| `octopusdeploy_server_nodes` | | | | |
+| `octopusdeploy_service_account_oidc_identity` | | | | |
+| `octopusdeploy_servicenow_integration_configuration` | | | | |
+| `octopusdeploy_signing_key_configuration` | | | | |
+| `octopusdeploy_smtp_configuration` | | | | |
+| `octopusdeploy_space` | | | | |
+| `octopusdeploy_space_default_lifecycle_release_retention_policy` | | | | |
+| `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | | | |
+| `octopusdeploy_space_default_runbook_retention_policy` | | | | |
+| `octopusdeploy_spaces` | | | | |
+| `octopusdeploy_ssh_connection_deployment_targets` | | | | |
+| `octopusdeploy_ssh_key_git_credentials` | | | | |
+| `octopusdeploy_ssh_known_hosts` | | | | |
+| `octopusdeploy_step_template` | | | | |
+| `octopusdeploy_tag_sets` | | | | |
+| `octopusdeploy_teams` | | | | |
+| `octopusdeploy_telemetry_configuration` | | | | |
+| `octopusdeploy_tenant_projects` | | | | |
+| `octopusdeploy_tenants` | | | | |
+| `octopusdeploy_upgrade_configuration` | | | | |
+| `octopusdeploy_user_api_keys` | | | | |
+| `octopusdeploy_user_roles` | | | | |
+| `octopusdeploy_username_password_authentication_configuration` | | | | |
+| `octopusdeploy_users` | | | | |
+| `octopusdeploy_variables` | | | | |
+| `octopusdeploy_web_portal_configuration` | | | | |
+| `octopusdeploy_webhook_triggers` | | | | |
+| `octopusdeploy_worker_pools` | | | | |
+| `octopusdeploy_workers` | | | | |
 
 # Testing strategies
 
