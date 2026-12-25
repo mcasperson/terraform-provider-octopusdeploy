@@ -31,9 +31,7 @@ resource "octopusdeploy_aws_account" "ecs_example" {
   secret_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" # read this from a secure environment/store
 }
 
-# A target name is unique within the space, and Octopus answers a target's
-# roles in an order of its own - alphabetically - so list them the way Octopus
-# reports them; any other order leaves the plan permanently non-empty.
+# A target name is unique within the space.
 resource "octopusdeploy_aws_ecs_cluster_deployment_target" "example" {
   account_id                           = octopusdeploy_aws_account.ecs_example.id
   assume_role                          = true

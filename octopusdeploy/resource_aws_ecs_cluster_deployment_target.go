@@ -14,22 +14,34 @@ import (
 func resourceAwsEcsClusterDeploymentTarget() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceAwsEcsClusterDeploymentTargetCreate,
+		CustomizeDiff: planAwsEcsClusterDeploymentTarget,
 		DeleteContext: resourceAwsEcsClusterDeploymentTargetDelete,
-		Description:   "This resource manages Amazon ECS cluster deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - and `environments` must name at least one environment. Octopus keeps a target's `roles`, `environments` and `tenants` in relational tables and answers them in an order of its own (a plain read returns `roles` alphabetically ignoring case, and the ids numerically), while the create and modify responses echo the order that was sent, so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. `tenant_tags` keeps the order it is given.",
-		Importer:      getImporter(),
+		Description:   "This resource manages Amazon ECS cluster deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.`. What the configuration leaves out of `is_disabled`, `machine_policy_id`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stays as it is in Octopus. Every other attribute that is left out is cleared by the next update. Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.",
+		Importer:      &schema.ResourceImporter{StateContext: importAwsEcsClusterDeploymentTarget},
 		ReadContext:   resourceAwsEcsClusterDeploymentTargetRead,
-		Schema:        getAwsEcsClusterDeploymentTargetSchema(),
+		Schema:        getAwsEcsClusterDeploymentTargetResourceSchema(),
 		UpdateContext: resourceAwsEcsClusterDeploymentTargetUpdate,
 	}
+}
+
+func importAwsEcsClusterDeploymentTarget(_ context.Context, d *schema.ResourceData, _ interface{}) ([]*schema.ResourceData, error) {
+	return importFromSpace(d, "MachineId", "Machines-1")
 }
 
 func resourceAwsEcsClusterDeploymentTargetCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	deploymentTarget := expandAwsEcsClusterDeploymentTarget(d)
 
-	log.Printf("[INFO] creating Amazon ECS cluster deployment target: %#v", deploymentTarget)
+	log.Printf("[INFO] creating Amazon ECS cluster deployment target: %s", deploymentTarget.Name)
 
 	client := m.(*client.Client)
-	createdDeploymentTarget, err := machines.Add(client, deploymentTarget)
+	warnings, err := checkAwsEcsClusterDeploymentTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	createdDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Add(client, target)
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -42,7 +54,7 @@ func resourceAwsEcsClusterDeploymentTargetCreate(ctx context.Context, d *schema.
 	}
 
 	log.Printf("[INFO] Amazon ECS cluster deployment target created (%s)", d.Id())
-	return nil
+	return warnings
 }
 
 func resourceAwsEcsClusterDeploymentTargetDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -50,7 +62,8 @@ func resourceAwsEcsClusterDeploymentTargetDelete(ctx context.Context, d *schema.
 
 	client := m.(*client.Client)
 	if err := machines.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
-		return diag.FromErr(err)
+		// A target that is already gone is deleted.
+		return errors.ProcessApiError(ctx, d, err, "Amazon ECS cluster deployment target")
 	}
 
 	d.SetId("")
@@ -84,7 +97,21 @@ func resourceAwsEcsClusterDeploymentTargetUpdate(ctx context.Context, d *schema.
 
 	deploymentTarget := expandAwsEcsClusterDeploymentTarget(d)
 	client := m.(*client.Client)
-	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
+
+	current, err := machines.GetByID(client, d.Get("space_id").(string), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedTargetValues(d.GetRawConfig(), deploymentTarget, current)
+
+	warnings, err := checkAwsEcsClusterDeploymentTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	updatedDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Update(client, target)
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -95,5 +122,21 @@ func resourceAwsEcsClusterDeploymentTargetUpdate(ctx context.Context, d *schema.
 	}
 
 	log.Printf("[INFO] Amazon ECS cluster deployment target updated (%s)", d.Id())
-	return nil
+	return warnings
+}
+
+// checkAwsEcsClusterDeploymentTarget repeats the checks of the plan with the values that
+// are only known now, and returns what works but is probably not meant.
+func checkAwsEcsClusterDeploymentTarget(client *client.Client, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) (diag.Diagnostics, error) {
+	anyMembers := len(deploymentTarget.TenantIDs)+len(deploymentTarget.TenantTags) > 0
+	if mode := configuredValue(d.GetRawConfig(), "tenanted_deployment_participation"); !mode.IsNull() {
+		if err := checkTenantedMode(string(deploymentTarget.TenantedDeploymentMode), anyMembers, true); err != nil {
+			return nil, err
+		}
+	}
+
+	endpoint := deploymentTarget.Endpoint.(*machines.AwsEcsClusterEndpoint)
+	workerPoolID, warnings := resolveDefaultWorkerPool(client, deploymentTarget.SpaceID, endpoint.DefaultWorkerPoolID)
+	endpoint.DefaultWorkerPoolID = workerPoolID
+	return append(warnings, warnAboutUnusedAwsCredentials(endpoint)...), nil
 }

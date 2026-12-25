@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_aws_ecs_cluster_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Amazon ECS cluster deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments. - and environments must name at least one environment. Octopus keeps a target's roles, environments and tenants in relational tables and answers them in an order of its own (a plain read returns roles alphabetically ignoring case, and the ids numerically), while the create and modify responses echo the order that was sent, so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. tenant_tags keeps the order it is given.
+  This resource manages Amazon ECS cluster deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.. What the configuration leaves out of is_disabled, machine_policy_id, tenants, tenant_tags and tenanted_deployment_participation stays as it is in Octopus. Every other attribute that is left out is cleared by the next update. Import takes the ID of the target (Machines-123), or <space-id>:<machine-id> for a target outside the space of the provider.
 ---
 
 # octopusdeploy_aws_ecs_cluster_deployment_target (Resource)
 
-This resource manages Amazon ECS cluster deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - and `environments` must name at least one environment. Octopus keeps a target's `roles`, `environments` and `tenants` in relational tables and answers them in an order of its own (a plain read returns `roles` alphabetically ignoring case, and the ids numerically), while the create and modify responses echo the order that was sent, so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. `tenant_tags` keeps the order it is given.
+This resource manages Amazon ECS cluster deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.`. What the configuration leaves out of `is_disabled`, `machine_policy_id`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stays as it is in Octopus. Every other attribute that is left out is cleared by the next update. Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.
 
 ## Example Usage
 
@@ -46,9 +46,7 @@ resource "octopusdeploy_aws_account" "ecs_example" {
   secret_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" # read this from a secure environment/store
 }
 
-# A target name is unique within the space, and Octopus answers a target's
-# roles in an order of its own - alphabetically - so list them the way Octopus
-# reports them; any other order leaves the plan permanently non-empty.
+# A target name is unique within the space.
 resource "octopusdeploy_aws_ecs_cluster_deployment_target" "example" {
   account_id                           = octopusdeploy_aws_account.ecs_example.id
   assume_role                          = true
@@ -84,37 +82,37 @@ resource "octopusdeploy_aws_ecs_cluster_deployment_target" "instance_role" {
 ### Required
 
 - `cluster_name` (String) The name of the ECS cluster. Octopus requires between 1 and 255 characters containing only letters, digits and hyphens, refusing anything else with `Cluster name is required.`, `Cluster name must be between 1 and 255 characters.` and `Cluster name can only contain alphanumeric characters and hyphens.`
-- `environments` (List of String) A list of environment IDs associated with this resource.
+- `environments` (List of String) The IDs of the environments the target belongs to. At least one is required. The order is not significant.
 - `name` (String) The name of this resource.
 - `region` (String) The AWS region hosting the ECS cluster, for example `us-east-1`. Octopus checks the format only and never checks that the region exists, so `us-foo-1` is accepted, while a missing region is refused with `Region is required. Please enter a valid AWS region format (e.g., 'us-east-1').` and `eu-west-99`, `us-east-1a`, `US-EAST-1` and `us east 1` with `Please enter a valid AWS region format (e.g., 'us-east-1').`
-- `roles` (List of String)
+- `roles` (List of String) The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses.
 
 ### Optional
 
 - `account_id` (String) The ID of the AWS account used to connect to the ECS cluster. This is required unless `use_instance_role` is enabled. Only an Amazon Web Services account or an Amazon Web Services OIDC account can be used; any other type is refused with `The account type '…' isn't supported for this endpoint. Supported account types are: 'AmazonWebServicesAccount', 'AmazonWebServicesOidcAccount'`.
 - `assume_role` (Boolean) Whether Octopus should assume an IAM role when connecting to the ECS cluster. When enabled, `assumed_role_arn` is required - Octopus refuses a target without one with `Role ARN cannot be empty.`
 - `assume_role_external_id` (String) The external ID passed to AWS when assuming the role defined by `assumed_role_arn`. Octopus stores it without validation and ignores it unless `assume_role` is enabled.
-- `assume_role_session_duration_seconds` (Number) The duration in seconds of the assumed role session. Octopus stores any number - `0`, `100` and `999999` were all accepted - and does not apply the limit AWS imposes when the role is assumed.
-- `assumed_role_arn` (String) The ARN of the IAM role to assume when connecting to the ECS cluster. Octopus only checks that it starts with `arn:`, refusing anything else with `The ARN must be a valid AWS ARN starting with 'arn:'.` It does not check that the ARN names a role or that the role exists, and ignores it unless `assume_role` is enabled.
+- `assume_role_session_duration_seconds` (Number) The duration in seconds of the assumed role session. Octopus stores any number, but AWS only accepts 900 to 43200, so the provider warns about other values. `0` means the default of AWS.
+- `assumed_role_arn` (String) The ARN of the IAM role to assume when connecting to the ECS cluster. Octopus only checks that it starts with `arn:`, refusing anything else with `The ARN must be a valid AWS ARN starting with 'arn:'.` It does not check that the ARN names a role or that the role exists, and ignores it unless `assume_role` is enabled. The provider warns when it is set without `assume_role`, because steps then run with the permissions of the account or the worker itself.
 - `assumed_role_session` (String) The session name used when assuming the role defined by `assumed_role_arn`. Octopus stores it without validation and ignores it unless `assume_role` is enabled.
-- `default_worker_pool_id` (String) The ID of the worker pool that steps running against this deployment target are executed on. Octopus does not check that the pool exists - a pool id naming no pool is stored as given. Removing the attribute clears the pool rather than keeping the stored one.
-- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
+- `default_worker_pool_id` (String) The ID of the worker pool that steps running against this deployment target are executed on. Octopus does not check that the pool exists, and a step that needs a missing pool fails, so the provider gives a warning when it does not find the pool. Removing the attribute clears the pool rather than keeping the stored one.
+- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
 - `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
-- `is_disabled` (Boolean)
-- `machine_policy_id` (String)
+- `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
+- `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
 - `operating_system` (String, Deprecated)
 - `shell_name` (String, Deprecated)
 - `shell_version` (String, Deprecated)
-- `space_id` (String) The space ID associated with this resource.
+- `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
 - `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
 - `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
+- `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
 - `thumbprint` (String, Deprecated)
 - `uri` (String, Deprecated)
-- `use_instance_role` (Boolean) Whether the role of the Octopus Server instance (or the worker pool used by the deployment target) is used to connect to the ECS cluster, rather than the account defined by `account_id`. Octopus defaults a machine to `true`, but the provider always sends a value, so leaving this out sets it to `false`. Octopus insists on neither this nor `account_id`: a target with neither is created and only fails when a step runs against it.
+- `use_instance_role` (Boolean) Whether the role of the Octopus Server instance (or the worker pool used by the deployment target) is used to connect to the ECS cluster, rather than the account defined by `account_id`. Octopus defaults a machine to `true`, but the provider always sends a value, so leaving this out sets it to `false`. While it is `true`, `account_id` is not used, and the provider warns when both are set.
 
 ### Read-Only
 
@@ -236,4 +234,7 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 terraform import [options] octopusdeploy_aws_ecs_cluster_deployment_target.<name> <machine-id>
+
+# A target in a space other than the one of the provider needs the ID of its space.
+terraform import [options] octopusdeploy_aws_ecs_cluster_deployment_target.<name> <space-id>:<machine-id>
 ```

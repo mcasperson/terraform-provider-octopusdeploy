@@ -38,10 +38,20 @@ func RetryOnTransientFailure(ctx context.Context, description string, operation 
 	return retryOnTransientFailure(ctx, description, TransientFailureRetryDelay, operation)
 }
 
+// RetryWhile is RetryOnTransientFailure for another failure that passes. retryable is
+// only called with an error.
+func RetryWhile(ctx context.Context, description string, retryable func(error) bool, operation func() error) error {
+	return retryWhile(ctx, description, TransientFailureRetryDelay, retryable, operation)
+}
+
 func retryOnTransientFailure(ctx context.Context, description string, delay time.Duration, operation func() error) error {
+	return retryWhile(ctx, description, delay, IsTransientFailure, operation)
+}
+
+func retryWhile(ctx context.Context, description string, delay time.Duration, retryable func(error) bool, operation func() error) error {
 	for attempt := 0; ; attempt++ {
 		err := operation()
-		if !IsTransientFailure(err) || attempt == TransientFailureRetries || ctx.Err() != nil {
+		if err == nil || !retryable(err) || attempt == TransientFailureRetries || ctx.Err() != nil {
 			return err
 		}
 

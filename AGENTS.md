@@ -347,9 +347,9 @@ that was sent — which is why the first apply is accepted — while a plain `GE
 alphabetically ignoring case and the environment/tenant ids numerically (`Environments-1665`,
 `Environments-1666`, whichever way they were sent). A configuration whose order differs therefore
 never converges: every plan carries `~ roles`, and re-applying does not fix it. `tenant_tags`
-round-trips as written, because the server keeps it in the document. The ECS page now states this;
-a real fix means `TypeSet`, which breaks `roles[0]`-style references across every deployment-target
-resource at once.
+round-trips as written, because the server keeps it in the document. The ECS target now ignores the
+order (`suppressEqualMembers`, see "ECS cluster targets" below); the other targets still have the defect.
+`TypeSet` would break `roles[0]`-style references across every deployment-target resource at once.
 
 Related Octopus defect found measuring it: a role name differing only in case from a role another
 target in the space already used is refused with `The instance of entity type 'TargetTag' cannot be
@@ -2792,3 +2792,20 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_account`). Wha
 * With `ignore_changes = [secret_key]` the plan of an imported account has no secret, although the attribute is required. Send `{"HasValue": true}` then.
 * A diagnostic with an attribute path makes Terraform print that line of the configuration. For a sensitive attribute, use one without a path.
 * The other account resources have not been checked for these problems.
+
+## ECS cluster targets: guards every SDK deployment target could use
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_ecs_cluster_deployment_target`). `deployment_target_guards.go` holds the guards. Only
+the ECS target uses them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
+use the plan, update and write functions as well.
+
+* A target `PUT` replaces the whole document, and in SDK v2 `d.Get` answers the state for what the configuration leaves out. `keepUnnamedTargetValues` uses
+  `d.GetRawConfig()` to tell the two apart and takes the rest from Octopus.
+* A `DiffSuppressFunc` on a list is called for each element and for the count. Compare the whole lists with `d.GetChange`, and do not suppress while the
+  configured list is unknown, because it then looks empty.
+* `CustomizeDiff` can plan Optional and Computed attributes with `SetNew`. A value that follows from an unknown list needs `SetNewComputed`.
+* `CustomizeDiff` cannot give warnings, and the SDK version in use has no validator for the whole resource. A `ValidateDiagFunc` can warn while planning, but only sees one attribute.
+* Octopus turns roles into tags of a tag set and looks them up in a cache. Concurrent writes with new roles are refused with ``Unable to find matching tag … `TagSets-1/Tags-2` ``.
+  `writeDeploymentTarget` repeats such a write. A message with the name of a tag instead of its ID is a real error.
+* Octopus requires `AccountId` unless `UseInstanceRole` is true, and does not use the account when it is. It has no default machine policy for this kind of target.
+* A step that needs a worker pool that does not exist fails. Octopus does not fall back to the default pool (`WorkerLeaserService`).
