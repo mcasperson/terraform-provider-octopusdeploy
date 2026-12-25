@@ -87,6 +87,7 @@ func (r *configurationSectionResource) Create(ctx context.Context, req resource.
 		return
 	}
 	resp.State.Raw = state
+	resp.Diagnostics.Append(r.rememberConfiguredSettings(ctx, req.Config.Raw, resp.Private)...)
 }
 
 func (r *configurationSectionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -117,6 +118,7 @@ func (r *configurationSectionResource) Update(ctx context.Context, req resource.
 		return
 	}
 	resp.State.Raw = state
+	resp.Diagnostics.Append(r.rememberConfiguredSettings(ctx, req.Config.Raw, resp.Private)...)
 }
 
 // Delete leaves the settings as they are: Octopus has no way to remove them,
@@ -142,13 +144,24 @@ func (r *configurationSectionResource) write(_ context.Context, config tftypes.V
 		return tftypes.Value{}, err
 	}
 
+	settings, err := configurationConfiguredSettings(r.section.Fields, config)
+	if err != nil {
+		return tftypes.Value{}, err
+	}
+	if err := r.claimConfigurationSettings(settings); err != nil {
+		return tftypes.Value{}, err
+	}
+
 	body, err := expandConfigurationSection(r.section, managed, server)
 	if err != nil {
 		return tftypes.Value{}, err
 	}
+	if err := checkConfigurationOrder(r.section, body); err != nil {
+		return tftypes.Value{}, err
+	}
 
 	if err := writeConfigurationSection(r.Client, r.section, body); err != nil {
-		return tftypes.Value{}, err
+		return tftypes.Value{}, r.restoreConfigurationSection(server, err)
 	}
 
 	written, err := readConfigurationSection(r.Client, r.section)

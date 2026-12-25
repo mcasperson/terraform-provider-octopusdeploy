@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_mcp_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+  Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_mcp_configuration (Resource)
 
-Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+Manages whether AI agents may reach the Octopus Server through the Model Context Protocol, either through its remote MCP server or a locally run one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 

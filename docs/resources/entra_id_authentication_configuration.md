@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_entra_id_authentication_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+  Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_entra_id_authentication_configuration (Resource)
 
-Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+Manages sign-in to the Octopus Server with Microsoft Entra ID (formerly Azure Active Directory). Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 

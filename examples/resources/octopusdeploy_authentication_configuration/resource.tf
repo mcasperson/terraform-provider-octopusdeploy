@@ -29,9 +29,10 @@ resource "octopusdeploy_authentication_configuration" "example" {
   api_key_default_expiry_days = 90
   api_key_max_expiry_days     = 180
 
-  # Octopus keeps the order it is given, and [] clears the list. A blank entry
-  # is refused, because Octopus discards blank entries as it saves the list.
-  trusted_redirect_urls = ["https://octopus.example.com"]
+  # Octopus trusts every address that starts with this text, so end the host with
+  # a slash: without it, https://octopus.example.com.attacker.example is trusted
+  # too. [] clears the list, and removing the attribute leaves it as it is.
+  trusted_redirect_urls = ["https://octopus.example.com/"]
 
   # Only a self-hosted Octopus Server may change the issuer URL of the OIDC
   # tokens it issues; Octopus Cloud refuses.

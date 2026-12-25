@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_web_portal_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+  Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_web_portal_configuration (Resource)
 
-Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting.
+Manages the security headers the Octopus Server's web portal sends and the proxies it trusts when logging client addresses. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 

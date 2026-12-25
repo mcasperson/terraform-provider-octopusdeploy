@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"go/version"
 	"net/url"
+	"sync"
 )
 
 type Config struct {
@@ -28,6 +29,9 @@ type Config struct {
 
 	// Set once a resource of this run has written the audit stream configuration. Guarded by auditStreamLock.
 	auditStreamWritten bool
+
+	// The values the resources of this run give to the server-wide settings, by section and setting.
+	configurationClaims sync.Map
 }
 
 func (c *Config) SetOctopus(ctx context.Context) diag.Diagnostics {

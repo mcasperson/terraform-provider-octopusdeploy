@@ -2766,3 +2766,15 @@ Measured on `0.0.0-local` with a mock collector (adversarial test of `octopusdep
 * `AuditStreamConfigurationConverter` reads the body with `JObject`, which turns texts that look like dates into another form and drops `$id` and similar names.
 * Octopus adds `/v1/logs` (`HttpProtobuf`) or `/services/collector/event` (Splunk) to the text of the endpoint unless it ends with it. A `#` at the end of the endpoint keeps that out of a query.
 * These tests write the one setting of the server, so do not run them twice at the same time.
+
+## Authentication settings, and guards for every configuration section
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_authentication_configuration`). `resource_configuration_section_guards.go` holds the guards.
+
+* `ConfigurationSettingsProvider.ModifyFromResource` changes the cached document before all checks have run. A refused write is therefore in effect, but not in the database and not audited, until the
+  next write or a restart. Describe limits between two fields in `Ordered` so that such a write is never sent. `restoreConfigurationSection` puts the settings back after any other refusal.
+* `trusted_redirect_urls` is compared with `url.StartsWith(entry)`, by culture. An entry needs a `/` after its host, and an invisible character matches everything.
+* `cookie_domain` goes into the `Set-Cookie` header as it is. Kestrel refuses a control or non-ASCII character there, and then nobody can sign in.
+* `Validators` of a `ConfigurationField` check a string, or each element of a list of strings.
+* The private state holds the settings that the last apply named, so that the plan can warn about one that was removed. A plan without changes does not store it, so the warning stays until the next update.
+* `Config.configurationClaims` holds the value each setting gets in this run, so two resources that disagree fail while planning. Do not write a setting twice in one run on purpose.

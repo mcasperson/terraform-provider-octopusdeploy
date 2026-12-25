@@ -1,6 +1,10 @@
 package schemas
 
-import "math"
+import (
+	"math"
+
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+)
 
 // The server-wide settings sections the provider manages through the generic
 // configuration section resource. Field names and descriptions come from the
@@ -22,21 +26,25 @@ var ConfigurationSections = []ConfigurationSection{
 		Description:  "Manages the authentication settings of the Octopus Server that apply whichever login providers are enabled: session lifetimes, API key expiry, the redirect URLs the API trusts and the cookie domain. The two API key expiry settings cannot be cleared - Octopus reads a value it is not given as 'leave unchanged' - so putting them back to Octopus's own defaults means writing 180 and 366.",
 		ID:           "authentication",
 		Path:         ConfigurationValuesPath("authentication"),
-		Example:      "  session_timeout_in_seconds          = 3600\n  maximum_session_duration_in_seconds = 86400\n  api_key_default_expiry_days         = 90\n  api_key_max_expiry_days             = 180\n  trusted_redirect_urls               = [\"https://octopus.example.com\"]",
+		Example:      "  session_timeout_in_seconds          = 3600\n  maximum_session_duration_in_seconds = 86400\n  api_key_default_expiry_days         = 90\n  api_key_max_expiry_days             = 180\n  trusted_redirect_urls               = [\"https://octopus.example.com/\"]",
 		Fields: []ConfigurationField{
 			{Name: "auto_login_enabled", JSON: "AutoLoginEnabled", Kind: ConfigurationBool, Description: "Users will be automatically logged in, if there is only a single non-forms based authentication provider enabled. Off by default."},
 			{Name: "is_self_service_identity_editing_enabled", JSON: "IsSelfServiceIdentityEditingEnabled", Kind: ConfigurationBool, Description: "Whether the ability for users to edit their own logins is enabled. Off by default."},
-			{Name: "trusted_redirect_urls", JSON: "TrustedRedirectUrls", Kind: ConfigurationStringList, NoBlankItems: true, Description: "Portal Urls trusted by the API. Octopus keeps the order it is given, does not check that an entry is a URL, and keeps duplicates, but it discards blank entries as it saves the list. Empty by default, and `[]` clears it."},
-			{Name: "cookie_domain", JSON: "CookieDomain", Kind: ConfigurationString, Description: "Domain attribute applied to cookies issued by the Octopus Server. Defaults to not being set, meaning the cookie can only be used with the origin. See section 5.1.3 of [RFC 6265](https://www.ietf.org/rfc/rfc6265.txt). Octopus stores an unset domain as nothing, so this is cleared with an empty string."},
-			{Name: "session_timeout_in_seconds", JSON: "SessionTimeoutInSeconds", Kind: ConfigurationInt, Description: "Timeout applied to cookies issued by the Octopus Server. Defaults to 1200 seconds (20 minutes), and Octopus refuses anything below 300 with `Session Timeout (seconds) must be 5 minutes or longer.`"},
-			{Name: "maximum_session_duration_in_seconds", JSON: "MaximumSessionDurationInSeconds", Kind: ConfigurationInt, Description: "Maximum session duration applied to cookies issued by the Octopus Server, which is the lifetime a sign-in gets when 'Remember me' is used. Defaults to 1728000 seconds (20 days) and cannot be below `session_timeout_in_seconds`, which Octopus refuses with `Maximum session duration cannot be lower than session timeout.`"},
+			{Name: "trusted_redirect_urls", JSON: "TrustedRedirectUrls", Kind: ConfigurationStringList, NoBlankItems: true, Validators: []validator.String{trustedRedirectURLValidator{}}, Description: "Portal URLs trusted by the API: Octopus may send people to them after they sign in. **Octopus trusts every address that starts with the text of an entry, so end the host with a `/`.** `https://octopus.example.com` also trusts `https://octopus.example.com.attacker.example`, which gives a warning. Each entry must be an http or https URL with a host, without a user name or password, and in ASCII characters; wildcards are not supported. Octopus compares upper and lower case, and keeps the order and duplicates. Empty by default, and `[]` clears it. Removing the attribute does not clear it."},
+			{Name: "cookie_domain", JSON: "CookieDomain", Kind: ConfigurationString, Validators: []validator.String{cookieDomainValidator{}}, Description: "Domain attribute applied to cookies issued by the Octopus Server. Defaults to not being set, meaning the cookie can only be used with the origin. See section 5.1.3 of [RFC 6265](https://www.ietf.org/rfc/rfc6265.txt). Octopus stores an unset domain as nothing, so this is cleared with an empty string. It must be a domain name without a scheme, port or path. A browser only keeps the cookie when the address of the portal is this domain or a subdomain of it, so **nobody can sign in to the portal with a wrong value**. API keys keep working, and can be used to put it right."},
+			{Name: "session_timeout_in_seconds", JSON: "SessionTimeoutInSeconds", Kind: ConfigurationInt, Min: 300, Max: math.MaxInt32, Description: "Timeout applied to cookies issued by the Octopus Server. Defaults to 1200 seconds (20 minutes), and must be from 300 (5 minutes) to 2147483647."},
+			{Name: "maximum_session_duration_in_seconds", JSON: "MaximumSessionDurationInSeconds", Kind: ConfigurationInt, Min: 300, Max: math.MaxInt32, Description: "Maximum session duration applied to cookies issued by the Octopus Server, which is the lifetime a sign-in gets when 'Remember me' is used. Defaults to 1728000 seconds (20 days) and cannot be below `session_timeout_in_seconds`, also when that one is left out of the configuration. The largest value is 2147483647. Lowering it signs out everyone whose session was given a longer lifetime."},
 			{Name: "remember_me_enabled", JSON: "RememberMeEnabled", Kind: ConfigurationBool, Description: "Whether the 'Remember me' option can be set by the users when authenticating. On by default."},
 			{Name: "user_api_keys_enabled", JSON: "UserApiKeysEnabled", Kind: ConfigurationBool, Description: "If enabled, allows user accounts to generate API keys for authentication. API keys can always be generated for Service Accounts. On by default. Octopus only consults this when a key is created, so turning it off does not invalidate the keys that already exist."},
-			{Name: "api_key_default_expiry_days", JSON: "ApiKeyDefaultExpiryDays", Kind: ConfigurationInt, Description: "The expiry period for new API keys will default to this. Changing this value does not affect existing API keys. Defaults to 180 days, is at least 1, and may not exceed `api_key_max_expiry_days`, which Octopus refuses with `API key default expiry days cannot be greater than API key maximum expiry days`."},
-			{Name: "api_key_max_expiry_days", JSON: "ApiKeyMaxExpiryDays", Kind: ConfigurationInt, Description: "The maximum allowable expiry for new API keys is limited by this. Changing this value does not affect existing API keys. Defaults to 366 days, is at least 1, and may not exceed 1096, which Octopus refuses with `API key default expiry days cannot be greater than 1096` - its wording for the maximum."},
+			{Name: "api_key_default_expiry_days", JSON: "ApiKeyDefaultExpiryDays", Kind: ConfigurationInt, Min: 1, Max: 1096, Description: "The expiry period for new API keys will default to this. Changing this value does not affect existing API keys. Defaults to 180 days, is at least 1, and may not exceed `api_key_max_expiry_days`, also when that one is left out of the configuration."},
+			{Name: "api_key_max_expiry_days", JSON: "ApiKeyMaxExpiryDays", Kind: ConfigurationInt, Min: 1, Max: 1096, Description: "The maximum allowable expiry for new API keys is limited by this. Changing this value does not affect existing API keys. Defaults to 366 days, is at least 1, and may not exceed 1096."},
 			{Name: "oidc_configuration_settings", JSON: "OidcConfigurationSettings", Kind: ConfigurationObject, Description: "OpenID Connect settings for the tokens Octopus issues.", Fields: []ConfigurationField{
-				{Name: "oidc_issuer_url", JSON: "OidcIssuerUrl", Kind: ConfigurationString, Description: "If set, overrides the default issuer URL on OIDC tokens. Octopus does not check that it is a URL. Octopus Cloud refuses any change to it with `The OIDC Issuer URL cannot be changed on Octopus Cloud instances.`"},
+				{Name: "oidc_issuer_url", JSON: "OidcIssuerUrl", Kind: ConfigurationString, Validators: []validator.String{oidcIssuerURLValidator{}}, Description: "If set, overrides the default issuer URL on OIDC tokens. It must be an http or https URL without a query or fragment, and an empty string clears it. Every system that trusts the tokens of this server must use the same issuer, so a change stops their access until they are updated. Octopus Cloud refuses any change to it with `The OIDC Issuer URL cannot be changed on Octopus Cloud instances.`"},
 			}},
+		},
+		Ordered: []ConfigurationOrder{
+			{Lower: "session_timeout_in_seconds", Upper: "maximum_session_duration_in_seconds"},
+			{Lower: "api_key_default_expiry_days", Upper: "api_key_max_expiry_days"},
 		},
 	},
 	{

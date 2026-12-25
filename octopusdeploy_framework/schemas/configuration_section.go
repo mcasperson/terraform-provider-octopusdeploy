@@ -76,6 +76,8 @@ type ConfigurationField struct {
 	LowercaseItems bool
 	// Min and Max bound a ConfigurationInt. They apply when Max is set.
 	Min, Max int64
+	// Validators check a ConfigurationString, or each element of a ConfigurationStringList.
+	Validators []validator.String
 	// ReadSubField names the property of a JSON object the value is read from,
 	// for an endpoint that answers {"X": {"Enabled": true}} but takes {"X": true}.
 	ReadSubField string
@@ -111,6 +113,23 @@ type ConfigurationSection struct {
 	// Example is a short HCL body for the documentation example.
 	Example string
 	Fields  []ConfigurationField
+	// Ordered lists pairs of ConfigurationInt fields of which Octopus refuses the first when it is larger than the second.
+	Ordered []ConfigurationOrder
+}
+
+// ConfigurationOrder names two fields by their Terraform attribute.
+type ConfigurationOrder struct {
+	Lower, Upper string
+}
+
+// Field answers the top-level field with a Terraform attribute name.
+func (s ConfigurationSection) Field(name string) ConfigurationField {
+	for _, field := range s.Fields {
+		if field.Name == name {
+			return field
+		}
+	}
+	panic(fmt.Sprintf("%s has no field %s", s.ResourceName, name))
 }
 
 // ConfigurationValuesPath is the generic endpoint through which Octopus reads
@@ -133,7 +152,7 @@ func (s ConfigurationSection) GetWriteMethod() string {
 	return "PUT"
 }
 
-const configurationSectionSingletonNote = " There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, and Octopus rewrites the whole section on every change, so the provider always sends every setting."
+const configurationSectionSingletonNote = " There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails."
 
 const configurationSecretNote = " Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it."
 
@@ -200,7 +219,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 
 	switch field.Kind {
 	case ConfigurationString:
-		var validators []validator.String
+		validators := append([]validator.String{}, field.Validators...)
 		if len(field.OneOf) > 0 {
 			validators = append(validators, stringvalidator.OneOf(field.OneOf...))
 			description += " One of " + quotedList(field.OneOf) + "."
@@ -240,7 +259,11 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			Sensitive:   true,
 		}
 	case ConfigurationStringList:
-		var validators []validator.List
+		// A null element is not sent, so it would be missing from the answer.
+		validators := []validator.List{noNullListElementsValidator{}}
+		if len(field.Validators) > 0 {
+			validators = append(validators, listvalidator.ValueStringsAre(field.Validators...))
+		}
 		if field.NoBlankItems {
 			validators = append(validators, listvalidator.ValueStringsAre(
 				stringvalidator.RegexMatches(configurationNotBlank, configurationNotBlankMessage)))
