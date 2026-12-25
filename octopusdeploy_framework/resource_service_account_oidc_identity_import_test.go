@@ -237,9 +237,12 @@ func TestAccServiceAccountOIDCIdentityCreatedButNotRead(t *testing.T) {
 	require.NoError(t, err)
 	var failing atomic.Bool
 	failing.Store(true)
+	// Only the read of one identity fails. The list at .../oidcidentities/v1 must still answer, because creating the
+	// service account reads its external ID from there.
+	identityRead := regexp.MustCompile(`/oidcidentities/[^/]+/v1$`)
 	forward := httputil.NewSingleHostReverseProxy(target)
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if failing.Load() && r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/oidcidentities/") {
+		if failing.Load() && r.Method == http.MethodGet && identityRead.MatchString(r.URL.Path) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(`{"ErrorMessage": "injected failure"}`))
@@ -253,7 +256,8 @@ func TestAccServiceAccountOIDCIdentityCreatedButNotRead(t *testing.T) {
 	config := fmt.Sprintf("provider \"octopusdeploy\" {\naddress = %q\n}\n", proxy.URL) +
 		testOIDCIdentityConfig(user, testOIDCIdentityAttributes("kept", "octopusdeploy_user.test.id", "https://kept.example.com", ""))
 	runOIDCIdentityTest(t,
-		resource.TestStep{Config: config, ExpectError: regexp.MustCompile("injected failure")},
+		// The error must come from the read of the identity, not from anything the proxy breaks before it.
+		resource.TestStep{Config: config, ExpectError: regexp.MustCompile(`Error reading OIDC identity after creating it`)},
 		resource.TestStep{
 			PreConfig: func() { failing.Store(false) },
 			Config:    config,
