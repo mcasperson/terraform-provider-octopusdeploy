@@ -1,14 +1,19 @@
 package schemas
 
 import (
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -59,6 +64,19 @@ const (
 	ApprovalRuleMinimumApproversLower = 1
 	ApprovalRuleMinimumApproversUpper = 100
 )
+
+// approvalRuleTagID matches the ID of a tag. Octopus also accepts the name of a
+// tag but answers its ID, so a name could never be applied.
+var approvalRuleTagID = regexp.MustCompile(`(?i)^TagSets-\d+/Tags-\d+$`)
+
+// approvalRuleScopeMembers are the validators of the sets inside a scope.
+func approvalRuleScopeMembers(elements ...validator.String) []validator.Set {
+	return []validator.Set{
+		setvalidator.SizeAtLeast(1),
+		noNullElementsValidator{},
+		setvalidator.ValueStringsAre(elements...),
+	}
+}
 
 // ApprovalRuleTagScopeModel is one element of the resource's tag_scopes set.
 type ApprovalRuleTagScopeModel struct {
@@ -112,7 +130,13 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 			"id":          GetIdResourceSchema(),
 			"description": GetDescriptionResourceSchema(ApprovalRuleResourceDescription),
 			"name":        GetNameResourceSchema(true),
-			"space_id":    GetSpaceIdResourceSchema(ApprovalRuleResourceDescription),
+			"space_id": resourceSchema.StringAttribute{
+				Description:   "The ID of the space that holds this approval rule. Defaults to the space the provider is configured for. Changing this replaces the rule.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
+			},
 			"allow_self_approval": resourceSchema.BoolAttribute{
 				Description: "Whether the person who created a deployment is allowed to approve it.",
 				Optional:    true,
@@ -120,14 +144,18 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 				Default:     booldefault.StaticBool(false),
 			},
 			"approving_team_ids": util.ResourceSet(types.StringType).
-				Description("The teams whose members are allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.").
+				Description("The teams whose members are allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty. Leaving this out means that no teams are approvers, so any that Octopus holds are removed.").
 				Optional().
 				Computed().
+				DefaultEmpty().
+				Validators(noNullElementsValidator{}, setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))).
 				Build(),
 			"approving_user_ids": util.ResourceSet(types.StringType).
-				Description("The users allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.").
+				Description("The users allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty. Leaving this out means that no users are approvers, so any that Octopus holds are removed.").
 				Optional().
 				Computed().
+				DefaultEmpty().
+				Validators(noNullElementsValidator{}, setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))).
 				Build(),
 			"deployment_approval_strategy": resourceSchema.StringAttribute{
 				Description: "How one change request is reused across the deployments of a release. Valid values are `PerRelease` or `PerDeployment`.",
@@ -139,19 +167,22 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"id_scopes": resourceSchema.SetNestedAttribute{
-				Description: "The projects and environments the rule applies to, addressed by their IDs. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `id_scopes` or `tag_scopes`, but not both.",
+				Description: "The projects and environments the rule applies to, addressed by their IDs. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `id_scopes` or `tag_scopes`, but not both. Leaving this out means that the rule has none, so any that Octopus holds are removed.",
 				Optional:    true,
 				Computed:    true,
+				Default:     setdefault.StaticValue(types.SetValueMust(types.ObjectType{AttrTypes: ApprovalRuleResourceIdScopeObjectType()}, []attr.Value{})),
 				NestedObject: resourceSchema.NestedAttributeObject{
 					Attributes: map[string]resourceSchema.Attribute{
 						"project_id": resourceSchema.StringAttribute{
 							Description: "The ID of the project this scope applies to.",
 							Required:    true,
+							Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
 						},
 						"environment_ids": resourceSchema.SetAttribute{
 							Description: "The IDs of the environments this scope applies to. Octopus rejects an environment that is not a deployment target of a phase of one of the project's lifecycles, unless one of those lifecycles has no phases - a phase-less lifecycle, such as a space's default lifecycle, accepts any environment. The set may not be empty.",
 							Required:    true,
 							ElementType: types.StringType,
+							Validators:  approvalRuleScopeMembers(stringvalidator.LengthAtLeast(1)),
 						},
 					},
 				},
@@ -163,7 +194,7 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 				Default:     booldefault.StaticBool(false),
 			},
 			"minimum_approvers_required": resourceSchema.Int64Attribute{
-				Description: "The number of approvals needed to authorise a deployment matched by this rule.",
+				Description: "The number of approvals needed to authorise a deployment matched by this rule, from 1 to 100. Defaults to 2. Octopus does not check that the rule has that many approvers.",
 				Optional:    true,
 				Computed:    true,
 				Default:     int64default.StaticInt64(2),
@@ -180,20 +211,23 @@ func (a ApprovalRuleSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"tag_scopes": resourceSchema.SetNestedAttribute{
-				Description: "The projects and environments the rule applies to, addressed by tags. Tags must be supplied as `TagSets-{id}/Tags-{id}`, which is the ID of an `octopusdeploy_tag`; Octopus rewrites tag names into that form. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `tag_scopes` or `id_scopes`, but not both.",
+				Description: "The projects and environments the rule applies to, addressed by tags. Tags must be supplied as `TagSets-{id}/Tags-{id}`, which is the ID of an `octopusdeploy_tag`; the name of a tag is refused, because Octopus answers its ID instead. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `tag_scopes` or `id_scopes`, but not both. Leaving this out means that the rule has none, so any that Octopus holds are removed.",
 				Optional:    true,
 				Computed:    true,
+				Default:     setdefault.StaticValue(types.SetValueMust(types.ObjectType{AttrTypes: ApprovalRuleResourceTagScopeObjectType()}, []attr.Value{})),
 				NestedObject: resourceSchema.NestedAttributeObject{
 					Attributes: map[string]resourceSchema.Attribute{
 						"project_tags": resourceSchema.SetAttribute{
-							Description: "The canonical IDs of the project tags this scope applies to.",
+							Description: "The canonical IDs of the project tags this scope applies to. The set may not be empty.",
 							Required:    true,
 							ElementType: types.StringType,
+							Validators:  approvalRuleScopeMembers(stringvalidator.RegexMatches(approvalRuleTagID, "must be the ID of a tag, such as TagSets-1/Tags-1. Use the id of an octopusdeploy_tag")),
 						},
 						"environment_tags": resourceSchema.SetAttribute{
-							Description: "The canonical IDs of the environment tags this scope applies to. Tags from tag sets whose scope is `Environment` only.",
+							Description: "The canonical IDs of the environment tags this scope applies to. Tags from tag sets whose scope is `Environment` only. The set may not be empty.",
 							Required:    true,
 							ElementType: types.StringType,
+							Validators:  approvalRuleScopeMembers(stringvalidator.RegexMatches(approvalRuleTagID, "must be the ID of a tag, such as TagSets-1/Tags-1. Use the id of an octopusdeploy_tag")),
 						},
 					},
 				},

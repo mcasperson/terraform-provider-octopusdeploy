@@ -1633,6 +1633,18 @@ How Octopus behaves, all measured on the source-built server, and what the engin
 * **Destroy leaves the settings in place.** There is nothing to delete and no single set of defaults
   to restore, so tests end with an explicit restore step and a `CheckDestroy` that checks it.
 
+What the configuration leaves out is not written (measured on `0.0.0-local`, adversarial test of
+`octopusdeploy_archive_limit_configuration`):
+
+* With `UseStateForUnknown` the plan holds the old value of a setting that is left out. The engine used to write it, which undid a change
+  made in Octopus after the refresh. `configurationManagedValues` now leaves it out of the write by looking at `req.Config`, and
+  `configurationPlannedValues` answers it as planned, because core rejects anything else. The next refresh reads the real value.
+* Octopus has no version check on a section, so `write` holds a lock per section. Two resources for one section, each with other settings,
+  work in one provider. Two Terraform runs, or two provider aliases, are separate processes: one write can still be lost. In 8 of 8 measured
+  cases the run that lost failed with an inconsistent result, and the next plan showed the difference.
+* Octopus multiplies the archive limits by 2^30 without checking for overflow, so 17179869185 GB was stored as 1 GB. Give a `ConfigurationInt`
+  a `Min` and `Max` when Octopus converts its unit.
+
 Deliberately not implemented: `server-proxy` and `server-folders` (the API refuses writes: "Setting
 the proxy configuration through the API is not supported"), Let's Encrypt (only enabled by a
 `ConfigureLetsEncrypt` task, which this provider does not run), and Active Directory
@@ -2700,3 +2712,15 @@ Measured on 2026-12-24 (issue #281).
 * Only `golang.org/x/crypto`, `exp`, `net`, `sys` and `text` of the updated modules are in the provider binary. Compare `go version -m` of two builds to see what
   an update changes for users.
 * Set `OCTOTESTIMAGEURL`, `OCTOTESTVERSION` and `OCTO_MSSQLTAG` to test the container path with other images. The real ones do not run on arm64.
+
+## Approval rules: hidden rules, deletes and values that are left out
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_approval_rule`).
+
+* A 404 does not mean that the rule is gone. Octopus also answers it for every rule while Octopus Approvals is disabled, and for a rule with version 2 scopes.
+  `findHiddenApprovalRule` tells them apart. `Read` then keeps the state and gives a warning. An error would block the apply that enables approvals again.
+* `GET …/approvalrules/{id}/v2` answers 404 for a rule with version 1 scopes, so the provider cannot use it to see whether a rule has more than one approval group.
+* Of 30 concurrent deletes, 2 to 9 succeed and the others deadlock, and `RetryOnTransientFailure` alone runs out. `Delete` holds a lock, so one provider sends one at a time.
+  Concurrent creates and updates did not deadlock.
+* The approvers and scopes default to an empty set, unlike the `users` of a team. An approver that is no longer in the configuration must not be able to approve.
+* Octopus can hold the same scope twice, or a tag twice in one scope. The framework refuses a set with repeated elements, so remove them before building one.

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -73,6 +74,8 @@ type ConfigurationField struct {
 	// they save it, which leaves the configuration disagreeing with the
 	// settings in exactly the same way.
 	LowercaseItems bool
+	// Min and Max bound a ConfigurationInt. They apply when Max is set.
+	Min, Max int64
 	// ReadSubField names the property of a JSON object the value is read from,
 	// for an endpoint that answers {"X": {"Enabled": true}} but takes {"X": true}.
 	ReadSubField string
@@ -219,10 +222,15 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 		}
 	case ConfigurationInt:
+		var validators []validator.Int64
+		if field.Max != 0 {
+			validators = append(validators, int64validator.Between(field.Min, field.Max))
+		}
 		return resourceSchema.Int64Attribute{
 			Description:   description,
 			Optional:      optional,
 			Computed:      true,
+			Validators:    validators,
 			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 		}
 	case ConfigurationSecret:

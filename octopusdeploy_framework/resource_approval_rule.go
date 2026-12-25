@@ -4,9 +4,14 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/resources"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/spaces"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -23,6 +28,8 @@ type approvalRuleResource struct {
 
 var _ resource.Resource = &approvalRuleResource{}
 var _ resource.ResourceWithImportState = &approvalRuleResource{}
+var _ resource.ResourceWithModifyPlan = &approvalRuleResource{}
+var _ resource.ResourceWithValidateConfig = &approvalRuleResource{}
 
 func NewApprovalRuleResource() resource.Resource {
 	return &approvalRuleResource{}
@@ -41,7 +48,66 @@ func (r *approvalRuleResource) Configure(_ context.Context, req resource.Configu
 }
 
 func (r *approvalRuleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFromTriggerSpace(ctx, req, resp, "id", "ApprovalRuleId", "ApprovalRules-1")
+}
+
+// ValidateConfig refuses while planning what Octopus refuses while applying,
+// when the other resources of the configuration have already changed.
+func (r *approvalRuleResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config schemas.ApprovalRuleResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if isKnownEmptySet(config.ApprovingUserIDs) && isKnownEmptySet(config.ApprovingTeamIDs) {
+		resp.Diagnostics.AddError("invalid approval rule approvers", "At least one approver must be specified in approving_user_ids or approving_team_ids")
+	}
+
+	if config.TagScopes.IsUnknown() || config.IdScopes.IsUnknown() || config.ScopingStrategy.IsUnknown() {
+		return
+	}
+
+	tagScopeCount, idScopeCount := len(config.TagScopes.Elements()), len(config.IdScopes.Elements())
+	strategy := resolveApprovalRuleScopingStrategy(config.ScopingStrategy, tagScopeCount, idScopeCount)
+	if err := validateApprovalRuleScopes(strategy, tagScopeCount, idScopeCount); err != nil {
+		resp.Diagnostics.AddError("invalid approval rule scopes", err.Error())
+		return
+	}
+
+	if tagScopeCount == 0 && idScopeCount == 0 && !config.IsDisabled.IsUnknown() && !config.IsDisabled.ValueBool() {
+		resp.Diagnostics.AddError("invalid approval rule scopes", "An enabled approval rule must have at least one scope. Add one to id_scopes or tag_scopes, or set is_disabled to true")
+	}
+}
+
+func isKnownEmptySet(set types.Set) bool {
+	return !set.IsUnknown() && len(set.Elements()) == 0
+}
+
+// ModifyPlan plans the scoping strategy the configuration leaves out, which
+// follows from the scopes. A rule without scopes keeps the one it has.
+func (r *approvalRuleResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var configured, current types.String
+	var tagScopes, idScopes types.Set
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("scoping_strategy"), &configured)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("tag_scopes"), &tagScopes)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("id_scopes"), &idScopes)...)
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("scoping_strategy"), &current)...)
+	}
+	if resp.Diagnostics.HasError() || !configured.IsNull() || tagScopes.IsUnknown() || idScopes.IsUnknown() {
+		return
+	}
+
+	if len(tagScopes.Elements()) > 0 || len(idScopes.Elements()) > 0 || current.ValueString() == "" {
+		current = types.StringNull()
+	}
+	strategy := resolveApprovalRuleScopingStrategy(current, len(tagScopes.Elements()), len(idScopes.Elements()))
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("scoping_strategy"), strategy)...)
 }
 
 func (r *approvalRuleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -64,19 +130,19 @@ func (r *approvalRuleResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	rule, err := createApprovalRule(r.Client, resolveApprovalRuleSpaceID(r.Client, plan.SpaceID), request)
+	spaceID := resolveApprovalRuleSpaceID(r.Client, plan.SpaceID)
+	rule, err := createApprovalRule(r.Client, spaceID, request)
 	if err != nil {
-		resp.Diagnostics.AddError("unable to create approval rule", err.Error())
+		resp.Diagnostics.AddError("unable to create approval rule", describeApprovalRuleWriteError(r.Client, spaceID, "", err))
 		return
 	}
 
-	var state schemas.ApprovalRuleResourceModel
-	flattenApprovalRule(rule, &state, &resp.Diagnostics)
+	flattenApprovalRule(rule, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *approvalRuleResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -86,21 +152,43 @@ func (r *approvalRuleResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 
-	rule, err := getApprovalRule(r.Client, resolveApprovalRuleSpaceID(r.Client, state.SpaceID), state.GetID())
+	spaceID := resolveApprovalRuleSpaceID(r.Client, state.SpaceID)
+	rule, err := getApprovalRule(r.Client, spaceID, state.GetID())
+	if errors.IsNotFound(err) {
+		hidden, hiddenErr := findHiddenApprovalRule(r.Client, spaceID, state.GetID())
+		if hiddenErr != nil {
+			resp.Diagnostics.AddError("unable to load approval rule", hiddenErr.Error())
+			return
+		}
+		if hidden != "" {
+			// An import only knows the ID, so there is no state to keep.
+			if state.Name.IsNull() {
+				resp.Diagnostics.AddError("unable to load approval rule", hidden)
+				return
+			}
+			// Dropping the rule would plan a second one, and an error would
+			// block the apply that enables approvals again.
+			resp.Diagnostics.AddWarning("unable to refresh approval rule "+state.GetID(), hidden+" The rule stays in the state as it was last read.")
+			return
+		}
+	}
 	if err != nil {
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, schemas.ApprovalRuleResourceDescription); err != nil {
 			resp.Diagnostics.AddError("unable to load approval rule", err.Error())
 		}
 		return
 	}
+	if rule.ID == "" || !strings.EqualFold(rule.ID, state.GetID()) {
+		resp.Diagnostics.AddError("unable to load approval rule", fmt.Sprintf("Octopus answered %q when asked for approval rule %q", rule.ID, state.GetID()))
+		return
+	}
 
-	var refreshed schemas.ApprovalRuleResourceModel
-	flattenApprovalRule(rule, &refreshed, &resp.Diagnostics)
+	flattenApprovalRule(rule, &state, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 func (r *approvalRuleResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -123,19 +211,19 @@ func (r *approvalRuleResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	rule, err := updateApprovalRule(r.Client, resolveApprovalRuleSpaceID(r.Client, plan.SpaceID), plan.GetID(), request)
+	spaceID := resolveApprovalRuleSpaceID(r.Client, plan.SpaceID)
+	rule, err := updateApprovalRule(r.Client, spaceID, plan.GetID(), request)
 	if err != nil {
-		resp.Diagnostics.AddError("unable to update approval rule", err.Error())
+		resp.Diagnostics.AddError("unable to update approval rule", describeApprovalRuleWriteError(r.Client, spaceID, plan.GetID(), err))
 		return
 	}
 
-	var state schemas.ApprovalRuleResourceModel
-	flattenApprovalRule(rule, &state, &resp.Diagnostics)
+	flattenApprovalRule(rule, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *approvalRuleResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -147,15 +235,73 @@ func (r *approvalRuleResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	// Rules are deleted in parallel and can deadlock each other in Octopus's
-	// relational approval rule tables.
 	spaceID := resolveApprovalRuleSpaceID(r.Client, state.SpaceID)
 	err := errors.RetryOnTransientFailure(ctx, "deleting approval rule "+state.GetID(), func() error {
+		// Concurrent deletes deadlock each other in Octopus's relational
+		// approval rule tables: of 30, 2 to 9 succeed. The retry alone runs out
+		// for a large configuration, and is left for other clients.
+		internal.KeyedMutex.Lock(approvalRuleDeleteLock)
+		defer internal.KeyedMutex.Unlock(approvalRuleDeleteLock)
 		return deleteApprovalRule(r.Client, spaceID, state.GetID())
 	})
+	if errors.IsNotFound(err) {
+		// The rule is gone, unless Octopus only hides it.
+		hidden, hiddenErr := findHiddenApprovalRule(r.Client, spaceID, state.GetID())
+		switch {
+		case hiddenErr != nil:
+			err = hiddenErr
+		case hidden != "":
+			err = fmt.Errorf("%s", hidden)
+		default:
+			return
+		}
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("unable to delete approval rule", err.Error())
 	}
+}
+
+const approvalRuleDeleteLock = "approval-rule-delete"
+
+// findHiddenApprovalRule explains a 404 for a rule that can still exist. Octopus
+// answers one for every rule while approvals are disabled, and for a rule whose
+// scopes were edited with version 2 of the API. It returns an empty string when
+// the rule, or its space, is gone.
+func findHiddenApprovalRule(client newclient.Client, spaceID string, id string) (string, error) {
+	_, err := newclient.Get[resources.Resources[*approvalRule]](client.HttpSession(), approvalRulesPath(spaceID)+"?skip=0&take=1")
+	if errors.IsNotFound(err) {
+		if _, err := spaces.GetByID(client, spaceID); err != nil {
+			if errors.IsNotFound(err) {
+				return "", nil
+			}
+			return "", err
+		}
+		return "Octopus does not answer requests for approval rules, because Octopus Approvals is disabled or the server does not support it. Enable it, for example with octopusdeploy_octopus_approvals_configuration.", nil
+	}
+	if err != nil || id == "" {
+		return "", err
+	}
+
+	rule, err := newclient.Get[approvalRuleV2](client.HttpSession(), approvalRulePath(spaceID, id)+"/v2")
+	if errors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("Approval rule %q (%s) has scopes that only version 2 of the approval rules API supports, and this resource does not. Remove those scopes in Octopus, or remove the rule from the Terraform state.", rule.Name, rule.ID), nil
+}
+
+// describeApprovalRuleWriteError adds what a 404 can mean. Octopus answers the
+// same text for approvals that are disabled and for every ID it cannot find.
+func describeApprovalRuleWriteError(client newclient.Client, spaceID string, id string, err error) string {
+	if !errors.IsNotFound(err) {
+		return err.Error()
+	}
+	if hidden, hiddenErr := findHiddenApprovalRule(client, spaceID, id); hiddenErr == nil && hidden != "" {
+		return hidden
+	}
+	return fmt.Sprintf("%s\n\nCheck that space %s exists, and that it holds the projects, environments, teams and tags the rule names.", err.Error(), spaceID)
 }
 
 // approvalRuleTagScope is one entry of the TagScopes property of an approval
@@ -191,6 +337,12 @@ type approvalRule struct {
 	ApprovingTeamIDs           []string               `json:"ApprovingTeamIds"`
 }
 
+// approvalRuleV2 is the part of a version 2 rule that identifies it.
+type approvalRuleV2 struct {
+	ID   string `json:"Id"`
+	Name string `json:"Name"`
+}
+
 // approvalRuleRequest is the body accepted by the create and modify endpoints.
 // The space and the rule ID come from the URL, so neither is sent here. Unlike
 // most Octopus commands, both endpoints reject an empty ScopingStrategy, so the
@@ -222,11 +374,11 @@ func resolveApprovalRuleSpaceID(client newclient.Client, spaceID types.String) s
 }
 
 func approvalRulesPath(spaceID string) string {
-	return fmt.Sprintf("/api/%s/approvalrules", spaceID)
+	return fmt.Sprintf("/api/%s/approvalrules", url.PathEscape(spaceID))
 }
 
 func approvalRulePath(spaceID string, id string) string {
-	return fmt.Sprintf("%s/%s", approvalRulesPath(spaceID), id)
+	return fmt.Sprintf("%s/%s", approvalRulesPath(spaceID), url.PathEscape(id))
 }
 
 func createApprovalRule(client newclient.Client, spaceID string, request *approvalRuleRequest) (*approvalRule, error) {
@@ -394,13 +546,70 @@ func expandApprovalRule(ctx context.Context, model *schemas.ApprovalRuleResource
 	return request, diags
 }
 
-// flattenApprovalRuleStrings answers one of the collections nested inside a
-// scope. Those attributes are required, so a collection Octopus answered empty
-// stays an empty set instead of becoming null.
+// approvalRuleIDKey identifies a collection of IDs. Octopus ignores the case of
+// an ID, the order of a collection and members that are repeated.
+func approvalRuleIDKey(ids []string) string {
+	key := make([]string, 0, len(ids))
+	for _, id := range ids {
+		key = append(key, strings.ToLower(id))
+	}
+	slices.Sort(key)
+	return strings.Join(slices.Compact(key), ",")
+}
+
+func (s approvalRuleTagScope) key() string {
+	return approvalRuleIDKey(s.ProjectTags) + "|" + approvalRuleIDKey(s.EnvironmentTags)
+}
+
+func (s approvalRuleIdScope) key() string {
+	return strings.ToLower(s.ProjectID) + "|" + approvalRuleIDKey(s.EnvironmentIDs)
+}
+
+// distinctApprovalRuleScopes removes repeated scopes. Octopus can hold the same
+// scope twice, which a Terraform set cannot.
+func distinctApprovalRuleScopes[T interface{ key() string }](scopes []T) []T {
+	seen := make(map[string]bool, len(scopes))
+	distinct := make([]T, 0, len(scopes))
+	for _, scope := range scopes {
+		if key := scope.key(); !seen[key] {
+			seen[key] = true
+			distinct = append(distinct, scope)
+		}
+	}
+	return distinct
+}
+
+func sameApprovalRuleScopes[T interface{ key() string }](first []T, second []T) bool {
+	keys := func(scopes []T) []string {
+		result := make([]string, 0, len(scopes))
+		for _, scope := range distinctApprovalRuleScopes(scopes) {
+			result = append(result, scope.key())
+		}
+		slices.Sort(result)
+		return result
+	}
+	return slices.Equal(keys(first), keys(second))
+}
+
+// flattenApprovalRuleApprovers returns current when Octopus holds the same IDs,
+// which keeps the case the configuration uses.
+func flattenApprovalRuleApprovers(current types.Set, answered []string) types.Set {
+	if !current.IsNull() && !current.IsUnknown() && approvalRuleIDKey(expandApprovalRuleStrings(current)) == approvalRuleIDKey(answered) {
+		return current
+	}
+	return flattenApprovalRuleStrings(answered)
+}
+
+// flattenApprovalRuleStrings answers a set without repeated members. A
+// collection Octopus answered empty stays an empty set instead of becoming null.
 func flattenApprovalRuleStrings(values []string) types.Set {
+	seen := make(map[string]bool, len(values))
 	elements := make([]attr.Value, 0, len(values))
 	for _, value := range values {
-		elements = append(elements, types.StringValue(value))
+		if key := strings.ToLower(value); !seen[key] {
+			seen[key] = true
+			elements = append(elements, types.StringValue(value))
+		}
 	}
 
 	return types.SetValueMust(types.StringType, elements)
@@ -410,7 +619,7 @@ func flattenApprovalRuleTagScopes(scopes []approvalRuleTagScope, diags *diag.Dia
 	elementType := types.ObjectType{AttrTypes: schemas.ApprovalRuleResourceTagScopeObjectType()}
 	elements := make([]attr.Value, 0, len(scopes))
 
-	for _, scope := range scopes {
+	for _, scope := range distinctApprovalRuleScopes(scopes) {
 		element, elementDiags := types.ObjectValue(schemas.ApprovalRuleResourceTagScopeObjectType(), map[string]attr.Value{
 			"project_tags":     flattenApprovalRuleStrings(scope.ProjectTags),
 			"environment_tags": flattenApprovalRuleStrings(scope.EnvironmentTags),
@@ -434,7 +643,7 @@ func flattenApprovalRuleIdScopes(scopes []approvalRuleIdScope, diags *diag.Diagn
 	elementType := types.ObjectType{AttrTypes: schemas.ApprovalRuleResourceIdScopeObjectType()}
 	elements := make([]attr.Value, 0, len(scopes))
 
-	for _, scope := range scopes {
+	for _, scope := range distinctApprovalRuleScopes(scopes) {
 		element, elementDiags := types.ObjectValue(schemas.ApprovalRuleResourceIdScopeObjectType(), map[string]attr.Value{
 			"project_id":      types.StringValue(scope.ProjectID),
 			"environment_ids": flattenApprovalRuleStrings(scope.EnvironmentIDs),
@@ -505,15 +714,14 @@ func flattenApprovalRuleIdScopesForDataSource(scopes []approvalRuleIdScope, diag
 	return list
 }
 
-// flattenApprovalRule copies a rule read from the API into a Terraform model.
-// Every attribute is written back from the response so that the values Octopus
-// derives - the scoping strategy and the canonical form of any tag - are the
-// ones stored in state.
+// flattenApprovalRule copies a rule read from the API into a Terraform model,
+// which holds the plan or the prior state. A value that Octopus stores in another
+// spelling - trimmed, or an ID in another case - keeps the one in the model.
 func flattenApprovalRule(rule *approvalRule, model *schemas.ApprovalRuleResourceModel, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(rule.ID)
-	model.SpaceID = types.StringValue(rule.SpaceID)
-	model.Name = types.StringValue(rule.Name)
-	model.Description = types.StringValue(rule.Description)
+	model.SpaceID = keepIDCase(model.SpaceID, rule.SpaceID)
+	model.Name = keepUntrimmedValue(model.Name, rule.Name)
+	model.Description = keepUntrimmedValue(model.Description, rule.Description)
 	model.ScopingStrategy = types.StringValue(rule.ScopingStrategy)
 	model.TenantApprovalStrategy = types.StringValue(rule.TenantApprovalStrategy)
 	model.DeploymentApprovalStrategy = types.StringValue(rule.DeploymentApprovalStrategy)
@@ -521,11 +729,17 @@ func flattenApprovalRule(rule *approvalRule, model *schemas.ApprovalRuleResource
 	model.AllowSelfApproval = types.BoolValue(rule.AllowSelfApproval)
 	model.IsDisabled = types.BoolValue(rule.IsDisabled)
 
-	model.ApprovingUserIDs = util.BuildStringSetOrEmpty(rule.ApprovingUserIDs)
-	model.ApprovingTeamIDs = util.BuildStringSetOrEmpty(rule.ApprovingTeamIDs)
+	model.ApprovingUserIDs = flattenApprovalRuleApprovers(model.ApprovingUserIDs, rule.ApprovingUserIDs)
+	model.ApprovingTeamIDs = flattenApprovalRuleApprovers(model.ApprovingTeamIDs, rule.ApprovingTeamIDs)
 
-	model.TagScopes = flattenApprovalRuleTagScopes(rule.TagScopes, diags)
-	model.IdScopes = flattenApprovalRuleIdScopes(rule.IdScopes, diags)
+	currentTagScopes := expandApprovalRuleTagScopes(context.Background(), model.TagScopes, diags)
+	if model.TagScopes.IsNull() || model.TagScopes.IsUnknown() || !sameApprovalRuleScopes(currentTagScopes, rule.TagScopes) {
+		model.TagScopes = flattenApprovalRuleTagScopes(rule.TagScopes, diags)
+	}
+	currentIdScopes := expandApprovalRuleIdScopes(context.Background(), model.IdScopes, diags)
+	if model.IdScopes.IsNull() || model.IdScopes.IsUnknown() || !sameApprovalRuleScopes(currentIdScopes, rule.IdScopes) {
+		model.IdScopes = flattenApprovalRuleIdScopes(rule.IdScopes, diags)
+	}
 }
 
 func flattenApprovalRuleForDataSource(rule *approvalRule) (attr.Value, diag.Diagnostics) {

@@ -3,12 +3,14 @@ package octopusdeploy_framework
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -27,6 +29,9 @@ import (
 //   - Secrets are SensitiveValues. Octopus keeps the stored secret for
 //     {"HasValue": true} without a NewValue, clears it for {"HasValue": false},
 //     and never answers its content, so the state keeps what was configured.
+//   - A setting the configuration leaves out is planned as the state holds it,
+//     which can be out of date. It is not written, so that a change made
+//     elsewhere, or by another resource for the same section, survives.
 //   - Elements of a list of objects (integration connections) carry an Id
 //     Octopus assigns. Configured elements are matched to stored ones by their
 //     key field, so that each keeps its Id and secrets.
@@ -76,7 +81,7 @@ func (r *configurationSectionResource) Create(ctx context.Context, req resource.
 		}
 	}
 
-	state, err := r.write(ctx, req.Plan.Raw, resp.State.Schema.Type().TerraformType(ctx))
+	state, err := r.write(ctx, req.Config.Raw, req.Plan.Raw, resp.State.Schema.Type().TerraformType(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError(fmt.Sprintf("unable to write %s settings", r.section.Title), err.Error())
 		return
@@ -106,7 +111,7 @@ func (r *configurationSectionResource) Read(ctx context.Context, req resource.Re
 func (r *configurationSectionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	util.Update(ctx, r.section.Title)
 
-	state, err := r.write(ctx, req.Plan.Raw, resp.State.Schema.Type().TerraformType(ctx))
+	state, err := r.write(ctx, req.Config.Raw, req.Plan.Raw, resp.State.Schema.Type().TerraformType(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError(fmt.Sprintf("unable to write %s settings", r.section.Title), err.Error())
 		return
@@ -120,13 +125,24 @@ func (r *configurationSectionResource) Delete(ctx context.Context, _ resource.De
 	util.Delete(ctx, r.section.Title)
 }
 
-func (r *configurationSectionResource) write(ctx context.Context, plan tftypes.Value, stateType tftypes.Type) (tftypes.Value, error) {
+func (r *configurationSectionResource) write(_ context.Context, config tftypes.Value, plan tftypes.Value, stateType tftypes.Type) (tftypes.Value, error) {
+	// Two resources for one section would otherwise read the same settings and
+	// each write back the old value of what the other one changes.
+	lock := "configuration-section " + r.section.GetWritePath()
+	internal.KeyedMutex.Lock(lock)
+	defer internal.KeyedMutex.Unlock(lock)
+
 	server, err := readConfigurationSection(r.Client, r.section)
 	if err != nil {
 		return tftypes.Value{}, err
 	}
 
-	body, err := expandConfigurationSection(r.section, plan, server)
+	managed, err := configurationManagedValues(config, plan)
+	if err != nil {
+		return tftypes.Value{}, err
+	}
+
+	body, err := expandConfigurationSection(r.section, managed, server)
 	if err != nil {
 		return tftypes.Value{}, err
 	}
@@ -140,7 +156,81 @@ func (r *configurationSectionResource) write(ctx context.Context, plan tftypes.V
 		return tftypes.Value{}, err
 	}
 
-	return flattenConfigurationSection(r.section, stateType, written, plan)
+	state, err := flattenConfigurationSection(r.section, stateType, written, plan)
+	if err != nil {
+		return tftypes.Value{}, err
+	}
+	return configurationPlannedValues(config, plan, state)
+}
+
+// configurationManagedValues answers the plan with every value the
+// configuration leaves out as unknown, which the expand does not write.
+func configurationManagedValues(config tftypes.Value, plan tftypes.Value) (tftypes.Value, error) {
+	return replaceOmittedConfigurationValues(config, plan, plan, func(planned tftypes.Value, _ tftypes.Value) tftypes.Value {
+		return tftypes.NewValue(planned.Type(), tftypes.UnknownValue)
+	})
+}
+
+// configurationPlannedValues answers the state with every value the
+// configuration leaves out as it was planned, because core rejects any other.
+// The next refresh reads what Octopus holds.
+func configurationPlannedValues(config tftypes.Value, plan tftypes.Value, state tftypes.Value) (tftypes.Value, error) {
+	return replaceOmittedConfigurationValues(config, plan, state, func(planned tftypes.Value, current tftypes.Value) tftypes.Value {
+		if planned.IsFullyKnown() {
+			return planned
+		}
+		return current
+	})
+}
+
+// replaceOmittedConfigurationValues walks value together with the
+// configuration and the plan, and replaces what the configuration leaves out.
+func replaceOmittedConfigurationValues(config, plan, value tftypes.Value, replace func(planned, current tftypes.Value) tftypes.Value) (tftypes.Value, error) {
+	if config.IsNull() {
+		return replace(plan, value), nil
+	}
+	for _, v := range []tftypes.Value{config, plan, value} {
+		if !v.IsKnown() || v.IsNull() {
+			return value, nil
+		}
+	}
+
+	switch value.Type().(type) {
+	case tftypes.Object:
+		var configured, planned, current map[string]tftypes.Value
+		if err := errors.Join(config.As(&configured), plan.As(&planned), value.As(&current)); err != nil {
+			return tftypes.Value{}, err
+		}
+		result := map[string]tftypes.Value{}
+		for name := range current {
+			replaced, err := replaceOmittedConfigurationValues(configured[name], planned[name], current[name], replace)
+			if err != nil {
+				return tftypes.Value{}, err
+			}
+			result[name] = replaced
+		}
+		return tftypes.NewValue(value.Type(), result), nil
+
+	case tftypes.List:
+		var configured, planned, current []tftypes.Value
+		if err := errors.Join(config.As(&configured), plan.As(&planned), value.As(&current)); err != nil {
+			return tftypes.Value{}, err
+		}
+		if len(configured) != len(current) || len(planned) != len(current) {
+			return value, nil
+		}
+		result := make([]tftypes.Value, len(current))
+		for i := range current {
+			replaced, err := replaceOmittedConfigurationValues(configured[i], planned[i], current[i], replace)
+			if err != nil {
+				return tftypes.Value{}, err
+			}
+			result[i] = replaced
+		}
+		return tftypes.NewValue(value.Type(), result), nil
+	}
+
+	return value, nil
 }
 
 // configurationSectionDataSource reads a settings singleton.

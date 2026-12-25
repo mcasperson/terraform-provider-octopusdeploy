@@ -1,10 +1,17 @@
 package schemas
 
+import "math"
+
 // The server-wide settings sections the provider manages through the generic
 // configuration section resource. Field names and descriptions come from the
 // metadata Octopus publishes at /api/configuration/{id}/metadata.
 
 var authenticationProviderNote = " Octopus always lets API keys authenticate, so turning a provider off cannot lock out a client that uses one."
+
+// maximumArchiveLimitGigabytes is the largest limit that fits in the 64-bit
+// number of bytes Octopus stores. It does not check for overflow, so
+// 17179869185 GB would become a limit of 1 GB.
+const maximumArchiveLimitGigabytes = math.MaxInt64 >> 30
 
 // ConfigurationSections lists every section; each becomes a resource and a
 // data source of the same name.
@@ -316,13 +323,13 @@ var ConfigurationSections = []ConfigurationSection{
 	{
 		ResourceName: "archive_limit_configuration",
 		Title:        "Archive limit",
-		Description:  "Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target.",
+		Description:  "Manages the largest size, in gigabytes, an archive may decompress to on the Octopus Server and on deployment targets, which protects them from archive bombs. The server limit is enforced where Octopus Server extracts an archive; the deployment package limit is handed to each deployment and enforced by the target. Octopus requires the ConfigureServer and AdministerSystem permissions to read or change these limits.",
 		ID:           "archive-limit",
 		Path:         ConfigurationValuesPath("archive-limit"),
-		Example:      "  # These limits are in gigabytes, must be greater than zero, and apply to every space;\n  # a new Octopus Server starts at 1024 (server) and 1048576 (deployment packages).\n  octopus_server_gigabytes     = 100\n  deployment_package_gigabytes = 500",
+		Example:      "  # These limits are in gigabytes, must be between 1 and 8589934591, and apply to every space;\n  # a new Octopus Server starts at 1024 (server) and 1048576 (deployment packages).\n  octopus_server_gigabytes     = 100\n  deployment_package_gigabytes = 500",
 		Fields: []ConfigurationField{
-			{Name: "octopus_server_gigabytes", JSON: "OctopusServerGigabytes", Kind: ConfigurationInt, Description: "The maximum size (in gigabytes) an archive can decompress to on Octopus server. Must be greater than zero; Octopus answers 'Octopus server limit must be greater than zero.' otherwise. Defaults to 1024."},
-			{Name: "deployment_package_gigabytes", JSON: "DeploymentPackageGigabytes", Kind: ConfigurationInt, Description: "The maximum size (in gigabytes) an archive can decompress to on deployment targets. Must be greater than zero; Octopus answers 'Deployment package limit must be greater than zero.' otherwise. Defaults to 1048576."},
+			{Name: "octopus_server_gigabytes", JSON: "OctopusServerGigabytes", Kind: ConfigurationInt, Description: "The maximum size (in gigabytes) an archive can decompress to on Octopus server. Must be between 1 and 8589934591, because Octopus counts in bytes and stores a far lower limit for some larger numbers. A new Octopus Server starts at 1024.", Min: 1, Max: maximumArchiveLimitGigabytes},
+			{Name: "deployment_package_gigabytes", JSON: "DeploymentPackageGigabytes", Kind: ConfigurationInt, Description: "The maximum size (in gigabytes) an archive can decompress to on deployment targets. Must be between 1 and 8589934591, because Octopus counts in bytes and stores a far lower limit for some larger numbers. A new Octopus Server starts at 1048576.", Min: 1, Max: maximumArchiveLimitGigabytes},
 		},
 	},
 	{

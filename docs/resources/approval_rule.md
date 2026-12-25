@@ -155,16 +155,16 @@ resource "octopusdeploy_approval_rule" "future" {
 ### Optional
 
 - `allow_self_approval` (Boolean) Whether the person who created a deployment is allowed to approve it.
-- `approving_team_ids` (Set of String) The teams whose members are allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.
-- `approving_user_ids` (Set of String) The users allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty.
+- `approving_team_ids` (Set of String) The teams whose members are allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty. Leaving this out means that no teams are approvers, so any that Octopus holds are removed.
+- `approving_user_ids` (Set of String) The users allowed to approve deployments matched by this rule. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Octopus rejects a rule whose `approving_user_ids` and `approving_team_ids` are both empty. Leaving this out means that no users are approvers, so any that Octopus holds are removed.
 - `deployment_approval_strategy` (String) How one change request is reused across the deployments of a release. Valid values are `PerRelease` or `PerDeployment`.
 - `description` (String) The description of this approval rule.
-- `id_scopes` (Attributes Set) The projects and environments the rule applies to, addressed by their IDs. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `id_scopes` or `tag_scopes`, but not both. (see [below for nested schema](#nestedatt--id_scopes))
+- `id_scopes` (Attributes Set) The projects and environments the rule applies to, addressed by their IDs. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `id_scopes` or `tag_scopes`, but not both. Leaving this out means that the rule has none, so any that Octopus holds are removed. (see [below for nested schema](#nestedatt--id_scopes))
 - `is_disabled` (Boolean) Whether the rule is disabled. Octopus rejects an enabled rule that has no scopes.
-- `minimum_approvers_required` (Number) The number of approvals needed to authorise a deployment matched by this rule.
+- `minimum_approvers_required` (Number) The number of approvals needed to authorise a deployment matched by this rule, from 1 to 100. Defaults to 2. Octopus does not check that the rule has that many approvers.
 - `scoping_strategy` (String) How the rule selects the deployments it applies to. Valid values are `Tag` or `Id`. Octopus derives this from whichever scope list is populated, so it is normally left unset; when it is set it must agree with the populated scope list.
-- `space_id` (String) The space ID associated with this approval rule.
-- `tag_scopes` (Attributes Set) The projects and environments the rule applies to, addressed by tags. Tags must be supplied as `TagSets-{id}/Tags-{id}`, which is the ID of an `octopusdeploy_tag`; Octopus rewrites tag names into that form. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `tag_scopes` or `id_scopes`, but not both. (see [below for nested schema](#nestedatt--tag_scopes))
+- `space_id` (String) The ID of the space that holds this approval rule. Defaults to the space the provider is configured for. Changing this replaces the rule.
+- `tag_scopes` (Attributes Set) The projects and environments the rule applies to, addressed by tags. Tags must be supplied as `TagSets-{id}/Tags-{id}`, which is the ID of an `octopusdeploy_tag`; the name of a tag is refused, because Octopus answers its ID instead. Octopus keeps the scopes in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant. A rule may populate `tag_scopes` or `id_scopes`, but not both. Leaving this out means that the rule has none, so any that Octopus holds are removed. (see [below for nested schema](#nestedatt--tag_scopes))
 - `tenant_approval_strategy` (String) Whether a tenanted deployment is approved once per release or once per tenant. Valid values are `PerRelease` or `PerTenant`.
 
 ### Read-Only
@@ -185,8 +185,8 @@ Required:
 
 Required:
 
-- `environment_tags` (Set of String) The canonical IDs of the environment tags this scope applies to. Tags from tag sets whose scope is `Environment` only.
-- `project_tags` (Set of String) The canonical IDs of the project tags this scope applies to.
+- `environment_tags` (Set of String) The canonical IDs of the environment tags this scope applies to. Tags from tag sets whose scope is `Environment` only. The set may not be empty.
+- `project_tags` (Set of String) The canonical IDs of the project tags this scope applies to. The set may not be empty.
 
 ## Import
 
@@ -195,5 +195,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# A rule in the space the provider is configured for
 terraform import [options] octopusdeploy_approval_rule.<name> <approval-rule-id>
+
+# A rule in another space
+terraform import [options] octopusdeploy_approval_rule.<name> <space-id>:<approval-rule-id>
 ```
