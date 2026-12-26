@@ -3,14 +3,50 @@ page_title: "octopusdeploy_azure_cloud_service_deployment_target Resource - octo
 subcategory: ""
 description: |-
   This resource manages Azure cloud service deployment targets in Octopus Deploy.
-  Octopus Deploy has retired Azure cloud service deployment targets. A current server no longer registers the AzureCloudService endpoint type and refuses the create outright; measured on 2027.1.1061, which answers Unable to determine type to deserialize. CommunicationStyle `AzureCloudService` does not map to a known type. Valid values: AwsEcsCluster, Kubernetes, AzureServiceFabricCluster, AzureWebApp, None, KubernetesTentacle, TentaclePassive, OfflineDrop, TentacleActive, Ssh, StepPackage. Nothing re-enables the type: the azure_cloud_service_legacy_mode field of octopusdeploy_deprecations_configuration is absent where the deprecations configuration feature is off (the API answers 404) and no server code reads it when building the endpoint registry, so this resource works only against a server that still supports the type. The Azure target types a current server accepts are AzureWebApp, AzureServiceFabricCluster and AwsEcsCluster.
+  ~> Retired. Microsoft has retired Azure Cloud Services, so do not use this resource for new targets. Octopus Deploy 2024.4.4851 and later refuses to create these targets, and the provider reports that while planning. That includes every replacement, because the existing target would be deleted and could not be created again.
+  Octopus Deploy 2026.2.4271 removed the type. The upgrade turns every existing target into a cloud region. The provider then gives a warning, and this resource can only delete the target. To keep the target, import it as octopusdeploy_cloud_region_deployment_target, and take this resource out of the state with a removed block or with terraform state rm:
+  
+  removed {
+    from = octopusdeploy_azure_cloud_service_deployment_target.example
+    lifecycle {
+      destroy = false
+    }
+  }
+  
+  import {
+    to = octopusdeploy_cloud_region_deployment_target.example
+    id = "Machines-123"
+  }
+  
+  Only removing the resource from the configuration deletes the target in Octopus. azure_cloud_service_legacy_mode of octopusdeploy_deprecations_configuration does not bring the type back.
+  What the configuration leaves out of is_disabled, machine_policy_id, tenants, tenant_tags and tenanted_deployment_participation stays as it is in Octopus. Every other attribute that is left out is cleared by the next update. Import takes the ID of the target (Machines-123), or <space-id>:<machine-id> for a target outside the space of the provider.
 ---
 
 # octopusdeploy_azure_cloud_service_deployment_target (Resource)
 
 This resource manages Azure cloud service deployment targets in Octopus Deploy.
 
-Octopus Deploy has retired Azure cloud service deployment targets. A current server no longer registers the `AzureCloudService` endpoint type and refuses the create outright; measured on 2027.1.1061, which answers ``Unable to determine type to deserialize. CommunicationStyle `AzureCloudService` does not map to a known type. Valid values: AwsEcsCluster, Kubernetes, AzureServiceFabricCluster, AzureWebApp, None, KubernetesTentacle, TentaclePassive, OfflineDrop, TentacleActive, Ssh, StepPackage``. Nothing re-enables the type: the `azure_cloud_service_legacy_mode` field of `octopusdeploy_deprecations_configuration` is absent where the deprecations configuration feature is off (the API answers 404) and no server code reads it when building the endpoint registry, so this resource works only against a server that still supports the type. The Azure target types a current server accepts are `AzureWebApp`, `AzureServiceFabricCluster` and `AwsEcsCluster`.
+~> **Retired.** Microsoft has retired Azure Cloud Services, so do not use this resource for new targets. Octopus Deploy 2024.4.4851 and later refuses to create these targets, and the provider reports that while planning. That includes every replacement, because the existing target would be deleted and could not be created again.
+
+Octopus Deploy 2026.2.4271 removed the type. The upgrade turns every existing target into a cloud region. The provider then gives a warning, and this resource can only delete the target. To keep the target, import it as `octopusdeploy_cloud_region_deployment_target`, and take this resource out of the state with a `removed` block or with `terraform state rm`:
+
+```terraform
+removed {
+  from = octopusdeploy_azure_cloud_service_deployment_target.example
+  lifecycle {
+    destroy = false
+  }
+}
+
+import {
+  to = octopusdeploy_cloud_region_deployment_target.example
+  id = "Machines-123"
+}
+```
+
+Only removing the resource from the configuration deletes the target in Octopus. `azure_cloud_service_legacy_mode` of `octopusdeploy_deprecations_configuration` does not bring the type back.
+
+What the configuration leaves out of `is_disabled`, `machine_policy_id`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stays as it is in Octopus. Every other attribute that is left out is cleared by the next update. Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.
 
 ## Example Usage
 
@@ -30,39 +66,23 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# Azure cloud service deployment targets have been retired by Octopus Deploy. A
-# current server no longer registers the AzureCloudService endpoint type, so the
-# target is refused before anything else about it is validated - measured on
-# 2027.1.1061, which answers:
-#
-#   Unable to determine type to deserialize. CommunicationStyle `AzureCloudService`
-#   does not map to a known type. Valid values: AwsEcsCluster, Kubernetes,
-#   AzureServiceFabricCluster, AzureWebApp, None, KubernetesTentacle, TentaclePassive,
-#   OfflineDrop, TentacleActive, Ssh, StepPackage
-#
-# The azure_cloud_service_legacy_mode field of octopusdeploy_deprecations_configuration
-# does not bring the type back. This snippet therefore applies only against a server
-# that still supports the type; the environment and account it needs are supported on
-# every server. The Azure target types a current server does accept are
-# octopusdeploy_azure_web_app_deployment_target,
-# octopusdeploy_azure_service_fabric_cluster_deployment_target and
-# octopusdeploy_aws_ecs_cluster_deployment_target.
+# Microsoft has retired Azure Cloud Services. Octopus Deploy 2024.4.4851 and later cannot
+# create this target, so this configuration can only be applied to an older server. Use
+# another kind of target instead, such as octopusdeploy_azure_web_app_deployment_target.
 
 resource "octopusdeploy_environment" "cloud_service_example" {
   name        = "Azure cloud service env (OK to delete)"
   description = "Environment used by the Azure Cloud Service deployment target example"
 }
 
-resource "octopusdeploy_azure_service_principal" "cloud_service_example" {
-  application_id  = "00000000-0000-0000-0000-000000000000"
-  name            = "Azure cloud service target account (OK to delete)"
-  password        = "###########" # required; get from secure environment/store
+# Only an Azure subscription account can be used for a cloud service.
+resource "octopusdeploy_azure_subscription_account" "cloud_service_example" {
+  name            = "Azure cloud service (OK to delete)"
   subscription_id = "00000000-0000-0000-0000-000000000000"
-  tenant_id       = "00000000-0000-0000-0000-000000000000"
 }
 
 resource "octopusdeploy_azure_cloud_service_deployment_target" "example" {
-  account_id                        = octopusdeploy_azure_service_principal.cloud_service_example.id
+  account_id                        = octopusdeploy_azure_subscription_account.cloud_service_example.id
   cloud_service_name                = "example-cloud-service"
   environments                      = [octopusdeploy_environment.cloud_service_example.id]
   name                              = "Azure Cloud Service Deployment Target (OK to Delete)"
@@ -70,7 +90,7 @@ resource "octopusdeploy_azure_cloud_service_deployment_target" "example" {
   storage_account_name              = "examplesa"
   tenanted_deployment_participation = "Untenanted"
 
-  # Optional, and only meaningful on a server that still accepts the endpoint type:
+  # Optional:
   #
   #   default_worker_pool_id     = "WorkerPools-1"
   #   slot                       = "Staging"
@@ -83,32 +103,32 @@ resource "octopusdeploy_azure_cloud_service_deployment_target" "example" {
 
 ### Required
 
-- `account_id` (String) The ID of the Azure account that Octopus uses to access the cloud service.
+- `account_id` (String) The ID of the Azure subscription account (`octopusdeploy_azure_subscription_account`) that Octopus uses to access the cloud service. No other type of account can be used.
 - `cloud_service_name` (String) The name of the Azure cloud service this target deploys to.
-- `environments` (List of String) A list of environment IDs associated with this resource.
+- `environments` (List of String) The IDs of the environments the target belongs to. At least one is required. The order is not significant.
 - `name` (String) The name of this resource.
-- `roles` (List of String)
+- `roles` (List of String) The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses.
 - `storage_account_name` (String) The name of the Azure storage account that holds the cloud service deployment.
 
 ### Optional
 
-- `default_worker_pool_id` (String) The ID of the worker pool that runs steps against this target.
-- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
+- `default_worker_pool_id` (String) The ID of the worker pool that runs steps against this target. Octopus does not check that the pool exists, so the provider gives a warning when it does not find it. Removing the attribute clears the pool.
+- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
 - `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
-- `is_disabled` (Boolean)
-- `machine_policy_id` (String)
+- `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
+- `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
 - `operating_system` (String, Deprecated)
 - `shell_name` (String, Deprecated)
 - `shell_version` (String, Deprecated)
-- `slot` (String) The name of the cloud service deployment slot to deploy to.
-- `space_id` (String) The space ID associated with this resource.
+- `slot` (String) The deployment slot to deploy to, `Staging` or `Production`. Octopus stores any text.
+- `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
 - `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
 - `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `swap_if_possible` (Boolean) Whether the deployment may be swapped between slots.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
+- `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
 - `thumbprint` (String, Deprecated)
 - `uri` (String, Deprecated)
 - `use_current_instance_count` (Boolean) Whether the instance count the deployment already has is retained.
@@ -230,8 +250,8 @@ Optional:
 Import is supported using the following syntax:
 
 ```shell
-# Importing needs a target that Octopus already holds, which means a server that
-# still registers the AzureCloudService endpoint type - a current server refuses the
-# create, so there is nothing to import.
+# Only a server before 2026.2.4271 holds targets of this kind. Newer servers turned them
+# into cloud regions: import those as octopusdeploy_cloud_region_deployment_target.
 terraform import [options] octopusdeploy_azure_cloud_service_deployment_target.<name> <machine-id>
+terraform import [options] octopusdeploy_azure_cloud_service_deployment_target.<name> <space-id>:<machine-id>
 ```

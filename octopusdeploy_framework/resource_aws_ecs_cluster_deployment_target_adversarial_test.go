@@ -198,6 +198,8 @@ resource "octopusdeploy_aws_ecs_cluster_deployment_target" "test" {
 					return space.ID + ":" + s.RootModule().Resources[ecsTargetAddress].Primary.ID, nil
 				},
 			},
+			// The same space in another case is not a replacement, so nothing is lost.
+			{Config: config(strings.ToLower(space.ID), ""), PlanOnly: true},
 			{Config: config(octoClient.GetSpaceID(), ""), PlanOnly: true, ExpectError: regexp.MustCompile("would lose")},
 			{Config: config(space.ID, `is_disabled = true`)},
 		},

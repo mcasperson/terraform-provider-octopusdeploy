@@ -978,8 +978,8 @@ paginates at 10, so sweep debris with `?take=500`.
 Server limits, all measured, that are not snippet defects - these are why a few snippets
 can only be validated with `terraform plan`:
 
-- `octopusdeploy_azure_cloud_service_deployment_target` cannot be created at all: the
-  server no longer registers the endpoint type, so the create is refused before any
+- `octopusdeploy_azure_cloud_service_deployment_target` cannot be created at all, and the provider now refuses it
+  while planning (see "Azure cloud service targets"). The API answers this because the server no longer registers the endpoint type, so the create is refused before any
   other validation - ``Unable to determine type to deserialize. CommunicationStyle
   `AzureCloudService` does not map to a known type. Valid values: AwsEcsCluster,
   Kubernetes, AzureServiceFabricCluster, AzureWebApp, None, KubernetesTentacle,
@@ -2767,7 +2767,7 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_account`). Wha
 ## ECS cluster targets: guards every SDK deployment target could use
 
 Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_ecs_cluster_deployment_target`). `deployment_target_guards.go` holds the guards. Only
-the ECS target uses them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
+the ECS and the Azure cloud service target use them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
 use the plan, update and write functions as well.
 
 * A target `PUT` replaces the whole document, and in SDK v2 `d.Get` answers the state for what the configuration leaves out. `keepUnnamedTargetValues` uses
@@ -2813,3 +2813,20 @@ far; to add another SDK account, call `planAccountScope` from `CustomizeDiff`, a
 * A validator on the element of an SDK v2 list can give a warning while planning. The list itself cannot have one, and an element does not see the others.
 * Octopus only uses `Region` for the account test. The AWS client refuses a value that cannot be part of a host name, so it cannot send the token elsewhere.
 * An SDK v2 map cannot hold the keys `%` and `#`.
+
+## Azure cloud service targets: a type that Octopus removed
+
+Measured on `0.0.0-local` behind a proxy that puts the type back (adversarial test of `octopusdeploy_azure_cloud_service_deployment_target`). What older
+servers do was read from the git history of the server. `azure_cloud_service_retirement.go` holds what is special about it.
+
+* Octopus refuses to create these targets since 2024.4.4851, but updates existing ones. 2026.2.4271 removed the type, and `Script0726MigrateAzureCloudService`
+  turned the targets into cloud regions (`CommunicationStyle` `None`) with the same ID.
+* When Octopus can no longer create something, a replacement destroys it for good. `CustomizeDiff` sees `-replace` and a taint as a new resource
+  (`d.Id()` is empty), so it has to refuse every create.
+* `terraform destroy` makes a normal plan first, so an error from `CustomizeDiff` or a validator blocks it. `-refresh=false` avoids that. Only refuse in the
+  plan what does damage or can never work, and let the rest fail during the apply.
+* `ResourceDiff.HasChange` ignores `DiffSuppressFunc`. Use `movesToAnotherSpace` for `space_id`.
+* A read that finds another kind of target fails, except when Octopus made the change itself. The state then keeps the old attributes, with a warning.
+* `azureCloudServiceOctopus` in the framework tests is the proxy. It fits other types that the server no longer has. Get their rules with
+  `git show <commit>^:<file>` in the server repository.
+* The account must be an `AzureSubscription` account. The published example used a service principal, which no version accepted.

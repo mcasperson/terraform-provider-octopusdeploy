@@ -85,7 +85,7 @@ func getAzureCloudServiceDeploymentTargetSchema() map[string]*schema.Schema {
 	azureCloudServiceDeploymentTargetSchema := getDeploymentTargetSchema()
 
 	azureCloudServiceDeploymentTargetSchema["account_id"] = &schema.Schema{
-		Description: "The ID of the Azure account that Octopus uses to access the cloud service.",
+		Description: "The ID of the Azure subscription account (`octopusdeploy_azure_subscription_account`) that Octopus uses to access the cloud service. No other type of account can be used.",
 		Required:    true,
 		Type:        schema.TypeString,
 	}
@@ -97,13 +97,13 @@ func getAzureCloudServiceDeploymentTargetSchema() map[string]*schema.Schema {
 	}
 
 	azureCloudServiceDeploymentTargetSchema["default_worker_pool_id"] = &schema.Schema{
-		Description: "The ID of the worker pool that runs steps against this target.",
+		Description: "The ID of the worker pool that runs steps against this target. Octopus does not check that the pool exists, so the provider gives a warning when it does not find it. Removing the attribute clears the pool.",
 		Optional:    true,
 		Type:        schema.TypeString,
 	}
 
 	azureCloudServiceDeploymentTargetSchema["slot"] = &schema.Schema{
-		Description: "The name of the cloud service deployment slot to deploy to.",
+		Description: "The deployment slot to deploy to, `Staging` or `Production`. Octopus stores any text.",
 		Optional:    true,
 		Type:        schema.TypeString,
 	}
@@ -129,6 +129,22 @@ func getAzureCloudServiceDeploymentTargetSchema() map[string]*schema.Schema {
 	return azureCloudServiceDeploymentTargetSchema
 }
 
+// getAzureCloudServiceDeploymentTargetResourceSchema adds what only makes sense for a
+// configuration to the schema that the data source uses as well.
+func getAzureCloudServiceDeploymentTargetResourceSchema() map[string]*schema.Schema {
+	attributes := getAzureCloudServiceDeploymentTargetSchema()
+	guardDeploymentTargetSchema(attributes)
+
+	attributes["account_id"].ValidateDiagFunc = refuseBlankText
+	for _, name := range []string{"cloud_service_name", "storage_account_name"} {
+		attributes[name].DiffSuppressFunc = suppressSurroundingWhiteSpace
+		attributes[name].ValidateDiagFunc = refuseBlankText
+	}
+	attributes["slot"].DiffSuppressFunc = suppressSurroundingWhiteSpace
+	attributes["default_worker_pool_id"].DiffSuppressFunc = suppressCaseDifference
+	return attributes
+}
+
 func setAzureCloudServiceDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
 	endpointResource, err := deploymentTargetEndpoint[*machines.AzureCloudServiceEndpoint](deploymentTarget)
 	if err != nil {
@@ -147,5 +163,5 @@ func setAzureCloudServiceDeploymentTarget(ctx context.Context, d *schema.Resourc
 		return err
 	}
 
-	return setDeploymentTarget(ctx, d, deploymentTarget)
+	return setDeploymentTargetKeepingOrder(ctx, d, deploymentTarget)
 }

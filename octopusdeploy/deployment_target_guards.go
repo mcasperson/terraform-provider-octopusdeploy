@@ -19,7 +19,8 @@ import (
 )
 
 // The guards in this file fit every SDK deployment target, because they only use the
-// attributes of getDeploymentTargetSchema. So far only the Amazon ECS target uses them.
+// attributes of getDeploymentTargetSchema. So far only the Amazon ECS and Azure cloud
+// service targets use them.
 
 var deploymentTargetLists = []string{"environments", "roles", "tenants", "tenant_tags"}
 
@@ -40,6 +41,15 @@ func guardDeploymentTargetSchema(attributes map[string]*schema.Schema) {
 
 	attributes["endpoint"].Deprecated = "This block is ignored. Use the attributes of the resource instead, and remove the block from the configuration."
 	attributes["endpoint"].DiffSuppressFunc = func(_, _, _ string, d *schema.ResourceData) bool { return d.Id() != "" }
+
+	attributes["environments"].Description = "The IDs of the environments the target belongs to. At least one is required. The order is not significant."
+	attributes["is_disabled"].Description = "Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that."
+	attributes["machine_policy_id"].Description = "The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays."
+	attributes["roles"].Description = "The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses."
+	attributes["space_id"].Description = "The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them."
+	attributes["tenant_tags"].Description = "The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them."
+	attributes["tenanted_deployment_participation"].Description = "Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names."
+	attributes["tenants"].Description = "The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant."
 }
 
 // suppressEqualMembers ignores the order, the case, surrounding white space and repeats
@@ -170,11 +180,27 @@ func checkTenantedMode(mode string, anyMembers bool, allKnown bool) error {
 	return nil
 }
 
+// checkConfiguredTenantedMode repeats the check of the plan during the apply, when all
+// tenants are known.
+func checkConfiguredTenantedMode(config cty.Value, target *machines.DeploymentTarget) error {
+	if configuredValue(config, "tenanted_deployment_participation").IsNull() {
+		return nil
+	}
+	return checkTenantedMode(string(target.TenantedDeploymentMode), len(target.TenantIDs)+len(target.TenantTags) > 0, true)
+}
+
+// movesToAnotherSpace says whether a new space_id replaces the entity. HasChange also
+// reports a difference that a DiffSuppressFunc removes from the plan, such as in case.
+func movesToAnotherSpace(d *schema.ResourceDiff) bool {
+	current, planned := d.GetChange("space_id")
+	return d.Id() != "" && d.HasChange("space_id") && !strings.EqualFold(current.(string), planned.(string))
+}
+
 // refuseLosingLimits refuses to replace an entity in another space when Octopus limits it
 // in a way that the configuration does not name. The new one would be created without
 // that limit.
 func refuseLosingLimits(d *schema.ResourceDiff, kind string, limits ...string) error {
-	if d.Id() == "" || !d.HasChange("space_id") {
+	if !movesToAnotherSpace(d) {
 		return nil
 	}
 	config := d.GetRawConfig()
@@ -237,9 +263,17 @@ func keepUnnamedTargetValues(config cty.Value, target *machines.DeploymentTarget
 	}
 }
 
-// setTargetListsKeepingOrder writes the lists as they were in previous when Octopus holds
-// the same members, so that a refresh does not report another order as a change.
-func setTargetListsKeepingOrder(d *schema.ResourceData, previous map[string]interface{}, target *machines.DeploymentTarget) error {
+// setDeploymentTargetKeepingOrder writes what all targets share. The lists stay as they are
+// in the state when Octopus holds the same members, so that a refresh does not report
+// another order as a change.
+func setDeploymentTargetKeepingOrder(ctx context.Context, d *schema.ResourceData, target *machines.DeploymentTarget) error {
+	previous := map[string]interface{}{}
+	for _, name := range deploymentTargetLists {
+		previous[name] = d.Get(name)
+	}
+	if err := setDeploymentTarget(ctx, d, target); err != nil {
+		return err
+	}
 	return setAttributes(d, map[string]interface{}{
 		"environments": keepOrderOfEqualSet(previous["environments"], target.EnvironmentIDs),
 		"roles":        keepOrderOfEqualSet(previous["roles"], target.Roles),

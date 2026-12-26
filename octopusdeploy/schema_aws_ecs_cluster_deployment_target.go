@@ -166,15 +166,6 @@ func getAwsEcsClusterDeploymentTargetResourceSchema() map[string]*schema.Schema 
 	attributes := getAwsEcsClusterDeploymentTargetSchema()
 	guardDeploymentTargetSchema(attributes)
 
-	attributes["environments"].Description = "The IDs of the environments the target belongs to. At least one is required. The order is not significant."
-	attributes["is_disabled"].Description = "Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that."
-	attributes["machine_policy_id"].Description = "The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays."
-	attributes["roles"].Description = "The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses."
-	attributes["space_id"].Description = "The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them."
-	attributes["tenant_tags"].Description = "The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them."
-	attributes["tenanted_deployment_participation"].Description = "Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names."
-	attributes["tenants"].Description = "The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant."
-
 	attributes["cluster_name"].DiffSuppressFunc = suppressSurroundingWhiteSpace
 	attributes["cluster_name"].ValidateDiagFunc = refuseBlankText
 	attributes["region"].DiffSuppressFunc = suppressSurroundingWhiteSpace
@@ -250,12 +241,5 @@ func setAwsEcsClusterDeploymentTarget(ctx context.Context, d *schema.ResourceDat
 		return err
 	}
 
-	previous := map[string]interface{}{}
-	for _, name := range deploymentTargetLists {
-		previous[name] = d.Get(name)
-	}
-	if err := setDeploymentTarget(ctx, d, deploymentTarget); err != nil {
-		return err
-	}
-	return setTargetListsKeepingOrder(d, previous, deploymentTarget)
+	return setDeploymentTargetKeepingOrder(ctx, d, deploymentTarget)
 }

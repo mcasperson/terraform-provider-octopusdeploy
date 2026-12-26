@@ -128,11 +128,8 @@ func resourceAwsEcsClusterDeploymentTargetUpdate(ctx context.Context, d *schema.
 // checkAwsEcsClusterDeploymentTarget repeats the checks of the plan with the values that
 // are only known now, and returns what works but is probably not meant.
 func checkAwsEcsClusterDeploymentTarget(client *client.Client, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) (diag.Diagnostics, error) {
-	anyMembers := len(deploymentTarget.TenantIDs)+len(deploymentTarget.TenantTags) > 0
-	if mode := configuredValue(d.GetRawConfig(), "tenanted_deployment_participation"); !mode.IsNull() {
-		if err := checkTenantedMode(string(deploymentTarget.TenantedDeploymentMode), anyMembers, true); err != nil {
-			return nil, err
-		}
+	if err := checkConfiguredTenantedMode(d.GetRawConfig(), deploymentTarget); err != nil {
+		return nil, err
 	}
 
 	endpoint := deploymentTarget.Endpoint.(*machines.AwsEcsClusterEndpoint)
