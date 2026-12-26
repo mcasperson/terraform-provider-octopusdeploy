@@ -15,9 +15,10 @@ import (
 func resourceDynamicWorkerPool() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceDynamicWorkerPoolCreate,
+		CustomizeDiff: planDynamicWorkerPool,
 		DeleteContext: resourceDynamicWorkerPoolDelete,
-		Description:   "This resource manages dynamic worker pools in Octopus Deploy.",
-		Importer:      getImporter(),
+		Description:   "This resource manages dynamic worker pools in Octopus Deploy. The workers of such a pool are provided by Octopus Cloud, so a self-hosted server refuses it.",
+		Importer:      &schema.ResourceImporter{StateContext: importDynamicWorkerPool},
 		ReadContext:   resourceDynamicWorkerPoolRead,
 		Schema:        getDynamicWorkerPoolSchema(),
 		UpdateContext: resourceDynamicWorkerPoolUpdate,
@@ -30,7 +31,11 @@ func resourceDynamicWorkerPoolCreate(ctx context.Context, d *schema.ResourceData
 	log.Printf("[INFO] creating dynamic worker pool: %#v", workerPool)
 
 	client := m.(*client.Client)
-	createdWorkerPool, err := workerpools.Add(client, workerPool)
+	var createdWorkerPool workerpools.IWorkerPool
+	err := writeWorkerPool(ctx, client, workerPool.SpaceID, func() (err error) {
+		createdWorkerPool, err = workerpools.Add(client, workerPool)
+		return err
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -48,7 +53,7 @@ func resourceDynamicWorkerPoolCreate(ctx context.Context, d *schema.ResourceData
 	}
 
 	log.Printf("[INFO] dynamic worker pool created (%s)", d.Id())
-	return nil
+	return deprecatedWorkerTypeWarnings(client, dynamicWorkerPool)
 }
 
 func resourceDynamicWorkerPoolDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -56,7 +61,7 @@ func resourceDynamicWorkerPoolDelete(ctx context.Context, d *schema.ResourceData
 	spaceID := d.Get("space_id").(string)
 
 	client := m.(*client.Client)
-	if err := workerpools.DeleteByID(client, spaceID, d.Id()); err != nil {
+	if err := deleteWorkerPool(ctx, client, spaceID, d.Id()); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -94,11 +99,29 @@ func resourceDynamicWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData
 	d.Partial(true)
 
 	workerPool := expandDynamicWorkerPool(d)
+	typeChanges := d.HasChange("worker_type")
+	if !typeChanges {
+		// Octopus checks every image it is sent, also one that the pool already has. Without
+		// this, a pool whose image was retired could not be changed at all.
+		workerPool.WorkerType = ""
+	}
 
 	log.Printf("[INFO] updating dynamic worker pool (%s)", d.Id())
 
 	client := m.(*client.Client)
-	updatedWorkerPool, err := workerpools.Update(client, workerPool)
+	var updatedWorkerPool workerpools.IWorkerPool
+	err := writeWorkerPool(ctx, client, workerPool.SpaceID, func() (err error) {
+		if configuredValue(d.GetRawConfig(), "is_default").IsNull() {
+			// The state is as old as the plan, and the default can have moved since.
+			current, err := workerpools.GetByID(client, workerPool.SpaceID, d.Id())
+			if err != nil {
+				return err
+			}
+			workerPool.IsDefault = current.GetIsDefault()
+		}
+		updatedWorkerPool, err = workerpools.Update(client, workerPool)
+		return err
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -115,5 +138,8 @@ func resourceDynamicWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData
 	d.Partial(false)
 
 	log.Printf("[INFO] dynamic worker pool updated (%s)", d.Id())
+	if typeChanges {
+		return deprecatedWorkerTypeWarnings(client, dynamicWorkerPool)
+	}
 	return nil
 }

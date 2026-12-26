@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_dynamic_worker_pool Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages dynamic worker pools in Octopus Deploy.
+  This resource manages dynamic worker pools in Octopus Deploy. The workers of such a pool are provided by Octopus Cloud, so a self-hosted server refuses it.
 ---
 
 # octopusdeploy_dynamic_worker_pool (Resource)
 
-This resource manages dynamic worker pools in Octopus Deploy.
+This resource manages dynamic worker pools in Octopus Deploy. The workers of such a pool are provided by Octopus Cloud, so a self-hosted server refuses it.
 
 ## Example Usage
 
@@ -27,9 +27,11 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+# Dynamic worker pools only work in Octopus Cloud, which provides the workers.
 resource "octopusdeploy_dynamic_worker_pool" "example" {
   description = "Description for the dynamic worker pool."
-  is_default  = true
+  # is_default is left out. With is_default = true, every step of the space that names no
+  # worker pool runs on this pool, and terraform destroy fails until another pool is the default.
   name        = "Test Dynamic Worker Pool (OK to Delete)"
   sort_order  = 5
   worker_type = "UbuntuDefault"
@@ -40,19 +42,27 @@ resource "octopusdeploy_dynamic_worker_pool" "example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
-- `worker_type` (String)
+- `name` (String) The name of this worker pool. It is unique in the space, has at most 50 characters and no `/`, `{` or `}`.
+- `worker_type` (String) The image of the workers, such as `UbuntuDefault`, `Ubuntu2404`, `WindowsDefault` or `Windows2022`. Octopus Cloud decides which images there are, and lists them at `/api/<space-id>/workerpools/dynamicworkertypes`. The names are case-sensitive. A pool can keep an image that Octopus no longer offers, but its steps then fail.
 
 ### Optional
 
 - `description` (String) The description of this dynamic worker pool.
 - `id` (String) The unique ID for this resource.
-- `is_default` (Boolean)
-- `sort_order` (Number) The order number to sort a dynamic worker pool.
-- `space_id` (String) The space ID associated with this resource.
+- `is_default` (Boolean) Whether this is the default worker pool of the space, on which every step runs that names no worker pool. `true` takes the default away from the pool that has it. Only one pool of a space can have `true`. When this is left out, a new pool is not the default, and an existing one stays as it is in Octopus. A space always needs a default, so Octopus refuses `false` for the default pool, and refuses to delete it, until another pool is the default.
+- `sort_order` (Number) The position of a new worker pool in the lists of Octopus. Octopus puts the pool at the end for `0` or less. It only uses this when it creates the pool, so a later change has no effect and is not planned. Use `octopusdeploy_worker_pool_sort_order` to reorder existing pools.
+- `space_id` (String) The ID of the space of the worker pool. A new value replaces the pool.
 
 ### Read-Only
 
-- `can_add_workers` (Boolean)
+- `can_add_workers` (Boolean) Whether workers can be added to this worker pool. This is always `false`, because Octopus Cloud provides the workers.
 
+## Import
 
+Import is supported using the following syntax:
+
+```shell
+# For a worker pool in another space than the provider's, put the ID of that space in front.
+terraform import [options] octopusdeploy_dynamic_worker_pool.<name> <worker-pool-id>
+terraform import [options] octopusdeploy_dynamic_worker_pool.<name> <space-id>:<worker-pool-id>
+```

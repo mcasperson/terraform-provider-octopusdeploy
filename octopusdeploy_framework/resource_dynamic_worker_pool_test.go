@@ -12,7 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployDynamicWorkerPoolBasic(t *testing.T) {
-	t.Skip("Skipping dynamic worker pool test - worker images do not exist in CI environment")
+	enableDynamicWorkers(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_dynamic_worker_pool." + localName
 
@@ -39,7 +39,7 @@ func TestAccOctopusDeployDynamicWorkerPoolBasic(t *testing.T) {
 					resource.TestCheckResourceAttr(prefix, "sort_order", strconv.Itoa(sortOrder)),
 					resource.TestCheckResourceAttr(prefix, "space_id", space.ID),
 					resource.TestCheckResourceAttrSet(prefix, "id"),
-					resource.TestCheckResourceAttr(prefix, "can_add_workers", "true"), // This should be computed
+					resource.TestCheckResourceAttr(prefix, "can_add_workers", "false"),
 				),
 				Config: testAccDynamicWorkerPoolBasic(localName, name, workerType, description, isDefault, sortOrder, space.ID),
 			},
@@ -48,7 +48,7 @@ func TestAccOctopusDeployDynamicWorkerPoolBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployDynamicWorkerPoolUpdate(t *testing.T) {
-	t.Skip("Skipping dynamic worker pool test - worker images do not exist in CI environment")
+	enableDynamicWorkers(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_dynamic_worker_pool." + localName
 
@@ -82,7 +82,7 @@ func TestAccOctopusDeployDynamicWorkerPoolUpdate(t *testing.T) {
 					testAccDynamicWorkerPoolExists(prefix),
 					resource.TestCheckResourceAttr(prefix, "name", newName),
 					resource.TestCheckResourceAttr(prefix, "description", newDescription),
-					resource.TestCheckResourceAttr(prefix, "sort_order", strconv.Itoa(newSortOrder)),
+					resource.TestCheckResourceAttr(prefix, "sort_order", strconv.Itoa(sortOrder)), // Octopus ignores a new one
 				),
 				Config: testAccDynamicWorkerPoolBasic(localName, newName, workerType, newDescription, isDefault, newSortOrder, space.ID),
 			},
@@ -91,7 +91,7 @@ func TestAccOctopusDeployDynamicWorkerPoolUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployDynamicWorkerPoolMinimal(t *testing.T) {
-	t.Skip("Skipping dynamic worker pool test - worker images do not exist in CI environment")
+	enableDynamicWorkers(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_dynamic_worker_pool." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -118,7 +118,7 @@ func TestAccOctopusDeployDynamicWorkerPoolMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployDynamicWorkerPoolImport(t *testing.T) {
-	t.Skip("Skipping dynamic worker pool test - worker images do not exist in CI environment")
+	enableDynamicWorkers(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_dynamic_worker_pool." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

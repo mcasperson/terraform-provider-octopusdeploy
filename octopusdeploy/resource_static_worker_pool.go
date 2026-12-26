@@ -15,6 +15,12 @@ import (
 func resourceStaticWorkerPool() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceStaticWorkerPoolCreate,
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, m interface{}) error {
+			if client, ok := m.(*client.Client); ok && client != nil {
+				return refuseSecondDefaultWorkerPool(d, client)
+			}
+			return nil
+		},
 		DeleteContext: resourceStaticWorkerPoolDelete,
 		Description:   "This resource manages static worker pools in Octopus Deploy.",
 		Importer:      getImporter(),
@@ -30,7 +36,11 @@ func resourceStaticWorkerPoolCreate(ctx context.Context, d *schema.ResourceData,
 	log.Printf("[INFO] creating static worker pool: %#v", workerPool)
 
 	client := m.(*client.Client)
-	createdWorkerPool, err := workerpools.Add(client, workerPool)
+	var createdWorkerPool workerpools.IWorkerPool
+	err := writeWorkerPool(ctx, client, workerPool.SpaceID, func() (err error) {
+		createdWorkerPool, err = workerpools.Add(client, workerPool)
+		return err
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -56,7 +66,7 @@ func resourceStaticWorkerPoolDelete(ctx context.Context, d *schema.ResourceData,
 	spaceID := d.Get("space_id").(string)
 
 	client := m.(*client.Client)
-	if err := workerpools.DeleteByID(client, spaceID, d.Id()); err != nil {
+	if err := deleteWorkerPool(ctx, client, spaceID, d.Id()); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -98,7 +108,11 @@ func resourceStaticWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData,
 	log.Printf("[INFO] updating static worker pool (%s)", d.Id())
 
 	client := m.(*client.Client)
-	updatedWorkerPool, err := workerpools.Update(client, workerPool)
+	var updatedWorkerPool workerpools.IWorkerPool
+	err := writeWorkerPool(ctx, client, workerPool.SpaceID, func() (err error) {
+		updatedWorkerPool, err = workerpools.Update(client, workerPool)
+		return err
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}

@@ -47,7 +47,7 @@ resource "octopusdeploy_static_worker_pool" "example" {
 
 - `description` (String) The description of this static worker pool.
 - `id` (String) The unique ID for this resource.
-- `is_default` (Boolean) Whether this is the default worker pool of the space. Setting it to `true` makes this pool the default and sets the previous default to `false`. Octopus refuses to set the default pool to `false` (the default can only move to another pool), and refuses to delete the default pool, so a pool that is the default cannot be destroyed through this resource.
+- `is_default` (Boolean) Whether this is the default worker pool of the space. Setting it to `true` makes this pool the default and sets the previous default to `false`. Only one static or dynamic pool of a space can have `true`. Octopus refuses to set the default pool to `false` (the default can only move to another pool), and refuses to delete the default pool, so a pool that is the default cannot be destroyed through this resource.
 - `sort_order` (Number) The order number to sort a static worker pool. Octopus only stores it when the pool is created: an update that changes it is accepted, but Octopus keeps the stored value, so the next plan shows the same difference again. Use `octopusdeploy_worker_pool_sort_order` to reorder pools.
 - `space_id` (String) The space ID associated with this resource.
 

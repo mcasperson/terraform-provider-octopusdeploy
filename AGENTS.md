@@ -1021,10 +1021,9 @@ can only be validated with `terraform plan`:
   404 unless `DeprecationsConfigurationFeatureToggle` is on. Only the Azure *account*
   half survives - the `CloudService` folder of the Sashimi Azure plugin still registers
   `AzureSubscriptionTypeProvider`.
-- `octopusdeploy_dynamic_worker_pool`: every `worker_type` is rejected with
-  `The worker image specified does not exist`, because `GET /api/workertoolslatestimages`
-  has no egress and `GET /api/{space}/workerpools/dynamicworkertypes` returns
-  `WorkerTypes: []`.
+- `octopusdeploy_dynamic_worker_pool`: a self-hosted server offers no worker images
+  (`GET /api/{space}/workerpools/dynamicworkertypes` returns `WorkerTypes: []`), so every create is
+  refused. A mock of the service of Octopus Cloud changes that, see "Dynamic worker pools" below.
 - Community-library and Platform Hub material need egress: `octopusdeploy_community_step_template`
   installs nothing on a server where `GET /api/communityactiontemplates` answers `TotalResults: 0`, and
   `octopusdeploy_platform_hub_certificate` creates but cannot be destroyed
@@ -3006,3 +3005,20 @@ because the mock has no TLS. The login scripts come from the Calamari that the s
   password become one, and `*` becomes the names of files. The provider warns about the first two only.
 * An update without a password removes the one in Octopus. `passwordProblem` keeps one that Terraform does not know, and refuses to use it with another server or username.
 * The username is sensitive too, so give its diagnostics no path either.
+
+## Dynamic worker pools: a mock of Octopus Cloud, and one default for each space
+
+Measured on `0.0.0-local` with a mock and real deployments (adversarial test of `octopusdeploy_dynamic_worker_pool`).
+`octopusdeploy/dynamic_worker_pool_guards.go` holds the guards, and `worker_pool_guards.go` the ones that static pools share.
+
+* Octopus gets the images from `GET <LeaserHost>/api/worker-types`. `PUT /api/configuration/dynamicworkerpool/values` sets `LeaserHost`, a `LeaserApiKey` and
+  `PoolTemplates`, and works on a self-hosted server, although the section is not listed. `enableDynamicWorkers` in the tests does this and restores it. While it is set, every new space
+  gets the pools of the templates instead of the `Default Worker Pool`. The tests skip when Octopus cannot reach the mock, such as in a container.
+* A deployment sends `POST <LeaserHost>/api/leases/v2` with the `workerImage` of the pool. Answer `{"Success": false}` with status 200 to end it at once. After an error status Octopus tries for 5 minutes.
+* Octopus checks `WorkerType` in every write that names it, also when it did not change. Leave it out to keep a retired image. An unreachable service looks like an empty list.
+* Two pools that are created with `IsDefault` at the same moment both keep it. Steps then use the first one that Octopus finds, and only a third pool that becomes the default repairs it. Send every
+  write of a worker pool through `writeWorkerPool`.
+* Octopus refuses `IsDefault: false` for the default pool and its deletion. `writeWorkerPool` waits for the other resource of the run that takes over.
+* `SortOrder` only counts in a create, and 0 or less means the end of the list.
+* The list of images is not checked against a space: the endpoint also answers for a space that does not exist.
+* The list of images belongs to Octopus. Do not put it into a validator, which refuses new images until the provider is updated.

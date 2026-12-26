@@ -49,7 +49,7 @@ func getStaticWorkerPoolSchema() map[string]*schema.Schema {
 		"description": getDescriptionSchema("static worker pool"),
 		"id":          getIDSchema(),
 		"is_default": {
-			Description: "Whether this is the default worker pool of the space. Setting it to `true` makes this pool the default and sets the previous default to `false`. Octopus refuses to set the default pool to `false` (the default can only move to another pool), and refuses to delete the default pool, so a pool that is the default cannot be destroyed through this resource.",
+			Description: "Whether this is the default worker pool of the space. Setting it to `true` makes this pool the default and sets the previous default to `false`. Only one static or dynamic pool of a space can have `true`. Octopus refuses to set the default pool to `false` (the default can only move to another pool), and refuses to delete the default pool, so a pool that is the default cannot be destroyed through this resource.",
 			Optional:    true,
 			Type:        schema.TypeBool,
 		},
