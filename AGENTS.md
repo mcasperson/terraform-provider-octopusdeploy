@@ -1575,6 +1575,20 @@ then read the `Octopus-RateLimit-Policy` header to confirm the enforcement cache
 that only writes the rows back through SQL leaves the cache serving the old limits until some later
 policy change rotates the key.
 
+### Limits that lock out the client (adversarial test)
+
+Measured on `0.0.0-local` with enforced limits.
+
+* The pacer of go-octopusdeploy keeps `burst / rpm` minutes in a `time.Duration`. Above 153,722,867 it overflows, and every request of Terraform and the
+  Octopus CLI waits for centuries. The header is also sent in audit mode. `rateLimitingPolicyProblem` refuses such a pair.
+* Terraform counts against the `user` policy. Before testing a strict limit, prepare the way back:
+  `./Octopus.Server rate-limiting-policy --instance OctopusServer --policy=user --enabled=false`. It works while the API answers 429.
+* Octopus only refreshes its cache when a request finds it older than 5 seconds, and that request still gets the old limits. Wait 6 seconds and send one
+  request before measuring, also after a rescue. Otherwise the next Terraform run can read the old limits and hang.
+* `Retry-After` is `6 * burst / rpm` seconds. The client gives up above 30.
+* A wrong API key is answered with 401 before the limiter, without the rate limit headers.
+* `restoreRateLimitingPolicies` puts the policies back after an acceptance test. Use it in every test that writes them.
+
 ## Certificate replacement, the archive Octopus keeps, and what the replace endpoint accepts
 
 Notes from validating `octopusdeploy_certificate` against `2027.1.1061` (`http://localhost:8081`). It is

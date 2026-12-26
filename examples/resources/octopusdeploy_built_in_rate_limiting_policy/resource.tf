@@ -27,8 +27,8 @@ resource "octopusdeploy_built_in_rate_limiting_policy" "unauthenticated" {
   audit_mode          = false
 }
 
-# Requests from an authenticated human, which is what an API key or a UI session is
-# measured against. Octopus reports the policy it is applying on every response in the
+# Requests from everybody who is signed in and is not an AI agent. That includes API keys,
+# service accounts and Terraform itself, so a low limit also slows down Terraform. Octopus reports the policy it is applying on every response in the
 # Octopus-RateLimit-Policy header as l=<burst_limit>;rpm=<requests_per_minute>, so the
 # header is the quickest way to confirm what a running instance is enforcing.
 resource "octopusdeploy_built_in_rate_limiting_policy" "authenticated_human" {
@@ -39,15 +39,15 @@ resource "octopusdeploy_built_in_rate_limiting_policy" "authenticated_human" {
   audit_mode          = false
 }
 
-# Requests from an authenticated AI agent, watched in audit mode: Octopus records the
-# requests the policy would have limited without answering 429, which is how a policy is
-# observed before it is enforced.
+# Requests from an authenticated AI agent. Octopus enforces this policy by default on every
+# instance. Set audit_mode to true to only record the requests above the limit, which is how
+# new limits are observed before they are enforced. The policy then refuses nothing.
 resource "octopusdeploy_built_in_rate_limiting_policy" "authenticated_agent" {
   slug                = "agent"
   is_enabled          = true
   requests_per_minute = 120
   burst_limit         = 200
-  audit_mode          = true
+  audit_mode          = false
 }
 
 # Destroying these resources only forgets them. The policies cannot be deleted, so their

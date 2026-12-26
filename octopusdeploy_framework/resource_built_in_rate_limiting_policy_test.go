@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployBuiltInRateLimitingPolicyBasic(t *testing.T) {
+	restoreRateLimitingPolicies(t)
 	resourceName := "octopusdeploy_built_in_rate_limiting_policy.anon"
 
 	resource.Test(t, resource.TestCase{
@@ -40,6 +41,7 @@ func TestAccOctopusDeployBuiltInRateLimitingPolicyBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployBuiltInRateLimitingPolicyUpdate(t *testing.T) {
+	restoreRateLimitingPolicies(t)
 	resourceName := "octopusdeploy_built_in_rate_limiting_policy.anon"
 
 	resource.Test(t, resource.TestCase{
@@ -63,6 +65,7 @@ func TestAccOctopusDeployBuiltInRateLimitingPolicyUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployBuiltInRateLimitingPolicyInvalidSlug(t *testing.T) {
+	restoreRateLimitingPolicies(t)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -76,6 +79,7 @@ func TestAccOctopusDeployBuiltInRateLimitingPolicyInvalidSlug(t *testing.T) {
 }
 
 func TestAccOctopusDeployBuiltInRateLimitingPolicyReplaceOnSlugChange(t *testing.T) {
+	restoreRateLimitingPolicies(t)
 	resourceName := "octopusdeploy_built_in_rate_limiting_policy.test"
 
 	resource.Test(t, resource.TestCase{
