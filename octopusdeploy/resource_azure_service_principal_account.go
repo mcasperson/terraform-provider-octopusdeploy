@@ -15,13 +15,22 @@ import (
 func resourceAzureServicePrincipalAccount() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceAzureServicePrincipalAccountCreate,
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+			return planAzureServicePrincipalAccount(d)
+		},
 		DeleteContext: resourceAzureServicePrincipalAccountDelete,
-		Description:   "This resource manages Azure service principal accounts in Octopus Deploy.",
-		Importer:      getImporter(),
+		Description:   "This resource manages Azure service principal accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.",
+		Importer:      &schema.ResourceImporter{StateContext: importAzureServicePrincipalAccount},
 		ReadContext:   resourceAzureServicePrincipalAccountRead,
 		Schema:        getAzureServicePrincipalAccountSchema(),
 		UpdateContext: resourceAzureServicePrincipalAccountUpdate,
 	}
+}
+
+// importAzureServicePrincipalAccount takes the ID of an account in the provider's space, or
+// the ID of its space and its own ID separated by a colon.
+func importAzureServicePrincipalAccount(_ context.Context, d *schema.ResourceData, _ interface{}) ([]*schema.ResourceData, error) {
+	return importFromSpace(d, "AccountId", "Accounts-1")
 }
 
 func resourceAzureServicePrincipalAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -30,7 +39,11 @@ func resourceAzureServicePrincipalAccountCreate(ctx context.Context, d *schema.R
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] creating Azure service principal account: %#v", account)
+	if err := checkAzureServicePrincipalAccount(d, account); err != nil {
+		return diag.FromErr(err)
+	}
+
+	log.Printf("[INFO] creating Azure service principal account")
 
 	client := m.(*client.Client)
 	createdAccount, err := accounts.Add(client, account)
@@ -46,19 +59,19 @@ func resourceAzureServicePrincipalAccountCreate(ctx context.Context, d *schema.R
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureServicePrincipalAccount(ctx, d, azureServicePrincipalAccount); err != nil {
+	if err := setAzureServicePrincipalAccount(d, azureServicePrincipalAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
 	log.Printf("[INFO] Azure service principal account created (%s)", d.Id())
-	return nil
+	return warnAboutAzureServicePrincipalAccount(d, account)
 }
 
 func resourceAzureServicePrincipalAccountDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] deleting Azure service principal account (%s)", d.Id())
 
 	client := m.(*client.Client)
-	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
+	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil && !errors.IsNotFound(err) {
 		return diag.FromErr(err)
 	}
 
@@ -85,7 +98,7 @@ func resourceAzureServicePrincipalAccountRead(ctx context.Context, d *schema.Res
 	// an import can name the ID in another case than Octopus answers
 	d.SetId(azureServicePrincipalAccount.GetID())
 
-	if err := setAzureServicePrincipalAccount(ctx, d, azureServicePrincipalAccount); err != nil {
+	if err := setAzureServicePrincipalAccount(d, azureServicePrincipalAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -102,9 +115,24 @@ func resourceAzureServicePrincipalAccountUpdate(ctx context.Context, d *schema.R
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] updating Azure service principal account %#v", account)
-
 	client := m.(*client.Client)
+	currentAccount, err := accounts.GetByID(client, account.GetSpaceID(), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	current, err := internal.AsAccount[*accounts.AzureServicePrincipalAccount](currentAccount)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedAccountScope(d.GetRawConfig(), account, current)
+	if err := keepUnknownAzurePassword(account, current); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := checkAzureServicePrincipalAccount(d, account); err != nil {
+		return diag.FromErr(err)
+	}
+
+	log.Printf("[INFO] updating Azure service principal account (%s)", d.Id())
 	updatedAccount, err := accounts.Update(client, account)
 	if err != nil {
 		return diag.FromErr(err)
@@ -115,12 +143,12 @@ func resourceAzureServicePrincipalAccountUpdate(ctx context.Context, d *schema.R
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureServicePrincipalAccount(ctx, d, azureServicePrincipalAccount); err != nil {
+	if err := setAzureServicePrincipalAccount(d, azureServicePrincipalAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
 	d.Partial(false)
 
 	log.Printf("[INFO] Azure service principal account updated (%s)", d.Id())
-	return nil
+	return append(warnAboutOpenedAccount(account, current), warnAboutAzureServicePrincipalAccount(d, account)...)
 }

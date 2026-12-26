@@ -31,6 +31,7 @@ var spaceAttributes = []string{"space_id", "tag_set_space_id"}
 // Values that a resource or data source needs before it sends a request, next to its required attributes.
 var spaceRequestValues = map[string]map[string]any{
 	"octopusdeploy_azure_openid_connect":           {"application_id": "00000000-0000-0000-0000-000000000001", "subscription_id": "00000000-0000-0000-0000-000000000001", "tenant_id": "00000000-0000-0000-0000-000000000001"},
+	"octopusdeploy_azure_service_principal":        {"application_id": "00000000-0000-0000-0000-000000000001", "subscription_id": "00000000-0000-0000-0000-000000000001", "tenant_id": "00000000-0000-0000-0000-000000000001"},
 	"octopusdeploy_aws_elastic_container_registry": {"access_key": "key", "secret_key": "secret"},
 	"octopusdeploy_feature_flag":                   {"environments": nil},
 	"octopusdeploy_gcs_storage_feed":               {"use_service_account_key": true, "service_account_json_key": "key"},

@@ -1203,42 +1203,7 @@ target given a pool through `POST /api/{space}/machines` imports with an empty p
 nothing to change - and the first update through it clears the pool, because
 `expandAzureWebAppDeploymentTarget` rebuilds the endpoint from the four flat attributes.
 
-`octopusdeploy_azure_service_principal` (SDK half) had three defects, measured on `2027.1.1061` and now
-fixed in `octopusdeploy/schema_azure_service_principal_account.go` and
-`octopusdeploy/resource_azure_service_principal_account.go`. `azure_environment` was declared but never
-written, so Octopus stored no isolated cloud while every plan asked for
-`+ azure_environment = "AzureUSGovernment"` forever, and applying over an account Octopus had configured
-cleared the `AzureEnvironment` it held - the go-octopusdeploy field is `omitempty` and the provider never
-sets it. It is now written, and declared Optional rather than Computed, because both endpoint attributes
-are Optional-only: with the environment Computed, a configuration that dropped the trio planned
-`- authentication_endpoint … -> null` while re-sending the environment, and Octopus refused that update
-(`Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`) on
-every later plan. Naming an environment without both endpoints is refused while planning (`RequiredWith`).
-The expand discarded the client constructor's error, and the read asserted the account type unchecked, so
-`terraform import` of an id naming another account type **crashed the plugin**
-(`panic: interface conversion: accounts.IAccount is *accounts.UsernamePasswordAccount, not
-*accounts.AzureServicePrincipalAccount`); both now report the error
-(`account Accounts-… is a UsernamePassword account, which this resource cannot manage`).
-
-Rules measured for that account, now carried in its schema descriptions:
-`AzureServicePrincipalAccountValidator` GUID-checks `SubscriptionNumber`, `ClientId` and `TenantId`
-(`… ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.` - written without hyphens
-refused, mixed case accepted) and requires a password on modify as well as create, where
-`Password: {"HasValue": false}` and a body naming no password are both refused
-`Must provide a Azure Service Principal key/password.`, although a blank `NewValue` stores, so the password
-cannot be cleared. `AzureServicePrincipalAccountDetailsMapper` trims the name, the three ids, both
-endpoints and the description, so a padded value sits in every plan; nothing checks an endpoint as a URI
-(`not a uri` stores) or the environment name (`AzureNotReal` round-trips), and Octopus does not contact
-Azure when the account is saved - `AzureServicePrincipalAccountVerifier` serves only the UI's Test action -
-so a placeholder credential stores until a step runs. The scope rules are the AWS account's:
-`The following resources were not found: Environments-…` / `… Tenants-…`, `Resource is not found or it
-doesn't exist in the current space context.` for an id from another space, and the canonical-tag pair for
-`tenant_tags`. `SpaceAccount.ChangeTenantedDeploymentContext` applies here too: an account naming tenants
-or tenant tags is rewritten from `Untenanted` to `Tenanted` with no error, so such a configuration never
-converges, while `Tenanted` with neither is refused. Names are unique per space and capped at 200. The
-three scope lists live in the account document, so they round-trip in the order written; `[]` clears them
-on a modify (as does omitting them), while removing the Computed attribute from a configuration re-sends
-the state value and plans nothing.
+`octopusdeploy_azure_service_principal` is described in "Azure service principal accounts: where the password goes" below.
 
 `octopusdeploy_azure_subscription_account` (Framework half; the SDK copy in
 `octopusdeploy/resource_azure_subscription_account.go` with `schema_azure_subscription_account.go` is
@@ -2355,7 +2320,7 @@ Measured while fixing `octopusdeploy_external_feed_create_release_trigger` (issu
 * `client.<Service>.Update` uses the provider's space as well, and for accounts it also runs the client library's own validation,
   which create does not (issue #45). Use the package function, such as `accounts.Update(client, account)`.
 * `importFromSpace` handles `<space-id>:<id>` for any SDK resource with a `space_id`. Of the SDK accounts, only
-  `octopusdeploy_aws_openid_connect_account` and `octopusdeploy_azure_openid_connect` use it; the others can still only be imported from the provider's space.
+  `octopusdeploy_aws_openid_connect_account`, `octopusdeploy_azure_openid_connect` and `octopusdeploy_azure_service_principal` use it; the others can still only be imported from the provider's space.
 * The acceptance tests in `octopusdeploy/` that read through `octoClient` panic, because nothing sets it. Put acceptance tests for SDK
   resources in `octopusdeploy_framework/`.
 
@@ -2751,7 +2716,7 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_elastic_contai
 
 Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_openid_connect_account`). The subjects come from the compiled
 `OidcSubjectGenerator`, called from a small program. No token was sent to AWS. `account_guards.go` holds the guards. Only this
-account and `octopusdeploy_azure_openid_connect` use them so far; to add another SDK account, call `planAccountScope` from `CustomizeDiff`, and `keepUnnamedAccountScope`, `checkAccountTenantedMode` and
+account, `octopusdeploy_azure_openid_connect` and `octopusdeploy_azure_service_principal` use them so far; to add another SDK account, call `planAccountScope` from `CustomizeDiff`, and `keepUnnamedAccountScope`, `checkAccountTenantedMode` and
 `warnAboutOpenedAccount` from the update.
 
 * Octopus leaves a subject key it does not know out of the subject, case-sensitively, so `["space", "projct"]` gives `space:<slug>` for every project. Without
@@ -2847,3 +2812,21 @@ Measured on `0.0.0-local` with real deployments and health checks, but without a
 * What the plan derives from an attribute that is only known during the apply needs `SetNewComputed`, or the apply ends in `Provider produced inconsistent final plan`.
 * The credentials of the previous mode are cleared when the mode changes, as in the portal.
 * Octopus keeps a stored password when the endpoint changes. The cluster decides where Octopus signs in, so the provider refuses that for a password it does not know.
+
+## Azure service principal accounts: where the password goes
+
+Measured on `0.0.0-local` with real deployments (adversarial test of `octopusdeploy_azure_service_principal`). The sign-in was tried with the compiled
+code of the server and MSAL behind a fake HTTP client. No password was sent to Azure. `azure_account_guards.go` holds what this account and the OpenID
+Connect one share, and `getScopedAccountSchema` the limits of any SDK account.
+
+* The server adds the tenant ID directly to `ActiveDirectoryEndpointBaseUri`, so without a slash at the end the account test and the lists of Azure
+  resources fail. Calamari adds the slash, so steps work. For the OpenID Connect account the server adds it too.
+* The password goes to whatever host the endpoint names. `keepUnknownAzurePassword` keeps a password that Terraform does not know, but not for a new host
+  outside Microsoft's clouds.
+* Octopus requires a password in every write and accepts a blank one. `{"HasValue": true}` keeps the stored one.
+* A password that is a date and time is stored in another form, which only a deployment shows. `octopusDate` matches the forms that Octopus rewrites.
+* A script step that only reads the variable of a `Tenanted` account gets its password in a deployment without a tenant. An Azure script step is refused.
+  The script step was refused in an environment the account does not allow.
+* `AzureEnvironment` needs both endpoints, and all three are Optional and not Computed, as for the OpenID Connect account.
+* Octopus requires the three IDs as GUIDs with hyphens. It checks neither the endpoints nor the name of the environment, and does not contact Azure when
+  the account is saved.

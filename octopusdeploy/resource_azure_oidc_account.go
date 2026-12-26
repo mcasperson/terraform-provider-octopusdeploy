@@ -147,5 +147,5 @@ func resourceAzureOpenIDConnectAccountUpdate(ctx context.Context, d *schema.Reso
 // warnAboutAzureOpenIDConnectAccount reports what only shows with several attributes,
 // which SDK v2 cannot do while planning.
 func warnAboutAzureOpenIDConnectAccount(account *accounts.AzureOIDCAccount) diag.Diagnostics {
-	return append(warnAboutEmptySubject(account.DeploymentSubjectKeys, account.HealthCheckSubjectKeys), warnAboutOtherAzureCloud(account)...)
+	return append(warnAboutEmptySubject(account.DeploymentSubjectKeys, account.HealthCheckSubjectKeys), warnAboutOtherAzureCloud(account.AzureEnvironment, account.AuthenticationEndpoint, account.ResourceManagerEndpoint)...)
 }

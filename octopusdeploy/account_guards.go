@@ -2,6 +2,7 @@ package octopusdeploy
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,10 +17,12 @@ import (
 )
 
 // The guards in this file fit every SDK account that is limited to environments and
-// tenants. So far only the OpenID Connect accounts for AWS and Azure use them.
+// tenants. So far the OpenID Connect accounts for AWS and Azure and the Azure service
+// principal use them.
 
-// getOpenIDConnectAccountSchema returns what the OpenID Connect accounts have in common.
-func getOpenIDConnectAccountSchema(kind string) map[string]*schema.Schema {
+// getScopedAccountSchema returns the name, the description, the space and the limits of an
+// account.
+func getScopedAccountSchema(kind string) map[string]*schema.Schema {
 	members := func(description string) *schema.Schema {
 		return &schema.Schema{
 			Computed:    true,
@@ -28,11 +31,6 @@ func getOpenIDConnectAccountSchema(kind string) map[string]*schema.Schema {
 			Optional:    true,
 			Type:        schema.TypeList,
 		}
-	}
-	subjectKeys := func(used []string, defaults string, description string) *schema.Schema {
-		attribute := getSubjectKeysSchema(description + " Valid keys are `" + strings.Join(used, "`, `") + "`. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a valid key it uses " + defaults + ".")
-		attribute.Elem.(*schema.Schema).ValidateDiagFunc = warnAboutIgnoredSubjectKey(used, defaults)
-		return attribute
 	}
 
 	return map[string]*schema.Schema{
@@ -76,6 +74,19 @@ func getOpenIDConnectAccountSchema(kind string) map[string]*schema.Schema {
 				"Tenanted",
 			}, false)),
 		},
+	}
+}
+
+// getOpenIDConnectAccountSchema returns what the OpenID Connect accounts have in common.
+func getOpenIDConnectAccountSchema(kind string) map[string]*schema.Schema {
+	subjectKeys := func(used []string, defaults string, description string) *schema.Schema {
+		attribute := getSubjectKeysSchema(description + " Valid keys are `" + strings.Join(used, "`, `") + "`. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a valid key it uses " + defaults + ".")
+		attribute.Elem.(*schema.Schema).ValidateDiagFunc = warnAboutIgnoredSubjectKey(used, defaults)
+		return attribute
+	}
+
+	attributes := getScopedAccountSchema(kind)
+	maps.Copy(attributes, map[string]*schema.Schema{
 		"execution_subject_keys":    subjectKeys(executionSubjectKeys, "`space`, `project`, `environment` and `tenant`", "Keys to include in the subject of the token for a deployment or runbook run. Octopus leaves out `tenant` without a tenant and `runbook` for a deployment."),
 		"health_subject_keys":       subjectKeys(healthSubjectKeys, "`space`, `account` and `target`", "Keys to include in the subject of the token for a health check."),
 		"account_test_subject_keys": subjectKeys(accountTestSubjectKeys, "`space` and `account`", "Keys to include in the subject of the token for an account test."),
@@ -86,7 +97,8 @@ func getOpenIDConnectAccountSchema(kind string) map[string]*schema.Schema {
 			Elem:             &schema.Schema{Type: schema.TypeString},
 			ValidateDiagFunc: validateCustomClaims,
 		},
-	}
+	})
+	return attributes
 }
 
 // planAccountScope plans the tenants and the mode that Octopus is going to hold, and

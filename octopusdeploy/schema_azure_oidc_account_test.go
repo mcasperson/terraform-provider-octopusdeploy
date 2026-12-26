@@ -3,8 +3,6 @@ package octopusdeploy
 import (
 	"testing"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
 
@@ -48,11 +46,6 @@ func TestWarnAboutOtherAzureCloud(t *testing.T) {
 		{"AzureChinaCloud", "https://login.microsoftonline.com/", "https://management.azure.com/", 2},
 		{"AzureCloud", "https://proxy.example.com/", "https://proxy.example.com/", 0},
 	} {
-		account, err := accounts.NewAzureOIDCAccount("a", uuid.New(), uuid.New(), uuid.New())
-		require.NoError(t, err)
-		account.AzureEnvironment = test.environment
-		account.AuthenticationEndpoint = test.authentication
-		account.ResourceManagerEndpoint = test.resourceManager
-		require.Len(t, warnAboutOtherAzureCloud(account), test.warnings, "%+v", test)
+		require.Len(t, warnAboutOtherAzureCloud(test.environment, test.authentication, test.resourceManager), test.warnings, "%+v", test)
 	}
 }

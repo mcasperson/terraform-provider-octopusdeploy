@@ -293,7 +293,7 @@ func TestAccGenericOidcAccountOptionalValues(t *testing.T) {
 func TestAccAccountRefusesABlankName(t *testing.T) {
 	var steps []resource.TestStep
 	for _, resourceType := range []string{"octopusdeploy_username_password_account", "octopusdeploy_generic_oidc_account", "octopusdeploy_azure_subscription_account",
-		"octopusdeploy_gcp_account", "octopusdeploy_token_account", "octopusdeploy_ssh_key_account", "octopusdeploy_azure_openid_connect"} {
+		"octopusdeploy_gcp_account", "octopusdeploy_token_account", "octopusdeploy_ssh_key_account", "octopusdeploy_azure_openid_connect", "octopusdeploy_azure_service_principal"} {
 		steps = append(steps, resource.TestStep{
 			Config:      fmt.Sprintf("resource %q \"test\" {\n  name = \" \"\n%s\n}", resourceType, mismatchArguments[resourceType]),
 			ExpectError: regexp.MustCompile(`name\s+is\s+nil\s+or\s+empty|"name"\s+to\s+not\s+be\s+an\s+empty`),

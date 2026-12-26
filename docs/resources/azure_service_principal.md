@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_azure_service_principal Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Azure service principal accounts in Octopus Deploy.
+  This resource manages Azure service principal accounts in Octopus Deploy. environments, tenants, tenant_tags and tenanted_deployment_participation stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.
 ---
 
 # octopusdeploy_azure_service_principal (Resource)
 
-This resource manages Azure service principal accounts in Octopus Deploy.
+This resource manages Azure service principal accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.
 
 ## Example Usage
 
@@ -55,27 +55,16 @@ resource "octopusdeploy_tenant" "example" {
   tenant_tags = [octopusdeploy_tag.example.canonical_tag_name]
 }
 
-# The name must be unique in the space and no longer than 200 characters, and Octopus
-# trims surrounding whitespace from the name and from the three IDs, so write those
-# values without padding - a padded value is stored trimmed and the configuration then
-# never reaches an empty plan.
+# Replace the three IDs and the password with those of your app registration. Octopus only
+# checks that the IDs are GUIDs and does not contact Azure when it saves the account, so a
+# wrong value first fails when a step signs in. tenant_id is the Microsoft Entra tenant,
+# and not one of the Octopus tenants in `tenants`.
 #
-# application_id, subscription_id and tenant_id must each be a GUID; Octopus refuses
-# anything else with `… ID should be a GUID in the format
-# 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, a GUID written without hyphens included,
-# while mixed case is accepted. tenant_id names the Microsoft Entra tenant that holds
-# the application, and is not one of the Octopus tenants listed in `tenants`.
+# Octopus never returns the password, so an import does not read it. Use trimspace() for a
+# password that comes from a file, because Octopus keeps the line break at its end.
 #
-# The password is write-only: Octopus answers only whether it has one, so
-# `terraform import` reads everything else and the first plan after the import writes the
-# configured password back. Octopus refuses a write that gives it no password, on create
-# and on modify, with `Must provide a Azure Service Principal key/password.`, so the
-# password cannot be cleared. It does not contact Azure when the account is saved, so a
-# placeholder value is stored until a step uses it.
-#
-# An account scoped with tenants or tenant tags cannot be `Untenanted` - Octopus rewrites
-# the mode to `Tenanted` without reporting an error, so such a configuration never
-# converges. `Tenanted` with neither tenants nor tenant tags is refused outright.
+# An account without environments can be used in every environment of the space, so name
+# the ones that need it.
 resource "octopusdeploy_azure_service_principal" "example" {
   name            = "Example Azure service principal account (OK to Delete)"
   description     = "Service principal used by the Azure steps in this space."
@@ -89,12 +78,8 @@ resource "octopusdeploy_azure_service_principal" "example" {
   tenant_tags                       = [octopusdeploy_tag.example.canonical_tag_name]
   tenanted_deployment_participation = "Tenanted"
 
-  # For a sovereign cloud, name the environment together with both of its endpoints.
-  # Octopus requires both whenever an environment is named, refusing their absence with
-  # `Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment
-  # was selected` and the equivalent for the resource manager endpoint; this provider
-  # rejects an environment that names either endpoint alone. Removing all three
-  # attributes from the configuration clears them.
+  # For another Azure cloud, set all three. They must belong to the same cloud, and the
+  # authentication endpoint has to end with a slash.
   #
   # azure_environment         = "AzureUSGovernment"
   # authentication_endpoint   = "https://login.microsoftonline.us/"
@@ -106,29 +91,33 @@ resource "octopusdeploy_azure_service_principal" "example" {
 
 ### Required
 
-- `application_id` (String) The application ID of this resource. Octopus requires a GUID and refuses anything else with `Application ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.` - a GUID written without hyphens is refused the same way while mixed case is accepted - and trims the value as it maps the request.
-- `name` (String) The name of this Azure service principal account. Octopus requires it to be unique within the space, refusing a duplicate with `This account name has already been used. Please choose a different name.`, and no longer than 200 characters, refusing a longer one with `Name is too long. Maximum length is 200 characters.` It trims surrounding whitespace as it maps the request, so a padded name is stored trimmed and the configuration never reaches an empty plan.
-- `password` (String, Sensitive) The password associated with this resource. It is write-only: Octopus answers only `HasValue`, so an import cannot read it and the first plan after one writes the configured password back. Octopus refuses a write that gives it no password, on create and on modify, with `Must provide a Azure Service Principal key/password.`, so the password cannot be cleared; it does not contact Azure when the account is saved, so a placeholder value is stored until a step uses it.
-- `subscription_id` (String) The subscription ID of this resource. Octopus requires a GUID and refuses anything else with `Subscription ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, and trims the value as it maps the request.
-- `tenant_id` (String) The tenant ID of this resource. Octopus requires a GUID and refuses anything else with `Tenant ID should be a GUID in the format 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, and trims the value as it maps the request. This is the Microsoft Entra tenant that holds the application, and is not related to the `tenants` list, which names Octopus tenants.
+- `application_id` (String) The application (client) ID of the app registration that Octopus signs in as. It must be a GUID with hyphens. Case is not significant. Octopus does not check that it exists.
+- `name` (String) The name of this Azure service principal account. Octopus requires it to be unique within the space, and refuses a second account of the same name with `This account name has already been used. Please choose a different name.` It can't be blank or `all`.
+- `password` (String, Sensitive) The client secret of the app registration. Octopus never returns it, so an import does not read it, and a password that is changed in Octopus does not show in the plan. Every update writes the password that Terraform knows. After an import with `ignore_changes` for the password, an update keeps the one in Octopus, except when `authentication_endpoint` changes to a server that is not one of Microsoft's: this is refused, because that server would receive the password. It can't be blank or a date and time, such as `2024-01-01T00:00:00Z`, which Octopus stores in another form. The apply warns about white space at the start or the end. Octopus does not check the password when it saves the account.
+- `subscription_id` (String) The ID of the Azure subscription. It must be a GUID with hyphens. Case is not significant. Octopus does not check that it exists.
+- `tenant_id` (String) The ID of the Microsoft Entra tenant that holds the app registration. This is not a tenant in Octopus. It must be a GUID with hyphens. Case is not significant. Octopus does not check that it exists.
 
 ### Optional
 
-- `authentication_endpoint` (String) The authentication endpoint URI for this resource. Octopus requires it whenever an Azure environment is named, refusing its absence with `Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`. It stores the value trimmed and never checks it as a URI - `not a uri` is kept as written - while this provider insists on HTTPS. When it is left out Octopus authenticates against `https://login.windows.net/`, and no `Octopus.Action.Azure.ActiveDirectoryEndPoint` variable is contributed.
-- `azure_environment` (String) The Azure environment associated with this resource. Octopus stores any value without checking it - `AzureNotReal` round-trips - but naming one makes it require both endpoints, refusing their absence with `Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment was selected` and `Resource Management Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`, so all three have to be written in the same configuration; this provider rejects that combination while planning. Removing all three from the configuration clears them, so an environment that Octopus holds from outside Terraform is written away by the next apply of a configuration that names none.
-- `description` (String) The description of this Azure service principal account. Octopus trims surrounding whitespace as it maps the request, so a padded description is stored trimmed and the configuration never reaches an empty plan.
-- `environments` (List of String) A list of environment IDs associated with this resource. Every ID has to exist in the space that holds the account: an unknown one is refused with `The following resources were not found: Environments-…` and an ID belonging to another space with `Resource is not found or it doesn't exist in the current space context.` Octopus keeps the list inside the account document, so it comes back in the order it was written. Writing `[]` clears the scope, while removing the attribute from the configuration does not, because the attribute is computed and the previous value is re-sent.
+- `authentication_endpoint` (String) The address of Microsoft Entra ID, such as `https://login.microsoftonline.us/`. Octopus sends the password to this server, and uses the public Azure cloud when this is left out. End it with a slash: without one, the account test and the lists of Azure resources in Octopus fail, so the plan warns about it. Required together with `azure_environment`. It must be an HTTPS URL without a user name, password, query or fragment, because Octopus adds text to the end of it.
+- `azure_environment` (String) The Azure cloud of this account: `AzureCloud`, `AzureChinaCloud`, `AzureGermanCloud` or `AzureUSGovernment`. Needs `authentication_endpoint` and `resource_manager_endpoint`, which must belong to the same cloud. The apply warns about an endpoint of another cloud. When this is left out, the next apply removes the environment that Octopus holds, and steps use `AzureCloud`.
+- `description` (String) A user-friendly description of this Azure service principal account.
+- `environments` (List of String) The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so `[]` opens the account instead of closing it, and the apply warns when that happens. When this is left out, the environments that Octopus holds stay. The order is not significant.
 - `id` (String) The unique ID for this resource.
-- `resource_manager_endpoint` (String) The resource manager endpoint URI for this resource. Octopus requires it whenever an Azure environment is named, refusing its absence with `Resource Management Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`. It stores the value trimmed and never checks it as a URI, while this provider insists on HTTPS.
-- `space_id` (String) The space ID associated with this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource, each one a canonical tag name in the form `TagSetName/TagName`. Anything else is refused with `'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for example 'Region/APAC').`, and a name the space does not hold with `Unable to find matching tag from canonical tag name …`. The tag set has to include the Tenant scope. Octopus keeps the list inside the account document, so it comes back in the order it was written; writing `[]` clears it.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. An account scoped to tenants or tenant tags cannot be `Untenanted`: Octopus rewrites the mode to `Tenanted` without reporting an error, so such a configuration never reaches an empty plan. `Tenanted` with neither tenants nor tenant tags is refused with `You must associate this item with tenants to use Tenanted deployment mode. You can associate it with certain tenants directly, or use tenant tags to associate it indirectly with any matching tenants.`
-- `tenants` (List of String) A list of tenant IDs associated with this resource. Every ID has to exist in the space that holds the account: an unknown one is refused with `The following resources were not found: Tenants-…`. Octopus keeps the list inside the account document, so it comes back in the order it was written. Writing `[]` clears the scope, while removing the attribute from the configuration does not, because the attribute is computed and the previous value is re-sent.
+- `resource_manager_endpoint` (String) The address of Azure Resource Manager, such as `https://management.usgovcloudapi.net/`. Octopus uses `https://management.azure.com/` when this is left out. Required together with `azure_environment`. It must be an HTTPS URL without a user name, password, query or fragment, because Octopus adds text to the end of it.
+- `space_id` (String) The ID of the space that holds this account. Defaults to the space the provider is configured for. Changing it replaces the account. This is refused when Octopus holds `environments`, `tenants` or `tenant_tags` that the configuration does not name, because the new account would not have these limits.
+- `tenant_tags` (List of String) The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this account. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.
+- `tenants` (List of String) The IDs of the tenants whose deployments can use this account. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. An account without tenants and `tenant_tags` cannot be used for any tenant. The order is not significant.
 
 ## Import
 
 Import is supported using the following syntax:
 
 ```shell
+# The ID of an account in the space of the provider
 terraform import [options] octopusdeploy_azure_service_principal.<name> <account-id>
+
+# An account in another space
+terraform import [options] octopusdeploy_azure_service_principal.<name> <space-id>:<account-id>
 ```
