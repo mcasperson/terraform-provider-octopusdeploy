@@ -111,13 +111,14 @@ func containerRegistryBackoff(current types.Int64, answered int) types.Int64 {
 
 // containerRegistryAPIVersion ignores a version the configuration does not name.
 // Octopus stores the version it detects when it first uses a registry without
-// one, and that must not be planned for removal. An import, which has no name
-// yet, takes the version.
+// one, and that must not be planned for removal. It only ever detects v1 and v2,
+// and can't use a feed that has anything else. An import, which has no name yet,
+// takes the version.
 func containerRegistryAPIVersion(current, name types.String, answered string) types.String {
-	if current.IsNull() && !name.IsNull() {
+	if current.IsNull() && !name.IsNull() && (answered == "v1" || answered == "v2") {
 		return current
 	}
-	return feedOptionalString(current, answered)
+	return feedExactString(current, answered)
 }
 
 // updateContainerRegistry sends the update again when Octopus did not store the
@@ -131,8 +132,6 @@ func updateContainerRegistry(client *client.Client, feed feeds.IFeed, apiVersion
 	stored := ""
 	switch registry := updated.(type) {
 	case *feeds.DockerContainerRegistry:
-		stored = registry.APIVersion
-	case *feeds.AzureContainerRegistry:
 		stored = registry.APIVersion
 	case *feeds.GoogleContainerRegistry:
 		stored = registry.APIVersion

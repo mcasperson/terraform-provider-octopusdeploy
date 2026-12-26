@@ -115,7 +115,7 @@ func (a AwsElasticContainerRegistrySchema) GetResourceSchema() resourceSchema.Sc
 						Description: "What the subject of the token names: `space`, `feed` or both, in lower case. Octopus ignores " +
 							"any other key, and uses both when the list is empty or has no valid key. The plan warns about " +
 							"keys that are ignored. The order is not significant for the token.",
-						Validators: []validator.List{noNullListElementsValidator{}, ecrSubjectKeysWarning{}},
+						Validators: []validator.List{noNullListElementsValidator{}, feedSubjectKeysWarning{trust: "the trust policy of the role"}},
 						Default:    emptyStringListDefault(),
 					},
 				},

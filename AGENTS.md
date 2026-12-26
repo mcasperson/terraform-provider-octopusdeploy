@@ -1125,50 +1125,8 @@ itself, and `internal/test.SkipCI` skips a legacy test unless `Skip_Legacy_Tests
 `octopusdeploy_aws_elastic_container_registry` is described in "Elastic Container Registry feeds: one of three kinds of
 credentials" below.
 
-`octopusdeploy_azure_container_registry` shares one Octopus command handler with the Docker feed
-(`CreateDockerFeedCommandHandler` / `ModifyDockerFeedCommandHandler` switch on `FeedType`), and all its
-rules were measured on `2027.1.1061`. The name is capped at 44 (`The field Name must be a string with a
-maximum length of 44.`) and must be unique in the space (`A feed with this name already exists. Please
-choose a different name.`); the URI must be a non-empty valid URI (`The FeedUri field is required.`,
-`The Feed URL must be a valid URI`) and `ChangeFeedUri` trims it, so a padded URI fails the
-inconsistent-result way; `DownloadAttempts` is 1 to 5 and `DownloadRetryBackoffSeconds` 0 to 3600
-(`DockerFeedDetails` throws `Download attempts must be between 1 and 5 inclusive.`, and the API answers
-`The field DownloadAttempts must be between 1 and 5.`), with defaults 5 and 10. `RegistryPath` and
-`ApiVersion` are stored verbatim - `ChangeRegistryPath` does not trim - and nothing contacts the registry
-while the feed is saved. `ApiVersion` is only read by the pull path: `DockerRegistryResolver` uses it
-directly when it is set (`FeedByVersion`, which throws `Unrecognised Docker API Version \`…\`` for anything
-other than the v1/v2 paths), pings the registry and stores what it finds when it is empty
-(`UpdateApiVersion`), and overwrites it with the v2 path when the feed authenticates with an OIDC token.
-
-**An Azure Container Registry honours `oidc_authentication` only when it names no username** -
-`CreateDockerFeedCommandHandler.CreateAzureContainerRegistryFeedDetails` gates the block on
-`string.IsNullOrEmpty(command.Username)`, and the modify path drops it the same way (measured: a feed
-with `Username` plus an OIDC block answers `OidcAuthentication: null` after the update). A configuration
-naming both therefore cannot converge: the apply ended with `.oidc_authentication: was cty.ObjectVal(…)
-but now null`. The schema now refuses it at plan time with
-`objectvalidator.ConflictsWith(path.MatchRoot("username"))`. Switching an existing feed between a
-username/password pair, the OIDC block and no credentials at all works, provided the attributes of the old
-mode are all removed in the same apply - dropping `password` while keeping `username` trips the go-octopusdeploy
-pairing rule. Any ACR feed created with no username answers a non-null `OidcAuthentication` of empty
-members; the flatten treats that as absent.
-
-Four provider defects in this resource, all fixed: `Create` returned with no diagnostic when
-`feeds.NewAzureContainerRegistry` refused the feed (username without password), which surfaced as
-`Missing Resource State After Create`; `Update` assigned `feed.ID` from the constructor's result *before*
-checking its error, so the same configuration on an update **crashed the plugin**
-(`panic: runtime error: invalid memory address or nil pointer dereference`,
-`resource_azure_container_registry.go:119`); `oidc_authentication.subject_keys` was Optional-only while
-the read always answers a list, so every OIDC registry omitting it ended with
-`… .oidc_authentication.subject_keys: was null, but now cty.ListValEmpty(cty.String)`; and
-`download_attempts = 0` was skipped by the create path (`ValueInt64() > 0`), so the server default 5
-landed in state and the apply failed as `… .download_attempts: was cty.NumberIntVal(0), but now …` - the
-two download attributes now carry `int64validator.Between` matching the server's bounds.
-`ensureFeedIsAzureContainerRegistry` also called `GetFeedType()` on the result of `feeds.GetByID` before
-checking its error, which would panic for a feed deleted out of band.
-
-Still open: the legacy path that adopts a Docker-typed feed (`ensureFeedIsAzureContainerRegistry`, and the same for
-Google) now sends the configured credentials, but current servers refuse it with `Cannot change the FeedType`. Create the
-registry again instead.
+`octopusdeploy_azure_container_registry` is described in "Azure Container Registry feeds: where the address and the
+credentials end up" below.
 
 `octopusdeploy_azure_service_fabric_cluster_deployment_target` (SDK half) had no attribute
 descriptions at all. Measured on `2027.1.1061`, now carried in the schema: `security_mode` drives
@@ -2477,8 +2435,8 @@ added to `feedFixtures` in `resource_feed_failures_test.go`, which then covers i
 
 * `NpmFeed` and `PyPiFeed` in go-octopusdeploy declare a `Username` and `Password` that hide the embedded ones. Create sends the outer pair
   and update the embedded pair, so set both, and read with `GetUsername()`.
-* Changing the URI of a Docker, Azure or Google registry makes Octopus clear `ApiVersion`, so `updateContainerRegistry` sends the update
-  again. Octopus also stores the version it detects when none is configured, so a read ignores that one.
+* Changing the URI of a Docker, Azure or Google registry makes Octopus clear `ApiVersion`, so the update is sent
+  again. Octopus also stores the version it detects when none is configured, so a read ignores that one when it is `v1` or `v2`.
 * S3 feeds have no username or password in Octopus. The two attributes do nothing and only keep what is configured.
 * The client's response conversion runs the constructors again, so it can refuse a feed Octopus has just created. Check such rules before
   the request, or the feed is left behind.
@@ -2830,3 +2788,21 @@ servers do was read from the git history of the server. `azure_cloud_service_ret
 * `azureCloudServiceOctopus` in the framework tests is the proxy. It fits other types that the server no longer has. Get their rules with
   `git show <commit>^:<file>` in the server repository.
 * The account must be an `AzureSubscription` account. The published example used a service principal, which no version accepted.
+
+## Azure Container Registry feeds: where the address and the credentials end up
+
+Measured on `0.0.0-local` with a mock registry (adversarial test of `octopusdeploy_azure_container_registry`). The OIDC addresses come from the
+compiled code of the server. No token was requested from Azure.
+
+* `RegistryPath` is the host that deployments pull `<RegistryPath>/<package>:<version>` from, and the credentials go there too. A value without a host, such as
+  `team/image`, means Docker Hub. The Docker and Google examples still have this mistake.
+* A feed without credentials cannot work, because Octopus then tries OIDC with an empty client. The same URI works as a Docker feed.
+* Octopus adds `/oauth2/exchange` to the text of `FeedUri` for OIDC, so a slash or a path at the end breaks it.
+* `ApiVersion` has to be exactly `v1` or `v2`, also with OIDC. Anything else is stored and then fails with `Unrecognised Docker API Version`.
+* A create stores the username as it was sent, and an update trims it. Send it trimmed.
+* `feeds.GetByID` refuses an answer with a username and no password, which blocked every plan and destroy. The resource uses `newclient` with
+  `feeds.FeedResource`. `octopusdeploy_feeds` finds nothing at all when there is such a feed. Docker and Google registries still use `feeds.GetByID`.
+* Octopus sends the stored password to a new `FeedUri`. `azureContainerRegistryPasswordProblem` finds an update that would do that with a password Terraform does not
+  know. It is a warning in the plan, because an error there blocks `terraform destroy`, and an error in the update.
+* Octopus stores `OidcAuthentication` only for a feed without a username, and answers an empty one for a feed without credentials.
+* A server refuses to change the type of a feed, so a Docker feed from an old version of the provider has to be created again.

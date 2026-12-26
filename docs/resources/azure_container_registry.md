@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_azure_container_registry Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Azure Container Registry feed in Octopus Deploy (alias of Docker Container Registry feed)
+  This resource manages an Azure Container Registry feed in Octopus Deploy. It authenticates either with username and password or with oidc_authentication. A registry without credentials can be created, but Octopus cannot use it: it then tries OpenID Connect without a client, so every search and version lookup fails. Use octopusdeploy_docker_container_registry for a registry that allows anonymous pulls.
 ---
 
 # octopusdeploy_azure_container_registry (Resource)
 
-This resource manages Azure Container Registry feed in Octopus Deploy (alias of Docker Container Registry feed)
+This resource manages an Azure Container Registry feed in Octopus Deploy. It authenticates either with `username` and `password` or with `oidc_authentication`. A registry without credentials can be created, but Octopus cannot use it: it then tries OpenID Connect without a client, so every search and version lookup fails. Use `octopusdeploy_docker_container_registry` for a registry that allows anonymous pulls.
 
 ## Example Usage
 
@@ -28,31 +28,31 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# A registry pulled with the credentials of a registry user. Octopus caps a feed
-# name at 44 characters and keeps it unique within the space, trims `feed_uri` as
-# it stores it (so never write it with padding), and accepts 1 to 5 download
-# attempts with a back off of 0 to 3600 seconds. Nothing contacts the registry
-# while the feed is saved, so an unreachable URI stores fine and only fails when a
-# step pulls an image. `username` and `password` are required as a pair.
+# A registry used with the credentials of a registry user. Octopus caps a feed
+# name at 44 characters and keeps it unique within the space. Nothing contacts the
+# registry while the feed is saved, so a wrong address or password only fails when
+# the feed is used. `username` and `password` are required as a pair.
+#
+# Leave out `registry_path` unless deployments pull from another host than
+# `feed_uri`. It is not a path inside the registry: Docker would look for
+# `team/example-image` on Docker Hub.
 resource "octopusdeploy_azure_container_registry" "username_password" {
   name                           = "Azure Container Registry with user"
   feed_uri                       = "https://example.azurecr.io"
-  registry_path                  = "team/example-image"
   username                       = "example-azure-registry"
   password                       = "example-registry-password"
   download_attempts              = 3
   download_retry_backoff_seconds = 15
 }
 
-# The same kind of registry reached with the OpenID Connect token Octopus mints.
-# Octopus stores this block only for a registry that names no `username`, so the
-# two authentication modes cannot be configured together. The client and tenant IDs
-# name the app registration that trusts the token and are stored unvalidated; the
-# subject keys are limited to `space` and `feed`.
+# The same kind of registry used with the OpenID Connect token Octopus issues. The
+# client and tenant IDs name the Azure application that trusts the token. Its
+# federated credential has to accept the audience below and the subject
+# `space:<slug of the space>:feed:<slug of the feed>`. This cannot be combined with
+# `username`, and `feed_uri` must not end in a slash.
 resource "octopusdeploy_azure_container_registry" "oidc" {
-  name          = "Azure Container Registry with OIDC"
-  feed_uri      = "https://example-oidc.azurecr.io"
-  registry_path = "team/example-image"
+  name     = "Azure Container Registry with OIDC"
+  feed_uri = "https://example-oidc.azurecr.io"
 
   oidc_authentication = {
     client_id    = "11111111-1111-1111-1111-111111111111"
@@ -62,11 +62,9 @@ resource "octopusdeploy_azure_container_registry" "oidc" {
   }
 }
 
-# A registry whose images are pulled anonymously, which needs no credentials and no
-# `oidc_authentication` block. Switching an existing registry to or from this mode
-# changes the attributes of the old mode in the same apply - dropping the password
-# while keeping the username is refused.
-resource "octopusdeploy_azure_container_registry" "anonymous" {
+# Octopus cannot use an Azure Container Registry feed without credentials. Use a
+# Docker feed for a registry that allows anonymous pulls.
+resource "octopusdeploy_docker_container_registry" "anonymous" {
   name     = "Azure Container Registry anonymous"
   feed_uri = "https://example-anonymous.azurecr.io"
 }
@@ -77,19 +75,19 @@ resource "octopusdeploy_azure_container_registry" "anonymous" {
 
 ### Required
 
-- `feed_uri` (String) The URI of the registry. Octopus requires a non-empty valid URI, answering `The FeedUri field is required.` and `The Feed URL must be a valid URI`. Nothing contacts the registry while the feed is saved, so an unreachable URI is stored and only fails when a step pulls an image.
+- `feed_uri` (String) The URL of the registry, such as `https://example.azurecr.io`. It has to start with `http://` or `https://`, and must not contain a user name, password, query or fragment. Surrounding white space is removed. With `oidc_authentication`, leave out any path and the slash at the end, because Octopus adds the path of the token service to this text. Nothing contacts the registry while the feed is saved. Changing this for a feed with `oidc_authentication` can make Octopus use the token of the old registry until it expires.
 - `name` (String) The name of this resource. Octopus caps it at 44 characters (`The field Name must be a string with a maximum length of 44.`) and requires it to be unique in the space (`A feed with this name already exists. Please choose a different name.`).
 
 ### Optional
 
-- `api_version` (String) The registry API version. Octopus stores this verbatim - padding, spaces and nonsense are all kept - and never checks it, so a wrong value only surfaces when a step pulls an image. A registry pulled with `oidc_authentication` ignores it: Octopus substitutes its own when it authenticates with the token.
+- `api_version` (String) The registry API version, `v1` or `v2` in lower case. Octopus stores any other value and then fails with `Unrecognised Docker API Version` each time it uses the feed; the plan warns about it. Leave this out to let Octopus detect the version. An Azure Container Registry uses `v2`, and `oidc_authentication` works only with that.
 - `download_attempts` (Number) The number of times a deployment should attempt to download a package from this feed before failing. Octopus accepts 1 to 5 inclusive, and refuses anything else with `The field DownloadAttempts must be between 1 and 5.` It defaults to 5.
 - `download_retry_backoff_seconds` (Number) The number of seconds to apply as a linear back off between download attempts. Octopus accepts 0 to 3600 inclusive, and refuses anything else with `The field DownloadRetryBackoffSeconds must be between 0 and 3600.` It defaults to 10.
-- `oidc_authentication` (Attributes) Authenticate with the OpenID Connect token Octopus mints for a deployment or a runbook run. Octopus stores this only for a registry that names no `username`, when creating as well as when modifying, so a configuration naming both has the block dropped and ends with "Provider produced inconsistent result after apply". Switching a registry from one mode to the other removes the attributes of the old mode in the same apply. (see [below for nested schema](#nestedatt--oidc_authentication))
-- `password` (String, Sensitive) The password of the registry user named by `username`. Octopus never returns a secret, so an import has to write it back with one apply. A username and a password are required as a pair, so a configuration naming one without the other is refused.
-- `registry_path` (String) A path within the registry that Octopus needs alongside `feed_uri` to locate a package. Octopus neither validates nor trims this, so any padding is stored as written.
+- `oidc_authentication` (Attributes) Authenticate with the OpenID Connect token Octopus issues. This conflicts with `username`; to switch a registry from one to the other, remove the attributes of the old one in the same apply. The federated credential in Azure has to accept the subject `space:<slug of the space>:feed:<slug of the feed>`. Octopus derives the slug of the feed from the name it is created with, and keeps it when the feed is renamed. (see [below for nested schema](#nestedatt--oidc_authentication))
+- `password` (String, Sensitive) The password of the registry user named by `username`; one is required with the other. Octopus never returns it, so a password that was changed in Octopus is not shown in a plan, but one that was removed is. The first apply after an import writes this value. With `ignore_changes`, an update keeps the password Octopus holds, as long as `username` and the servers in `feed_uri` and `registry_path` stay the same. Octopus stores it exactly as it is written, so a line break at the end, as `file()` returns it, makes it useless; the plan warns about surrounding white space. With `oidc_authentication` this is not sent to Octopus.
+- `registry_path` (String) The registry that deployments pull the images from, when that is not the host of `feed_uri`. It is **not a path inside the registry**: Octopus pulls `<registry_path>/<package>:<version>` and sends the credentials there. It has to start with a host name, such as `example.azurecr.io`, without `https://` and without a slash at the end. Docker takes a value without a host, such as `team/example-image`, as a repository on Docker Hub, so the deployment would pull somebody else's image; the plan warns about it. Most configurations leave this out.
 - `space_id` (String) The space ID associated with this Azure container registry feed. Changing this replaces the feed.
-- `username` (String, Sensitive) The username used to authenticate with the registry, always named with `password`. Octopus honours `oidc_authentication` only for a registry that names no username, so the two authentication modes cannot both be configured.
+- `username` (String, Sensitive) The username used to authenticate with the registry, always named with `password`. Octopus uses `oidc_authentication` only for a registry without a username, so the two cannot both be configured. Surrounding white space is removed.
 
 ### Read-Only
 
@@ -100,10 +98,10 @@ resource "octopusdeploy_azure_container_registry" "anonymous" {
 
 Optional:
 
-- `audience` (String) Audience representing the intended recipient of the OIDC token. Octopus stores this without checking it and defaults it to empty.
-- `client_id` (String) Unique identifier representing the application requesting authentication. Octopus stores this without checking it against Azure, so an unknown application only fails when a step pulls an image.
-- `subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `feed`. Octopus does not check the names it is given - a key outside that pair is stored - and answers them in the order they were written.
-- `tenant_id` (String) Unique identifier representing the Azure AD instance hosting the authenticating application. Octopus stores this without checking it against Azure, so an unknown tenant only fails when a step pulls an image.
+- `audience` (String) The audience of the token, usually `api://AzureADTokenExchange`. It has to match the federated credential in Azure. When this is left out or empty, Octopus uses its own host name.
+- `client_id` (String) The client ID of the Azure application that trusts the token. Octopus needs this, but stores any value without checking it; the plan warns about one that is missing or not a GUID.
+- `subject_keys` (List of String) What the subject of the token names: `space`, `feed` or both, in lower case. Octopus ignores any other key, and uses both when the list is empty or has no valid key. The plan warns about keys that are ignored. The order is not significant for the token.
+- `tenant_id` (String) The ID or the domain of the Azure tenant of the application. Octopus needs this, but stores any value without checking it; the plan warns about one that is missing or has another form.
 
 ## Import
 

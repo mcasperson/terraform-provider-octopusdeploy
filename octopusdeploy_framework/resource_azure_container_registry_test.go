@@ -350,9 +350,8 @@ resource "octopusdeploy_azure_container_registry" "%s" {
 	})
 }
 
-// TestAccOctopusDeployAzureFeedRejectsUnpairedCredential: the client library refuses
-// a username with no password, which used to surface as "Missing Resource State
-// After Create" because the resource threw the error away.
+// TestAccOctopusDeployAzureFeedRejectsUnpairedCredential: a username without a
+// password used to surface as "Missing Resource State After Create".
 func TestAccOctopusDeployAzureFeedRejectsUnpairedCredential(t *testing.T) {
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
@@ -369,7 +368,7 @@ resource "octopusdeploy_azure_container_registry" "%s" {
   username = "testuser"
 }
 `, localName, name, name),
-				ExpectError: regexp.MustCompile(`the required parameter, password is nil or empty`),
+				ExpectError: regexp.MustCompile(`password\s+is\s+required\s+when\s+username\s+is\s+set`),
 			},
 		},
 	})
