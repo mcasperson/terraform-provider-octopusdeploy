@@ -1,6 +1,7 @@
 package octopusdeploy_framework
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/url"
@@ -24,6 +25,8 @@ const (
 	freezeSettleTime = 500 * time.Millisecond
 	// freezeContendedSettleTime applies when another client is known to change the same freeze.
 	freezeContendedSettleTime = 2 * time.Second
+	// freezeConnectTime is how long to wait until this run has connected a tenant, or removed the scope of a disconnected one.
+	freezeConnectTime = 5 * time.Second
 )
 
 // freezeChange is a change to a part of a freeze.
@@ -35,6 +38,8 @@ type freezeChange struct {
 	holds func(freeze *deploymentFreezeDocument) bool
 	// ids are the IDs that the change adds to the freeze.
 	ids []string
+	// connectTime replaces freezeConnectTime.
+	connectTime time.Duration
 }
 
 // changeDeploymentFreeze changes a part of a freeze and makes sure that the change stays there. Every write replaces the
@@ -43,9 +48,12 @@ type freezeChange struct {
 //
 // The freeze that is returned with an error is the last one that was read, if any.
 func changeDeploymentFreeze(ctx context.Context, octopus *client.Client, id string, change freezeChange) (*deploymentFreezeDocument, error) {
-	contended := false
+	contended, started := false, time.Now()
 	for attempt := 1; ; attempt++ {
 		freeze, err := writeFreezeChange(octopus, id, change)
+		if isDisconnectedTenantScope(err) && attempt < freezeMaxWrites && time.Since(started) < cmp.Or(change.connectTime, freezeConnectTime) && waitFor(ctx, variableSetBackoff(attempt)) {
+			continue
+		}
 		if err != nil {
 			if attempt == freezeMaxWrites || ctx.Err() != nil || !isFreezeConflict(err, change.ids) {
 				return freeze, err
@@ -111,8 +119,31 @@ func isFreezeConflict(err error, ids []string) bool {
 	})
 }
 
-func freezeScopeKey(freezeID string, projectID string) string {
-	return strings.ToLower(freezeID + ":" + projectID)
+// isDisconnectedTenantScope tells whether Octopus refused a write because a tenant in the freeze is not connected to the project in
+// the environment. Octopus checks all tenant scopes in every write, also those that were there before.
+func isDisconnectedTenantScope(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "Invalid tenant-project-environment combinations")
+}
+
+// explainFreezeRefusal says what to do about the errors that every kind of scope can get.
+func explainFreezeRefusal(freezeID string, freeze *deploymentFreezeDocument, err error) error {
+	switch {
+	case errors.IsNotFound(err):
+		return fmt.Errorf("the deployment freeze %s does not exist. If it was deleted after the plan was made, plan again.\n\n%w", freezeID, err)
+	case isEndedDeploymentFreeze(err):
+		return fmt.Errorf("the deployment freeze %q (%s) has ended and blocks nothing, and Octopus refuses every change to it. "+
+			"Give it a new end, or remove the freeze and its scopes.\n\n%w", freeze.Name, freezeID, err)
+	case isDisconnectedTenantScope(err):
+		return fmt.Errorf("Octopus refuses every change to the deployment freeze %q (%s) that leaves a scope for a tenant that is not connected to the project in the environment. "+
+			"Connect the tenants below, or remove their scopes from the freeze. When this configuration connects them, use the tenant_id of the octopusdeploy_tenant_project "+
+			"in the scope, so that Terraform keeps the order.\n\n%w", freeze.Name, freezeID, err)
+	}
+	return err
+}
+
+// freezeScopeKey takes the ID of the project, or for a tenant scope those of the tenant, project and environment.
+func freezeScopeKey(freezeID string, scopeID string) string {
+	return strings.ToLower(freezeID + ":" + scopeID)
 }
 
 // projectFreezeScope finds the environments of a project. Octopus accepts an ID in any case and answers its own spelling.
@@ -155,14 +186,7 @@ func (d *deploymentFreezeProjectResource) writeProjectScope(ctx context.Context,
 		},
 		ids: append([]string{projectID}, environmentIDs...),
 	})
-	switch {
-	case errors.IsNotFound(err):
-		return fmt.Errorf("the deployment freeze %s does not exist. If it was deleted after the plan was made, plan again.\n\n%w", freezeID, err)
-	case isEndedDeploymentFreeze(err):
-		return fmt.Errorf("the deployment freeze %q (%s) has ended and blocks nothing, and Octopus refuses every change to it. "+
-			"Give it a new end, or remove the freeze and its scopes.\n\n%w", freeze.Name, freezeID, err)
-	}
-	return err
+	return explainFreezeRefusal(freezeID, freeze, err)
 }
 
 // releaseProjectScope removes the scope of a project, unless another resource of this run has written it. Terraform does not
@@ -192,16 +216,16 @@ func (d *deploymentFreezeProjectResource) claimProjectScope(freezeID, projectID 
 
 // warnAboutRemovedDuplicate finds two resources for one scope, of which one is removed and the other one has no changes. The
 // scope is then removed, because the apply only sees the resource that changes. Terraform plans them in any order.
-func (d *deploymentFreezeProjectResource) warnAboutRemovedDuplicate(freezeID, projectID string, keeps bool) diag.Diagnostics {
+func (c *Config) warnAboutRemovedDuplicate(freezeID, scopeID string, keeps bool) diag.Diagnostics {
 	var diags diag.Diagnostics
 	type planned struct {
 		scope string
 		keeps bool
 	}
-	d.freezeScopePlans.Store(planned{freezeScopeKey(freezeID, projectID), keeps}, true)
-	if _, found := d.freezeScopePlans.Load(planned{freezeScopeKey(freezeID, projectID), !keeps}); found {
-		diags.AddWarning("The project will no longer be frozen", fmt.Sprintf("Two resources manage the scope of project %s in the deployment freeze %s. "+
-			"This apply destroys one of them, and with it the scope. Apply again to restore it, or remove the resource with a removed block that does not destroy it.", projectID, freezeID))
+	c.freezeScopePlans.Store(planned{freezeScopeKey(freezeID, scopeID), keeps}, true)
+	if _, found := c.freezeScopePlans.Load(planned{freezeScopeKey(freezeID, scopeID), !keeps}); found {
+		diags.AddWarning("The scope will be removed from the deployment freeze", fmt.Sprintf("Two resources manage the scope of %s in the deployment freeze %s. "+
+			"This apply destroys one of them, and with it the scope, which then no longer blocks deployments. Apply again to restore it, or remove the resource with a removed block that does not destroy it.", scopeID, freezeID))
 	}
 	return diags
 }

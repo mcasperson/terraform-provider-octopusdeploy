@@ -2,33 +2,38 @@ package octopusdeploy_framework
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
+	"regexp"
+	"strings"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
+
+var freezeTenantImportID = regexp.MustCompile(`^(?i:deploymentfreezes)-[0-9]+:(?i:tenants)-[0-9]+:(?i:projects)-[0-9]+:(?i:environments)-[0-9]+$`)
 
 type deploymentFreezeTenantResource struct {
 	*Config
 }
 
 const tenantDescription = "deployment freeze tenant scope"
+const deploymentFreezeTenantResourceName = "deployment_freeze_tenant"
 
 var _ resource.Resource = &deploymentFreezeTenantResource{}
 var _ resource.ResourceWithConfigure = &deploymentFreezeTenantResource{}
+var _ resource.ResourceWithModifyPlan = &deploymentFreezeTenantResource{}
+var _ resource.ResourceWithImportState = &deploymentFreezeTenantResource{}
 
 func NewDeploymentFreezeTenantResource() resource.Resource {
 	return &deploymentFreezeTenantResource{}
 }
 
 func (d *deploymentFreezeTenantResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = util.GetTypeName("deployment_freeze_tenant")
+	resp.TypeName = util.GetTypeName(deploymentFreezeTenantResourceName)
 }
 
 func (d *deploymentFreezeTenantResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -37,12 +42,56 @@ func (d *deploymentFreezeTenantResource) Schema(_ context.Context, _ resource.Sc
 
 func (d *deploymentFreezeTenantResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	d.Config = ResourceConfiguration(req, resp)
+
+	if d.Config != nil {
+		resp.Diagnostics.Append(d.Config.EnsureResourceCompatibilityByVersion(deploymentFreezeTenantResourceName, "2025.1")...)
+	}
+}
+
+func plannedTenantScope(model schemas.DeploymentFreezeTenantResourceModel) freezeTenantScope {
+	return freezeTenantScope{TenantId: model.TenantID.ValueString(), ProjectId: model.ProjectID.ValueString(), EnvironmentId: model.EnvironmentID.ValueString()}
+}
+
+// storedTenantScope takes the scope from the ID, because the environment is null in the state when Octopus did not answer the scope.
+func storedTenantScope(model schemas.DeploymentFreezeTenantResourceModel) (freezeID string, scope freezeTenantScope, err error) {
+	bits, err := util.SplitCompositeId(model.ID.ValueString(), "DeploymentFreezeID", "TenantID", "ProjectID", "EnvironmentID")
+	if err != nil {
+		return "", scope, err
+	}
+	return bits[0], freezeTenantScope{TenantId: bits[1], ProjectId: bits[2], EnvironmentId: bits[3]}, nil
+}
+
+// ModifyPlan plans the ID, and warns about what the plan does not show.
+func (d *deploymentFreezeTenantResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if d.Config == nil || d.Client == nil {
+		return
+	}
+	if req.Plan.Raw.IsNull() {
+		var state schemas.DeploymentFreezeTenantResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if freezeID, scope, err := storedTenantScope(state); err == nil {
+			resp.Diagnostics.Append(d.warnAboutRemovedDuplicate(freezeID, scope.id(), false)...)
+		}
+		return
+	}
+	var plan schemas.DeploymentFreezeTenantResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(d.warnAboutUncheckedTenants()...)
+	if plan.DeploymentFreezeID.IsUnknown() || plan.TenantID.IsUnknown() || plan.ProjectID.IsUnknown() || plan.EnvironmentID.IsUnknown() {
+		return
+	}
+	freezeID, scope := plan.DeploymentFreezeID.ValueString(), plannedTenantScope(plan)
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("id"), util.BuildCompositeId(freezeID, scope.id()))...)
+	if resp.Plan.Raw.Equal(req.State.Raw) {
+		resp.Diagnostics.Append(d.warnAboutRemovedDuplicate(freezeID, scope.id(), true)...)
+	}
 }
 
 func (d *deploymentFreezeTenantResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	util.Create(ctx, tenantDescription)
 
 	var plan schemas.DeploymentFreezeTenantResourceModel
@@ -51,40 +100,17 @@ func (d *deploymentFreezeTenantResource) Create(ctx context.Context, req resourc
 		return
 	}
 
-	tflog.Debug(ctx, fmt.Sprintf("adding tenant (%s) to deployment freeze (%s)", plan.TenantID.ValueString(), plan.DeploymentFreezeID.ValueString()))
-	freeze, err := getDeploymentFreeze(d.Client, plan.DeploymentFreezeID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("cannot load deployment freeze", err.Error())
+	freezeID, scope := plan.DeploymentFreezeID.ValueString(), plannedTenantScope(plan)
+	if err := d.writeTenantScope(ctx, freezeID, scope, nil); err != nil {
+		resp.Diagnostics.AddError("cannot add the tenant to the deployment freeze", err.Error())
 		return
 	}
 
-	// Create new tenant scope
-	tenantScope := deploymentfreezes.TenantProjectEnvironment{
-		TenantId:      plan.TenantID.ValueString(),
-		ProjectId:     plan.ProjectID.ValueString(),
-		EnvironmentId: plan.EnvironmentID.ValueString(),
-	}
-
-	// Add to existing scopes
-	freeze.TenantProjectEnvironmentScope = append(freeze.TenantProjectEnvironmentScope, tenantScope)
-
-	tflog.Info(ctx, fmt.Sprintf("[API Request] Updating deployment freeze with new scope. Total scopes: %d", len(freeze.TenantProjectEnvironmentScope)))
-
-	freeze, err = updateDeploymentFreeze(d.Client, freeze, freeze)
-	if err != nil {
-		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
-		return
-	}
-
-	if freezeJSON, err := json.MarshalIndent(freeze, "", "  "); err == nil {
-		tflog.Info(ctx, fmt.Sprintf("[API Response] Updated deployment freeze:\n%s", string(freezeJSON)))
-	}
-
-	plan.ID = types.StringValue(util.BuildCompositeId(plan.DeploymentFreezeID.ValueString(), plan.TenantID.ValueString(), plan.ProjectID.ValueString(), plan.EnvironmentID.ValueString()))
+	plan.ID = types.StringValue(util.BuildCompositeId(freezeID, scope.id()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	tflog.Debug(ctx, fmt.Sprintf("tenant scope (%s) added to deployment freeze (%s)", plan.TenantID.ValueString(), plan.DeploymentFreezeID.ValueString()))
 	util.Created(ctx, tenantDescription)
 }
+
 func (d *deploymentFreezeTenantResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	util.Reading(ctx, tenantDescription)
 
@@ -94,52 +120,54 @@ func (d *deploymentFreezeTenantResource) Read(ctx context.Context, req resource.
 		return
 	}
 
-	bits, err := util.SplitCompositeId(data.ID.ValueString(), "DeploymentFreezeID", "TenantID", "ProjectID", "EnvironmentID")
+	freezeID, scope, err := storedTenantScope(data)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load deployment freeze tenant scope", err.Error())
 		return
 	}
-	freezeId := bits[0]
-	tenantId := bits[1]
-	projectId := bits[2]
-	environmentId := bits[3]
+	isImport := data.DeploymentFreezeID.IsNull()
 
-	freeze, err := getDeploymentFreeze(d.Client, freezeId)
-	if isUnusableDeploymentFreeze(err) {
-		resp.Diagnostics.Append(warnAboutUnusableFreeze(freezeId, "This scope keeps the values of the last apply", err))
+	freeze, err := getDeploymentFreeze(d.Client, freezeID)
+	if isUnusableDeploymentFreeze(err) && !isImport {
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(freezeID, "This scope keeps the values of the last apply", err))
+		return
+	}
+	if errors.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 	if err != nil {
-		if errors.IsNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-
 		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
 		return
 	}
 
-	exists := false
-	for _, scope := range freeze.TenantProjectEnvironmentScope {
-		if scope.TenantId == tenantId && scope.ProjectId == projectId && scope.EnvironmentId == environmentId {
-			exists = true
-			break
-		}
-	}
-
-	if !exists {
-		resp.State.RemoveResource(ctx)
+	found := scope.isIn(freeze)
+	switch {
+	case isImport && !found:
+		resp.Diagnostics.AddError("Cannot import non-existent remote object",
+			fmt.Sprintf("The deployment freeze %q (%s) has no scope for %s, or the user of the provider cannot view it.", freeze.Name, freeze.ID, scope.id()))
 		return
+	case isImport:
+		for _, held := range freeze.TenantProjectEnvironmentScope {
+			if scope.matches(held) {
+				scope = freezeTenantScope(held)
+			}
+		}
+		data.ID = types.StringValue(util.BuildCompositeId(freeze.ID, scope.id()))
+		data.DeploymentFreezeID, data.TenantID = types.StringValue(freeze.ID), types.StringValue(scope.TenantId)
+		data.ProjectID, data.EnvironmentID = types.StringValue(scope.ProjectId), types.StringValue(scope.EnvironmentId)
+	case !found:
+		// A scope that is missing stays in the state without its environment, so that the next plan adds it again. Octopus also hides
+		// it from a user who cannot view the tenant, and a destroy would then report success and leave the tenant frozen.
+		data.EnvironmentID = types.StringNull()
+	case data.EnvironmentID.IsNull():
+		data.EnvironmentID = types.StringValue(scope.EnvironmentId)
 	}
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 	util.Read(ctx, tenantDescription)
 }
 
 func (d *deploymentFreezeTenantResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	util.Update(ctx, tenantDescription)
 
 	var plan, state schemas.DeploymentFreezeTenantResourceModel
@@ -149,54 +177,23 @@ func (d *deploymentFreezeTenantResource) Update(ctx context.Context, req resourc
 		return
 	}
 
-	freeze, err := getDeploymentFreeze(d.Client, state.DeploymentFreezeID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
-		return
-	}
-
-	// Remove old scope
-	bits, err := util.SplitCompositeId(state.ID.ValueString(), "DeploymentFreezeID", "TenantID", "ProjectID", "EnvironmentID")
+	_, previous, err := storedTenantScope(state)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load deployment freeze tenant scope", err.Error())
 		return
 	}
-	oldTenantId := bits[1]
-	oldProjectId := bits[2]
-	oldEnvironmentId := bits[3]
-
-	newScopes := make([]deploymentfreezes.TenantProjectEnvironment, 0)
-	for _, scope := range freeze.TenantProjectEnvironmentScope {
-		if scope.TenantId != oldTenantId || scope.ProjectId != oldProjectId || scope.EnvironmentId != oldEnvironmentId {
-			newScopes = append(newScopes, scope)
-		}
-	}
-
-	// Add new scope
-	newScopes = append(newScopes, deploymentfreezes.TenantProjectEnvironment{
-		TenantId:      plan.TenantID.ValueString(),
-		ProjectId:     plan.ProjectID.ValueString(),
-		EnvironmentId: plan.EnvironmentID.ValueString(),
-	})
-
-	freeze.TenantProjectEnvironmentScope = newScopes
-
-	freeze, err = updateDeploymentFreeze(d.Client, freeze, freeze)
-	if err != nil {
-		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
+	freezeID, scope := plan.DeploymentFreezeID.ValueString(), plannedTenantScope(plan)
+	if err := d.writeTenantScope(ctx, freezeID, scope, &previous); err != nil {
+		resp.Diagnostics.AddError("cannot update the tenant in the deployment freeze", err.Error())
 		return
 	}
 
-	plan.ID = types.StringValue(util.BuildCompositeId(plan.DeploymentFreezeID.ValueString(), plan.TenantID.ValueString(), plan.ProjectID.ValueString(), plan.EnvironmentID.ValueString()))
+	plan.ID = types.StringValue(util.BuildCompositeId(freezeID, scope.id()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	tflog.Debug(ctx, fmt.Sprintf("updated tenant scope (%s) in deployment freeze (%s)", plan.TenantID.ValueString(), plan.DeploymentFreezeID.ValueString()))
 	util.Updated(ctx, tenantDescription)
 }
 
 func (d *deploymentFreezeTenantResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	util.Delete(ctx, tenantDescription)
 
 	var data schemas.DeploymentFreezeTenantResourceModel
@@ -205,49 +202,22 @@ func (d *deploymentFreezeTenantResource) Delete(ctx context.Context, req resourc
 		return
 	}
 
-	freeze, err := getDeploymentFreeze(d.Client, data.DeploymentFreezeID.ValueString())
-	if isUnusableDeploymentFreeze(err) {
-		resp.Diagnostics.Append(warnAboutUnusableFreeze(data.DeploymentFreezeID.ValueString(), "The scope stays in Octopus until the freeze is removed", err))
-		return
-	}
-	if err != nil {
-		if errors.IsNotFound(err) {
-			// The scope is gone together with its freeze.
-			return
-		}
-		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
-		return
-	}
-
-	// Remove the tenant scope
-	bits, err := util.SplitCompositeId(data.ID.ValueString(), "DeploymentFreezeID", "TenantID", "ProjectID", "EnvironmentID")
+	freezeID, scope, err := storedTenantScope(data)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load deployment freeze tenant scope", err.Error())
 		return
 	}
-	tenantId := bits[1]
-	projectId := bits[2]
-	environmentId := bits[3]
-
-	newScopes := make([]deploymentfreezes.TenantProjectEnvironment, 0)
-	for _, scope := range freeze.TenantProjectEnvironmentScope {
-		if scope.TenantId != tenantId || scope.ProjectId != projectId || scope.EnvironmentId != environmentId {
-			newScopes = append(newScopes, scope)
-		}
+	resp.Diagnostics.Append(d.removeTenantScope(ctx, freezeID, scope)...)
+	if !resp.Diagnostics.HasError() {
+		util.Deleted(ctx, tenantDescription)
 	}
+}
 
-	freeze.TenantProjectEnvironmentScope = newScopes
-
-	_, err = updateDeploymentFreeze(d.Client, freeze, freeze)
-	if isEndedDeploymentFreeze(err) {
-		resp.Diagnostics.Append(warnAboutKeptFreezeScope(freeze))
+func (d *deploymentFreezeTenantResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if !freezeTenantImportID.MatchString(req.ID) {
+		resp.Diagnostics.AddError("Incorrect Import Identifier",
+			fmt.Sprintf("Expected <deployment-freeze-id>:<tenant-id>:<project-id>:<environment-id>, such as DeploymentFreezes-1:Tenants-2:Projects-3:Environments-4. Got: %q", strings.TrimSpace(req.ID)))
 		return
 	}
-	if err != nil {
-		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove tenant scope (%s) from deployment freeze (%s)", data.TenantID.ValueString(), data.DeploymentFreezeID.ValueString()), err.Error())
-		return
-	}
-
-	tflog.Debug(ctx, fmt.Sprintf("tenant scope (%s) removed from deployment freeze (%s)", data.TenantID.ValueString(), data.DeploymentFreezeID.ValueString()))
-	util.Deleted(ctx, tenantDescription)
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }

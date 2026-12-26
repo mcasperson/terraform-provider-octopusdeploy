@@ -2937,7 +2937,7 @@ guards. The older section "Deployment freezes: one document, three Terraform typ
 
 * Every scope is a write of the whole freeze. Octopus only finds a conflict when two writes overlap in the server (`submitted data was out of date`), and one that is
   based on an older read removes the scopes of others without an error. `changeDeploymentFreeze` repeats a refused write, and reads the freeze again after 0.5 seconds.
-  `octopusdeploy_deployment_freeze` and `octopusdeploy_deployment_freeze_tenant` do not use it yet.
+  `octopusdeploy_deployment_freeze` does not use it yet.
 * Octopus stores IDs in its own case, so find a scope with `projectFreezeScope`. It accepts an ID in any case, but no slugs.
 * An environment of another space is accepted and blocks nothing. An entity can only be looked up within a space, so `warnAboutOtherSpace` compares what the space of the provider holds.
 * Octopus hides a scope from a user who cannot view the project, and refuses every write of that user. `Read` therefore keeps a missing scope in the state, without environments. Otherwise a
@@ -2946,3 +2946,19 @@ guards. The older section "Deployment freezes: one document, three Terraform typ
 * Deleting an environment or project removes it from the freezes, and an entry without environments goes away. Octopus can refuse that delete while the freeze is written.
 * Do not run more than one `go test` build at a time on a machine with 8 GB. Five at once made the kernel kill the database container of Octopus. `docker start octopusmssql` brings it back, and Octopus
   reconnects after about a minute.
+
+## Tenant scopes of a freeze: a check that can be off, and one tenant that blocks every write
+
+Measured on `0.0.0-local` with real deployments (adversarial test of `octopusdeploy_deployment_freeze_tenant`). `deployment_freeze_tenant_scope.go` holds the
+guards. It uses `changeDeploymentFreeze` from the section above.
+
+* Octopus answers 201 for a deployment of a frozen tenant. With the feature toggle `deployment-freeze-precondition` on, its task then fails. With the toggle off, which is the default of a source
+  build, the deployment succeeds: `EnsureDeploymentFreezeCompliance` throws in an event handler and nothing reads the failure. The provider can only warn. A project scope is refused with either setting.
+  Start the server with `OCTOPUS__FeatureToggles__DeploymentFreezePreconditionFeatureToggle=true` to test it, and wait for the end of the task.
+* Octopus checks every tenant scope in every write of a freeze (`ValidateTenantConnections`). After a tenant is disconnected, its scope stays, and Octopus refuses every change to the freeze, also a rename or a new project scope.
+  Two such scopes cannot be removed one after the other, so `releaseTenantScopes` removes all scopes that the run destroys in one write. Deleting the tenant removes its scopes.
+* `connectTime` of a `freezeChange` repeats a write that is refused for this reason, because Terraform can connect the tenant at the same moment. A real mistake is therefore reported after about 5 seconds.
+* With `-parallelism=1`, a destroy with many disconnected tenants can fail for a project scope of the same freeze. The second destroy works.
+* Give a scope its `tenant_id` from the `octopusdeploy_tenant_project`. Without that edge, the published example failed in 7 of 12 applies.
+* Octopus stores the same scope twice when the IDs are in another case. `freezeTenantScope.removeFrom` removes all copies.
+* Octopus only checks deployments, so runbook runs are not frozen (read from the code, not tested).

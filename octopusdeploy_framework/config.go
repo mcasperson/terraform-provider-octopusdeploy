@@ -57,11 +57,14 @@ type Config struct {
 	// The environments the resources of this run give to the project scopes of the deployment freezes, by freezeScopeKey.
 	freezeScopeClaims sync.Map
 
-	// The project scopes of deployment freezes that this run keeps (true) or removes (false), by freezeScopeKey and that value.
+	// The scopes of deployment freezes that this run keeps (true) or removes (false), by freezeScopeKey and that value.
 	freezeScopePlans sync.Map
 
-	// The project scopes of deployment freezes that this run has written, by freezeScopeKey.
+	// The scopes of deployment freezes that this run has written, by freezeScopeKey.
 	freezeScopeWrites sync.Map
+
+	// The tenant scopes of deployment freezes that this run destroys, by freezeScopeKey.
+	freezeTenantRemovals sync.Map
 }
 
 func (c *Config) SetOctopus(ctx context.Context) diag.Diagnostics {

@@ -225,7 +225,7 @@ func (d *deploymentFreezeProjectResource) Delete(ctx context.Context, req resour
 	case isEndedDeploymentFreeze(err):
 		resp.Diagnostics.Append(warnAboutKeptFreezeScope(freeze))
 	default:
-		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove project scope (%s) from deployment freeze (%s)", projectID, freezeID), err.Error())
+		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove project scope (%s) from deployment freeze (%s)", projectID, freezeID), explainFreezeRefusal(freezeID, freeze, err).Error())
 		return
 	}
 	util.Deleted(ctx, description)
