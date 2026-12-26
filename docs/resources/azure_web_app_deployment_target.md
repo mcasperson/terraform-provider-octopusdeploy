@@ -2,12 +2,21 @@
 page_title: "octopusdeploy_azure_web_app_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Azure web app deployment targets in Octopus Deploy. A target name must be unique in the space and at most 200 characters - Octopus refuses a duplicate with A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments. - and environments and roles must each name at least one item. Only an Azure service principal account or an Azure OpenID Connect account can back the target. Octopus keeps a target's roles, environments and tenants in relational tables and answers them in an order of its own (a plain read returns roles alphabetically ignoring case, and the ids numerically), while the create and modify responses echo the order that was sent, so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. tenant_tags keeps the order it is given. A target that names tenants or tenant tags cannot be Untenanted - Octopus keeps the mode it already holds (Tenanted when the target was Untenanted, otherwise that existing mode) and reports nothing, so such a configuration never converges - while Tenanted with neither is refused. Octopus health-checks a new target within seconds, so health_status and status_summary report a failed check until a real web app answers, and status stays empty.
+  This resource manages Azure web app deployment targets in Octopus Deploy. A target name must be unique in the space.
+  Octopus does not contact Azure when it saves the target. A health check reports a wrong name or account later, in health_status and status_summary.
+  What the configuration leaves out stays as it is in Octopus, except web_app_slot_name: without it, deployments go to the production slot of the web app.
+  Import takes the ID of the target (Machines-123), or <space-id>:<machine-id> for a target outside the space of the provider.
 ---
 
 # octopusdeploy_azure_web_app_deployment_target (Resource)
 
-This resource manages Azure web app deployment targets in Octopus Deploy. A target name must be unique in the space and at most 200 characters - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - and `environments` and `roles` must each name at least one item. Only an Azure service principal account or an Azure OpenID Connect account can back the target. Octopus keeps a target's `roles`, `environments` and `tenants` in relational tables and answers them in an order of its own (a plain read returns `roles` alphabetically ignoring case, and the ids numerically), while the create and modify responses echo the order that was sent, so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. `tenant_tags` keeps the order it is given. A target that names tenants or tenant tags cannot be `Untenanted` - Octopus keeps the mode it already holds (`Tenanted` when the target was `Untenanted`, otherwise that existing mode) and reports nothing, so such a configuration never converges - while `Tenanted` with neither is refused. Octopus health-checks a new target within seconds, so `health_status` and `status_summary` report a failed check until a real web app answers, and `status` stays empty.
+This resource manages Azure web app deployment targets in Octopus Deploy. A target name must be unique in the space.
+
+Octopus does not contact Azure when it saves the target. A health check reports a wrong name or account later, in `health_status` and `status_summary`.
+
+What the configuration leaves out stays as it is in Octopus, except `web_app_slot_name`: without it, deployments go to the production slot of the web app.
+
+Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.
 
 ## Example Usage
 
@@ -34,7 +43,7 @@ resource "octopusdeploy_environment" "web_app_example" {
 
 # Only an Azure service principal account or an Azure OpenID Connect account can
 # back an Azure web app target. Octopus does not contact Azure while the target
-# is saved, so placeholder identifiers store and only fail when a step runs.
+# is saved, so placeholder identifiers only fail in a health check or a deployment.
 resource "octopusdeploy_azure_service_principal" "web_app_example" {
   application_id  = "00000000-0000-0000-0000-000000000000"
   name            = "Azure web app target account (OK to delete)"
@@ -43,12 +52,8 @@ resource "octopusdeploy_azure_service_principal" "web_app_example" {
   tenant_id       = "00000000-0000-0000-0000-000000000000"
 }
 
-# A target name is unique within the space and at most 200 characters, and
-# Octopus answers a target's roles in an order of its own - alphabetically,
-# ignoring case - so list them the way Octopus reports them; any other order
-# leaves roles in every plan. Octopus health-checks a new target within seconds,
-# so health_status reports "Unhealthy" and status_summary a failed check until a
-# real web app answers, which is expected for an example like this one.
+# Without web_app_slot_name, deployments go to the production slot of the web app.
+# health_status reports "Unhealthy" for this example, because the web app does not exist.
 resource "octopusdeploy_azure_web_app_deployment_target" "example" {
   account_id                        = octopusdeploy_azure_service_principal.web_app_example.id
   environments                      = [octopusdeploy_environment.web_app_example.id]
@@ -65,32 +70,33 @@ resource "octopusdeploy_azure_web_app_deployment_target" "example" {
 
 ### Required
 
-- `account_id` (String) The ID of the Azure account used to connect to the web app. Only an Azure service principal account or an Azure OpenID Connect account can back this target - any other type is refused with `The account type '…' isn't supported for this endpoint. Supported account types are: 'AzureServicePrincipal', 'AzureOidc'`. An ID that Octopus does not hold is refused with `Resource is not found or it doesn't exist in the current space context.`, and an empty value with `'Account' must not be empty.` Octopus does not contact Azure while the target is saved, and switching between the two account types updates the target in place.
-- `environments` (List of String) A list of environment IDs associated with this resource.
+- `account_id` (String) The ID of the Azure service principal or Azure OpenID Connect account that connects to the web app. Octopus refuses any other type of account, and an account that is not available in all `environments` of the target. The name of an account does not work.
+- `environments` (List of String) The IDs of the environments the target belongs to. At least one is required. The order is not significant.
 - `name` (String) The name of this resource.
-- `resource_group_name` (String) The Azure resource group holding the web app. Octopus requires it (`'Resource Group' must not be empty.`) and trims it as it saves it, so a padded value is stored without its spaces and never reaches an empty plan. Nothing checks that the group exists - a wrong name only fails when a step runs. A step gets this as `Octopus.Action.Azure.ResourceGroupName`.
-- `roles` (List of String)
-- `web_app_name` (String) The name of the Azure web app. Octopus requires it (`'Web App' must not be empty.`) and trims it as it saves it, so a padded value is stored without its spaces and never reaches an empty plan. Nothing checks that the web app exists - a wrong name only fails when a step runs. A step gets this as `Octopus.Action.Azure.WebAppName`, and it is also how Octopus labels the target.
+- `resource_group_name` (String) The Azure resource group of the web app. Octopus does not check that it exists, so a wrong name only fails in a health check or a deployment.
+- `roles` (List of String) The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses.
+- `web_app_name` (String) The name of the Azure web app, without a slot. Steps also read `app/slot` and `app(slot)` as a slot, but health checks do not. Such a name is refused together with `web_app_slot_name`, because steps then ignore `web_app_slot_name`, and `app/` deploys to production. Octopus does not check that the web app exists.
 
 ### Optional
 
-- `endpoint` (Block List) The endpoint as Octopus reports it. This resource reads and writes the endpoint through the flat attributes above - `account_id`, `resource_group_name`, `web_app_name` and `web_app_slot_name` - and ignores anything written here: `communication_style = "AzureWebApp"` is accepted while planning, but the values in the block are never sent to Octopus, so the block shows in every later plan. Set the flat attributes instead. An Azure web app endpoint also carries a default worker pool, which this resource does not expose: a target that has one imported by an API client keeps it while its plan is empty, but any update through this provider clears it. (see [below for nested schema](#nestedblock--endpoint))
+- `default_worker_pool_id` (String) The ID of the worker pool that health checks and steps for this target run on. When this is left out, the pool that Octopus holds stays. Use `""` to remove it. Octopus does not check that the pool exists, so the provider warns when it does not find it.
+- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
 - `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
-- `is_disabled` (Boolean)
-- `machine_policy_id` (String)
+- `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
+- `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
 - `operating_system` (String, Deprecated)
 - `shell_name` (String, Deprecated)
 - `shell_version` (String, Deprecated)
-- `space_id` (String) The space ID associated with this resource.
+- `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
 - `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
 - `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
+- `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
 - `thumbprint` (String, Deprecated)
 - `uri` (String, Deprecated)
-- `web_app_slot_name` (String) The deployment slot of the web app, for example `staging`; omit it to deploy to the production slot. Octopus trims it as it saves it, so a padded value never reaches an empty plan. Unlike the Computed attributes of this resource, removing it from the configuration or setting it to `""` clears the stored slot. A step gets it as `Octopus.Action.Azure.WebAppSlot`.
+- `web_app_slot_name` (String) The deployment slot of the web app, for example `staging`. **Without it, deployments go to the web app itself, which is its production slot**, so the provider warns when an update removes the slot. Do not use `production` for that, because Octopus looks for a slot with this name. The `Deploy an Azure App Service` step creates a slot that does not exist when it deploys a package, so check the spelling.
 
 ### Read-Only
 
@@ -209,5 +215,9 @@ Optional:
 Import is supported using the following syntax:
 
 ```shell
+# In the space of the provider
 terraform import [options] octopusdeploy_azure_web_app_deployment_target.<name> <machine-id>
+
+# In another space
+terraform import [options] octopusdeploy_azure_web_app_deployment_target.<name> <space-id>:<machine-id>
 ```

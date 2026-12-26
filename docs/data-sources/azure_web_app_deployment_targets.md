@@ -102,6 +102,7 @@ output "azure_web_app_deployment_target_names" {
 Read-Only:
 
 - `account_id` (String)
+- `default_worker_pool_id` (String)
 - `endpoint` (List of Object) (see [below for nested schema](#nestedobjatt--azure_web_app_deployment_targets--endpoint))
 - `environments` (List of String)
 - `has_latest_calamari` (Boolean)

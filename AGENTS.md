@@ -1166,42 +1166,8 @@ each resource ignores the block anyway, because its expand function reads only t
 Either the list needs the missing styles and the expand paths need to use them, or the block should
 stop being advertised.
 
-`octopusdeploy_azure_web_app_deployment_target` (SDK half, tested from `octopusdeploy_framework/`) had
-no attribute descriptions at all. Measured on `2027.1.1061`, now carried in the schema: only an
-`AzureServicePrincipal` or `AzureOidc` account can back the target -
-`AzureWebAppDeploymentTargetTypeProvider.SupportedAccountTypes` - and any other is refused with
-`The account type '…' isn't supported for this endpoint. Supported account types are:
-'AzureServicePrincipal', 'AzureOidc'`, while an OIDC account replaces a service-principal account in
-place. `AzureWebAppEndpointValidator` requires the account, web app and resource group
-(`'Account' must not be empty.`, `'Web App' must not be empty.`, `'Resource Group' must not be empty.`)
-and checks nothing else: an unknown account id is a 404 `Resource is not found or it doesn't exist in
-the current space context.`, nothing contacts Azure when the target is saved, and the web app and
-resource group are stored unvalidated. `AzureWebAppEndpointMapper.CreateModel` trims all three strings,
-so a padded value sits in every plan silently, as with the other SDK targets. The machine rules came out
-as measured too: names are unique in the space (`A deployment target with this name already exists.
-Please choose a different name. To add the same target to multiple environments, edit the machine
-details and select additional environments.`) and capped at 200 characters, an unknown environment id is
-`The following resources were not found: Environments-…`, an unknown machine policy is
-`MachinePolicy '…' does not exist` - validated here, unlike the ECS worker pool - a `tenant_tags` entry
-must name an existing canonical tag (`Unable to find matching tag from canonical tag name '…'`), and
-`environments = []` or `roles = []` never reach Octopus because the schema sets `MinItems: 1`
-(`Not enough list items`). Tenanted participation is rewritten by
-`MapFromModifyDeploymentTargetFromCommandToDeploymentTarget.CalculateMode` and
-`CreateDeploymentTargetCommand`: naming tenants or tenant tags while asking for `Untenanted` keeps the
-mode Octopus already holds with no message, so the configuration never converges, while `Tenanted` with
-neither is refused (`You must associate this item with tenants to use Tenanted deployment mode. …`).
-Octopus health-checks the target within seconds - `health_status` `Unhealthy` and a failed
-`status_summary` while `status` stays unset - and disabling it answers `Unknown` with
-`This machine has been disabled.`
-
-Two provider gaps in that resource, measured and left unfixed, now stated on its page. The `endpoint`
-block *is* accepted here, because `getEndpointSchema()` does list `AzureWebApp`, so
-`endpoint { communication_style = "AzureWebApp", web_app_name = "…" }` plans cleanly, is never sent, and
-leaves `~ endpoint { … }` in every later plan while Octopus keeps the flat values. And an Azure web app
-endpoint holds a `DefaultWorkerPoolId` (it `IRunsOnAWorker`), which this resource does not expose: a
-target given a pool through `POST /api/{space}/machines` imports with an empty plan - the provider sees
-nothing to change - and the first update through it clears the pool, because
-`expandAzureWebAppDeploymentTarget` rebuilds the endpoint from the four flat attributes.
+`octopusdeploy_azure_web_app_deployment_target` is described in "Azure web app targets: the slot decides what is production"
+below.
 
 `octopusdeploy_azure_service_principal` is described in "Azure service principal accounts: where the password goes" below.
 
@@ -2643,7 +2609,7 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_account`). Wha
 ## ECS cluster targets: guards every SDK deployment target could use
 
 Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_ecs_cluster_deployment_target`). `deployment_target_guards.go` holds the guards. Only
-the ECS, Azure cloud service and Service Fabric targets use them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
+the ECS, Azure cloud service, Service Fabric and Azure web app targets use them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
 use the plan, update and write functions as well.
 
 * A target `PUT` replaces the whole document, and in SDK v2 `d.Get` answers the state for what the configuration leaves out. `keepUnnamedTargetValues` uses
@@ -2765,8 +2731,7 @@ Measured on `0.0.0-local` with real deployments and health checks, but without a
   the target fails with `Could not find certificate with ID`, even in `Unsecure` mode. An ID in lower case is found, but its thumbprint is then empty.
 * Octopus stores any number as `SecurityMode`, and `"A, B"` as the sum of both. Its validator skips the credentials of a mode it does not know, and the
   script then connects without security. The client library cannot read a number, so `serviceFabricTarget` turns it into text first. The data source does not do that.
-* `DefaultWorkerPoolId` is not in the client library, so every update removed it. Embed the client's type and add the field, as `serviceFabricTarget` does. An
-  Azure web app target has the same problem.
+* `DefaultWorkerPoolId` is not in the client library, so every update removed it. Embed the client's type and add the field, as `serviceFabricTarget` does.
 * An Optional and Computed attribute of SDK v2 ignores a configured `""`: nothing is planned, and `d.Get` answers the state. Plan it with `SetNew(name, "")`
   and read `d.GetRawConfig()` in the update.
 * What the plan derives from an attribute that is only known during the apply needs `SetNewComputed`, or the apply ends in `Provider produced inconsistent final plan`.
@@ -2807,3 +2772,21 @@ the certificate, which shows which one Octopus holds. The SDK copy of this resou
   endpoints, but a script can read them as variables.
 * Octopus adds each certificate, with its private key, to the certificate store of the user it runs as (`CertificateEncoder`), and leaves it there when the
   account is deleted. On Linux that is `~/.dotnet/corefx/cryptography/x509stores/my`.
+
+## Azure web app targets: the slot decides what is production
+
+Measured on `0.0.0-local` with real deployments and health checks, but without Azure (adversarial test of
+`octopusdeploy_azure_web_app_deployment_target`). What a step does with the names comes from `AzureTargetSite` in the Calamari that the server ships.
+`azure_web_app_target.go` holds what is special about it.
+
+* A target without a slot deploys to production. Octopus trims a blank slot to an empty one.
+* A step splits `site/slot` and `site(slot)` in `WebAppName`, and then ignores `WebAppSlotName`. `shop/` with the slot `staging` deploys to production.
+  A health check does not split the name.
+* `production` is not special: Octopus looks for a slot with that name. The `Deploy an Azure App Service` step creates a slot that it does not find.
+* Octopus stores an `AccountId` in any case, but a deployment and a health check only find the exact ID. An account that is stored in lower case can also be
+  limited to other environments, which Octopus otherwise refuses. `resolveTargetAccount` corrects the ID and fits other targets with an account. They have not
+  been checked for this.
+* `usableAccountID` answers nothing for an ID that Octopus cannot find, so that the next plan writes it again.
+* `ToEndpointResource` of the client drops `DefaultWorkerPoolID` for this kind of endpoint only. Read it from `AzureWebAppEndpoint`.
+* The names of a target are read with `JObject`, so a date changes its form. The display name is not affected.
+* A user needs `AccountView` to store a target with an account, so nobody can use an account they cannot see.
