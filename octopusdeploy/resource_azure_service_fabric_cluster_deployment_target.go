@@ -6,6 +6,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -14,22 +15,46 @@ import (
 func resourceAzureServiceFabricClusterDeploymentTarget() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceAzureServiceFabricClusterDeploymentTargetCreate,
+		CustomizeDiff: planAzureServiceFabricClusterDeploymentTarget,
 		DeleteContext: resourceAzureServiceFabricClusterDeploymentTargetDelete,
-		Description:   "This resource manages Azure Service Fabric cluster deployment targets in Octopus Deploy. A target name is unique within the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - and both `environments` and `roles` must name at least one thing. Octopus keeps a target's `roles` and `environments` in relational tables rather than in the target document: it answers `roles` alphabetically ignoring case, whatever order was sent, and answers the environment ids by number after a create but in the order a later update sent them. Write each of those lists in the order Octopus reports it - `roles` alphabetically, environment ids by number - because a configuration written any other way leaves that attribute in every plan, and roles written out of that order never reach an empty plan at all. A role name that differs only in case from a role another target in the space already uses is refused with `The instance of entity type 'TargetTag' cannot be tracked ...`, because roles are space-wide tags. `security_mode` decides which credentials Octopus requires: none for `Unsecure`, which is the value when it is omitted, a thumbprint plus a client certificate variable for `SecureClientCertificate`, and the `UserCredential` type with a username and a password for `SecureAzureAD`. Octopus health-checks a target as soon as it is added, so `health_status`, `status_summary` and `has_latest_calamari` change shortly after the apply that creates it. The `endpoint` block listed below is a legacy compatibility block that this resource ignores, and writing it fails while planning because `AzureServiceFabricCluster` is not one of the accepted `communication_style` values.",
-		Importer:      getImporter(),
+		Description: "This resource manages Azure Service Fabric cluster deployment targets in Octopus Deploy. A target name must be unique in the space.\n" +
+			"\n" +
+			"`security_mode` decides how Octopus connects to the cluster, and which credentials it needs:\n" +
+			"\n" +
+			"| `security_mode` | Required attributes |\n" +
+			"|---|---|\n" +
+			"| `Unsecure` (default) | none. Octopus does not check the certificate of the cluster, and the provider warns about credentials that are set but not used. |\n" +
+			"| `SecureClientCertificate` | `server_certificate_thumbprint` and `client_certificate_variable` |\n" +
+			"| `SecureAzureAD` | `server_certificate_thumbprint`, `aad_credential_type = \"UserCredential\"`, `aad_user_credential_username` and `aad_user_credential_password` |\n" +
+			"\n" +
+			"What the configuration leaves out stays as it is in Octopus, except `aad_user_credential_password` and `aad_client_credential_secret`, which are removed. " +
+			"A change of `security_mode` also clears the credentials that the new mode does not use, unless the configuration names them. Set a text to `\"\"` to clear it.\n" +
+			"\n" +
+			"Octopus checks the health of a target as soon as it is added, so `health_status`, `status_summary` and `has_latest_calamari` change shortly after the apply that creates it. " +
+			"Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.",
+		Importer:      &schema.ResourceImporter{StateContext: importAzureServiceFabricClusterDeploymentTarget},
 		ReadContext:   resourceAzureServiceFabricClusterDeploymentTargetRead,
-		Schema:        getAzureServiceFabricClusterDeploymentTargetSchema(),
+		Schema:        getAzureServiceFabricClusterDeploymentTargetResourceSchema(),
 		UpdateContext: resourceAzureServiceFabricClusterDeploymentTargetUpdate,
 	}
+}
+
+func importAzureServiceFabricClusterDeploymentTarget(_ context.Context, d *schema.ResourceData, _ interface{}) ([]*schema.ResourceData, error) {
+	return importFromSpace(d, "MachineId", "Machines-1")
 }
 
 func resourceAzureServiceFabricClusterDeploymentTargetCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	deploymentTarget := expandAzureServiceFabricClusterDeploymentTarget(d)
 
-	log.Printf("[INFO] creating Azure service fabric cluster deployment target: %#v", deploymentTarget)
+	log.Printf("[INFO] creating Azure service fabric cluster deployment target: %s", deploymentTarget.Name)
 
 	client := m.(*client.Client)
-	createdDeploymentTarget, err := machines.Add(client, deploymentTarget)
+	warnings, err := checkServiceFabricTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	createdDeploymentTarget, err := addServiceFabricTarget(ctx, client, deploymentTarget)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -42,7 +67,7 @@ func resourceAzureServiceFabricClusterDeploymentTargetCreate(ctx context.Context
 	}
 
 	log.Printf("[INFO] Azure service fabric cluster deployment target created (%s)", d.Id())
-	return nil
+	return warnings
 }
 
 func resourceAzureServiceFabricClusterDeploymentTargetDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -50,7 +75,8 @@ func resourceAzureServiceFabricClusterDeploymentTargetDelete(ctx context.Context
 
 	client := m.(*client.Client)
 	if err := machines.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
-		return diag.FromErr(err)
+		// A target that is already gone is deleted.
+		return errors.ProcessApiError(ctx, d, err, "Azure service fabric cluster deployment target")
 	}
 
 	d.SetId("")
@@ -63,7 +89,7 @@ func resourceAzureServiceFabricClusterDeploymentTargetRead(ctx context.Context, 
 	log.Printf("[INFO] reading Azure service fabric cluster deployment target (%s)", d.Id())
 
 	client := m.(*client.Client)
-	deploymentTarget, err := machines.GetByID(client, d.Get("space_id").(string), d.Id())
+	deploymentTarget, err := getServiceFabricTarget(client, d.Get("space_id").(string), d.Id())
 	if err != nil {
 		return errors.ProcessApiError(ctx, d, err, "Azure service fabric cluster deployment target")
 	}
@@ -84,7 +110,25 @@ func resourceAzureServiceFabricClusterDeploymentTargetUpdate(ctx context.Context
 
 	deploymentTarget := expandAzureServiceFabricClusterDeploymentTarget(d)
 	client := m.(*client.Client)
-	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
+
+	current, err := getServiceFabricTarget(client, d.Get("space_id").(string), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	if _, err := internal.AsEndpoint[*machines.AzureServiceFabricEndpoint](current.GetID(), current.Endpoint); err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedServiceFabricValues(d.GetRawConfig(), deploymentTarget, current)
+	if err := keepUnknownServiceFabricPassword(d, deploymentTarget, current); err != nil {
+		return diag.FromErr(err)
+	}
+
+	warnings, err := checkServiceFabricTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	updatedDeploymentTarget, err := updateServiceFabricTarget(ctx, client, deploymentTarget)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -95,5 +139,5 @@ func resourceAzureServiceFabricClusterDeploymentTargetUpdate(ctx context.Context
 	}
 
 	log.Printf("[INFO] Azure service fabric cluster deployment target updated (%s)", d.Id())
-	return nil
+	return warnings
 }

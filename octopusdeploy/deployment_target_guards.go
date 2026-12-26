@@ -19,8 +19,8 @@ import (
 )
 
 // The guards in this file fit every SDK deployment target, because they only use the
-// attributes of getDeploymentTargetSchema. So far only the Amazon ECS and Azure cloud
-// service targets use them.
+// attributes of getDeploymentTargetSchema. So far only the Amazon ECS, Azure cloud service
+// and Azure Service Fabric targets use them.
 
 var deploymentTargetLists = []string{"environments", "roles", "tenants", "tenant_tags"}
 

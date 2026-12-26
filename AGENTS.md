@@ -369,8 +369,8 @@ target that has never been modified** (`[Environments-1735, Environments-1734]` 
 answered), but **in the order the last modify sent** once one has run (the same target answered
 `[1735, 1734]` after a `PUT` that sent that order). So `environments` written in descending id order
 appear in the plan after the create and stop appearing once any modify has sent that order, while
-`roles` never stop. Both were reproduced through Terraform: the
-ordering page for this resource now says `roles` alphabetically and environment ids by number.
+`roles` never stop. Both were reproduced through Terraform. This target now ignores the order, like the
+ECS one, and trims its texts, so the next paragraph only applies to the targets without the guards.
 
 Also measured there, and worth knowing before touching any SDK deployment-target resource: an
 SDK v2 `TypeList` mismatch is **silent** where the Framework half of this provider errors. A padded
@@ -1140,18 +1140,12 @@ validator: it fails in JSON conversion (`Error converting value "SecureCluster" 
 (`not a uri!!` stores), the thumbprint need not be hexadecimal, `certificate_store_location` and
 `certificate_store_name` are free text (Octopus hands a step `LocalMachine` and `My` when they are
 empty, `AzureServiceFabricClusterEndpoint.ContributeVariables`), and `client_certificate_variable`
-names a variable that is not resolved until a step runs. All the strings are trimmed as they map, and
-SDK v2 tolerates the difference rather than reporting it, so a padded value sits in every plan.
+is stored unchecked, although only the ID of a certificate works. See "Service Fabric targets" below.
 
 Two secrets behave in opposite directions there: `aad_user_credential_password` is a `SensitiveValue`
 that Octopus never returns, so an import cannot read it, while `aad_client_credential_secret` is a
 plain string in `ServiceFabricEndpointResource` - Octopus stores it unencrypted, answers it from a
-`GET`, and an import puts it straight into state. And because every other endpoint attribute is
-Optional **and** Computed, removing it from the configuration does not clear it: SDK v2 keeps the prior
-state value and the provider resends it, which is why an update that drops
-`server_certificate_thumbprint` keeps the old thumbprint in Octopus. Removing the password (Optional
-only) *does* plan an update, and Octopus refuses it while `SecureAzureAD` is set
-(`'Azure AD User Credential Password' must not be empty.`), leaving the stored value in place.
+`GET`, and an import puts it straight into state.
 `machine_policy_id` is validated here, unlike the ECS worker pool: an unknown id is a 404
 `Resource is not found or it doesn't exist in the current space context.` An unknown environment id is
 `The following resources were not found: Environments-…`, a `tenant_tags` entry must name an existing
@@ -2724,7 +2718,7 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_account`). Wha
 ## ECS cluster targets: guards every SDK deployment target could use
 
 Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_ecs_cluster_deployment_target`). `deployment_target_guards.go` holds the guards. Only
-the ECS and the Azure cloud service target use them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
+the ECS, Azure cloud service and Service Fabric targets use them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
 use the plan, update and write functions as well.
 
 * A target `PUT` replaces the whole document, and in SDK v2 `d.Get` answers the state for what the configuration leaves out. `keepUnnamedTargetValues` uses
@@ -2836,3 +2830,20 @@ with MSAL behind a fake HTTP client. No token was sent to Azure. `getOpenIDConne
 * `accounts.Update` leaves out empty fields, and Octopus resets what is missing. A field of the API that the schema does not have is therefore removed by every
   update, as the custom claims were. Compare `<Type>AccountResource.cs` with the schema of the other accounts.
 * Terraform prints the line of the configuration for every error of a `ValidateDiagFunc`. SDK v2 adds the attribute path when the function leaves it out.
+
+## Service Fabric targets: a certificate that is not a variable, and modes that are numbers
+
+Measured on `0.0.0-local` with real deployments and health checks, but without a cluster (adversarial test of
+`octopusdeploy_azure_service_fabric_cluster_deployment_target`). What a step does with the mode was read from the script in Calamari.
+
+* `ClientCertVariable` must be the exact ID of a certificate. With another text, also the name of a certificate variable, every step and health check of
+  the target fails with `Could not find certificate with ID`, even in `Unsecure` mode. An ID in lower case is found, but its thumbprint is then empty.
+* Octopus stores any number as `SecurityMode`, and `"A, B"` as the sum of both. Its validator skips the credentials of a mode it does not know, and the
+  script then connects without security. The client library cannot read a number, so `serviceFabricTarget` turns it into text first. The data source does not do that.
+* `DefaultWorkerPoolId` is not in the client library, so every update removed it. Embed the client's type and add the field, as `serviceFabricTarget` does. An
+  Azure web app target has the same problem.
+* An Optional and Computed attribute of SDK v2 ignores a configured `""`: nothing is planned, and `d.Get` answers the state. Plan it with `SetNew(name, "")`
+  and read `d.GetRawConfig()` in the update.
+* What the plan derives from an attribute that is only known during the apply needs `SetNewComputed`, or the apply ends in `Provider produced inconsistent final plan`.
+* The credentials of the previous mode are cleared when the mode changes, as in the portal.
+* Octopus keeps a stored password when the endpoint changes. The cluster decides where Octopus signs in, so the provider refuses that for a password it does not know.

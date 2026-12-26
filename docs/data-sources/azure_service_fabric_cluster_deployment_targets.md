@@ -35,10 +35,35 @@ resource "octopusdeploy_environment" "service_fabric_example" {
   description = "Environment used by the Azure Service Fabric cluster deployment target data source example"
 }
 
+# A throwaway self-signed certificate that nothing trusts.
+resource "octopusdeploy_certificate" "service_fabric_example" {
+  name = "Service Fabric data source certificate (OK to delete)"
+
+  certificate_data = trimspace(<<-EOT
+    -----BEGIN CERTIFICATE-----
+    MIIBoTCCAUegAwIBAgIUK6L/RsqL9yg9sG4IcH9AwhB/Y8UwCgYIKoZIzj0EAwIw
+    JjEkMCIGA1UEAwwbZXhhbXBsZSBvY3RvcHVzIGNlcnRpZmljYXRlMB4XDTI2MTIy
+    MjA1MDI1OVoXDTI3MTIyMjA1MDI1OVowJjEkMCIGA1UEAwwbZXhhbXBsZSBvY3Rv
+    cHVzIGNlcnRpZmljYXRlMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkIRblXuo
+    AJ8j//bnwfiVRuU5Qe6/YboufMYRf224JvRzSkHr00++2gx3XxFGlQMMXOCBHAmI
+    onZiFPI/Ylrut6NTMFEwHQYDVR0OBBYEFHLJvmmIqkXuFWQALb1Mx/sujKipMB8G
+    A1UdIwQYMBaAFHLJvmmIqkXuFWQALb1Mx/sujKipMA8GA1UdEwEB/wQFMAMBAf8w
+    CgYIKoZIzj0EAwIDSAAwRQIhAOmxoR8Yvq4qPbKvTikHcIIHTzo2Lhb92BFKuczy
+    3kEDAiAXnXghwb93Il71V7rMvPhik27pzkC2RQKbfQUBk67IyQ==
+    -----END CERTIFICATE-----
+    -----BEGIN PRIVATE KEY-----
+    MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgJ0ZLomCpDCsex2UH
+    3FrcAsY5PwDe2oFmuY6G/VrahsWhRANCAASQhFuVe6gAnyP/9ufB+JVG5TlB7r9h
+    ui58xhF/bbgm9HNKQevTT77aDHdfEUaVAwxc4IEcCYiidmIU8j9iWu63
+    -----END PRIVATE KEY-----
+    EOT
+  )
+}
+
 resource "octopusdeploy_azure_service_fabric_cluster_deployment_target" "secure" {
   certificate_store_location        = "LocalMachine"
   certificate_store_name            = "My"
-  client_certificate_variable       = "Service Fabric client certificate"
+  client_certificate_variable       = octopusdeploy_certificate.service_fabric_example.id
   connection_endpoint               = "tcp://examplecluster.eastus.cloudapp.azure.com:19000"
   environments                      = [octopusdeploy_environment.service_fabric_example.id]
   name                              = "Service Fabric data source secure target (OK to delete)"
