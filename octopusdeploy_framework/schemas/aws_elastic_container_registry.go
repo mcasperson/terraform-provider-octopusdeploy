@@ -7,7 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -24,107 +23,103 @@ func (a AwsElasticContainerRegistrySchema) GetDatasourceSchema() datasourceSchem
 
 func (a AwsElasticContainerRegistrySchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
-		Description: "This resource manages an AWS Elastic Container Registry in Octopus Deploy.",
+		Description: "This resource manages an AWS Elastic Container Registry in Octopus Deploy. It authenticates either with " +
+			"`access_key` and `secret_key` or with `oidc_authentication`. A feed that uses the credentials of the worker " +
+			"(`UseMachineCredentials` in the API) is not supported: the plan shows the configured credentials as a change, " +
+			"and applying it makes the feed use them.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"access_key": resourceSchema.StringAttribute{
 				Optional: true,
-				Description: "The AWS access key to use when authenticating against Amazon Web Services. " +
-					"An access key pair has to name both this and `secret_key` - an access key with no secret " +
-					"key is refused.",
+				Description: "The AWS access key to use when authenticating against Amazon Web Services. It needs a " +
+					"`secret_key`. Surrounding white space is removed.",
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
-				},
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringvalidator.RegexMatches(amazonWebServicesNotBlank, "must not be blank"),
 				},
 			},
-			"id":                                   GetIdResourceSchema(),
-			"name":                                 GetNameResourceSchema(true),
-			"package_acquisition_location_options": GetAwsElasticContainerRegistryPackageAcquisitionLocationOptionsResourceSchema(),
+			"id":   GetIdResourceSchema(),
+			"name": GetNameResourceSchema(true),
+			"package_acquisition_location_options": resourceSchema.ListAttribute{
+				Computed:    true,
+				Optional:    true,
+				ElementType: types.StringType,
+				Description: "Where Octopus acquires the images of this feed. Octopus fixes this to `ExecutionTarget` and " +
+					"`NotAcquired`, because a container image cannot be staged on the server, and any other value is " +
+					"refused. Leave this out.",
+				Validators: []validator.List{
+					fixedAcquisitionLocationsValidator{feed: "an Elastic Container Registry", locations: []string{"ExecutionTarget", "NotAcquired"}},
+				},
+				PlanModifiers: []planmodifier.List{
+					listplanmodifier.UseStateForUnknown(),
+				},
+			},
 			"region": resourceSchema.StringAttribute{
 				Required: true,
-				Description: "The AWS region where the registry resides. Octopus only requires that this is not " +
-					"empty - it is never checked against a list of AWS regions, so a misspelled region is " +
-					"stored and only fails when a step pulls an image.",
+				Description: "The AWS region where the registry resides, such as `us-east-1`. Only letters, digits and " +
+					"hyphens are accepted. It is not checked against a list of AWS regions, so a misspelled region is " +
+					"stored and only fails when the feed is used.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(ecrRegion, "must be the name of an AWS region, such as us-east-1, without white space"),
+				},
 			},
 			"secret_key": resourceSchema.StringAttribute{
 				Optional:  true,
 				Sensitive: true,
-				Description: "The AWS secret key to use when authenticating against Amazon Web Services. " +
-					"Octopus never returns a secret, so an import has to write it back with one apply. A " +
-					"configuration that sets `access_key` has to set this too.",
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
+				Description: "The AWS secret key to use when authenticating against Amazon Web Services. A configuration " +
+					"with an `access_key` has to set this too. Octopus never returns it, so a key that was changed in " +
+					"Octopus is not shown in a plan, but one that was removed is. The first apply after an import writes " +
+					"this value. With `ignore_changes`, an update keeps the key Octopus holds, as long as `access_key` " +
+					"stays the same. Octopus stores the key exactly as it is written, so a line break at the end, as " +
+					"`file()` returns it, makes the key useless; the plan warns about surrounding white space. Without an " +
+					"`access_key` this is not sent to Octopus.",
+				Validators: []validator.String{surroundingWhiteSpaceWarning{}},
 			},
 			"space_id": GetFeedSpaceIdResourceSchema(awsElasticContainerRegistryFeedDescription),
 			"oidc_authentication": resourceSchema.SingleNestedAttribute{
 				Optional: true,
-				Description: "Authenticate with the OpenID Connect token Octopus mints for a deployment or a " +
-					"runbook run, which assumes the role named by `role_arn`. Only one mode is used: when " +
-					"`access_key` is set Octopus ignores this block entirely, though it stays in Terraform " +
-					"state.",
+				Description: "Authenticate with the OpenID Connect token Octopus issues, which assumes the role named by " +
+					"`role_arn`. **Octopus ignores this block when `access_key` is set**, and the plan warns about it.",
 				Attributes: map[string]resourceSchema.Attribute{
 					"session_duration": resourceSchema.StringAttribute{
-						Description: "Assumed role session duration (in seconds), written as a string. Octopus does " +
-							"not validate it - a non-numeric value is stored as it was written - and leaving it " +
-							"out leaves the server default of 3600.",
+						Description: "Assumed role session duration in seconds, written as a string. Defaults to `3600`. AWS " +
+							"accepts 900 to 43200, up to the maximum of the role; Octopus stores any value, and the plan " +
+							"warns about one that AWS refuses. Only downloads on a deployment target or worker use it. " +
+							"Octopus itself always asks for 3600 seconds.",
 						Optional: true,
 						Computed: true,
+						Default:  stringdefault.StaticString("3600"),
+						Validators: []validator.String{
+							stringvalidator.RegexMatches(amazonWebServicesNotBlank, "must not be blank"),
+							ecrSessionDurationWarning,
+						},
 					},
 					"audience": resourceSchema.StringAttribute{
-						Description: "Audience to use when authenticating against Amazon Web Services.",
+						Description: "The audience of the token. When this is left out or empty, Octopus uses its own host name.",
 						Optional:    true,
 						Computed:    true,
 						Default:     stringdefault.StaticString(""),
 					},
 					"role_arn": resourceSchema.StringAttribute{
-						Description: "The Amazon Resource Name (ARN) of the role that the caller is assuming. " +
-							"Octopus stores this without checking it, against either AWS or the format " +
-							"'arn:aws:iam::{sourceAccountId}:role/{roleName}', so a wrong ARN only fails when a " +
-							"step pulls an image.",
-						Computed: true,
-						Optional: true,
-						Default:  stringdefault.StaticString(""),
+						Description: "The Amazon Resource Name (ARN) of the role to assume, in the form " +
+							"`arn:aws:iam::{accountId}:role/{roleName}`. Octopus does not check it, and the plan warns about " +
+							"a value in another form.",
+						Required: true,
+						Validators: []validator.String{
+							stringvalidator.RegexMatches(amazonWebServicesNotBlank, "must not be blank"),
+							ecrRoleArnWarning,
+						},
 					},
-					"subject_keys": GetAwsElasticContainerRegistryOidcSubjectKeysSchema(),
+					"subject_keys": resourceSchema.ListAttribute{
+						Optional:    true,
+						Computed:    true,
+						ElementType: types.StringType,
+						Description: "What the subject of the token names: `space`, `feed` or both, in lower case. Octopus ignores " +
+							"any other key, and uses both when the list is empty or has no valid key. The plan warns about " +
+							"keys that are ignored. The order is not significant for the token.",
+						Validators: []validator.List{noNullListElementsValidator{}, ecrSubjectKeysWarning{}},
+						Default:    emptyStringListDefault(),
+					},
 				},
 			},
-		},
-	}
-}
-
-// GetAwsElasticContainerRegistryOidcSubjectKeysSchema declares the subject keys
-// of an Elastic Container Registry. The read path always answers a list - never
-// null - so the attribute has to be Computed for a configuration that leaves it
-// out to plan empty rather than fail with "was null, but now cty.ListValEmpty".
-func GetAwsElasticContainerRegistryOidcSubjectKeysSchema() resourceSchema.Attribute {
-	return resourceSchema.ListAttribute{
-		Optional:    true,
-		Computed:    true,
-		ElementType: types.StringType,
-		Description: "Keys to include in a deployment or runbook. Valid options are `space`, `feed`. " +
-			"Octopus does not check the names it is given - an unknown key is stored - and answers them in " +
-			"the order they were written.",
-		Default: emptyStringListDefault(),
-	}
-}
-
-// GetAwsElasticContainerRegistryPackageAcquisitionLocationOptionsResourceSchema
-// declares where Octopus may acquire images from an Elastic Container Registry.
-// The server fixes this pair for this feed type, so unlike other feeds it cannot
-// be configured.
-func GetAwsElasticContainerRegistryPackageAcquisitionLocationOptionsResourceSchema() resourceSchema.Attribute {
-	return resourceSchema.ListAttribute{
-		Computed:    true,
-		Optional:    true,
-		ElementType: types.StringType,
-		Description: "Where Octopus acquires the images of this feed. Octopus fixes this for an Elastic " +
-			"Container Registry to `ExecutionTarget` and `NotAcquired`, because a container image cannot be " +
-			"staged on the server, so any other value ends with \"Provider produced inconsistent result " +
-			"after apply … new element 1 has appeared\". Leave this out.",
-		PlanModifiers: []planmodifier.List{
-			listplanmodifier.UseStateForUnknown(),
 		},
 	}
 }

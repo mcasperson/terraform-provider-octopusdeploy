@@ -42,7 +42,7 @@ func (a ArtifactoryGenericFeedSchema) GetResourceSchema() resourceSchema.Schema 
 				Computed:      true,
 				ElementType:   types.StringType,
 				Optional:      true,
-				Validators:    []validator.List{artifactoryAcquisitionLocationsValidator{}},
+				Validators:    []validator.List{fixedAcquisitionLocationsValidator{feed: "an Artifactory Generic feed", locations: []string{"Server", "ExecutionTarget"}}},
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 			},
 			"password": resourceSchema.StringAttribute{

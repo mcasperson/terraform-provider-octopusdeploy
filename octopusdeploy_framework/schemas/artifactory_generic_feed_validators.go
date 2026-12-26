@@ -4,10 +4,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
 
@@ -84,34 +82,5 @@ func (artifactoryLayoutValidator) ValidateString(_ context.Context, req validato
 		resp.Diagnostics.AddAttributeWarning(req.Path, "The layout finds no package versions",
 			fmt.Sprintf("Octopus reads the name of a package from the named group module, and its version from baseRev. The expression has no group %s, "+
 				"so a deployment can't find any version of a package in this feed.", strings.Join(missing, " and no group ")))
-	}
-}
-
-// artifactoryAcquisitionLocationsValidator accepts only what Octopus answers for every Artifactory feed. It ignores
-// what is sent, so anything else failed after the feed was written.
-type artifactoryAcquisitionLocationsValidator struct{}
-
-var _ validator.List = artifactoryAcquisitionLocationsValidator{}
-
-func (artifactoryAcquisitionLocationsValidator) Description(context.Context) string {
-	return `must be left out, or be ["Server", "ExecutionTarget"]`
-}
-
-func (v artifactoryAcquisitionLocationsValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (v artifactoryAcquisitionLocationsValidator) ValidateList(ctx context.Context, req validator.ListRequest, resp *validator.ListResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	for _, element := range req.ConfigValue.Elements() {
-		if element.IsUnknown() {
-			return
-		}
-	}
-	if !slices.Equal(util.StringElements(req.ConfigValue), []string{"Server", "ExecutionTarget"}) {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid package acquisition locations",
-			fmt.Sprintf("Attribute %s %s. Octopus fixes the locations of an Artifactory Generic feed and ignores what is sent.", req.Path, v.Description(ctx)))
 	}
 }

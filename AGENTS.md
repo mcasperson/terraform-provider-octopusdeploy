@@ -1123,36 +1123,8 @@ maps the request, names are unique per space and capped at 200, and an `AzureOid
 TF_ACC_LOCAL=1 …`: unlike the Framework package, `octopusdeploy`'s `TestMain` does not set `TF_ACC`
 itself, and `internal/test.SkipCI` skips a legacy test unless `Skip_Legacy_Tests` is non-empty.
 
-`octopusdeploy_aws_elastic_container_registry` has the same pair of feed defects, measured on
-`2027.1.1061`. `package_acquisition_location_options` cannot be configured: the server's
-`AwsElasticContainerRegistryFeedDetails.PackageAcquisitionLocationOptions` is a computed override
-returning `ExecutionTarget` and `NotAcquired` ("It makes no sense to acquire a container image on the
-server and then push it"), so any other configuration ends with `… new element 1 has appeared`; and
-Octopus trims `AccessKey` as it maps the request, so a padded `access_key` failed the inconsistent-result
-way until issue #282. A third is refused before the request since then: go-octopusdeploy's `ToFeed` re-runs
-`NewAwsElasticContainerRegistry` over the **response**, and that constructor rejects an access-key feed
-when the answer's `SecretKey` is null - which it is whenever the registry holds no secret, since Octopus
-answers `{"HasValue": true, "NewValue": null}` for a stored one and nothing at all for none. So a
-configuration naming `access_key` without `secret_key` creates the registry and then dies with
-`the required parameter, secretKey is nil or empty`, leaving a feed Octopus holds and Terraform does
-not. The same refusal on **modify** explains why dropping `secret_key` from an access-key configuration
-is refused *and* clears the stored secret: the provider sends `{"HasValue": false}`,
-`SensitiveValueExtensionMethods.ToSensitiveStringOrExisting` maps that to null, the secret is gone, the
-answer then names no `SecretKey`, and the client refuses it. Two more were fixed while validating the snippet: `Create` returned
-with no diagnostic at all when the client library refused the feed, which surfaced as
-`Missing Resource State After Create` for `region = ""` and for a feed with neither a key pair nor an
-`oidc_authentication` block; and `oidc_authentication.subject_keys` was declared Optional-only while
-the read path always answers a list (`util.FlattenStringList` never answers null), so every OIDC
-registry that omitted it ended with `… .oidc_authentication.subject_keys: was null, but now
-cty.ListValEmpty(cty.String)`. It now defaults to an empty list in every feed resource
-(`getFeedOidcSubjectKeysSchema`); only the Platform Hub feed still uses `GetOidcSubjectKeysSchema`. Nothing here is validated by
-Octopus: `Region` only has to be non-empty (`not-a-region` stores), and so do `RoleArn`, `SessionDuration`
-and the subject-key names, which are stored verbatim - so a wrong ARN or a nonsense duration only fails
-when a step pulls an image. An `oidc_authentication` block alongside an `access_key` is silently dropped
-(`CreateAwsElasticContainerRegistryFeedCommandHandler` stores OIDC only when the access key is empty),
-which is why the state keeps a block the server ignores. Octopus also supports ECR feeds that use the
-target's own AWS credentials (`UseMachineCredentials`), which this provider cannot express; such a feed
-imports cleanly but a later apply rewrites its credentials.
+`octopusdeploy_aws_elastic_container_registry` is described in "Elastic Container Registry feeds: one of three kinds of
+credentials" below.
 
 `octopusdeploy_azure_container_registry` shares one Octopus command handler with the Docker feed
 (`CreateDockerFeedCommandHandler` / `ModifyDockerFeedCommandHandler` switch on `FeedType`), and all its
@@ -2512,8 +2484,8 @@ added to `feedFixtures` in `resource_feed_failures_test.go`, which then covers i
 * The client's response conversion runs the constructors again, so it can refuse a feed Octopus has just created. Check such rules before
   the request, or the feed is left behind.
 * Octopus drops `oidc_authentication` from an Azure or Google registry with a username, and from an AWS registry with an access key.
-* `package_acquisition_location_options` is fixed for each type of feed. Any other value still ends in `Provider produced inconsistent
-  result after apply`.
+* `package_acquisition_location_options` is fixed for each type of feed. `fixedAcquisitionLocationsValidator` refuses any other value for the
+  Artifactory Generic and AWS registries. For the others it still ends in `Provider produced inconsistent result after apply`.
 * A download backoff of 0 is imported as 10, because the client also answers 0 for servers that do not send it.
 
 ## Deployment targets and workers: endpoints, blocks and what can be missing
@@ -2809,3 +2781,18 @@ use the plan, update and write functions as well.
   `writeDeploymentTarget` repeats such a write. A message with the name of a tag instead of its ID is a real error.
 * Octopus requires `AccountId` unless `UseInstanceRole` is true, and does not use the account when it is. It has no default machine policy for this kind of target.
 * A step that needs a worker pool that does not exist fails. Octopus does not fall back to the default pool (`WorkerLeaserService`).
+
+## Elastic Container Registry feeds: one of three kinds of credentials
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_elastic_container_registry`).
+
+* Octopus uses the credentials of the worker when `UseMachineCredentials` is true, then an access key, then OIDC. It ignores the others without an error. The provider
+  cannot express the first one, and a write from it switches that off.
+* The client's `NewAwsElasticContainerRegistry` refuses an answer without credentials, so `feeds.GetByID` fails for a feed that uses those of the worker or has lost its secret.
+  That blocked every plan and destroy. The resource therefore uses `newclient` with `feeds.FeedResource`. `feeds.Get` answers an empty list when it cannot convert one of the
+  feeds, so `octopusdeploy_feeds` finds nothing at all when there is such a feed.
+* A create stores the access key as it was sent, but every answer trims it. Send it trimmed.
+* `AwsElasticContainerRegistryFeedDetailsValidator` is in the source, but Octopus accepted what it refuses: a feed without a secret or without a role.
+* `GetKeys` in `OidcSubjectGenerator` drops subject keys other than `space` and `feed`, case-sensitively, and uses both when none is left.
+* Terraform does not apply `ignore_changes` to a replacement, so the new entity gets the configured secret. Only an update of an imported entity has none.
+* Validators and `ValidateConfig` run again during the apply, so they also catch values that were unknown while planning.
