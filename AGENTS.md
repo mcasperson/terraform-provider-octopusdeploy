@@ -1026,7 +1026,7 @@ can only be validated with `terraform plan`:
   has no egress and `GET /api/{space}/workerpools/dynamicworkertypes` returns
   `WorkerTypes: []`.
 - Community-library and Platform Hub material need egress: `octopusdeploy_community_step_template`
-  installs nothing while `GET /api/communityactiontemplates` answers `TotalResults: 0`, and
+  installs nothing on a server where `GET /api/communityactiontemplates` answers `TotalResults: 0`, and
   `octopusdeploy_platform_hub_certificate` creates but cannot be destroyed
   (`Remote repository returned an error: The proxy tunnel request ... failed`).
 - No user can be created while the instance's directory is unreachable: every
@@ -1866,8 +1866,8 @@ an install/uninstall of one entry from a copy of that library that each instance
 reads documents in `dbo.CommunityActionTemplate`, which the scheduled
 `SynchronizeCommunityActionTemplates` task fills by downloading `https://library.octopus.com/api/step-templates`
 (`GetLatestCommunityTemplatesQuery`, `CommunityActionTemplateUpdater`). An instance with no egress therefore
-holds **nothing** (`TotalResults: 0`), and that is the state of this project's test server: the resource
-installs nothing, the data source returns an empty `steps`, and
+holds **nothing** (`TotalResults: 0`), which was the state of this server at the time (it held 604 entries on
+2026-12-25): the resource installs nothing, the data source returns an empty `steps`, and
 `TestAccOctopusCommunityStepTemplate`'s `forceCommunityStepTemplateRefresh` reports
 `Community step template refresh completed with:Failed`. Nothing is deleted by a failed sync - the task stops
 before the synchroniser runs, and templates already installed in a space are protected anyway by
@@ -1899,12 +1899,12 @@ deletes the installed action template, which Octopus allows.
 
 **The installed step template is read-only, and upgrading it is a separate route.** `PUT
 /api/{space}/actiontemplates/{id}` on a community-derived template is refused with
-`Only custom templates can be directly updated`, which is why the provider's `Update` is empty and every
-attribute except `community_action_template_id` and `space_id` is Computed. Bumping the library entry's
+`Only custom templates can be directly updated`, which is why only `community_action_template_id`,
+`space_id` and `version` can be configured. Bumping the library entry's
 `Version` changes nothing installed: the version only moves when Octopus's own upgrade route `PUT
 /api/communityactiontemplates/{id}/installation/{spaceId}` runs (measured: the installed template went 1 → 4
-and Terraform absorbed the new `version` with no diff). This provider never calls that route, so an installed
-step template stays at the version it was installed at until something else upgrades it.
+and Terraform absorbed the new `version` with no diff, when the configuration names none). The provider calls
+that route when the configured `version` changes.
 
 **Two provider defects found and fixed here.** Changing `space_id` planned an in-place update that the no-op
 `Update` never performs, so the apply died with
@@ -1933,12 +1933,6 @@ validator as a custom step template (`ActionTemplateValidator`), so a seeded ent
 every parameter (`Please select a control type for parameter 'Greeting'.`) and a non-empty
 `Octopus.Action.Script.ScriptBody` for an inline script (`Please provide the script body to run.`) - an empty
 body looks like a provider failure but is a validation refusal.
-
-**Import.** `ImportState` passes the installed step template's id through to the read, which uses the state's
-(empty) `space_id` and so looks in the provider's configured space: importing a template installed in another
-space fails with the "check that the id is correct" message. Importing a **custom** step template succeeds and
-reads `community_action_template_id` as `""`, so the next plan replaces it - destroying the custom template and
-installing the community one in its place.
 
 Validation: `TestAccOctopusCommunityStepTemplate` and the new
 `TestAccOctopusCommunityStepTemplateSpaceAndActionType` green on that instance (the second asserts the
@@ -2895,3 +2889,24 @@ these guards, so the plans that never become empty in it are gone.
 * When a broken value can already be in the state, do not trim it in the read or in the `DiffSuppressFunc`. The next plan has to show it. Refuse the white space in the
   configuration instead.
 * Octopus refuses to change the kind of an existing target (`Model Endpoint type does not match incoming type`).
+
+## Community step templates: a script from outside
+
+Measured on `0.0.0-local` with the synchronised library (adversarial test of `octopusdeploy_community_step_template`). `community_step_template_guards.go`
+holds the guards. The older section "Community step templates: one library copy per instance, ids local to it" has the messages of Octopus.
+
+* The library only holds the latest version of an entry, and Octopus installs whatever it holds when the request arrives. A plan without `version` cannot show the
+  script. With `version`, the provider plans what the library holds, and uninstalls the step template again when Octopus installed another version.
+* Octopus copies an entry as it is, except for the `Octopus.Action.Package.*` properties and the white space around the description. Of the 604 entries, two can never be
+  installed, because Octopus refuses their packages. The plan matched the other 602.
+* An installation or upgrade without a space goes to the default space, not to the space of the provider. A blank space ID did the same. `..` and `?` in an ID also changed
+  the address, so both IDs are checked.
+* A replacement uninstalls first. `ModifyPlan` refuses what can never be installed. It only warns about an entry that is already installed and about a name that is taken, because the
+  same apply can remove the other step template.
+* A renamed resource installs and uninstalls at the same time, so `Create` waits up to five seconds for the other one to go.
+* Community and custom step templates share a collection. An imported custom one was deleted by the next apply, so `Read` refuses it.
+* An update in Octopus past the configured `version` is a warning in the plan and an error in the apply. An error in the plan would also stop `terraform destroy`.
+* `octopusdeploy_process_templated_step` loads the version of the template while planning. That version may only be created by the same apply, so a missing one is a
+  warning there, and the apply fails when it is still missing.
+* `communityOctopus` in the tests is a proxy that holds the library in memory, to change an entry between the plan and the apply. A data source that reads all entries makes a plan slow
+  when many instances refer to it (19 to 49 seconds for 20), so filter it by `website`.

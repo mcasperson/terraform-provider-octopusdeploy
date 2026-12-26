@@ -8,6 +8,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actiontemplates"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -43,7 +44,24 @@ func (p templatedStepPlan) isTemplateKnown() bool {
 // because terraform rejects any difference between the planned and the applied values.
 // The values of 'step' must point to the fields of 'model', which is the model the plan is written from.
 func modifyTemplatedStepUpdatePlan(ctx context.Context, client *client.Client, state tfsdk.State, plan *tfsdk.Plan, model any, step templatedStepPlan) diag.Diagnostics {
-	if !step.isTemplateKnown() {
+	diags := diag.Diagnostics{}
+	isKnown := step.isTemplateKnown()
+	var template *actiontemplates.ActionTemplate
+	if isKnown {
+		var err error
+		template, err = getActionTemplateVersion(client, step.SpaceID.ValueString(), step.TemplateID.ValueString(), step.TemplateVersion.ValueInt32())
+		if errors.IsNotFound(err) {
+			// The same apply can create it, for example when it upgrades a community step template to a version that is named
+			diags.AddAttributeWarning(path.Root("template_version"), "The version of the step template does not exist yet",
+				fmt.Sprintf("Octopus has no version %d of %s. The apply fails, unless it also creates that version.", step.TemplateVersion.ValueInt32(), step.TemplateID.ValueString()))
+			isKnown = false
+		} else if err != nil {
+			diags.AddError("Unable to load template", err.Error())
+			return diags
+		}
+	}
+
+	if !isKnown {
 		// Octopus answers the first version of the template for version 0, which is what an unknown version reads as.
 		// Leave everything taken from the template unknown instead of planning values of an unrelated version.
 		*step.Type = types.StringUnknown()
@@ -51,11 +69,7 @@ func modifyTemplatedStepUpdatePlan(ctx context.Context, client *client.Client, s
 		*step.UnmanagedParameters = types.MapUnknown(types.StringType)
 		*step.TemplateProperties = types.MapUnknown(types.StringType)
 
-		return plan.Set(ctx, model)
-	}
-
-	template, diags := loadActionTemplate(client, step.SpaceID.ValueString(), step.TemplateID.ValueString(), step.TemplateVersion.ValueInt32())
-	if diags.HasError() {
+		diags.Append(plan.Set(ctx, model)...)
 		return diags
 	}
 

@@ -28,26 +28,32 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# Every Octopus instance keeps its own synchronised copy of the community step
-# template library, and each entry in it has an id that is local to that instance,
-# such as "CommunityActionTemplates-12". That id - not the GUID in the address of
-# the entry on library.octopus.com, which the instance does not recognise - is what
-# this resource installs, so the data source is the usual way to find it. The
-# entries an instance actually holds are the ones GET /api/communityactiontemplates
-# returns; an entry that is not among them leaves "steps" empty and the reference
-# below fails with "Invalid index".
+# Every Octopus instance holds its own copy of the community library, and gives each
+# entry an ID that is only valid on that instance, such as "CommunityActionTemplates-12".
+# The data source finds that ID by the address of the entry on library.octopus.com.
+# When the instance does not hold the entry, "steps" is empty and the reference below
+# fails with "Invalid index".
 data "octopusdeploy_community_step_template" "library_entry" {
   website = "https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf"
 }
 
-# Installing writes a read-only step template into the current space. Octopus
-# refuses any later edit of it, so everything except the entry being installed and
-# the space it is installed into is read back. Installing an entry that is already
-# installed in that space is refused; the same entry can be installed in more than
-# one space by setting "space_id", which reinstalls it there. Destroying this
-# resource uninstalls the step template.
+# Installs the entry as a read-only step template. A space can hold each entry only once.
+# Destroying the resource uninstalls the step template, which Octopus refuses while a
+# step uses it.
 resource "octopusdeploy_community_step_template" "example" {
   community_action_template_id = data.octopusdeploy_community_step_template.library_entry.steps[0].id
+
+  # The script comes from the community, so review it before it runs in your deployments.
+  # With a version, the plan shows the script, unless the entry uses a package, and the
+  # apply installs nothing else. This version follows the library: when the library gets a
+  # newer one, the next plan shows an upgrade. Use a number instead to stay on the version
+  # that you reviewed.
+  version = data.octopusdeploy_community_step_template.library_entry.steps[0].version
+
+  # Installs the new entry before it uninstalls the old one, when the entry changes.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 ```
 
@@ -56,11 +62,12 @@ resource "octopusdeploy_community_step_template" "example" {
 
 ### Required
 
-- `community_action_template_id` (String) The ID of the community action template within the copy of the community step template library held by this instance, for example `CommunityActionTemplates-12`. This is not the GUID in the address of the entry on library.octopus.com, which the instance does not accept; use the octopusdeploy_community_step_template data source to find it. Installing a template that is already installed in the space is refused, and changing this value uninstalls the current step template and installs the new one.
+- `community_action_template_id` (String) The ID of the entry in the copy of the community library that this Octopus instance holds, such as `CommunityActionTemplates-12`. The ID is different on every instance. Octopus does not accept the GUID in the address of the entry on library.octopus.com, so use the `octopusdeploy_community_step_template` data source to find the ID. Changing it uninstalls the step template and then installs the new entry. Add `create_before_destroy = true` to install the new one first, which is needed when steps use the step template.
 
 ### Optional
 
-- `space_id` (String) The space the step template is installed into. Octopus keeps one installed copy of a community step template per space, so changing this uninstalls the step template from the old space and installs it in the new one. An installed template can only be imported by a provider configured for the space that holds it.
+- `space_id` (String) The ID of the space the step template is installed into, such as `Spaces-1`. Defaults to the space of the provider. A space can hold one installed copy of each entry. Changing the space uninstalls the step template and installs it in the new space.
+- `version` (Number) The version of the library entry to install. When it is set, the plan shows the script of that version, unless the entry uses a package, and the apply fails if the library holds another version by then. Octopus only keeps the latest version of each entry, so an older one cannot be installed. Changing the version upgrades the installed step template in place. When it is left out, the apply installs whatever version the library holds at that moment, and the step template keeps that version until somebody upgrades it in Octopus.
 
 ### Read-Only
 
@@ -71,7 +78,6 @@ resource "octopusdeploy_community_step_template" "example" {
 - `packages` (Attributes List) Package information for the community step template (see [below for nested schema](#nestedatt--packages))
 - `parameters` (Attributes List) List of parameters that can be used in the community step template. (see [below for nested schema](#nestedatt--parameters))
 - `properties` (Map of String) Properties for the step template
-- `version` (Number) The version of the community step template that was installed. Octopus does not upgrade an installed step template when the library entry it came from is upgraded; the installed copy keeps this version until it is updated outside Terraform.
 
 <a id="nestedatt--packages"></a>
 ### Nested Schema for `packages`
@@ -110,3 +116,18 @@ Read-Only:
 - `id` (String) The id for the property.
 - `label` (String) The label shown beside the parameter when presented in the deployment process. Example: `Server name`.
 - `name` (String) The name of the variable set by the parameter. The name can contain letters, digits, dashes and periods. Example: `ServerName`
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# The ID is that of the installed step template, not that of the entry in the library.
+# For a step template in the space of the provider
+terraform import [options] octopusdeploy_community_step_template.<name> <step-template-id>
+
+# For a step template in another space
+terraform import [options] octopusdeploy_community_step_template.<name> <space-id>:<step-template-id>
+```

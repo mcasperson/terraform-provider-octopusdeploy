@@ -46,7 +46,7 @@ var spaceRequestValues = map[string]map[string]any{
 // Operations that only change the state, or that Octopus has no request for.
 var operationsWithoutRequest = map[string]string{
 	"octopusdeploy_built_in_feed/delete":                                     "the settings stay",
-	"octopusdeploy_community_step_template/update":                           "nothing can change",
+	"octopusdeploy_community_step_template/update":                           "only a new version sends a request",
 	"octopusdeploy_dashboard_configuration/delete":                           "the settings stay",
 	"octopusdeploy_deployment_target_tag/update":                             "every change replaces it",
 	"octopusdeploy_environment_sort_order/delete":                            "the order stays",

@@ -1,14 +1,18 @@
 package schemas
 
 import (
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	ds "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rs "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int32planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -193,36 +197,46 @@ func (s CommunityStepTemplateSchema) GetResourceSchema() rs.Schema {
 				Computed().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Build(),
-			"space_id": util.ResourceString().
-				Description("The space the step template is installed into. Octopus keeps one installed copy of a community step template per space, so changing this uninstalls the step template from the old space and installs it in the new one. An installed template can only be imported by a provider configured for the space that holds it.").
-				Optional().
-				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
-				Build(),
-			"version": util.ResourceInt32().
-				Description("The version of the community step template that was installed. Octopus does not upgrade an installed step template when the library entry it came from is upgraded; the installed copy keeps this version until it is updated outside Terraform.").
-				Computed().
-				PlanModifiers(int32planmodifier.UseStateForUnknown()).
-				Build(),
+			"space_id": rs.StringAttribute{
+				Description:   "The ID of the space the step template is installed into, such as `Spaces-1`. Defaults to the space of the provider. A space can hold one installed copy of each entry. Changing the space uninstalls the step template and installs it in the new space.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{buildInformationTextValidator{"must be a space ID", spaceIDProblem}},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
+			},
+			"version": rs.Int32Attribute{
+				Description:   "The version of the library entry to install. When it is set, the plan shows the script of that version, unless the entry uses a package, and the apply fails if the library holds another version by then. Octopus only keeps the latest version of each entry, so an older one cannot be installed. Changing the version upgrades the installed step template in place. When it is left out, the apply installs whatever version the library holds at that moment, and the step template keeps that version until somebody upgrades it in Octopus.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Int32{int32planmodifier.UseStateForUnknown()},
+			},
 			"action_type": util.ResourceString().
 				Description("The action type of the step template").
 				Computed().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Build(),
-			"community_action_template_id": util.ResourceString().
-				Description("The ID of the community action template within the copy of the community step template library held by this instance, for example `CommunityActionTemplates-12`. This is not the GUID in the address of the entry on library.octopus.com, which the instance does not accept; use the octopusdeploy_community_step_template data source to find it. Installing a template that is already installed in the space is refused, and changing this value uninstalls the current step template and installs the new one.").
-				Required().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
-				Build(),
+			"community_action_template_id": rs.StringAttribute{
+				Description:   "The ID of the entry in the copy of the community library that this Octopus instance holds, such as `CommunityActionTemplates-12`. The ID is different on every instance. Octopus does not accept the GUID in the address of the entry on library.octopus.com, so use the `octopusdeploy_community_step_template` data source to find the ID. Changing it uninstalls the step template and then installs the new entry. Add `create_before_destroy = true` to install the new one first, which is needed when steps use the step template.",
+				Required:      true,
+				Validators:    []validator.String{buildInformationTextValidator{"must be the ID of an entry of the community library", communityActionTemplateIDProblem}},
+				PlanModifiers: []planmodifier.String{replaceUnlessEqualFold("Replaces the step template when the entry changes.")},
+			},
 			"packages":   GetReadOnlyStepTemplatePackageResourceSchema(),
 			"parameters": GetReadOnlyStepTemplateParameters(),
 			"properties": util.ResourceMap(types.StringType).
 				Description("Properties for the step template").
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(mapplanmodifier.UseStateForUnknown()).
 				Build(),
 		},
 	}
+}
+
+func communityActionTemplateIDProblem(value string) string {
+	if !regexp.MustCompile(`^(?i:CommunityActionTemplates)-[1-9][0-9]*$`).MatchString(value) {
+		return "it must be the ID of an entry in the copy of the library that Octopus holds, such as `CommunityActionTemplates-12`, not the GUID in its address. The octopusdeploy_community_step_template data source finds it"
+	}
+	return ""
 }
 
 // getCommunityStepTemplatePackageDatasourceSchema returns the read-only packages

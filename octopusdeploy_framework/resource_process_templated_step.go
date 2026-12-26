@@ -705,14 +705,21 @@ func mapTemplatedActionPropertiesToState(ctx context.Context, template *actionte
 func loadActionTemplate(client *client.Client, spaceId string, id string, version int32) (*actiontemplates.ActionTemplate, diag.Diagnostics) {
 	diags := diag.Diagnostics{}
 
-	versioned, err := actiontemplates.GetVersionByID(client, spaceId, id, version)
+	versioned, err := getActionTemplateVersion(client, spaceId, id, version)
 	if err != nil {
 		diags.AddError("Unable to load template", err.Error())
-		return nil, diags
+	}
+	return versioned, diags
+}
+
+func getActionTemplateVersion(client *client.Client, spaceId string, id string, version int32) (*actiontemplates.ActionTemplate, error) {
+	versioned, err := actiontemplates.GetVersionByID(client, spaceId, id, version)
+	if err != nil {
+		return nil, err
 	}
 
 	// When version is not latest, id of returned template is the id of versioned template record
 	// We want to keep original template id
 	versioned.SetID(id)
-	return versioned, diags
+	return versioned, nil
 }
