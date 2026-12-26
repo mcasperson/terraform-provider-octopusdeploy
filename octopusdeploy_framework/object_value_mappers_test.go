@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/channels"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/filters"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
@@ -42,6 +43,10 @@ var objectMappers = map[string]any{
 	"flattenDeploymentActionPackage":                       flattenDeploymentActionPackage,
 	"flattenExternalFeedCreateReleaseTriggerForDataSource": flattenExternalFeedCreateReleaseTriggerForDataSource,
 	"flattenGitTriggerForDataSource":                       flattenGitTriggerForDataSource,
+	"keepChannelRuleSpelling": func(rule *channels.ChannelRule) types.Object {
+		answered := flattenChannelRule(rule)
+		return keepChannelRuleSpelling(answered, answered)
+	},
 	"flattenInsightsReport": func(report *insightsReport) types.List {
 		var state schemas.InsightsReportResourceModel
 		flattenInsightsReport(report, &state)

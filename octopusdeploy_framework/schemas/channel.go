@@ -1,9 +1,16 @@
 package schemas
 
 import (
+	"context"
+	"fmt"
+	"strings"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -40,16 +47,17 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 			"id":          GetIdResourceSchema(),
 			"description": GetDescriptionResourceSchema(ChannelResourceDescription),
 			"ephemeral_environment_name_template": resourceSchema.StringAttribute{
-				Description: "The name template for ephemeral environments created from this channel. Only meaningful when `type` is `\"EphemeralEnvironment\"`: Octopus discards it on a `\"Lifecycle\"` channel, so a configuration that names it there ends with `Provider produced inconsistent result after apply … .ephemeral_environment_name_template: … but now null`.",
+				Description: "The name template for the environments that Octopus creates from this channel. Octopus creates an environment for each release when a template is set, and does not when it is left out. Only for a channel of type `EphemeralEnvironment`.",
 				Optional:    true,
 			},
 			"git_reference_rules": resourceSchema.ListAttribute{
-				Description: "A list of Git reference rules that constrain which Git refs can be deployed through this channel. Rejected unless the project is version controlled: `Setting Git reference rules is only supported for version controlled projects`.",
+				Description: "The Git references that releases of this channel may be created from, as patterns such as `refs/heads/main` or `refs/tags/v*`. A release passes when one of them matches. Octopus compares them with the full name of the reference, so `main` never matches. `*` does not match a `/`, `**` does. Without rules every reference is allowed. Only for version controlled projects.",
 				Optional:    true,
 				ElementType: types.StringType,
+				Validators:  []validator.List{noNullListElementsValidator{}, listvalidator.ValueStringsAre(gitReferencePatternValidator{})},
 			},
 			"git_resource_rules": resourceSchema.ListNestedAttribute{
-				Description: "A list of Git resource rules associated with this channel.",
+				Description: "The Git references that steps of the project may take their files from. A Git dependency without a rule may use every reference. Octopus does not check that the step and the dependency exist, and a rule for one that does not exist never applies. The provider warns about that when the deployment process is stored in Octopus.",
 				Optional:    true,
 				NestedObject: resourceSchema.NestedAttributeObject{
 					Attributes: map[string]resourceSchema.Attribute{
@@ -62,13 +70,15 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 							},
 						},
 						"rules": resourceSchema.ListAttribute{
-							Description: "Git ref rules to apply to the selected Git dependency actions.",
-							Optional:    true,
+							Description: "The allowed references, as patterns such as `refs/heads/main`. See `git_reference_rules`. At least one is needed.",
+							Required:    true,
 							ElementType: types.StringType,
+							Validators:  []validator.List{listvalidator.SizeAtLeast(1), noNullListElementsValidator{}, listvalidator.ValueStringsAre(gitReferencePatternValidator{})},
 						},
 						"git_dependency_actions": resourceSchema.ListNestedAttribute{
-							Description: "A list of Git dependency actions that these Git ref rules apply to.",
-							Optional:    true,
+							Description: "The Git dependencies that these rules apply to. At least one is needed.",
+							Required:    true,
+							Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
 							NestedObject: resourceSchema.NestedAttributeObject{
 								Attributes: map[string]resourceSchema.Attribute{
 									"deployment_action_slug": resourceSchema.StringAttribute{
@@ -86,24 +96,36 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"is_default": resourceSchema.BoolAttribute{
-				Description: "Indicates whether this is the default channel for the associated project. Setting it to `true` demotes whichever channel of the project held the flag, and Octopus refuses to delete a channel while it holds it (`You cannot delete the default channel.`), which fails `terraform destroy`. Clearing the flag does not hand it back, so the project can be left with no default channel.",
+				Description: "Whether this is the default channel of the project, which gets the releases that name no channel. `true` takes this over from the channel that had it, so set it for only one channel of a project. When it is left out, the provider does not change it. `false` on the default channel leaves the project without one, and Octopus then uses the first channel by name. Octopus refuses to delete the default channel. When only one other channel is left in the project, a destroy makes that one the default first.",
 				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"lifecycle_id": resourceSchema.StringAttribute{
-				Description: "The lifecycle ID associated with this channel. Must be a lifecycle of the space; Octopus answers `Lifecycle '…' could not be found.` otherwise. Must not be set when `type` is `\"EphemeralEnvironment\"` (`A lifecycle must not be provided for an Ephemeral Environment channel.`).",
+				Description: "The ID of the lifecycle that the releases of this channel follow. Without one they follow the lifecycle of the project. Not for a channel of type `EphemeralEnvironment`.",
 				Optional:    true,
 			},
-			"name": GetNameResourceSchema(true),
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of the channel, up to 200 characters. It must be unique in the project and cannot be `all`.",
+				Required:    true,
+				Validators:  []validator.String{stringvalidator.UTF8LengthAtMost(200), buildInformationTextValidator{"must not be blank or `all`", channelNameProblem}},
+			},
 			"parent_environment_id": resourceSchema.StringAttribute{
-				Description: "The parent environment ID for ephemeral environments. Required when `type` is `\"EphemeralEnvironment\"`, and must name a parent environment - which this provider can read with `octopusdeploy_parent_environments` but not create (`POST /api/{space}/parentEnvironments`). An ordinary environment ID is answered with a bare 404. A project holds at most one ephemeral channel.",
+				Description: "The ID of the parent environment. Required for a channel of type `EphemeralEnvironment`, and only allowed there. The provider can read parent environments with `octopusdeploy_parent_environments`, but not create them.",
 				Optional:    true,
 			},
 			"project_id": resourceSchema.StringAttribute{
-				Description: "The project ID associated with this channel. Every rule must name a step of this project's deployment process, so create the process steps before the channel.",
+				Description: "The ID of the project that the channel belongs to. Changing it replaces the channel. Every rule must name a step of the deployment process of this project, so create the steps before the channel.",
 				Required:    true,
+				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+				PlanModifiers: []planmodifier.String{
+					replaceUnlessEqualFold("Replaces the channel when the project changes."),
+				},
 			},
 			"custom_field_definitions": resourceSchema.ListNestedAttribute{
-				Description: "A list of custom field definitions for this channel. Maximum of 10.",
+				Description: "The custom fields that a release of this channel must have, at most 10.",
 				Optional:    true,
 				Validators: []validator.List{
 					listvalidator.SizeAtMost(10),
@@ -112,7 +134,8 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 					Attributes: map[string]resourceSchema.Attribute{
 						"field_name": resourceSchema.StringAttribute{
 							Required:    true,
-							Description: "The name of the custom field.",
+							Description: "The name of the custom field. It must be unique in the channel, ignoring case.",
+							Validators:  []validator.String{buildInformationTextValidator{"must not be blank", blankProblem}},
 						},
 						"description": resourceSchema.StringAttribute{
 							Required:    true,
@@ -121,28 +144,37 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 					},
 				},
 			},
-			"space_id": GetSpaceIdResourceSchema(ChannelResourceDescription),
+			"space_id": resourceSchema.StringAttribute{
+				Description:   "The ID of the space that holds the channel, such as `Spaces-1`. Defaults to the space of the provider. Changing it replaces the channel.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{buildInformationTextValidator{"must be a space ID", spaceIDProblem}},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
+			},
 			"tenant_tags": resourceSchema.SetAttribute{
-				Description: "A set of tenant tags associated with this channel. Each entry must be the canonical name of a tag the space holds (`<tag set name>/<tag name>`); anything else is refused (`'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName'`, or `Unable to find matching tag from canonical tag name '…'`). The lookup ignores case but Octopus answers the tag set's own spelling, so spell it as the tag set does.",
+				Description: "The tenant tags that limit the channel, as `<tag set name>/<tag name>`. Only tenants with these tags can get its releases. Without tags every tenant can. The tags must exist.",
 				Optional:    true,
 				ElementType: types.StringType,
+				Validators:  []validator.Set{noNullElementsValidator{}, setvalidator.ValueStringsAre(buildInformationTextValidator{"must not be blank", blankProblem})},
 			},
 			"type": resourceSchema.StringAttribute{
-				Description: "The type of channel. Valid values are `\"Lifecycle\"` or `\"EphemeralEnvironment\"`. Defaults to `\"Lifecycle\"`. An ephemeral channel needs `parent_environment_id`, must not name a `lifecycle_id`, and is limited to one per project (`Ephemeral environment channels are limited to one per project.`).",
+				Description: "The type of the channel, `Lifecycle` (the default) or `EphemeralEnvironment`. Changing it replaces the channel. A project can have only one channel of type `EphemeralEnvironment`. It needs a `parent_environment_id` and has no `lifecycle_id`.",
 				Optional:    true,
 				Computed:    true,
+				Validators:  []validator.String{stringvalidator.OneOfCaseInsensitive("Lifecycle", "EphemeralEnvironment")},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
+					replaceUnlessEqualFold("Replaces the channel when the type changes."),
 				},
 			},
 		},
 		Blocks: map[string]resourceSchema.Block{
 			"rule": resourceSchema.ListNestedBlock{
-				Description: "A list of rules associated with this channel. Each rule restricts one package step, and must give either a `version_range` or a `tag` (`Version rules must specify either a version-range or a pre-release tag`). A step may appear in only one rule per channel (`A deployment step can only be defined in one rule per channel`), except where the rules name different `package_reference`s of a step that has named package references.",
+				Description: "Limits the versions of a package that releases of this channel may contain. A package without a rule may have any version. A rule needs a `version_range`, a `tag` or the `versioning_strategy` `MostRecentlyPublished`, and a version has to pass all that are set. Each package can be in only one rule. Octopus removes a rule when its step is deleted. When Terraform replaces a step, the channel has no rule for it until the next apply, so run a plan after replacing a step.",
 				NestedObject: resourceSchema.NestedBlockObject{
 					Attributes: map[string]resourceSchema.Attribute{
 						"id": resourceSchema.StringAttribute{
-							Description: "The ID associated with this channel rule. Generated by Octopus and kept stable across updates.",
+							Description: "The ID of the rule. Octopus generates it.",
 							Computed:    true,
 							Optional:    true,
 							PlanModifiers: []planmodifier.String{
@@ -150,25 +182,34 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 							},
 						},
 						"tag": resourceSchema.StringAttribute{
-							Description: "A pre-release tag, as an alternative to `version_range`. A rule must give one of the two.",
+							Description: "A regular expression for the pre-release part of the version. It matches anywhere in that part, so `beta` also allows `alphabeta`. Use `^beta$` for exactly `beta`, and `^$` for versions without a pre-release part. Build metadata is part of the text, as in `beta+123`.",
 							Optional:    true,
 						},
 						"version_range": resourceSchema.StringAttribute{
-							Description: "A NuGet version range over the releases of the named package, as an alternative to `tag`. `[1.0.0,2.0.0)` and `[1.0,2.0]` are accepted and stored as written, as is a bare version such as `1.0.0`; anything else is refused (`Version specification syntax was invalid`).",
+							Description: "A range of versions in NuGet syntax, or Maven syntax for a package from a Maven feed. `[1.0,2.0)` allows 1.x, but also `2.0.0-beta`, because that comes before 2.0.0. Add `tag = \"^$\"` to refuse pre-releases. `1.0` means 1.0 **or later**. Use `[1.0]` for exactly this version.",
 							Optional:    true,
+						},
+						"version_tag_regex": resourceSchema.StringAttribute{
+							Description: "A regular expression for the whole version, such as `^release-`. It matches anywhere in the version. It cannot be the only condition, unless `versioning_strategy` is `MostRecentlyPublished`. Needs a version of Octopus that supports it.",
+							Optional:    true,
+						},
+						"versioning_strategy": resourceSchema.StringAttribute{
+							Description: "How Octopus finds the latest version: `SemVer`, which is also what it does without a value, or `MostRecentlyPublished` for the date of publication. Needs a version of Octopus that supports it.",
+							Optional:    true,
+							Validators:  []validator.String{stringvalidator.OneOfCaseInsensitive("SemVer", ChannelRuleMostRecentlyPublished)},
 						},
 					},
 					Blocks: map[string]resourceSchema.Block{
 						"action_package": resourceSchema.ListNestedBlock{
-							Description: "The package step this rule applies to. A rule must name at least one, and it must exist in the project's deployment process (`Channel version rule references step '…' which does not exist in the deployment process.`).",
+							Description: "The packages that the rule applies to. At least one is needed.",
 							NestedObject: resourceSchema.NestedBlockObject{
 								Attributes: map[string]resourceSchema.Attribute{
 									"deployment_action": resourceSchema.StringAttribute{
-										Description: "The name of the deployment step, or the ID of its action - Octopus resolves either and answers the step name. The match is case sensitive, and a step the process does not have is refused.",
+										Description: "The name of the step, in the same case. Octopus refuses a step that the deployment process does not have. It does not check this for version controlled projects, where a rule for a step that does not exist never applies.",
 										Optional:    true,
 									},
 									"package_reference": resourceSchema.StringAttribute{
-										Description: "The name of the package reference within the step. Only steps that allow more than one package have named references; `Octopus.TentaclePackage` and the other primary-package-only step types do not. A reference the step does not have is dropped by Octopus and answered as null, which ends the apply with `Provider produced inconsistent result after apply … .package_reference: … but now null`, so leave this out unless the step really names the reference.",
+										Description: "The name of the package reference in the step, which is its key in `packages`. Leave it out for the `primary_package`. The provider refuses a reference that the step does not have, because such a rule never applies. Octopus refuses to rename a reference that a rule uses, so remove the rule first, in an apply of its own.",
 										Optional:    true,
 									},
 								},
@@ -178,5 +219,56 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 		},
+	}
+}
+
+// ChannelRuleMostRecentlyPublished is the versioning strategy that needs neither a range nor a tag.
+const ChannelRuleMostRecentlyPublished = "MostRecentlyPublished"
+
+func channelNameProblem(value string) string {
+	if strings.EqualFold(strings.TrimSpace(value), "all") {
+		return "Octopus does not accept `all` as a name"
+	}
+	return blankProblem(value)
+}
+
+func blankProblem(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return "it must not be blank"
+	}
+	return ""
+}
+
+// replaceUnlessEqualFold replaces the resource when the value changes in more than its case, which Octopus ignores.
+func replaceUnlessEqualFold(description string) planmodifier.String {
+	return stringplanmodifier.RequiresReplaceIf(
+		func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			resp.RequiresReplace = req.PlanValue.IsUnknown() || !strings.EqualFold(req.PlanValue.ValueString(), req.StateValue.ValueString())
+		}, description, description)
+}
+
+// gitReferencePatternValidator warns about a pattern that can never match, because Octopus compares it with the full name
+// of a reference. Such a rule blocks every release.
+type gitReferencePatternValidator struct{}
+
+func (gitReferencePatternValidator) Description(context.Context) string {
+	return "must match the full name of a Git reference, such as refs/heads/main"
+}
+
+func (v gitReferencePatternValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (gitReferencePatternValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	value := req.ConfigValue.ValueString()
+	switch {
+	case strings.TrimSpace(value) == "":
+		resp.Diagnostics.AddAttributeError(req.Path, "Blank Git reference", "Octopus refuses a blank pattern. Remove it, or use `refs/**` to allow every reference.")
+	case !strings.HasPrefix(value, "refs/") && !strings.ContainsAny(value, "*?[{"):
+		resp.Diagnostics.AddAttributeWarning(req.Path, "The Git reference never matches",
+			fmt.Sprintf("Octopus compares %q with the full name of a reference, such as refs/heads/main or refs/tags/v1, so it matches none.", value))
 	}
 }

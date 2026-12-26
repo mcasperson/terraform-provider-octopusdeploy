@@ -2,6 +2,8 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/channels"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/gitdependencies"
@@ -12,7 +14,6 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -54,8 +55,17 @@ func (r *channelResource) Create(ctx context.Context, req resource.CreateRequest
 		"name": plan.Name.ValueString(),
 	})
 
+	r.checkChannelRules(plan, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	channel := expandChannel(ctx, plan)
-	createdChannel, err := channels.Add(r.Config.Client, channel)
+	request := newclient.NewUpdateRequest(channel)
+	if channel.Type == channelTypeEphemeral && !channel.AutomaticEphemeralEnvironmentDeployments {
+		request.Clear("AutomaticEphemeralEnvironmentDeployments")
+	}
+	createdChannel, err := newclient.Add[channels.Channel](r.Config.Client, channelTemplate, channel.SpaceID, request)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating channel", err.Error())
 		return
@@ -92,44 +102,56 @@ func (r *channelResource) Update(ctx context.Context, req resource.UpdateRequest
 	internal.Mutex.Lock()
 	defer internal.Mutex.Unlock()
 
-	var plan schemas.ChannelModel
+	var config, plan, state schemas.ChannelModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	channel := expandChannel(ctx, plan)
-	updateReq := buildChannelUpdateRequest(channel, plan)
-	updatedChannel, err := channels.UpdateChannel(r.Client, updateReq)
+	r.checkChannelRules(plan, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	spaceID, id := state.SpaceId.ValueString(), state.ID.ValueString()
+	current, err := channels.GetByID(r.Client, spaceID, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading the channel before the update", err.Error())
+		return
+	}
+
+	request := channelUpdate(expandChannel(ctx, plan), current, config, plan, state)
+	updatedChannel, err := newclient.Update[channels.Channel](r.Client, channelTemplate, spaceID, id, request)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating channel", err.Error())
 		return
 	}
 
-	state := flattenChannel(ctx, updatedChannel, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
-	return
+	answer := flattenChannel(ctx, updatedChannel, plan)
+	answerPlannedChannel(config, plan, state, &answer)
+	resp.Diagnostics.Append(resp.State.Set(ctx, answer)...)
 }
 
 func (r *channelResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	var state schemas.ChannelModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	err := channels.DeleteByID(r.Client, state.SpaceId.ValueString(), state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Error deleting channel", err.Error())
-		return
-	}
+	r.deleteChannel(ctx, state, &resp.Diagnostics)
 }
 
+// ImportState accepts the ID of a channel in the provider's space, or <space-id>:<channel-id>.
 func (*channelResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	if !channelImportID.MatchString(req.ID) {
+		resp.Diagnostics.AddError("Incorrect Import Identifier",
+			fmt.Sprintf("%q is not a channel ID, such as Channels-1, or <space-id>:<channel-id>, such as Spaces-1:Channels-1.", req.ID))
+		return
+	}
+	importFromTriggerSpace(ctx, req, resp, "id", "ChannelId", "Channels-1")
 }
 
 func expandChannel(ctx context.Context, model schemas.ChannelModel) *channels.Channel {
@@ -149,8 +171,13 @@ func expandChannel(ctx context.Context, model schemas.ChannelModel) *channels.Ch
 	channel.SpaceID = model.SpaceId.ValueString()
 	channel.TenantTags = util.ExpandStringSet(model.TenantTags)
 	channel.Type = channels.ChannelType(model.Type.ValueString())
+	if strings.EqualFold(model.Type.ValueString(), string(channelTypeEphemeral)) {
+		channel.Type = channelTypeEphemeral
+	}
 	channel.ParentEnvironmentID = model.ParentEnvironmentID.ValueString()
 	channel.EphemeralEnvironmentNameTemplate = model.EphemeralEnvironmentNameTemplate.ValueString()
+	// Octopus drops the template of a channel that does not create environments by itself, and refuses to create them without one.
+	channel.AutomaticEphemeralEnvironmentDeployments = channel.EphemeralEnvironmentNameTemplate != ""
 
 	return channel
 }
@@ -265,6 +292,19 @@ func expandChannelRuleFromAttrs(attrs map[string]attr.Value) channels.ChannelRul
 		channelRule.VersionRange = v.ValueString()
 	}
 
+	if v, ok := attrs["version_tag_regex"].(types.String); ok && !v.IsNull() {
+		channelRule.VersionTagRegex = v.ValueString()
+	}
+
+	if v, ok := attrs["versioning_strategy"].(types.String); ok && !v.IsNull() {
+		channelRule.VersioningStrategy = v.ValueString()
+		for _, strategy := range []string{"SemVer", schemas.ChannelRuleMostRecentlyPublished} {
+			if strings.EqualFold(strategy, v.ValueString()) {
+				channelRule.VersioningStrategy = strategy
+			}
+		}
+	}
+
 	if v, ok := attrs["action_package"].(types.List); ok && !v.IsNull() {
 		channelRule.ActionPackages = expandChannelRuleDeploymentActionPackagesFromList(v)
 	}
@@ -299,43 +339,16 @@ func expandChannelRuleDeploymentActionPackagesFromList(actionPackages types.List
 	return result
 }
 
-func expandChannelRuleDeploymentActionPackages(actionPackages []map[string]interface{}) []packages.DeploymentActionPackage {
-	var actionPackagesExpanded []packages.DeploymentActionPackage
-	for _, actionPackage := range actionPackages {
-		actionPackageExpanded := expandChannelRuleDeploymentActionPackage(actionPackage)
-		actionPackagesExpanded = append(actionPackagesExpanded, actionPackageExpanded)
-	}
-	return actionPackagesExpanded
-}
-
-func expandChannelRuleDeploymentActionPackage(actionPackageMap map[string]interface{}) packages.DeploymentActionPackage {
-	return packages.DeploymentActionPackage{
-		DeploymentAction: actionPackageMap["deployment_action"].(string),
-		PackageReference: actionPackageMap["package_reference"].(string),
-	}
-
-}
-
+// flattenChannel keeps the spelling of the model where Octopus holds the same value in another form.
 func flattenChannel(ctx context.Context, channel *channels.Channel, model schemas.ChannelModel) schemas.ChannelModel {
-	model.ID = types.StringValue(channel.GetID())
-	model.Description = types.StringValue(channel.Description)
+	model.ID = keepIDCase(model.ID, channel.GetID())
+	model.Description = keepUntrimmedValue(model.Description, channel.Description)
+	model.IsDefault = types.BoolValue(channel.IsDefault)
+	model.LifecycleId = keepChannelText(model.LifecycleId, channel.LifecycleID)
+	model.Name = keepUntrimmedValue(model.Name, channel.Name)
+	model.ProjectId = keepIDCase(model.ProjectId, channel.ProjectID)
 
-	if !channel.IsDefault && model.IsDefault.IsNull() {
-		model.IsDefault = types.BoolNull()
-	} else {
-		model.IsDefault = types.BoolValue(channel.IsDefault)
-	}
-
-	if channel.LifecycleID == "" && model.LifecycleId.IsNull() {
-		model.LifecycleId = types.StringNull()
-	} else {
-		model.LifecycleId = types.StringValue(channel.LifecycleID)
-	}
-
-	model.Name = types.StringValue(channel.Name)
-	model.ProjectId = types.StringValue(channel.ProjectID)
-
-	model.CustomFieldDefinitions = flattenChannelCustomFieldDefinitions(channel.CustomFieldDefinitions)
+	model.CustomFieldDefinitions = flattenChannelCustomFieldDefinitions(channel.CustomFieldDefinitions, model.CustomFieldDefinitions)
 	model.GitReferenceRules = flattenChannelStringList(channel.GitReferenceRules, model.GitReferenceRules)
 	model.GitResourceRules = flattenChannelGitResourceRules(channel.GitResourceRules, model.GitResourceRules)
 	model.Rule = flattenChannelRules(channel.Rules, model.Rule)
@@ -343,14 +356,18 @@ func flattenChannel(ctx context.Context, channel *channels.Channel, model schema
 	if channel.SpaceID == "" && model.SpaceId.IsNull() {
 		model.SpaceId = types.StringNull()
 	} else {
-		model.SpaceId = types.StringValue(channel.SpaceID)
+		model.SpaceId = keepIDCase(model.SpaceId, channel.SpaceID)
 	}
 
-	model.TenantTags = util.FlattenStringSet(channel.TenantTags, model.TenantTags)
+	if tags := util.FlattenStringSet(channel.TenantTags, model.TenantTags); !sameStringSet(model.TenantTags, tags) {
+		model.TenantTags = tags
+	}
 
-	model.Type = types.StringValue(string(channel.Type))
-	model.ParentEnvironmentID = util.StringOrNull(channel.ParentEnvironmentID)
-	model.EphemeralEnvironmentNameTemplate = util.StringOrNull(channel.EphemeralEnvironmentNameTemplate)
+	model.Type = keepIDCase(model.Type, string(channel.Type))
+	model.ParentEnvironmentID = keepChannelText(model.ParentEnvironmentID, channel.ParentEnvironmentID)
+	if current := model.EphemeralEnvironmentNameTemplate; current.IsNull() || current.IsUnknown() || current.ValueString() != channel.EphemeralEnvironmentNameTemplate {
+		model.EphemeralEnvironmentNameTemplate = util.StringOrNull(channel.EphemeralEnvironmentNameTemplate)
+	}
 
 	return model
 }
@@ -379,9 +396,13 @@ func flattenChannelRules(rules []channels.ChannelRule, currentRules types.List) 
 		return types.ListValueMust(types.ObjectType{AttrTypes: getChannelRuleAttrTypes()}, []attr.Value{})
 	}
 
+	current := currentRules.Elements()
 	flattenedRules := make([]attr.Value, 0, len(rules))
-	for _, rule := range rules {
+	for i, rule := range rules {
 		obj := flattenChannelRule(&rule)
+		if i < len(current) {
+			obj = keepChannelRuleSpelling(current[i], obj)
+		}
 		flattenedRules = append(flattenedRules, obj)
 	}
 
@@ -426,10 +447,12 @@ func flattenDeploymentActionGitDependencies(actions []gitdependencies.Deployment
 
 func flattenChannelRule(rule *channels.ChannelRule) types.Object {
 	return util.ObjectValue(getChannelRuleAttrTypes(), map[string]attr.Value{
-		"action_package": flattenChannelRuleDeploymentActionPackages(rule.ActionPackages),
-		"id":             types.StringValue(rule.ID),
-		"tag":            util.StringOrNull(rule.Tag),
-		"version_range":  util.StringOrNull(rule.VersionRange),
+		"action_package":      flattenChannelRuleDeploymentActionPackages(rule.ActionPackages),
+		"id":                  types.StringValue(rule.ID),
+		"tag":                 util.StringOrNull(rule.Tag),
+		"version_range":       util.StringOrNull(rule.VersionRange),
+		"version_tag_regex":   util.StringOrNull(rule.VersionTagRegex),
+		"versioning_strategy": util.StringOrNull(rule.VersioningStrategy),
 	})
 
 }
@@ -462,9 +485,11 @@ func getChannelRuleAttrTypes() map[string]attr.Type {
 				AttrTypes: getChannelRuleDeploymentActionPackageAttrTypes(),
 			},
 		},
-		"id":            types.StringType,
-		"tag":           types.StringType,
-		"version_range": types.StringType,
+		"id":                  types.StringType,
+		"tag":                 types.StringType,
+		"version_range":       types.StringType,
+		"version_tag_regex":   types.StringType,
+		"versioning_strategy": types.StringType,
 	}
 }
 
@@ -516,8 +541,11 @@ func expandChannelCustomFieldDefinitions(defs types.List) []channels.ChannelCust
 	return result
 }
 
-func flattenChannelCustomFieldDefinitions(defs []channels.ChannelCustomFieldDefinition) types.List {
+func flattenChannelCustomFieldDefinitions(defs []channels.ChannelCustomFieldDefinition, current types.List) types.List {
 	if len(defs) == 0 {
+		if !current.IsNull() {
+			return types.ListValueMust(types.ObjectType{AttrTypes: getChannelCustomFieldDefinitionAttrTypes()}, []attr.Value{})
+		}
 		return types.ListNull(types.ObjectType{AttrTypes: getChannelCustomFieldDefinitionAttrTypes()})
 	}
 

@@ -44,6 +44,9 @@ type Config struct {
 
 	// Whether the last write of this run to that setting switched it on (true) or off (false), by project ID in lower case.
 	releaseCreationWrites sync.Map
+
+	// The name of the channel that the resources of this run make the default of each project, by project ID in lower case.
+	defaultChannelClaims sync.Map
 }
 
 func (c *Config) SetOctopus(ctx context.Context) diag.Diagnostics {
