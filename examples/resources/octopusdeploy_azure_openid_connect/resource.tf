@@ -43,47 +43,19 @@ resource "octopusdeploy_tenant" "example" {
   tenant_tags = [octopusdeploy_tag.example.canonical_tag_name]
 }
 
-# The name must be unique in the space and no longer than 200 characters: a
-# duplicate is refused with 'This account name has already been used. Please choose
-# a different name.' and a longer one with 'Name is too long. Maximum length is 200
-# characters.'. Octopus trims surrounding whitespace from the name, the three GUIDs
-# and the endpoints, so write those values without any padding - a padded value is
-# stored trimmed and then disagrees with the configuration in every later plan.
+# Replace the three IDs with those of your app registration. Octopus only checks that
+# they are GUIDs and does not contact Azure when it saves the account, so a wrong ID
+# first fails when a step signs in.
 #
-# The three identifiers only have to look like GUIDs: Octopus refuses anything else
-# with 'Application ID should be a GUID in the format
-# xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx.', and the matching message for the tenant and
-# subscription IDs, accepts lower-case hex, and never contacts Azure while the
-# account is saved. A wrong app registration, tenant or subscription therefore only
-# fails when a step assumes the role. Swap the values below for those of a real app
-# registration before using this snippet.
+# The audience, and the subject that Octopus builds from the subject keys, must be
+# equal to those of the federated credential in Azure. Octopus leaves a key it does not
+# know out of the subject, so the plan warns about it.
 #
-# The subject keys are unchecked as well - 'nonsense' is stored as written - and only
-# matter when Octopus mints the token.
+# azure_environment needs both endpoints, and all three must belong to the same cloud.
+# Leave all three out for the public Azure cloud.
 #
-# Octopus applies its own audience of api://AzureADTokenExchange to an account that
-# names none and always reports one, so writing an empty audience does not clear it:
-# the default comes back. The attribute may be omitted, which leaves Octopus in
-# charge of it.
-#
-# Naming an Azure environment makes Octopus require both endpoints, refusing their
-# absence with 'Active Directory Endpoint Base Uri can't be empty if an isolated
-# Azure Environment was selected' and 'Resource Management Endpoint Base Uri can't be
-# empty if an isolated Azure Environment was selected'. Octopus stores the name
-# without checking it, so only this provider rejects a misspelling, and it never
-# rejects the endpoints beyond HTTPS here - Octopus accepts plain HTTP. Dropping the
-# attribute from the configuration changes nothing: Octopus keeps the name it holds
-# and this resource cannot clear it, and while it holds one, Octopus refuses a write
-# that leaves either endpoint out, so both must stay in the configuration.
-#
-# An account scoped to tenants or tenant tags cannot be Untenanted: Octopus rewrites
-# the mode to Tenanted without reporting an error, and the configuration never
-# reaches an empty plan. Tenanted with neither tenants nor tenant tags is refused
-# with 'You must associate this item with tenants to use Tenanted deployment mode.'
-#
-# Octopus keeps up to ten custom claims on this account type - refused beyond that
-# with 'Custom claims must be 10 or fewer.' - which this resource cannot express; the
-# claims it does accept are on octopusdeploy_aws_openid_connect_account.
+# An account without environments can be used in every environment of the space, so
+# name the ones that need it.
 resource "octopusdeploy_azure_openid_connect" "example" {
   name                              = "Example Azure OIDC account (OK to Delete)"
   description                       = "Reaches Azure without storing a secret (OK to Delete)"
@@ -101,4 +73,9 @@ resource "octopusdeploy_azure_openid_connect" "example" {
   tenants                           = [octopusdeploy_tenant.example.id]
   tenant_tags                       = [octopusdeploy_tag.example.canonical_tag_name]
   tenanted_deployment_participation = "TenantedOrUntenanted"
+
+  # At most ten. The values can use Octopus variables.
+  custom_claims = {
+    team = "platform"
+  }
 }

@@ -15,13 +15,20 @@ import (
 func resourceAzureOpenIDConnectAccount() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceAzureOpenIDConnectAccountCreate,
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error { return planAccountScope(d) },
 		DeleteContext: resourceAzureOpenIDConnectAccountDelete,
-		Description:   "This resource manages Azure OpenID Connect accounts in Octopus Deploy.",
-		Importer:      getImporter(),
+		Description:   "This resource manages Azure OpenID Connect accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.",
+		Importer:      &schema.ResourceImporter{StateContext: importAzureOpenIDConnectAccount},
 		ReadContext:   resourceAzureOpenIDConnectAccountRead,
 		Schema:        getAzureOpenIdConnectAccountSchema(),
 		UpdateContext: resourceAzureOpenIDConnectAccountUpdate,
 	}
+}
+
+// importAzureOpenIDConnectAccount takes the ID of an account in the provider's space, or
+// the ID of its space and its own ID separated by a colon.
+func importAzureOpenIDConnectAccount(_ context.Context, d *schema.ResourceData, _ interface{}) ([]*schema.ResourceData, error) {
+	return importFromSpace(d, "AccountId", "Accounts-1")
 }
 
 func resourceAzureOpenIDConnectAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -30,7 +37,11 @@ func resourceAzureOpenIDConnectAccountCreate(ctx context.Context, d *schema.Reso
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] creating Azure OpenID Connect account: %#v", account)
+	if err := checkAccountTenantedMode(d.GetRawConfig(), account); err != nil {
+		return diag.FromErr(err)
+	}
+
+	log.Printf("[INFO] creating Azure OpenID Connect account")
 
 	client := m.(*client.Client)
 	createdAccount, err := accounts.Add(client, account)
@@ -46,19 +57,19 @@ func resourceAzureOpenIDConnectAccountCreate(ctx context.Context, d *schema.Reso
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureOpenIDConnectAccount(ctx, d, typedAccount); err != nil {
+	if err := setAzureOpenIDConnectAccount(d, typedAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
 	log.Printf("[INFO] Azure OpenID Connect account created (%s)", d.Id())
-	return nil
+	return warnAboutAzureOpenIDConnectAccount(account)
 }
 
 func resourceAzureOpenIDConnectAccountDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] deleting Azure OpenID Connect account (%s)", d.Id())
 
 	client := m.(*client.Client)
-	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
+	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil && !errors.IsNotFound(err) {
 		return diag.FromErr(err)
 	}
 
@@ -85,7 +96,7 @@ func resourceAzureOpenIDConnectAccountRead(ctx context.Context, d *schema.Resour
 	// an import can name the ID in another case than Octopus answers
 	d.SetId(typedAccount.GetID())
 
-	if err := setAzureOpenIDConnectAccount(ctx, d, typedAccount); err != nil {
+	if err := setAzureOpenIDConnectAccount(d, typedAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -102,9 +113,17 @@ func resourceAzureOpenIDConnectAccountUpdate(ctx context.Context, d *schema.Reso
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] updating Azure OpenID Connect account %#v", account)
-
 	client := m.(*client.Client)
+	current, err := accounts.GetByID(client, account.GetSpaceID(), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedAccountScope(d.GetRawConfig(), account, current)
+	if err := checkAccountTenantedMode(d.GetRawConfig(), account); err != nil {
+		return diag.FromErr(err)
+	}
+
+	log.Printf("[INFO] updating Azure OpenID Connect account (%s)", d.Id())
 	updatedAccount, err := accounts.Update(client, account)
 	if err != nil {
 		return diag.FromErr(err)
@@ -115,12 +134,18 @@ func resourceAzureOpenIDConnectAccountUpdate(ctx context.Context, d *schema.Reso
 		return diag.FromErr(err)
 	}
 
-	if err := setAzureOpenIDConnectAccount(ctx, d, typedAccount); err != nil {
+	if err := setAzureOpenIDConnectAccount(d, typedAccount); err != nil {
 		return diag.FromErr(err)
 	}
 
 	d.Partial(false)
 
 	log.Printf("[INFO] Azure OpenID Connect account updated (%s)", d.Id())
-	return nil
+	return append(warnAboutOpenedAccount(account, current), warnAboutAzureOpenIDConnectAccount(account)...)
+}
+
+// warnAboutAzureOpenIDConnectAccount reports what only shows with several attributes,
+// which SDK v2 cannot do while planning.
+func warnAboutAzureOpenIDConnectAccount(account *accounts.AzureOIDCAccount) diag.Diagnostics {
+	return append(warnAboutEmptySubject(account.DeploymentSubjectKeys, account.HealthCheckSubjectKeys), warnAboutOtherAzureCloud(account)...)
 }

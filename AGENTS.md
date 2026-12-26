@@ -1103,7 +1103,7 @@ Octopus. `audience` was also Optional-only while Octopus always answers one -
 (`Octopus.Server.Extensibility.Sashimi.Azure.Accounts/AzureOidcAccountDetails.cs`) returns
 `api://AzureADTokenExchange` whenever the stored value is empty - so an account created without one
 never reached an empty plan (`- audience = "api://AzureADTokenExchange" -> null` on every plan); it is
-now Optional+Computed. The legacy SDK test that was skipped with the reason
+now defaults to that value. The legacy SDK test that was skipped with the reason
 `audience is not set on initial creation` no longer skips and is green, with a non-default audience in
 its configuration and no `ImportStateVerifyIgnore` in the Framework import test.
 
@@ -1112,13 +1112,12 @@ Rules measured for it, now carried in its schema descriptions: `AzureOidcAccount
 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'.`, lower-case hex accepted) and caps custom claims at ten, but
 requires the two endpoints only *conditionally* - naming an `AzureEnvironment` makes both mandatory
 (`Active Directory Endpoint Base Uri can't be empty if an isolated Azure Environment was selected`, plus
-the resource-management twin), and while Octopus holds an environment it refuses a later write that drops
-either endpoint, so the environment cannot be cleared from Terraform at all (go-octopusdeploy's
-`omitempty` drops the empty field); the environment name is stored unchecked (`AzureNotReal` and
+the resource-management twin);
+the environment name is stored unchecked (`AzureNotReal` and
 `azurecloud` round-trip) so only this provider rejects a misspelling, and the subject-key lists are
 checked by neither server nor client. Octopus trims the name, identifiers, audience and endpoints as it
-maps the request, names are unique per space and capped at 200, and an `AzureOidc` account holds up to ten
-`CustomClaims`, which this resource does not expose. Legacy SDK tests need `TF_ACC=1 Skip_Legacy_Tests=1
+maps the request, and names are unique per space and capped at 200. See also "Azure OpenID Connect
+accounts: what Octopus does with the endpoints". Legacy SDK tests need `TF_ACC=1 Skip_Legacy_Tests=1
 TF_ACC_LOCAL=1 …`: unlike the Framework package, `octopusdeploy`'s `TestMain` does not set `TF_ACC`
 itself, and `internal/test.SkipCI` skips a legacy test unless `Skip_Legacy_Tests` is non-empty.
 
@@ -2362,7 +2361,7 @@ Measured while fixing `octopusdeploy_external_feed_create_release_trigger` (issu
 * `client.<Service>.Update` uses the provider's space as well, and for accounts it also runs the client library's own validation,
   which create does not (issue #45). Use the package function, such as `accounts.Update(client, account)`.
 * `importFromSpace` handles `<space-id>:<id>` for any SDK resource with a `space_id`. Of the SDK accounts, only
-  `octopusdeploy_aws_openid_connect_account` uses it; the others can still only be imported from the provider's space.
+  `octopusdeploy_aws_openid_connect_account` and `octopusdeploy_azure_openid_connect` use it; the others can still only be imported from the provider's space.
 * The acceptance tests in `octopusdeploy/` that read through `octoClient` panic, because nothing sets it. Put acceptance tests for SDK
   resources in `octopusdeploy_framework/`.
 
@@ -2757,8 +2756,8 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_elastic_contai
 ## AWS OpenID Connect accounts: what ends up in the token
 
 Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_openid_connect_account`). The subjects come from the compiled
-`OidcSubjectGenerator`, called from a small program. No token was sent to AWS. `account_guards.go` holds the guards. Only this account uses them so
-far; to add another SDK account, call `planAccountScope` from `CustomizeDiff`, and `keepUnnamedAccountScope`, `checkAccountTenantedMode` and
+`OidcSubjectGenerator`, called from a small program. No token was sent to AWS. `account_guards.go` holds the guards. Only this
+account and `octopusdeploy_azure_openid_connect` use them so far; to add another SDK account, call `planAccountScope` from `CustomizeDiff`, and `keepUnnamedAccountScope`, `checkAccountTenantedMode` and
 `warnAboutOpenedAccount` from the update.
 
 * Octopus leaves a subject key it does not know out of the subject, case-sensitively, so `["space", "projct"]` gives `space:<slug>` for every project. Without
@@ -2822,3 +2821,18 @@ Measured on `0.0.0-local` with a mock Azure DevOps (adversarial test of `octopus
   which Splunk and Sumo Logic, for example, do not.
 * Give no attribute path to a diagnostic about a list that holds secrets, or about anything inside it. Terraform prints the line of the configuration, and that can be the whole element.
 * Go's `url.Parse` drops the text in front of an IPv6 address (`https://a[::1]`). Compare the host with the text when .NET has to parse it too.
+
+## Azure OpenID Connect accounts: what Octopus does with the endpoints
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_azure_openid_connect`). The URLs come from the compiled code of the server and Calamari,
+with MSAL behind a fake HTTP client. No token was sent to Azure. `getOpenIDConnectAccountSchema` holds what this account and the AWS one share.
+
+* Octopus adds `/<tenant>/v2.0` to the text of `ActiveDirectoryEndpointBaseUri`, and a slash when there is none. With a query or a fragment MSAL refuses the
+  result. It ignores a path, except for `/adfs` and `/tfp`. The token goes to whatever host is named, so a change of it must show in the plan.
+* `AzureEnvironment` needs both endpoints in every write. All three are Optional and not Computed, because a value that stays in the plan when the
+  configuration leaves it out makes Octopus refuse the write.
+* Octopus does not compare the environment with the endpoints. An account without one uses `AzureCloud`. `GET /api/accounts/azureenvironments` lists the
+  endpoints of each cloud.
+* `accounts.Update` leaves out empty fields, and Octopus resets what is missing. A field of the API that the schema does not have is therefore removed by every
+  update, as the custom claims were. Compare `<Type>AccountResource.cs` with the schema of the other accounts.
+* Terraform prints the line of the configuration for every error of a `ValidateDiagFunc`. SDK v2 adds the attribute path when the function leaves it out.

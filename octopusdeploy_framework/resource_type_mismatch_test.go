@@ -296,7 +296,7 @@ func TestAccAccountRefusesABlankName(t *testing.T) {
 		"octopusdeploy_gcp_account", "octopusdeploy_token_account", "octopusdeploy_ssh_key_account", "octopusdeploy_azure_openid_connect"} {
 		steps = append(steps, resource.TestStep{
 			Config:      fmt.Sprintf("resource %q \"test\" {\n  name = \" \"\n%s\n}", resourceType, mismatchArguments[resourceType]),
-			ExpectError: regexp.MustCompile(`name\s+is\s+nil\s+or\s+empty`),
+			ExpectError: regexp.MustCompile(`name\s+is\s+nil\s+or\s+empty|"name"\s+to\s+not\s+be\s+an\s+empty`),
 		})
 	}
 	steps = append(steps, resource.TestStep{Config: "# an invalid configuration must not be the last one"})
