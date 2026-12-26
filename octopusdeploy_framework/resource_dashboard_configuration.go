@@ -3,13 +3,12 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"net/http"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -18,8 +17,10 @@ type dashboardConfigurationResource struct {
 	*Config
 }
 
-var _ resource.Resource = &dashboardConfigurationResource{}
-var _ resource.ResourceWithImportState = &dashboardConfigurationResource{}
+var (
+	_ resource.ResourceWithImportState = &dashboardConfigurationResource{}
+	_ resource.ResourceWithModifyPlan  = &dashboardConfigurationResource{}
+)
 
 func NewDashboardConfigurationResource() resource.Resource {
 	return &dashboardConfigurationResource{}
@@ -37,14 +38,6 @@ func (r *dashboardConfigurationResource) Configure(_ context.Context, req resour
 	r.Config = ResourceConfiguration(req, resp)
 }
 
-// ImportState addresses the configuration by its space, which is how Octopus
-// refers to it: the ID it allocates for the stored document is not one the API
-// reports anywhere a user can read it from.
-func (r *dashboardConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("space_id"), req.ID)...)
-}
-
 func (r *dashboardConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	util.Create(ctx, schemas.DashboardConfigurationResourceDescription)
 
@@ -54,16 +47,11 @@ func (r *dashboardConfigurationResource) Create(ctx context.Context, req resourc
 		return
 	}
 
-	configuration, err := modifyDashboardConfiguration(r.Client, resolveDashboardConfigurationSpaceID(r.Client, plan.SpaceID), expandDashboardConfiguration(&plan))
-	if err != nil {
+	if err := r.write(ctx, &plan); err != nil {
 		resp.Diagnostics.AddError("unable to create dashboard configuration", err.Error())
 		return
 	}
-
-	var state schemas.DashboardConfigurationResourceModel
-	flattenDashboardConfiguration(configuration, &state)
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (r *dashboardConfigurationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -73,24 +61,37 @@ func (r *dashboardConfigurationResource) Read(ctx context.Context, req resource.
 		return
 	}
 
+	imported := state.HideInactiveProjects.IsNull()
 	configuration, err := getDashboardConfiguration(r.Client, resolveDashboardConfigurationSpaceID(r.Client, state.SpaceID))
+	if isUnreadableDashboardConfiguration(err) && !imported {
+		nothing := types.ListNull(types.StringType)
+		state.IncludedEnvironmentTags, state.IncludedProjectTags, state.IncludedTenantTags = nothing, nothing, nothing
+		resp.Diagnostics.AddWarning("Octopus cannot read the dashboard configuration",
+			"It holds a free text tag with a | in it, which Octopus stores but cannot read. The dashboard stays broken until the next apply writes the filters again.")
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		return
+	}
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
-			return
+		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, schemas.DashboardConfigurationResourceDescription); err != nil {
+			resp.Diagnostics.AddError("unable to load dashboard configuration", err.Error())
 		}
-
-		resp.Diagnostics.AddError("unable to load dashboard configuration", err.Error())
 		return
 	}
 
+	hidden := dashboardConfigurationHiddenTags(&state, configuration)
+	if imported {
+		state.SpaceID = types.StringValue(configuration.SpaceID)
+		hidden = nil
+	}
 	flattenDashboardConfiguration(configuration, &state)
+	for _, tags := range hidden {
+		*tags = types.ListNull(types.StringType)
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Update writes the whole configuration, because the modify endpoint replaces
-// every filter of it rather than the ones the request happens to carry.
+// Update writes the whole configuration, because Octopus clears every filter that a write leaves out.
 func (r *dashboardConfigurationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	util.Update(ctx, schemas.DashboardConfigurationResourceDescription)
 
@@ -100,23 +101,27 @@ func (r *dashboardConfigurationResource) Update(ctx context.Context, req resourc
 		return
 	}
 
-	configuration, err := modifyDashboardConfiguration(r.Client, resolveDashboardConfigurationSpaceID(r.Client, plan.SpaceID), expandDashboardConfiguration(&plan))
-	if err != nil {
+	if err := r.write(ctx, &plan); err != nil {
 		resp.Diagnostics.AddError("unable to update dashboard configuration", err.Error())
 		return
 	}
-
-	var state schemas.DashboardConfigurationResourceModel
-	flattenDashboardConfiguration(configuration, &state)
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete leaves the configuration where it is. Octopus holds the document for
-// the dashboard of the user it belongs to and offers nothing that removes it,
-// so the only thing this resource can do is stop managing it.
+// Delete clears the filters. Octopus cannot delete the configuration, and filters by projects and tags that the same
+// destroy deletes would leave the dashboard empty.
 func (r *dashboardConfigurationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	util.Delete(ctx, schemas.DashboardConfigurationResourceDescription)
+
+	var state schemas.DashboardConfigurationResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if err := r.clear(ctx, state.SpaceID.ValueString()); err != nil && !errors.IsNotFound(err) {
+		resp.Diagnostics.AddError("unable to clear dashboard configuration", err.Error())
+	}
 }
 
 // dashboardConfiguration is the DashboardConfigurationResource the dashboard
@@ -225,25 +230,26 @@ func dashboardConfigurationProjectLimit(value types.Int64) *int64 {
 	return &limit
 }
 
-// flattenDashboardConfiguration copies what Octopus reports into a resource
-// model. Every attribute is written back from the answer so that the values
-// Octopus derives - the canonical casing of a tag, and a filter without
-// duplicates - are the ones stored in the state.
+// flattenDashboardConfiguration copies what Octopus reports into a resource model. It keeps the spelling and the order
+// of the values the model already has.
 func flattenDashboardConfiguration(configuration *dashboardConfiguration, model *schemas.DashboardConfigurationResourceModel) {
 	model.ID = types.StringValue(configuration.SpaceID)
-	model.SpaceID = types.StringValue(configuration.SpaceID)
+	model.SpaceID = keepIDCase(model.SpaceID, configuration.SpaceID)
 	model.HideInactiveProjects = types.BoolValue(configuration.HideInactiveProjects)
-	model.IncludedEnvironmentIDs = util.FlattenStringList(configuration.IncludedEnvironmentIDs)
-	model.IncludedEnvironmentTags = util.FlattenStringList(configuration.IncludedEnvironmentTags)
-	model.IncludedProjectGroupIDs = util.FlattenStringList(configuration.IncludedProjectGroupIDs)
-	model.IncludedProjectIDs = util.FlattenStringList(configuration.IncludedProjectIDs)
-	model.IncludedProjectTags = util.FlattenStringList(configuration.IncludedProjectTags)
-	model.IncludedTenantIDs = util.FlattenStringList(configuration.IncludedTenantIDs)
-	model.IncludedTenantTags = util.FlattenStringList(configuration.IncludedTenantTags)
+	model.IncludedEnvironmentIDs = flattenDashboardFilter(model.IncludedEnvironmentIDs, configuration.IncludedEnvironmentIDs)
+	model.IncludedEnvironmentTags = flattenDashboardFilter(model.IncludedEnvironmentTags, configuration.IncludedEnvironmentTags)
+	model.IncludedProjectGroupIDs = flattenDashboardFilter(model.IncludedProjectGroupIDs, configuration.IncludedProjectGroupIDs)
+	model.IncludedProjectIDs = flattenDashboardFilter(model.IncludedProjectIDs, configuration.IncludedProjectIDs)
+	model.IncludedProjectTags = flattenDashboardFilter(model.IncludedProjectTags, configuration.IncludedProjectTags)
+	model.IncludedTenantIDs = flattenDashboardFilter(model.IncludedTenantIDs, configuration.IncludedTenantIDs)
+	model.IncludedTenantTags = flattenDashboardFilter(model.IncludedTenantTags, configuration.IncludedTenantTags)
+	model.ProjectLimit = types.Int64PointerValue(configuration.ProjectLimit)
+}
 
-	if configuration.ProjectLimit == nil {
-		model.ProjectLimit = types.Int64Null()
-	} else {
-		model.ProjectLimit = types.Int64Value(*configuration.ProjectLimit)
+// flattenDashboardFilter never answers null, which stands for a list that has to be written again.
+func flattenDashboardFilter(current types.List, answered []string) types.List {
+	if len(answered) == 0 {
+		return types.ListValueMust(types.StringType, []attr.Value{})
 	}
+	return keepEqualIDSet(current, answered)
 }

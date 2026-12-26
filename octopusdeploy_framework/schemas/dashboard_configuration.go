@@ -1,13 +1,21 @@
 package schemas
 
 import (
+	"context"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -51,85 +59,103 @@ type DashboardConfigurationSchema struct{}
 
 var _ EntitySchema = DashboardConfigurationSchema{}
 
+var (
+	dashboardConfigurationID  = regexp.MustCompile(`^[^\s|,]+$`)
+	dashboardConfigurationTag = regexp.MustCompile(`^\S(.*\S)?$`)
+)
+
 func (s DashboardConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
+	filter := func(description string, element *regexp.Regexp, problem string) resourceSchema.Attribute {
+		return util.ResourceList(types.StringType).
+			Description(description).
+			Optional().
+			Computed().
+			DefaultEmpty().
+			Validators(dashboardFilterValidator{element: element, problem: problem}).
+			Build()
+	}
+	ids := func(kind, example, deleted string) resourceSchema.Attribute {
+		return filter(fmt.Sprintf("The IDs of the %[1]s to show, such as `%[2]s`. The order has no meaning. An empty list, the default, shows all of them. Octopus does not check the IDs: one that does not exist matches nothing, so a list with only such IDs leaves the dashboard empty. The plan warns about them. %[3]s", kind, example, deleted),
+			dashboardConfigurationID, "must be an ID, such as "+example+", without white space")
+	}
+	const (
+		removed = "Octopus removes a deleted one from the list, and an empty list shows everything again."
+		stays   = "Octopus keeps the ID of a deleted one."
+	)
+	tags := func(kind string) resourceSchema.Attribute {
+		return filter(fmt.Sprintf("The canonical names (`TagSetName/TagName`) of the tags whose %[1]s are shown. The order and the case have no meaning. The tag set must allow tags on %[1]s, or nothing matches; the plan warns about that. When a tag is deleted, Octopus no longer reports it but **still filters by it**. The next plan then writes the list again.", kind),
+			dashboardConfigurationTag, "must be the canonical name of a tag, such as Region/APAC, without white space around it")
+	}
+
 	return resourceSchema.Schema{
-		Description: util.GetResourceSchemaDescription(DashboardConfigurationResourceDescription) + " Octopus holds one dashboard configuration per space for each user who filters that space's project dashboard, and this resource manages the configuration of the user the provider authenticates as. Octopus replaces the whole configuration with every change, so a filter left out of this resource is cleared in Octopus as well, and it reports the canonical casing of a tag back to the state. Destroying this resource leaves the configuration in Octopus, because Octopus offers no way to remove the document; it only offers to empty it.",
+		Description: util.GetResourceSchemaDescription(DashboardConfigurationResourceDescription) + " These are the filters of the project dashboard. Octopus holds them for each user and space, so this resource only changes the dashboard **of the user the provider authenticates as**. It manages all filters: one that is left out is cleared. Creating the resource replaces the filters the user already has, and the plan warns about that. Destroying it clears them, because filters by deleted projects or tags would leave the dashboard empty. Use `terraform state rm` to keep them. Use one resource for each space.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"hide_inactive_projects": resourceSchema.BoolAttribute{
-				Description: "Whether the dashboard hides the projects that have no releases in the environments it shows. Octopus leaves the value it holds untouched when a change names no value for this flag, so the provider always writes one.",
+				Description: "Whether the portal hides disabled projects. Defaults to `false`.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
 			},
 			"id": resourceSchema.StringAttribute{
-				Description: "The space whose dashboard configuration this is. Octopus addresses the configuration of a space by the space itself - the ID it allocates for the document it stores is not one the API reports anywhere a user can read it from - so this attribute, and the ID this resource is imported by, is the ID of the space.",
+				Description: "The ID of the space.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"included_environment_ids": util.ResourceList(types.StringType).
-				Description("The environments the dashboard shows, as a list of environment IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. It checks none of these IDs against the environments it holds, so an ID it does not have is stored and ignored by the dashboard, and an environment that is deleted later is removed from this filter here - which is not what Octopus does with a project or project group filter. An empty list shows every environment.").
-				Optional().
-				Computed().
-				DefaultEmpty().
-				Validators(listvalidator.UniqueValues()).
-				Build(),
-			"included_environment_tags": util.ResourceList(types.StringType).
-				Description("The environments the dashboard shows, as a list of canonical environment tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so a project tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no environment tag.").
-				Optional().
-				Computed().
-				DefaultEmpty().
-				Validators(listvalidator.UniqueValues()).
-				Build(),
-			"included_project_group_ids": util.ResourceList(types.StringType).
-				Description("The project groups the dashboard shows, as a list of project group IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. It checks none of these IDs against the groups it holds, so an ID it does not have is stored and ignored by the dashboard, and a group that is deleted later keeps its ID here - which is not what Octopus does with an environment or tenant filter. An empty list shows every project group.").
-				Optional().
-				Computed().
-				DefaultEmpty().
-				Validators(listvalidator.UniqueValues()).
-				Build(),
-			"included_project_ids": util.ResourceList(types.StringType).
-				Description("The projects the dashboard shows, as a list of project IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it, as is the ID of a project that is deleted later, where an environment or tenant ID is dropped from its filter. An empty list shows every project.").
-				Optional().
-				Computed().
-				DefaultEmpty().
-				Validators(listvalidator.UniqueValues()).
-				Build(),
-			"included_project_tags": util.ResourceList(types.StringType).
-				Description("The projects the dashboard shows, as a list of canonical project tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so an environment or tenant tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no project tag.").
-				Optional().
-				Computed().
-				DefaultEmpty().
-				Validators(listvalidator.UniqueValues()).
-				Build(),
-			"included_tenant_ids": util.ResourceList(types.StringType).
-				Description("The tenants the dashboard shows, as a list of tenant IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it, while a tenant that is deleted later is removed from this filter, where a project or project group ID is left behind. An empty list shows every tenant.").
-				Optional().
-				Computed().
-				DefaultEmpty().
-				Validators(listvalidator.UniqueValues()).
-				Build(),
-			"included_tenant_tags": util.ResourceList(types.StringType).
-				Description("The tenants the dashboard shows, as a list of canonical tenant tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so a project or environment tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no tenant tag.").
-				Optional().
-				Computed().
-				DefaultEmpty().
-				Validators(listvalidator.UniqueValues()).
-				Build(),
+			"included_environment_ids":   ids("environments", "Environments-1", removed),
+			"included_environment_tags":  tags("environments"),
+			"included_project_group_ids": ids("project groups", "ProjectGroups-1", stays+" Projects in `included_project_ids` are shown as well."),
+			"included_project_ids":       ids("projects", "Projects-1", stays+" Projects in `included_project_group_ids` are shown as well."),
+			"included_project_tags":      tags("projects"),
+			"included_tenant_ids":        ids("tenants", "Tenants-1", removed),
+			"included_tenant_tags":       tags("tenants"),
 			"project_limit": resourceSchema.Int64Attribute{
-				Description: "The number of projects the dashboard shows before it stops. Leaving this attribute out, which is the same as naming no limit, lets Octopus show every project the other filters leave. Octopus stores any number given to it, so a limit of zero or less leaves the dashboard with no projects to show.",
+				Description: "A number of projects. Octopus stores it and returns it with the dashboard, but **does not limit the dashboard to it**.",
 				Optional:    true,
+				Validators:  []validator.Int64{int64validator.Between(math.MinInt32, math.MaxInt32)},
 			},
 			"space_id": resourceSchema.StringAttribute{
-				Description: "The space this " + DashboardConfigurationResourceDescription + " belongs to. Octopus holds one configuration per space, so changing this manages the configuration of another space rather than changing this one. Leaving it out uses the space the provider is configured with, which Octopus resolves to the default space when the provider names none.",
-				Optional:    true,
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
+				Description:   "The ID of the space, such as `Spaces-1`. Defaults to the space of the provider. Changing it replaces the resource, which clears the filters in the old space.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(certificateSpaceID, "must be the ID of a space, such as Spaces-1")},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
 			},
 		},
+	}
+}
+
+// dashboardFilterValidator refuses members that Octopus drops, stores in another form or can never match. Octopus
+// separates them with a | in its database, and ignores their case.
+type dashboardFilterValidator struct {
+	element *regexp.Regexp
+	problem string
+}
+
+func (v dashboardFilterValidator) Description(context.Context) string {
+	return "each value " + v.problem + ", and must be named once"
+}
+
+func (v dashboardFilterValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v dashboardFilterValidator) ValidateList(_ context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+	seen := map[string]bool{}
+	for index, element := range req.ConfigValue.Elements() {
+		value, ok := element.(types.String)
+		if !ok || value.IsUnknown() {
+			continue
+		}
+		position, key := req.Path.AtListIndex(index), strings.ToLower(value.ValueString())
+		switch {
+		case !v.element.MatchString(value.ValueString()):
+			resp.Diagnostics.AddAttributeError(position, "Invalid dashboard filter", fmt.Sprintf("%s %s.", value, v.problem))
+		case seen[key]:
+			resp.Diagnostics.AddAttributeError(position, "Repeated dashboard filter", fmt.Sprintf("%s is already in the list. Octopus ignores the case and keeps one.", value))
+		}
+		seen[key] = true
 	}
 }
 
@@ -138,7 +164,7 @@ func (s DashboardConfigurationSchema) GetDatasourceSchema() datasourceSchema.Sch
 		Description: util.GetDataSourceDescription(DashboardConfigurationResourceDescription+"s") + " Octopus holds one dashboard configuration per space for each user who filters that space's project dashboard, so this data source reports the configuration of the user the provider authenticates as. A space that has never been filtered is reported with the defaults Octopus applies to it, which are no filters at all, no limit, and inactive projects shown.",
 		Attributes: map[string]datasourceSchema.Attribute{
 			"hide_inactive_projects": datasourceSchema.BoolAttribute{
-				Description: "Whether the dashboard hides the projects that have no releases in the environments it shows.",
+				Description: "Whether the portal hides disabled projects.",
 				Computed:    true,
 			},
 			"id": datasourceSchema.StringAttribute{
@@ -181,7 +207,7 @@ func (s DashboardConfigurationSchema) GetDatasourceSchema() datasourceSchema.Sch
 				ElementType: types.StringType,
 			},
 			"project_limit": datasourceSchema.Int64Attribute{
-				Description: "The number of projects the dashboard shows before it stops, or null when Octopus places no limit on it.",
+				Description: "The number of projects that Octopus holds as the limit, or null when there is none. Octopus does not limit the dashboard to it.",
 				Computed:    true,
 			},
 			"space_id": GetSpaceIdDatasourceSchema(DashboardConfigurationResourceDescription, false),

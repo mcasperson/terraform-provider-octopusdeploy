@@ -27,7 +27,7 @@ func TestAccDashboardConfigurationFilters(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
-		CheckDestroy:             testAccCheckDashboardConfigurationRetained(space),
+		CheckDestroy:             testAccCheckDashboardConfigurationCleared(space),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccDashboardConfigurationFilteredConfig(resourceID, space.ID, 7, true),
@@ -111,7 +111,7 @@ func TestAccDashboardConfigurationDefaults(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
-		CheckDestroy:             testAccCheckDashboardConfigurationRetained(space),
+		CheckDestroy:             testAccCheckDashboardConfigurationCleared(space),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccDashboardConfigurationDefaultsConfig(resourceID, space.ID),
@@ -155,7 +155,7 @@ func TestAccDashboardConfigurationClearsFilters(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
-		CheckDestroy:             testAccCheckDashboardConfigurationRetained(space),
+		CheckDestroy:             testAccCheckDashboardConfigurationCleared(space),
 		Steps: []resource.TestStep{
 			{
 				Config: testAccDashboardConfigurationFilteredConfig(resourceID, space.ID, 7, true),
@@ -217,6 +217,7 @@ func TestAccDashboardConfigurationChangesSpace(t *testing.T) {
 
 						return nil
 					}),
+					testAccCheckDashboardConfigurationCleared(firstSpace),
 					resource.TestCheckResourceAttr(resourceName, "id", secondSpace.ID),
 					resource.TestCheckResourceAttr(resourceName, "space_id", secondSpace.ID),
 				),
@@ -247,7 +248,7 @@ func TestAccDashboardConfigurationValidatesFilters(t *testing.T) {
 			// report as applied if the configuration named the same filter twice.
 			{
 				Config:      testAccDashboardConfigurationDuplicateConfig(resourceID, space.ID),
-				ExpectError: regexp.MustCompile(`(?i)attribute\s+contains\s+duplicate\s+values`),
+				ExpectError: regexp.MustCompile(`(?i)already\s+in\s+the\s+list`),
 			},
 		},
 	})
@@ -264,31 +265,21 @@ func testAccCheckDashboardConfiguration(space *TestSpace, check func(*dashboardC
 	}
 }
 
-// Destroying this resource leaves the configuration in Octopus, because Octopus
-// has nothing that removes the document - so the filters the resource last wrote
-// are what the space keeps.
-func testAccCheckDashboardConfigurationRetained(space *TestSpace) func(*terraform.State) error {
-	return func(s *terraform.State) error {
-		var found bool
-		for _, state := range s.RootModule().Resources {
-			if state.Type == "octopusdeploy_dashboard_configuration" {
-				found = true
-			}
-		}
-
-		if !found {
-			return nil
-		}
-
+// Destroying the resource clears the filters. The ones by deleted projects and tags would leave the dashboard empty.
+func testAccCheckDashboardConfigurationCleared(space *TestSpace) func(*terraform.State) error {
+	return func(*terraform.State) error {
 		configuration, err := getDashboardConfiguration(space.Client, space.ID)
 		if err != nil {
-			return fmt.Errorf("the dashboard configuration of %s should have been left in place: %s", space.ID, err)
+			return err
 		}
-
-		if configuration.SpaceID != space.ID {
-			return fmt.Errorf("the dashboard configuration should belong to %s, but belongs to %s", space.ID, configuration.SpaceID)
+		for _, filter := range dashboardFilters(&schemas.DashboardConfigurationResourceModel{}, configuration) {
+			if len(*filter.held) > 0 {
+				return fmt.Errorf("%s should be empty, but is %q", filter.name, *filter.held)
+			}
 		}
-
+		if configuration.ProjectLimit != nil || configuration.HideInactiveProjects {
+			return fmt.Errorf("the settings should be the defaults, but are %+v", configuration)
+		}
 		return nil
 	}
 }

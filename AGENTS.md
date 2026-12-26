@@ -1968,7 +1968,7 @@ cannot tell "unfiltered" from "just cleared".
 
 **Octopus validates the tags and no IDs at all.** `IncludedProjectGroupIds`, `IncludedProjectIds`,
 `IncludedEnvironmentIds` and `IncludedTenantIds` are stored verbatim, so `Environments-999999` and
-`ProjectGroups-999999` both store and the dashboard simply ignores them; an id from another space behaves
+`ProjectGroups-999999` both store and match nothing, which leaves the dashboard empty; an id from another space behaves
 the same way, because the filter is a string in a document and never a lookup. Tag filters are resolved,
 with two refusal texts: `'Tags-1' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for
 example 'Region/APAC').` for anything not shaped like a canonical name, and ``Unable to find matching tag
@@ -1977,11 +1977,11 @@ not hold, which includes a tag addressed by its own id (`TagSets-640/Tags-359`).
 casing but Octopus answers the tag set's spelling (`PA-TAGSET/apac` stored as `pa-tagset/APAC`), and it
 does **not** check the scope of the tag: a Project tag named in `included_environment_tags` is accepted
 and the dashboard then matches nothing. Repeats are collapsed server-side (`ProjectGroups-992` three
-times came back once), so the schema's `listvalidator.UniqueValues` is a provider-side guard rather than
-a mirror of a server refusal - and it has to be, since Terraform cannot report a duplicate as applied.
+times came back once), so the provider refuses them.
 
-**Only three of the five filters follow their entity's deletion.** Deleting an environment, a tenant or a
-tag removes it from `IncludedEnvironmentIds`, `IncludedTenantIds` and the tag filters; deleting a project
+**Only the environment and tenant IDs follow their entity's deletion.** Deleting an environment or a tenant
+removes it from `IncludedEnvironmentIds` or `IncludedTenantIds`. A deleted tag is only hidden from the answer, and still
+filters (see "Dashboard filters: what Octopus stores and does not report"). Deleting a project
 or a project group leaves its id sitting in the configuration pointing at nothing. Measured through the
 API (write five filters, delete all five fixtures, read back: `['ProjectGroups-993']` and `['Projects-908']`
 kept, everything else pruned) and through Terraform, which is the part that bites: delete a
@@ -1989,19 +1989,7 @@ Terraform-managed environment out of band and the next plan reports the environm
 shows `~ included_environment_ids` on the dashboard configuration, while a dangling project group filter
 is invisible because it still matches the state. The debris this leaves was already on the instance: the
 default space's configuration was filtering on `ProjectGroups-795`, a group that no longer exists, from an
-earlier validation of this snippet. Since `Delete` cannot remove the document - Octopus has nothing that
-removes it - that debris has to be cleared with an explicit `PUT` naming empty lists, which is worth doing
-after validating this resource: a filtered default space makes every later manual look at that instance's
-dashboard wrong.
-
-**`project_limit` is unbounded and literal.** `0` and `-3` both store, leaving the dashboard with nothing
-to show; leaving the attribute out sends `ProjectLimit: null`, which is no limit.
-
-Destroying the resource leaves the document and its last-written filters in place, which
-`testAccCheckDashboardConfigurationRetained` asserts. In practice the filters often end up empty anyway,
-because the fixtures are destroyed in the same run and Octopus prunes the environment, tenant and tag
-filters as they go - the project and project group filters are the ones that survive, and the in-place
-update in the validation round had already emptied those two.
+earlier validation of this snippet. Since then, destroying the resource clears the filters.
 
 Validation: the snippet ran apply (five resources) → empty re-plan → in-place update → empty re-plan →
 `state rm` and `terraform import … <space>` planning empty → destroy, in a throwaway space created with
@@ -2910,3 +2898,18 @@ holds the guards. The older section "Community step templates: one library copy 
   warning there, and the apply fails when it is still missing.
 * `communityOctopus` in the tests is a proxy that holds the library in memory, to change an entry between the plan and the apply. A data source that reads all entries makes a plan slow
   when many instances refer to it (19 to 49 seconds for 20), so filter it by `website`.
+
+## Dashboard filters: what Octopus stores and does not report
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_dashboard_configuration`). `dashboard_configuration_guards.go` holds the guards. The older
+section "Dashboard configuration: one document per space per user, and which filters Octopus prunes" has the messages of Octopus.
+
+* Octopus keeps filtering by a deleted tag, and leaves it out of `GET …/dashboardconfiguration`. `IsFiltered` of `GET …/dashboard` shows it. Creating the tag again does not
+  help, because it gets a new ID. `Read` stores null for a tag list that lost a tag, so that the next plan writes it.
+* Lists are stored as `|A|B|`. A free text tag with a `|` is accepted, and then neither the configuration nor the dashboard can be read until the next `PUT`. Other tags are
+  stored by ID, so a `|` in their name is fine. This should apply to other lists of tags as well (not tested).
+* Deleted projects and project groups stay in the filters. A destroy that left the filters behind therefore left the user with an empty dashboard, so `Delete` clears them,
+  unless the same run has written them.
+* `ProjectLimit` has no effect. `HideInactiveProjects` hides disabled projects, only in the portal.
+* The first write of a user adds a row. Of ten at the same moment, eight failed on `IX_DashboardConfiguration_SpaceId_UserId`. `putDashboardConfiguration` repeats them.
+* To force a destroy to come last in a test, let a `terraform_data` with a slow destroy provisioner depend on the old resource, and replace it. Removing it does not run the provisioner.

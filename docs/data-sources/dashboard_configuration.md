@@ -76,7 +76,7 @@ output "production_dashboard_filters" {
 
 ### Read-Only
 
-- `hide_inactive_projects` (Boolean) Whether the dashboard hides the projects that have no releases in the environments it shows.
+- `hide_inactive_projects` (Boolean) Whether the portal hides disabled projects.
 - `id` (String) The space whose dashboard configuration is reported, which is how Octopus addresses it.
 - `included_environment_ids` (List of String) The environments the dashboard shows, as a list of environment IDs.
 - `included_environment_tags` (List of String) The environments the dashboard shows, as a list of canonical environment tag names, which are written `TagSetName/TagName`.
@@ -85,4 +85,4 @@ output "production_dashboard_filters" {
 - `included_project_tags` (List of String) The projects the dashboard shows, as a list of canonical project tag names, which are written `TagSetName/TagName`.
 - `included_tenant_ids` (List of String) The tenants the dashboard shows, as a list of tenant IDs.
 - `included_tenant_tags` (List of String) The tenants the dashboard shows, as a list of canonical tenant tag names, which are written `TagSetName/TagName`.
-- `project_limit` (Number) The number of projects the dashboard shows before it stops, or null when Octopus places no limit on it.
+- `project_limit` (Number) The number of projects that Octopus holds as the limit, or null when there is none. Octopus does not limit the dashboard to it.

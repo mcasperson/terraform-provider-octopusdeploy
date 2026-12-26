@@ -47,7 +47,7 @@ var spaceRequestValues = map[string]map[string]any{
 var operationsWithoutRequest = map[string]string{
 	"octopusdeploy_built_in_feed/delete":                                     "the settings stay",
 	"octopusdeploy_community_step_template/update":                           "only a new version sends a request",
-	"octopusdeploy_dashboard_configuration/delete":                           "the settings stay",
+	"octopusdeploy_dashboard_configuration/delete":                           "the settings stay when the same run has written them",
 	"octopusdeploy_deployment_target_tag/update":                             "every change replaces it",
 	"octopusdeploy_environment_sort_order/delete":                            "the order stays",
 	"octopusdeploy_kubernetes_monitor/update":                                "every change replaces it",

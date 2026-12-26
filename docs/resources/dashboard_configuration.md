@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_dashboard_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages dashboard configurations in Octopus Deploy. Octopus holds one dashboard configuration per space for each user who filters that space's project dashboard, and this resource manages the configuration of the user the provider authenticates as. Octopus replaces the whole configuration with every change, so a filter left out of this resource is cleared in Octopus as well, and it reports the canonical casing of a tag back to the state. Destroying this resource leaves the configuration in Octopus, because Octopus offers no way to remove the document; it only offers to empty it.
+  This resource manages dashboard configurations in Octopus Deploy. These are the filters of the project dashboard. Octopus holds them for each user and space, so this resource only changes the dashboard of the user the provider authenticates as. It manages all filters: one that is left out is cleared. Creating the resource replaces the filters the user already has, and the plan warns about that. Destroying it clears them, because filters by deleted projects or tags would leave the dashboard empty. Use terraform state rm to keep them. Use one resource for each space.
 ---
 
 # octopusdeploy_dashboard_configuration (Resource)
 
-This resource manages dashboard configurations in Octopus Deploy. Octopus holds one dashboard configuration per space for each user who filters that space's project dashboard, and this resource manages the configuration of the user the provider authenticates as. Octopus replaces the whole configuration with every change, so a filter left out of this resource is cleared in Octopus as well, and it reports the canonical casing of a tag back to the state. Destroying this resource leaves the configuration in Octopus, because Octopus offers no way to remove the document; it only offers to empty it.
+This resource manages dashboard configurations in Octopus Deploy. These are the filters of the project dashboard. Octopus holds them for each user and space, so this resource only changes the dashboard **of the user the provider authenticates as**. It manages all filters: one that is left out is cleared. Creating the resource replaces the filters the user already has, and the plan warns about that. Destroying it clears them, because filters by deleted projects or tags would leave the dashboard empty. Use `terraform state rm` to keep them. Use one resource for each space.
 
 ## Example Usage
 
@@ -28,13 +28,9 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# The tags the dashboard is filtered by. A tag filter names the tag by its
-# canonical name - the name of its tag set and the name of the tag joined with a
-# slash - which is the form Octopus reports back, so the two names are composed
-# here rather than typed out by hand.
 resource "octopusdeploy_tag_set" "data_residency" {
   name   = "Data residency"
-  scopes = ["Project"]
+  scopes = ["Project"] # A filter for projects only matches tags that projects can have
   type   = "MultiSelect"
 }
 
@@ -52,30 +48,17 @@ resource "octopusdeploy_environment" "sydney" {
   name = "Sydney"
 }
 
-# Octopus holds one dashboard configuration per space, and it belongs to the user
-# who set it, so this resource manages the project dashboard of the user the
-# provider authenticates as. It replaces the whole configuration with every
-# change, which is why an unwanted filter is left out rather than emptied: a
-# filter that is left out is cleared in Octopus just as it is here.
+# Filters the project dashboard of the user who owns the API key of the provider. Other users do not see a difference.
+# Filters that are left out are cleared, and destroying the resource clears all of them.
 resource "octopusdeploy_dashboard_configuration" "platform_team" {
-  # Octopus addresses the configuration of a space by the space itself, so
-  # changing this manages the configuration of another space. Leaving it out uses
-  # the space the provider is configured with, which Octopus resolves to the
-  # default space when the provider names none.
-  space_id = "Spaces-1"
+  space_id = "Spaces-1" # Defaults to the space of the provider
 
-  # Show at most twenty of the projects the filters leave, and hide the projects
-  # that have no releases in the environments the dashboard shows.
-  project_limit          = 20
-  hide_inactive_projects = true
+  hide_inactive_projects = true # Hides disabled projects
 
-  # The ID filters name the entities themselves. Octopus keeps one copy of each
-  # filter, so naming the same one twice is rejected before Octopus is asked for
-  # it, and an ID it does not hold is stored but ignored by the dashboard.
+  # Shows the projects of this group that have this tag, and only this environment
   included_project_group_ids = [octopusdeploy_project_group.platforms.id]
+  included_project_tags      = ["${octopusdeploy_tag_set.data_residency.name}/${octopusdeploy_tag.apac.name}"]
   included_environment_ids   = [octopusdeploy_environment.sydney.id]
-
-  included_project_tags = ["${octopusdeploy_tag_set.data_residency.name}/${octopusdeploy_tag.apac.name}"]
 }
 ```
 
@@ -84,20 +67,20 @@ resource "octopusdeploy_dashboard_configuration" "platform_team" {
 
 ### Optional
 
-- `hide_inactive_projects` (Boolean) Whether the dashboard hides the projects that have no releases in the environments it shows. Octopus leaves the value it holds untouched when a change names no value for this flag, so the provider always writes one.
-- `included_environment_ids` (List of String) The environments the dashboard shows, as a list of environment IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. It checks none of these IDs against the environments it holds, so an ID it does not have is stored and ignored by the dashboard, and an environment that is deleted later is removed from this filter here - which is not what Octopus does with a project or project group filter. An empty list shows every environment.
-- `included_environment_tags` (List of String) The environments the dashboard shows, as a list of canonical environment tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so a project tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no environment tag.
-- `included_project_group_ids` (List of String) The project groups the dashboard shows, as a list of project group IDs. Octopus keeps the filters in the order they are given and keeps one copy of each, so a list naming the same filter twice is rejected before Octopus is asked to store it. It checks none of these IDs against the groups it holds, so an ID it does not have is stored and ignored by the dashboard, and a group that is deleted later keeps its ID here - which is not what Octopus does with an environment or tenant filter. An empty list shows every project group.
-- `included_project_ids` (List of String) The projects the dashboard shows, as a list of project IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it, as is the ID of a project that is deleted later, where an environment or tenant ID is dropped from its filter. An empty list shows every project.
-- `included_project_tags` (List of String) The projects the dashboard shows, as a list of canonical project tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so an environment or tenant tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no project tag.
-- `included_tenant_ids` (List of String) The tenants the dashboard shows, as a list of tenant IDs. Octopus keeps the filters in the order they are given, keeps one copy of each - so a list naming the same filter twice is rejected here - and applies no filter of its own to them, so an ID it does not hold is kept until the dashboard ignores it, while a tenant that is deleted later is removed from this filter, where a project or project group ID is left behind. An empty list shows every tenant.
-- `included_tenant_tags` (List of String) The tenants the dashboard shows, as a list of canonical tenant tag names, which are written `TagSetName/TagName`. Octopus refuses a name that does not match a tag it holds - an ID such as `Tags-11` is not a canonical name - and reports the name in the casing the tag set and the tag were created with, which is the casing this attribute holds once the change is applied, so a name written in another casing is a change Terraform cannot make. Octopus matches the name against every tag of the space without regard to its scope, so a project or environment tag named here is stored and the dashboard then matches nothing, and a tag that is deleted later is removed from this filter. An empty list filters the dashboard by no tenant tag.
-- `project_limit` (Number) The number of projects the dashboard shows before it stops. Leaving this attribute out, which is the same as naming no limit, lets Octopus show every project the other filters leave. Octopus stores any number given to it, so a limit of zero or less leaves the dashboard with no projects to show.
-- `space_id` (String) The space this dashboard configuration belongs to. Octopus holds one configuration per space, so changing this manages the configuration of another space rather than changing this one. Leaving it out uses the space the provider is configured with, which Octopus resolves to the default space when the provider names none.
+- `hide_inactive_projects` (Boolean) Whether the portal hides disabled projects. Defaults to `false`.
+- `included_environment_ids` (List of String) The IDs of the environments to show, such as `Environments-1`. The order has no meaning. An empty list, the default, shows all of them. Octopus does not check the IDs: one that does not exist matches nothing, so a list with only such IDs leaves the dashboard empty. The plan warns about them. Octopus removes a deleted one from the list, and an empty list shows everything again.
+- `included_environment_tags` (List of String) The canonical names (`TagSetName/TagName`) of the tags whose environments are shown. The order and the case have no meaning. The tag set must allow tags on environments, or nothing matches; the plan warns about that. When a tag is deleted, Octopus no longer reports it but **still filters by it**. The next plan then writes the list again.
+- `included_project_group_ids` (List of String) The IDs of the project groups to show, such as `ProjectGroups-1`. The order has no meaning. An empty list, the default, shows all of them. Octopus does not check the IDs: one that does not exist matches nothing, so a list with only such IDs leaves the dashboard empty. The plan warns about them. Octopus keeps the ID of a deleted one. Projects in `included_project_ids` are shown as well.
+- `included_project_ids` (List of String) The IDs of the projects to show, such as `Projects-1`. The order has no meaning. An empty list, the default, shows all of them. Octopus does not check the IDs: one that does not exist matches nothing, so a list with only such IDs leaves the dashboard empty. The plan warns about them. Octopus keeps the ID of a deleted one. Projects in `included_project_group_ids` are shown as well.
+- `included_project_tags` (List of String) The canonical names (`TagSetName/TagName`) of the tags whose projects are shown. The order and the case have no meaning. The tag set must allow tags on projects, or nothing matches; the plan warns about that. When a tag is deleted, Octopus no longer reports it but **still filters by it**. The next plan then writes the list again.
+- `included_tenant_ids` (List of String) The IDs of the tenants to show, such as `Tenants-1`. The order has no meaning. An empty list, the default, shows all of them. Octopus does not check the IDs: one that does not exist matches nothing, so a list with only such IDs leaves the dashboard empty. The plan warns about them. Octopus removes a deleted one from the list, and an empty list shows everything again.
+- `included_tenant_tags` (List of String) The canonical names (`TagSetName/TagName`) of the tags whose tenants are shown. The order and the case have no meaning. The tag set must allow tags on tenants, or nothing matches; the plan warns about that. When a tag is deleted, Octopus no longer reports it but **still filters by it**. The next plan then writes the list again.
+- `project_limit` (Number) A number of projects. Octopus stores it and returns it with the dashboard, but **does not limit the dashboard to it**.
+- `space_id` (String) The ID of the space, such as `Spaces-1`. Defaults to the space of the provider. Changing it replaces the resource, which clears the filters in the old space.
 
 ### Read-Only
 
-- `id` (String) The space whose dashboard configuration this is. Octopus addresses the configuration of a space by the space itself - the ID it allocates for the document it stores is not one the API reports anywhere a user can read it from - so this attribute, and the ID this resource is imported by, is the ID of the space.
+- `id` (String) The ID of the space.
 
 ## Import
 
