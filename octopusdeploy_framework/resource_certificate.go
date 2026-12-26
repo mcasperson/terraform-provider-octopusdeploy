@@ -12,7 +12,6 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -26,7 +25,10 @@ func NewCertificateResource() resource.Resource {
 	return &certificateResource{}
 }
 
-var _ resource.ResourceWithImportState = &certificateResource{}
+var (
+	_ resource.ResourceWithImportState = &certificateResource{}
+	_ resource.ResourceWithModifyPlan  = &certificateResource{}
+)
 
 func (r *certificateResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("certificate")
@@ -41,8 +43,9 @@ func (r *certificateResource) Configure(_ context.Context, req resource.Configur
 }
 
 func (r *certificateResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan schemas.CertificateModel
+	var plan, config schemas.CertificateModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -51,15 +54,20 @@ func (r *certificateResource) Create(ctx context.Context, req resource.CreateReq
 		"name": plan.Name.ValueString(),
 	})
 
-	certificate := expandCertificate(ctx, plan)
+	certificate := expandCertificate(plan)
+	if err := checkUntenantedCertificate(certificate); err != nil {
+		resp.Diagnostics.AddError("Error creating certificate", err.Error())
+		return
+	}
 	createdCertificate, err := certificates.Add(r.Config.Client, certificate)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating certificate", err.Error())
 		return
 	}
 
-	state := flattenCertificate(ctx, createdCertificate, plan)
+	state := flattenCertificate(createdCertificate, plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(checkCertificateIdentity(config, state)...)
 }
 
 func (r *certificateResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -77,42 +85,92 @@ func (r *certificateResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	newState := flattenCertificate(ctx, certificate, state)
+	// Only an import has a state without a name.
+	if state.Name.IsNull() && certificate.ReplacedBy != "" {
+		resp.Diagnostics.AddError("The certificate is an archived copy",
+			fmt.Sprintf("Octopus made %s when the certificate %s was replaced, and never changes the certificate of a copy. Import %[2]s instead.", certificate.GetID(), certificate.ReplacedBy))
+		return
+	}
+
+	newState := flattenCertificate(certificate, state)
+	if holdsAnotherCertificate(state, certificate) {
+		// Forgetting the certificate makes the next plan write the configured one again.
+		newState.CertificateData = types.StringNull()
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
-	return
 }
 
 func (r *certificateResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state schemas.CertificateModel
+	var plan, state, config schemas.CertificateModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	// The certificate data and password can't be changed through a regular update,
-	// they must be sent to the replace endpoint
-	if !plan.CertificateData.Equal(state.CertificateData) || !plan.Password.Equal(state.Password) {
-		tflog.Debug(ctx, "Replacing certificate", map[string]interface{}{
-			"id": state.ID.ValueString(),
-		})
-
-		if err := replaceCertificate(r.Client, state.SpaceID.ValueString(), state.ID.ValueString(), plan); err != nil {
-			resp.Diagnostics.AddError("Error replacing certificate", err.Error())
-			return
-		}
-	}
-
-	certificate := expandCertificate(ctx, plan)
-	updatedCertificate, err := certificates.Update(r.Client, certificate)
+	// The update replaces the limits. What the configuration leaves out is sent back as
+	// Octopus holds it now, not as it was in the plan.
+	spaceID, id := state.SpaceID.ValueString(), state.ID.ValueString()
+	current, err := certificates.GetByID(r.Client, spaceID, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating certificate", err.Error())
 		return
 	}
 
-	state = flattenCertificate(ctx, updatedCertificate, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
-	return
+	certificate := expandCertificate(plan)
+	// This request ignores the certificate, so its private key is not sent.
+	certificate.CertificateData, certificate.Password = nil, nil
+	keepUnnamedCertificateLimits(config, certificate, current)
+	if err := checkUntenantedCertificate(certificate); err != nil {
+		resp.Diagnostics.AddError("Error updating certificate", err.Error())
+		return
+	}
+
+	// The limits are written first, so that the copy Octopus makes of a replaced certificate
+	// has the new ones. Otherwise an environment that is no longer used cannot be deleted.
+	request := newclient.NewUpdateRequest(certificate)
+	if !config.Notes.IsNull() && plan.Notes.ValueString() == "" {
+		request.Clear("Notes")
+	}
+	updated, err := newclient.Update[certificates.CertificateResource](r.Client, certificatesTemplate, spaceID, id, request)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating certificate", err.Error())
+		return
+	}
+
+	replaces := writesCertificateData(plan, state)
+	if replaces {
+		// If the replacement fails, the state says that Octopus holds the old certificate.
+		partial := flattenCertificate(updated, plan)
+		partial.CertificateData, partial.Password = state.CertificateData, state.Password
+		resp.Diagnostics.Append(resp.State.Set(ctx, partial)...)
+
+		if updated.Archived != "" {
+			if err := unarchiveCertificate(r.Client, spaceID, id); err != nil {
+				resp.Diagnostics.AddError("Error replacing certificate", fmt.Sprintf("The certificate %s is archived, and Octopus only replaces it when it is not. Unarchiving it failed: %s", id, err))
+				return
+			}
+		}
+		if err := replaceCertificate(r.Client, spaceID, id, plan); err != nil {
+			resp.Diagnostics.AddError("Error replacing certificate", err.Error())
+			return
+		}
+		// Octopus answers the certificate that was replaced.
+		if updated, err = certificates.GetByID(r.Client, spaceID, id); err != nil {
+			resp.Diagnostics.AddError("Error reading the replaced certificate", err.Error())
+			return
+		}
+	} else if !plan.Password.Equal(state.Password) {
+		resp.Diagnostics.AddWarning("The password was not sent to Octopus",
+			"Octopus only takes a password together with a certificate, and Terraform has none for this resource, for example because of ignore_changes = [certificate_data] after an import.")
+	}
+
+	answer := flattenCertificate(updated, plan)
+	answerPlannedCertificate(config, plan, &answer)
+	resp.Diagnostics.Append(resp.State.Set(ctx, answer)...)
+	resp.Diagnostics.Append(checkCertificateIdentity(config, answer)...)
+	r.warnAboutCopiesInRemovedLimits(certificate, current, spaceID, id, &resp.Diagnostics)
 }
 
 func (r *certificateResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -122,26 +180,14 @@ func (r *certificateResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
-	err := certificates.DeleteByID(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
-	if err != nil {
+	if err := deleteCertificateAndCopies(ctx, r.Client, state.SpaceID.ValueString(), state.ID.ValueString()); err != nil {
 		resp.Diagnostics.AddError("Error deleting certificate", err.Error())
-		return
 	}
 }
 
+// ImportState accepts the ID of a certificate in the provider's space, or <space-id>:<certificate-id>.
 func (*certificateResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
-}
-
-func replaceCertificate(client newclient.Client, spaceID string, certificateID string, plan schemas.CertificateModel) error {
-	if spaceID == "" {
-		spaceID = client.GetSpaceID()
-	}
-
-	replacement := certificates.NewReplacementCertificate(replaceableCertificateData(plan.CertificateData.ValueString()), plan.Password.ValueString())
-	path := fmt.Sprintf("/api/%s/certificates/%s/replace", spaceID, certificateID)
-	_, err := newclient.Post[certificates.CertificateResource](client.HttpSession(), path, replacement)
-	return err
+	importFromTriggerSpace(ctx, req, resp, "id", "CertificateId", "Certificates-1")
 }
 
 // replaceableCertificateData puts the certificate data into the form Octopus's
@@ -161,74 +207,66 @@ func replaceableCertificateData(certificateData string) string {
 	return base64.StdEncoding.EncodeToString([]byte(certificateData))
 }
 
-func expandCertificate(ctx context.Context, model schemas.CertificateModel) *certificates.CertificateResource {
-	var name = model.Name.ValueString()
-	var certificateData = core.NewSensitiveValue(model.CertificateData.ValueString())
-	var password = core.NewSensitiveValue(model.Password.ValueString())
-
-	certificate := certificates.NewCertificateResource(name, certificateData, password)
+// expandCertificate leaves out what Octopus reads from the certificate itself.
+func expandCertificate(model schemas.CertificateModel) *certificates.CertificateResource {
+	certificate := certificates.NewCertificateResource(
+		model.Name.ValueString(),
+		core.NewSensitiveValue(model.CertificateData.ValueString()),
+		core.NewSensitiveValue(model.Password.ValueString()),
+	)
 
 	certificate.SetID(model.ID.ValueString())
 
-	certificate.Archived = model.Archived.ValueString()
-	certificate.CertificateDataFormat = model.CertificateDataFormat.ValueString()
 	certificate.EnvironmentIDs = expandStringSet(model.EnvironmentIDs)
-	certificate.HasPrivateKey = model.HasPrivateKey.ValueBool()
-	certificate.IsExpired = model.IsExpired.ValueBool()
-	certificate.IssuerCommonName = model.IssuerCommonName.ValueString()
-	certificate.IssuerDistinguishedName = model.IssuerDistinguishedName.ValueString()
-	certificate.IssuerOrganization = model.IssuerOrganization.ValueString()
-	certificate.NotAfter = model.NotAfter.ValueString()
-	certificate.NotBefore = model.NotBefore.ValueString()
 	certificate.Notes = model.Notes.ValueString()
-	certificate.ReplacedBy = model.ReplacedBy.ValueString()
-	certificate.SelfSigned = model.SelfSigned.ValueBool()
-	certificate.SerialNumber = model.SerialNumber.ValueString()
-	certificate.SignatureAlgorithmName = model.SignatureAlgorithmName.ValueString()
 	certificate.SpaceID = model.SpaceID.ValueString()
-	certificate.SubjectAlternativeNames = expandStringList(model.SubjectAlternativeNames)
-	certificate.SubjectCommonName = model.SubjectCommonName.ValueString()
-	certificate.SubjectDistinguishedName = model.SubjectDistinguishedName.ValueString()
-	certificate.SubjectOrganization = model.SubjectOrganization.ValueString()
 	certificate.TenantedDeploymentMode = core.TenantedDeploymentMode(model.TenantedDeploymentMode.ValueString())
 	certificate.TenantIDs = expandStringSet(model.TenantIDs)
 	certificate.TenantTags = expandStringList(model.TenantTags)
-	certificate.Thumbprint = model.Thumbprint.ValueString()
-	certificate.Version = int(model.Version.ValueInt64())
 
 	return certificate
 }
 
-func flattenCertificate(ctx context.Context, certificate *certificates.CertificateResource, model schemas.CertificateModel) schemas.CertificateModel {
+// flattenCertificate keeps the spelling of the model where Octopus holds the same value.
+func flattenCertificate(certificate *certificates.CertificateResource, model schemas.CertificateModel) schemas.CertificateModel {
 	model.ID = types.StringValue(certificate.GetID())
-	model.Archived = types.StringValue(certificate.Archived)
-	model.CertificateDataFormat = types.StringValue(certificate.CertificateDataFormat)
-	model.EnvironmentIDs = flattenStringSet(certificate.EnvironmentIDs, model.EnvironmentIDs)
+	model.EnvironmentIDs = keepEqualIDs(model.EnvironmentIDs, certificate.EnvironmentIDs)
 	model.Name = types.StringValue(certificate.Name)
-	model.HasPrivateKey = types.BoolValue(certificate.HasPrivateKey)
-	model.IsExpired = types.BoolValue(certificate.IsExpired)
-	model.IssuerCommonName = types.StringValue(certificate.IssuerCommonName)
-	model.IssuerDistinguishedName = types.StringValue(certificate.IssuerDistinguishedName)
-	model.IssuerOrganization = types.StringValue(certificate.IssuerOrganization)
-	model.NotAfter = types.StringValue(certificate.NotAfter)
-	model.NotBefore = types.StringValue(certificate.NotBefore)
 	model.Notes = types.StringValue(certificate.Notes)
-	model.ReplacedBy = types.StringValue(certificate.ReplacedBy)
-	model.SelfSigned = types.BoolValue(certificate.SelfSigned)
-	model.SerialNumber = types.StringValue(certificate.SerialNumber)
-	model.SignatureAlgorithmName = types.StringValue(certificate.SignatureAlgorithmName)
-	model.SpaceID = types.StringValue(certificate.SpaceID)
-	model.SubjectAlternativeNames = flattenStringList(certificate.SubjectAlternativeNames, model.SubjectAlternativeNames)
-	model.SubjectCommonName = types.StringValue(certificate.SubjectCommonName)
-	model.SubjectDistinguishedName = types.StringValue(certificate.SubjectDistinguishedName)
-	model.SubjectOrganization = types.StringValue(certificate.SubjectOrganization)
+	model.SpaceID = keepIDCase(model.SpaceID, certificate.SpaceID)
 	model.TenantedDeploymentMode = types.StringValue(string(certificate.TenantedDeploymentMode))
-	model.TenantIDs = flattenStringSet(certificate.TenantIDs, model.TenantIDs)
-	model.TenantTags = flattenStringList(certificate.TenantTags, model.TenantTags)
-	model.Thumbprint = types.StringValue(certificate.Thumbprint)
-	model.Version = types.Int64Value(int64(certificate.Version))
+	model.TenantIDs = keepEqualIDs(model.TenantIDs, certificate.TenantIDs)
+	model.TenantTags = keepEqualIDSet(model.TenantTags, certificate.TenantTags)
 
-	// Note: We don't flatten the password or certificate data as these values are sensitive and not returned by the API
+	model.Archived = certificateTime(certificate.Archived)
+	model.ReplacedBy = types.StringValue(certificate.ReplacedBy)
+
+	answered := schemas.CertificateModel{
+		CertificateDataFormat:    types.StringValue(certificate.CertificateDataFormat),
+		HasPrivateKey:            types.BoolValue(certificate.HasPrivateKey),
+		IsExpired:                types.BoolValue(certificate.IsExpired),
+		IssuerCommonName:         types.StringValue(certificate.IssuerCommonName),
+		IssuerDistinguishedName:  types.StringValue(certificate.IssuerDistinguishedName),
+		IssuerOrganization:       types.StringValue(certificate.IssuerOrganization),
+		NotAfter:                 certificateTime(certificate.NotAfter),
+		NotBefore:                certificateTime(certificate.NotBefore),
+		SelfSigned:               types.BoolValue(certificate.SelfSigned),
+		SerialNumber:             types.StringValue(certificate.SerialNumber),
+		SignatureAlgorithmName:   types.StringValue(certificate.SignatureAlgorithmName),
+		SubjectAlternativeNames:  flattenStringList(certificate.SubjectAlternativeNames, model.SubjectAlternativeNames),
+		SubjectCommonName:        types.StringValue(certificate.SubjectCommonName),
+		SubjectDistinguishedName: types.StringValue(certificate.SubjectDistinguishedName),
+		SubjectOrganization:      types.StringValue(certificate.SubjectOrganization),
+		Thumbprint:               types.StringValue(certificate.Thumbprint),
+		Version:                  types.Int64Value(int64(certificate.Version)),
+	}
+	for _, field := range certificateIdentity {
+		if !sameCertificateValue(field.name, field.get(&model), field.get(&answered)) {
+			field.set(&model, field.get(&answered))
+		}
+	}
+
+	// Octopus never returns the certificate and its password, so the model keeps its own.
 
 	return model
 }

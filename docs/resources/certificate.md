@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_certificate Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages certificates in Octopus Deploy. Octopus parses the certificate it is given and derives everything else from it, so the identity attributes (certificate_data_format, has_private_key, is_expired, issuer_*, not_after, not_before, self_signed, serial_number, signature_algorithm_name, subject_*, subject_alternative_names, thumbprint and version) are read only: naming one with a value Octopus does not report for the certificate ends the apply with Provider produced inconsistent result after apply.
+  This resource manages certificates in Octopus Deploy. Octopus parses the certificate it is given and derives everything else from it, so the identity attributes (certificate_data_format, has_private_key, is_expired, issuer_*, not_after, not_before, self_signed, serial_number, signature_algorithm_name, subject_*, subject_alternative_names, thumbprint and version) are read only. They are usually left out. When one is set, it is only compared, and the plan or the apply fails when the certificate has another value.
 ---
 
 # octopusdeploy_certificate (Resource)
 
-This resource manages certificates in Octopus Deploy. Octopus parses the certificate it is given and derives everything else from it, so the identity attributes (`certificate_data_format`, `has_private_key`, `is_expired`, `issuer_*`, `not_after`, `not_before`, `self_signed`, `serial_number`, `signature_algorithm_name`, `subject_*`, `subject_alternative_names`, `thumbprint` and `version`) are read only: naming one with a value Octopus does not report for the certificate ends the apply with `Provider produced inconsistent result after apply`.
+This resource manages certificates in Octopus Deploy. Octopus parses the certificate it is given and derives everything else from it, so the identity attributes (`certificate_data_format`, `has_private_key`, `is_expired`, `issuer_*`, `not_after`, `not_before`, `self_signed`, `serial_number`, `signature_algorithm_name`, `subject_*`, `subject_alternative_names`, `thumbprint` and `version`) are read only. They are usually left out. When one is set, it is only compared, and the plan or the apply fails when the certificate has another value.
 
 ## Example Usage
 
@@ -102,29 +102,20 @@ resource "octopusdeploy_certificate" "archive" {
   )
 }
 
-# Octopus never returns the certificate data, so `terraform import` reads the
-# identity of a certificate but not the certificate itself, and the first apply
-# afterwards writes it back. That write, like any change to `certificate_data`,
-# goes to Octopus's replace endpoint: the certificate keeps its id and Octopus
-# keeps the certificate it displaced as an archived copy (an id such as
-# `Certificates-12-r-A1B2C`, hidden from Octopus's own certificate list). Two
-# consequences are worth knowing. Changing `password` on its own cannot work,
-# because Octopus opens the archive that is stored with the new password and
-# answers `Incorrect password (otherwise possible corrupt file)`; change it in the
-# same apply as an archive already encrypted to the new password, and removing it
-# from an encrypted archive is answered `Missing password (otherwise possible
-# corrupt file)`. And destroying a certificate that has been replaced restores that
-# archived copy under the same id instead of deleting it, so the certificate is
-# still in Octopus when Terraform reports it destroyed.
+# Changing `certificate_data` replaces the certificate and keeps its ID, so whatever
+# uses it gets the new one. Octopus keeps each replaced certificate, with its private
+# key, as an archived copy with an ID such as `Certificates-12-r-A1B2C`. Destroying
+# the resource deletes these copies too.
+#
+# Octopus never returns the certificate data or the password. Terraform notices a
+# certificate that was replaced in Octopus by its thumbprint, and writes the
+# configured one again. The first apply after an import writes it as well. A new
+# `password` only works together with a file that is encrypted with it.
 
-# Scoping a certificate. Octopus keeps `environments` and `tenants` as sets and
-# answers them in an order of its own, so writing them the other way round changes
-# nothing, while `tenant_tags` holds canonical tag names and comes back as it was
-# written. An id Octopus cannot see in the certificate's space is refused
-# (`The following resources were not found: Environments-…`), and a tag has to name
-# a tag the space holds. A certificate that names tenants or tenant tags cannot be
-# `Untenanted` - Octopus rewrites it to `Tenanted` - so the mode below is
-# `TenantedOrUntenanted`.
+# Limiting a certificate. Without `environments`, deployments to every environment can
+# use it. Limits that this configuration leaves out stay as they are in Octopus,
+# except for `tenant_tags`, which are removed. A certificate with tenants or tenant
+# tags cannot be `Untenanted`.
 resource "octopusdeploy_environment" "example" {
   name = "Example certificate environment"
 }
@@ -163,36 +154,36 @@ resource "octopusdeploy_certificate" "scoped" {
 
 ### Required
 
-- `certificate_data` (String, Sensitive) The certificate itself, either as PEM text - a `CERTIFICATE` block, plus a `PRIVATE KEY` block when the private key is wanted - or as the base64 of a DER or PKCS#12 file. Octopus reads the certificate out of it and refuses anything it cannot parse (`Certificate data is required.`, `Unable to parse certificate. Please check the certificate data and try again.`) as well as any certificate whose subject common name is longer than 64 characters (`Common Name must not exceed 64 characters (RFC 5280). The provided value has 70 characters.`). Octopus never returns the content, so an import reads none of it and the first apply afterwards writes it back. Changing it sends the value to Octopus's replace endpoint, which archives the certificate that was there.
-- `name` (String) The name of this certificate: between 1 and 200 characters, and not the word `all`. Octopus does not require names to be unique, so two certificates may share one, and it stores the name without trimming it. A name longer than 200 characters is not refused with a message a client can act on - it fails inside Octopus with `String or binary data would be truncated in table 'Octopus.Space.Certificate', column 'Name'`.
+- `certificate_data` (String, Sensitive) The certificate, as PEM text (a `CERTIFICATE` block and usually a `PRIVATE KEY` block) or as the base64 of a DER or PKCS#12 file. In PEM text, Octopus takes the **first** certificate, so put the certificate of the private key before those of its issuers. Octopus does not check that the key belongs to it; the plan warns when it does not. The common name can have at most 64 characters. Changing this replaces the certificate and keeps its ID. Octopus keeps the old one, with its private key, as an archived copy until this resource is destroyed. Octopus never returns the certificate, so the first apply after an import writes it. When it is replaced in Octopus, the next plan writes this one again.
+- `name` (String) The name of this certificate. It can have at most 200 characters, and must not be `all`. It does not have to be unique, and Octopus keeps surrounding white space.
 
 ### Optional
 
-- `archived` (String) The date Octopus archived this certificate, in Octopus's own layout (`2006-01-02T15:04:05.000-07:00`), empty while it is live. Nothing in this resource archives a certificate and Octopus ignores an archived value that is sent to it. A certificate whose data has been replaced by this resource comes back archived after `terraform destroy`, because Octopus then restores the certificate that was displaced (see `replaced_by`).
-- `certificate_data_format` (String) Specifies the archive file format used for storing cryptography objects in the certificate. Valid formats are `Der`, `Pem`, `Pkcs12`, or `Unknown`. Octopus works the format out from the certificate data itself and ignores what is sent here, so naming a format the data does not have ends the apply with `… .certificate_data_format: was cty.StringVal("Pem"), but now cty.StringVal("Der")`.
-- `environments` (Set of String) A set of environment IDs associated with this resource. Octopus rejects an environment it cannot see in the certificate's space with `The following resources were not found: Environments-…`, and answers the list in an order of its own, so the order they are written in here is not significant.
+- `archived` (String) Read only. The date the certificate was archived in Octopus, in UTC (`2006-01-02T15:04:05.000+00:00`), and empty when it is not. Octopus hides an archived certificate from its list, but **deployments can still use it**. An apply that replaces the certificate unarchives it, because Octopus refuses to replace an archived one.
+- `certificate_data_format` (String) Specifies the archive file format used for storing cryptography objects in the certificate. Valid formats are `Der`, `Pem`, `Pkcs12`, or `Unknown`. Octopus works the format out from the certificate data itself, so this is usually left out. When it is set, it is only compared, and the plan or the apply fails when the certificate has another format.
+- `environments` (Set of String) The IDs of the environments whose deployments can use this certificate. **A certificate without environments can be used in every environment of the space**, so `[]` opens the certificate instead of closing it, and the plan warns when that happens. When this is left out, the environments that Octopus holds stay. The order and the case of the IDs are not significant.
 - `has_private_key` (Boolean) Indicates if the certificate has a private key. Octopus reads this from the certificate data: true for a PKCS#12 archive holding a key, or a PEM bundle with a `PRIVATE KEY` block; false for a bare certificate.
 - `is_expired` (Boolean) Indicates if the certificate has expired, taken from `not_after`. Octopus accepts an expired certificate and reports it as one.
 - `issuer_common_name` (String) The common name of the certificate's issuer. This is the subject common name whenever `self_signed` is true.
 - `issuer_distinguished_name` (String) The issuer's distinguished name as Octopus renders it, for example `CN=example service,O=Acme Ltd`.
 - `issuer_organization` (String) The first organization in the issuer's distinguished name; only the first is reported.
-- `not_after` (String) The end of the certificate's validity period as Octopus read it from the certificate, in Octopus's own layout (`2006-01-02T15:04:05.000-07:00`).
-- `not_before` (String) The start of the certificate's validity period as Octopus read it from the certificate, in Octopus's own layout (`2006-01-02T15:04:05.000-07:00`).
-- `notes` (String) Notes attached to the certificate, at most 10240 characters (`The field Notes must be a string or array type with a maximum length of '10240'.`).
-- `password` (String, Sensitive) The password protecting `certificate_data` when it is a password-protected PKCS#12 archive; leave it out when the certificate needs none. Octopus never returns it, so an import cannot read it. A password that does not open the archive is refused (`Incorrect password (otherwise possible corrupt file)`), as is an encrypted archive whose password is not given (`Missing password (otherwise possible corrupt file)`). It cannot be changed on its own, because Octopus opens the certificate that is currently stored with the new password, so change it in the same apply as a `certificate_data` archive already encrypted to the new password; dropping it from the configuration of an encrypted archive is refused the same way.
-- `replaced_by` (String) Read only, and empty for the certificate this resource manages. When `certificate_data` is replaced, Octopus keeps the certificate it displaced as a second document whose id is `<id>-r-xxxxx` and whose `replaced_by` names the one held here; that document is hidden from Octopus's default certificate listing, and destroying this resource restores it under this id instead of deleting it.
+- `not_after` (String) The end of the validity period of the certificate, in UTC (`2006-01-02T15:04:05.000+00:00`).
+- `not_before` (String) The start of the validity period of the certificate, in UTC (`2006-01-02T15:04:05.000+00:00`).
+- `notes` (String) Notes about the certificate, with at most 10240 characters. When this is left out, the notes that Octopus holds stay. Use `""` to remove them.
+- `password` (String, Sensitive) The password of `certificate_data`, when it is a PKCS#12 file or a PEM private key that needs one. Octopus never returns it. To change the password, change `certificate_data` to a file with the new password in the same apply.
+- `replaced_by` (String) Read only, and empty for a certificate that Terraform manages. Octopus sets it on the archived copy, with an ID such as `Certificates-12-r-A1B2C`, that it keeps of a replaced certificate.
 - `self_signed` (Boolean) Indicates if the certificate is self-signed, taken from the certificate: true when its issuer is itself.
 - `serial_number` (String) The certificate's serial number as Octopus renders it, in upper-case hexadecimal.
 - `signature_algorithm_name` (String) The algorithm the certificate is signed with as Octopus names it, for example `SHA-256withRSA` or `SHA-256withECDSA`.
-- `space_id` (String) The ID of the space holding the certificate. The certificate is created there even when it is not the space the provider is configured with.
+- `space_id` (String) The ID of the space that holds the certificate, such as `Spaces-1`. Defaults to the space of the provider. Changing it replaces the resource. This is refused when Octopus holds `environments` or `tenants` that the configuration does not name, because the new certificate would not have these limits.
 - `subject_alternative_names` (List of String) The certificate's subject alternative names as Octopus renders them, in the order the certificate lists them: `DNS Name=beta.example.com`, `IP=10.0.0.1`. A value sent here is ignored.
 - `subject_common_name` (String) The certificate's common name. Octopus refuses a certificate whose common name is longer than 64 characters.
 - `subject_distinguished_name` (String) The certificate's subject as Octopus renders it, for example `CN=example service,O=Acme Ltd`.
 - `subject_organization` (String) The first organization in the certificate's subject; only the first is reported.
-- `tenant_tags` (List of String) A list of tenant tags associated with this certificate, each a canonical tag name (`TagSetName/TagName`). Octopus refuses anything else with `'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for example 'Region/APAC').` and any tag the space does not hold with `Unable to find matching tag from canonical tag name …`. These come back in the order they were written.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. A certificate that names tenants or tenant tags cannot be `Untenanted`: on create Octopus raises the mode to `Tenanted` with no message, so such a configuration ends the apply with `… .tenanted_deployment_participation: was cty.StringVal("Untenanted"), but now cty.StringVal("Tenanted")`, while a modify asking for `Untenanted` on a certificate that already holds a wider mode is answered with that wider mode, so neither reaches an empty plan. `Tenanted` with neither tenants nor tenant tags is refused (`You must associate this item with tenants to use Tenanted deployment mode. You can associate it with certain tenants directly, or use tenant tags to associate it indirectly with any matching tenants.`).
-- `tenants` (Set of String) The IDs of the tenants this certificate is available to. Octopus rejects a tenant it cannot see in the certificate's space with `The following resources were not found: Tenants-…`, and keeps these in a set, answering them in an order of its own, so the order they are written in here is not significant.
-- `thumbprint` (String) The certificate's thumbprint, which is how Octopus identifies it. Two certificates carrying the same certificate share a thumbprint: Octopus does not stop that.
+- `tenant_tags` (List of String) The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this certificate. When this is left out, the tags that Octopus holds are removed. Repeated tags and the case are not significant.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this certificate: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes the tenants that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.
+- `tenants` (Set of String) The IDs of the tenants whose deployments can use this certificate. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. The order and the case of the IDs are not significant.
+- `thumbprint` (String) The SHA-1 thumbprint of the certificate. When it is set, it is only compared, which guards against using the wrong certificate. Case, colons and white space are not significant. Two certificates in Octopus can have the same thumbprint.
 - `version` (Number) The X.509 version of the certificate as Octopus read it - normally 3 - not a revision counter for the record.
 
 ### Read-Only
@@ -206,5 +197,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# A certificate in the space of the provider
 terraform import [options] octopusdeploy_certificate.<name> <certificate-id>
+
+# A certificate in another space
+terraform import [options] octopusdeploy_certificate.<name> <space-id>:<certificate-id>
 ```

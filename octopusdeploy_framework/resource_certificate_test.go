@@ -96,7 +96,7 @@ func TestAccCertificateImportAndPEMReplacement(t *testing.T) {
 	var originalID string
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:             testAccCertificateSurvivesDestroy(originalCommonName),
+		CheckDestroy:             testAccCertificateCheckDestroy,
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
@@ -272,7 +272,7 @@ func TestAccOctopusDeployCertificateReplace(t *testing.T) {
 	var originalID string
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:             testAccCertificateSurvivesDestroy(originalCommonName),
+		CheckDestroy:             testAccCertificateCheckDestroy,
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
@@ -390,8 +390,6 @@ resource "octopusdeploy_certificate" "%s" {
 `, localName, certificateData, name, password)
 }
 
-// testCertificateReplace has no environment scoping: Octopus keeps the replaced certificate as an
-// archived copy that Terraform doesn't manage, and its scoping would block deleting the environments.
 func testCertificateReplace(localName string, name string, certificateData string, password string) string {
 	return fmt.Sprintf(`
 resource "octopusdeploy_certificate" "%s" {
@@ -426,33 +424,4 @@ func testAccCertificateCheckDestroy(s *terraform.State) error {
 	}
 
 	return nil
-}
-
-// testAccCertificateSurvivesDestroy documents what Octopus does with a certificate
-// whose data was replaced through this resource: deleting it restores the
-// certificate that was displaced under the same id and removes the archived copy
-// Octopus had kept, so the id is still there after the destroy. Measured on
-// 2027.1.1061. The check then deletes the survivor so the run leaves nothing behind.
-func testAccCertificateSurvivesDestroy(expectedCommonName string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		for _, rs := range s.RootModule().Resources {
-			if rs.Type != "octopusdeploy_certificate" {
-				continue
-			}
-
-			certificate, err := octoClient.Certificates.GetByID(rs.Primary.ID)
-			if err != nil {
-				return fmt.Errorf("expected certificate (%s) to survive the destroy holding the certificate that was replaced, but it could not be read: %w", rs.Primary.ID, err)
-			}
-			if certificate.SubjectCommonName != expectedCommonName {
-				return fmt.Errorf("expected the surviving certificate (%s) to hold the pre-replacement common name %s, but it holds %s", rs.Primary.ID, expectedCommonName, certificate.SubjectCommonName)
-			}
-
-			if err := octoClient.Certificates.DeleteByID(rs.Primary.ID); err != nil {
-				return fmt.Errorf("cleaning up the certificate (%s) Octopus restored: %w", rs.Primary.ID, err)
-			}
-		}
-
-		return nil
-	}
 }

@@ -1678,14 +1678,13 @@ before calling the route, and the same PEM bundle then replaces cleanly (`Certif
 wrapper but `Error: … Could not determine certificate format. Error occurred during a cryptographic
 operation.`
 
-**The displaced certificate is kept, and destroy gives it back.** The body of a successful replace is the
+**The displaced certificate is kept, and a `DELETE` gives it back.** The body of a successful replace is the
 certificate that was displaced: a second document whose id is `<id>-r-XXXXX` (`Certificates-171-r-WYP4C`)
 with `Archived` set and `ReplacedBy` naming the one still held. It does not appear in
 `GET /api/{space}/certificates` but reads fine by id. `DELETE` on the live certificate then *restores*
-that archived copy under the live id (`Archived` set, `ReplacedBy` null), so Octopus still holds a
-certificate when Terraform reports the resource destroyed - which is what
-`testAccCertificateSurvivesDestroy` asserts, and it deletes the survivor so the run leaves nothing
-behind. A certificate that was never replaced simply goes away (the following `GET` is a 404).
+that archived copy under the live id (`Archived` set, `ReplacedBy` null). The resource therefore deletes the
+copies first (see "Certificates: a delete that restores the old one"). A certificate that was never replaced
+simply goes away (the following `GET` is a 404).
 
 **A password can never be changed on its own.** For an encrypted PKCS#12 certificate, a replace naming a
 password that does not open the *stored* archive is refused `Incorrect password (otherwise possible
@@ -1696,9 +1695,7 @@ apply as a `certificate_data` archive already encrypted to the new password.
 `octopusdeploy_certificate` is Framework-only (`framework_provider.go:150`); the `octopusdeploy_certificates`
 data source is SDK (`octopusdeploy/provider.go:18`) and still declares `tenants` and `environments` as
 `TypeList` (`octopusdeploy/schema_utilities.go:167,391`), which is fine for a data source - there is no
-configuration for the order to disagree with. Four acceptance tests cover the resource and are green on
-the instance: `TestAccOctopusDeployCertificateBasic`, `TestAccOctopusDeployCertificateReplace`,
-`TestAccCertificateTenantOrderIsNotSignificant` and `TestAccCertificateImportAndPEMReplacement`.
+configuration for the order to disagree with.
 
 ## Channel: rules are references into the deployment process
 
@@ -2849,3 +2846,20 @@ Measured on `0.0.0-local` with real deployments and health checks, but without A
 * `ToEndpointResource` of the client drops `DefaultWorkerPoolID` for this kind of endpoint only. Read it from `AzureWebAppEndpoint`.
 * The names of a target are read with `JObject`, so a date changes its form. The display name is not affected.
 * A user needs `AccountView` to store a target with an account, so nobody can use an account they cannot see.
+
+## Certificates: a delete that restores the old one
+
+Measured on `0.0.0-local` with real deployments (adversarial test of `octopusdeploy_certificate`). `certificate_guards.go` holds the guards. The
+older section "Certificate replacement, the archive Octopus keeps, and what the replace endpoint accepts" has the messages of Octopus.
+
+* A `DELETE` of a certificate that was replaced answers 200 and puts the previous certificate and its key back under the same ID, archived, also while a
+  project uses it. Deployments then succeed with the old certificate. `deleteCertificateAndCopies` deletes the copies first and checks for a 404. Without
+  copies, Octopus refuses to delete a certificate that a variable uses.
+* A `PUT` ignores the certificate data and clears environments, tenants and tags that it leaves out. A certificate without environments can be used in all of them.
+* Send the `PUT` before the replacement. A refused `PUT` after it leaves the new certificate in use, while the state has the old one.
+* Octopus never returns the certificate, but it returns the thumbprint. `Read` forgets `certificate_data` when another certificate is held.
+* Octopus uses the first certificate in PEM text and the last key, and does not check that they belong together. `inspectPEM` does.
+* Octopus refuses to replace an archived certificate, but deployments can use one. The update unarchives it first.
+* A copy keeps the environments of its time, and Octopus refuses to delete those. Terraform also deletes an environment before it updates the certificate that
+  no longer names it, so use two applies.
+* `GET /certificates/{id}` also takes a thumbprint. Store the ID that Octopus answers.

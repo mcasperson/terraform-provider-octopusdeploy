@@ -87,29 +87,20 @@ resource "octopusdeploy_certificate" "archive" {
   )
 }
 
-# Octopus never returns the certificate data, so `terraform import` reads the
-# identity of a certificate but not the certificate itself, and the first apply
-# afterwards writes it back. That write, like any change to `certificate_data`,
-# goes to Octopus's replace endpoint: the certificate keeps its id and Octopus
-# keeps the certificate it displaced as an archived copy (an id such as
-# `Certificates-12-r-A1B2C`, hidden from Octopus's own certificate list). Two
-# consequences are worth knowing. Changing `password` on its own cannot work,
-# because Octopus opens the archive that is stored with the new password and
-# answers `Incorrect password (otherwise possible corrupt file)`; change it in the
-# same apply as an archive already encrypted to the new password, and removing it
-# from an encrypted archive is answered `Missing password (otherwise possible
-# corrupt file)`. And destroying a certificate that has been replaced restores that
-# archived copy under the same id instead of deleting it, so the certificate is
-# still in Octopus when Terraform reports it destroyed.
+# Changing `certificate_data` replaces the certificate and keeps its ID, so whatever
+# uses it gets the new one. Octopus keeps each replaced certificate, with its private
+# key, as an archived copy with an ID such as `Certificates-12-r-A1B2C`. Destroying
+# the resource deletes these copies too.
+#
+# Octopus never returns the certificate data or the password. Terraform notices a
+# certificate that was replaced in Octopus by its thumbprint, and writes the
+# configured one again. The first apply after an import writes it as well. A new
+# `password` only works together with a file that is encrypted with it.
 
-# Scoping a certificate. Octopus keeps `environments` and `tenants` as sets and
-# answers them in an order of its own, so writing them the other way round changes
-# nothing, while `tenant_tags` holds canonical tag names and comes back as it was
-# written. An id Octopus cannot see in the certificate's space is refused
-# (`The following resources were not found: Environments-…`), and a tag has to name
-# a tag the space holds. A certificate that names tenants or tenant tags cannot be
-# `Untenanted` - Octopus rewrites it to `Tenanted` - so the mode below is
-# `TenantedOrUntenanted`.
+# Limiting a certificate. Without `environments`, deployments to every environment can
+# use it. Limits that this configuration leaves out stay as they are in Octopus,
+# except for `tenant_tags`, which are removed. A certificate with tenants or tenant
+# tags cannot be `Untenanted`.
 resource "octopusdeploy_environment" "example" {
   name = "Example certificate environment"
 }

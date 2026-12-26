@@ -456,7 +456,7 @@ func GetOidcSubjectKeysSchema(description string, isRequired bool) resourceSchem
 
 func getCertificateDataFormatResourceSchema() resourceSchema.Attribute {
 	return resourceSchema.StringAttribute{
-		Description: "Specifies the archive file format used for storing cryptography objects in the certificate. Valid formats are `Der`, `Pem`, `Pkcs12`, or `Unknown`. Octopus works the format out from the certificate data itself and ignores what is sent here, so naming a format the data does not have ends the apply with `… .certificate_data_format: was cty.StringVal(\"Pem\"), but now cty.StringVal(\"Der\")`.",
+		Description: "Specifies the archive file format used for storing cryptography objects in the certificate. Valid formats are `Der`, `Pem`, `Pkcs12`, or `Unknown`. Octopus works the format out from the certificate data itself, so this is usually left out. When it is set, it is only compared, and the plan or the apply fails when the certificate has another format.",
 		Computed:    true,
 		Optional:    true,
 		Validators: []validator.String{

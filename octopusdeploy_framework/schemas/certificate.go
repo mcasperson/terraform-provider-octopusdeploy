@@ -1,9 +1,15 @@
 package schemas
 
 import (
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -43,25 +49,46 @@ type CertificateModel struct {
 	ResourceModel
 }
 
+var (
+	certificateNotBlank = regexp.MustCompile(`\S`)
+	certificateSpaceID  = regexp.MustCompile(`^(?i:spaces)-\d+$`)
+)
+
 func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
+	members := func(description string) resourceSchema.SetAttribute {
+		return resourceSchema.SetAttribute{
+			Description: description,
+			Optional:    true,
+			Computed:    true,
+			ElementType: types.StringType,
+			Validators: []validator.Set{
+				noNullElementsValidator{},
+				setvalidator.ValueStringsAre(stringvalidator.RegexMatches(certificateNotBlank, "must not be blank")),
+			},
+			PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+		}
+	}
+
 	return resourceSchema.Schema{
 		Description: "This resource manages certificates in Octopus Deploy. Octopus parses the certificate it is given and derives everything else from it, so the identity attributes (`certificate_data_format`, " +
 			"`has_private_key`, `is_expired`, `issuer_*`, `not_after`, `not_before`, `self_signed`, `serial_number`, `signature_algorithm_name`, `subject_*`, `subject_alternative_names`, `thumbprint` and `version`) are read " +
-			"only: naming one with a value Octopus does not report for the certificate ends the apply with `Provider produced inconsistent result after apply`.",
+			"only. They are usually left out. When one is set, it is only compared, and the plan or the apply fails when the certificate has another value.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"archived": resourceSchema.StringAttribute{
-				Description: "The date Octopus archived this certificate, in Octopus's own layout (`2006-01-02T15:04:05.000-07:00`), empty while it is live. Nothing in this resource archives a certificate and Octopus ignores an archived value that is sent to it. A certificate whose data has been replaced by this resource comes back archived after `terraform destroy`, because Octopus then restores the certificate that was displaced (see `replaced_by`).",
+				Description: "Read only. The date the certificate was archived in Octopus, in UTC (`2006-01-02T15:04:05.000+00:00`), and empty when it is not. Octopus hides an archived certificate from its list, but **deployments can still use it**. An apply that replaces the certificate unarchives it, because Octopus refuses to replace an archived one.",
 				Computed:    true,
 				Optional:    true,
 			},
 			"certificate_data": resourceSchema.StringAttribute{
-				Description: "The certificate itself, either as PEM text - a `CERTIFICATE` block, plus a `PRIVATE KEY` block when the private key is wanted - or as the base64 of a DER or PKCS#12 file. Octopus reads the certificate out of it and refuses anything it cannot parse (`Certificate data is required.`, `Unable to parse certificate. Please check the certificate data and try again.`) as well as any certificate whose subject common name is longer than 64 characters (`Common Name must not exceed 64 characters (RFC 5280). The provided value has 70 characters.`). Octopus never returns the content, so an import reads none of it and the first apply afterwards writes it back. Changing it sends the value to Octopus's replace endpoint, which archives the certificate that was there.",
-				Required:    true,
-				Sensitive:   true,
-				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+				Description: "The certificate, as PEM text (a `CERTIFICATE` block and usually a `PRIVATE KEY` block) or as the base64 of a DER or PKCS#12 file. In PEM text, Octopus takes the **first** certificate, so put the certificate of the private key before those of its issuers. Octopus does not check that the key belongs to it; the plan warns when it does not. The common name can have at most 64 characters. " +
+					"Changing this replaces the certificate and keeps its ID. Octopus keeps the old one, with its private key, as an archived copy until this resource is destroyed. " +
+					"Octopus never returns the certificate, so the first apply after an import writes it. When it is replaced in Octopus, the next plan writes this one again.",
+				Required:   true,
+				Sensitive:  true,
+				Validators: []validator.String{stringvalidator.RegexMatches(certificateNotBlank, "must not be blank")},
 			},
 			"certificate_data_format": getCertificateDataFormatResourceSchema(),
-			"environments":            getEnvironmentsResourceSchema("A set of environment IDs associated with this resource. Octopus rejects an environment it cannot see in the certificate's space with `The following resources were not found: Environments-…`, and answers the list in an order of its own, so the order they are written in here is not significant."),
+			"environments":            members("The IDs of the environments whose deployments can use this certificate. **A certificate without environments can be used in every environment of the space**, so `[]` opens the certificate instead of closing it, and the plan warns when that happens. When this is left out, the environments that Octopus holds stay. The order and the case of the IDs are not significant."),
 			"has_private_key": resourceSchema.BoolAttribute{
 				Description: "Indicates if the certificate has a private key. Octopus reads this from the certificate data: true for a PKCS#12 archive holding a key, or a PEM bundle with a `PRIVATE KEY` block; false for a bare certificate.",
 				Computed:    true,
@@ -89,33 +116,39 @@ func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 			},
 			"name": resourceSchema.StringAttribute{
-				Description: "The name of this certificate: between 1 and 200 characters, and not the word `all`. Octopus does not require names to be unique, so two certificates may share one, and it stores the name without trimming it. A name longer than 200 characters is not refused with a message a client can act on - it fails inside Octopus with `String or binary data would be truncated in table 'Octopus.Space.Certificate', column 'Name'`.",
+				Description: "The name of this certificate. It can have at most 200 characters, and must not be `all`. It does not have to be unique, and Octopus keeps surrounding white space.",
 				Required:    true,
-				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(certificateNotBlank, "must not be blank"),
+					stringvalidator.UTF8LengthAtMost(200),
+					stringvalidator.NoneOfCaseInsensitive("all"),
+				},
 			},
 			"not_after": resourceSchema.StringAttribute{
-				Description: "The end of the certificate's validity period as Octopus read it from the certificate, in Octopus's own layout (`2006-01-02T15:04:05.000-07:00`).",
+				Description: "The end of the validity period of the certificate, in UTC (`2006-01-02T15:04:05.000+00:00`).",
 				Computed:    true,
 				Optional:    true,
 			},
 			"not_before": resourceSchema.StringAttribute{
-				Description: "The start of the certificate's validity period as Octopus read it from the certificate, in Octopus's own layout (`2006-01-02T15:04:05.000-07:00`).",
+				Description: "The start of the validity period of the certificate, in UTC (`2006-01-02T15:04:05.000+00:00`).",
 				Computed:    true,
 				Optional:    true,
 			},
 			"notes": resourceSchema.StringAttribute{
-				Description: "Notes attached to the certificate, at most 10240 characters (`The field Notes must be a string or array type with a maximum length of '10240'.`).",
-				Computed:    true,
-				Optional:    true,
+				Description:   "Notes about the certificate, with at most 10240 characters. When this is left out, the notes that Octopus holds stay. Use `\"\"` to remove them.",
+				Computed:      true,
+				Optional:      true,
+				Validators:    []validator.String{stringvalidator.UTF8LengthAtMost(10240)},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"password": resourceSchema.StringAttribute{
-				Description: "The password protecting `certificate_data` when it is a password-protected PKCS#12 archive; leave it out when the certificate needs none. Octopus never returns it, so an import cannot read it. A password that does not open the archive is refused (`Incorrect password (otherwise possible corrupt file)`), as is an encrypted archive whose password is not given (`Missing password (otherwise possible corrupt file)`). It cannot be changed on its own, because Octopus opens the certificate that is currently stored with the new password, so change it in the same apply as a `certificate_data` archive already encrypted to the new password; dropping it from the configuration of an encrypted archive is refused the same way.",
+				Description: "The password of `certificate_data`, when it is a PKCS#12 file or a PEM private key that needs one. Octopus never returns it. To change the password, change `certificate_data` to a file with the new password in the same apply.",
 				Optional:    true,
 				Sensitive:   true,
 				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"replaced_by": resourceSchema.StringAttribute{
-				Description: "Read only, and empty for the certificate this resource manages. When `certificate_data` is replaced, Octopus keeps the certificate it displaced as a second document whose id is `<id>-r-xxxxx` and whose `replaced_by` names the one held here; that document is hidden from Octopus's default certificate listing, and destroying this resource restores it under this id instead of deleting it.",
+				Description: "Read only, and empty for a certificate that Terraform manages. Octopus sets it on the archived copy, with an ID such as `Certificates-12-r-A1B2C`, that it keeps of a replaced certificate.",
 				Computed:    true,
 				Optional:    true,
 			},
@@ -156,7 +189,7 @@ func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 			},
 			"tenanted_deployment_participation": resourceSchema.StringAttribute{
-				Description: "The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. A certificate that names tenants or tenant tags cannot be `Untenanted`: on create Octopus raises the mode to `Tenanted` with no message, so such a configuration ends the apply with `… .tenanted_deployment_participation: was cty.StringVal(\"Untenanted\"), but now cty.StringVal(\"Tenanted\")`, while a modify asking for `Untenanted` on a certificate that already holds a wider mode is answered with that wider mode, so neither reaches an empty plan. `Tenanted` with neither tenants nor tenant tags is refused (`You must associate this item with tenants to use Tenanted deployment mode. You can associate it with certain tenants directly, or use tenant tags to associate it indirectly with any matching tenants.`).",
+				Description: "The kind of deployments that can use this certificate: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes the tenants that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.",
 				Optional:    true,
 				Computed:    true,
 				Validators: []validator.String{
@@ -166,19 +199,20 @@ func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
 						"Tenanted",
 					),
 				},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"tenants": util.ResourceSet(types.StringType).
-				Description("The IDs of the tenants this certificate is available to. Octopus rejects a tenant it cannot see in the certificate's space with `The following resources were not found: Tenants-…`, and keeps these in a set, answering them in an order of its own, so the order they are written in here is not significant.").
-				Optional().
-				Computed().
-				Build(),
+			"tenants": members("The IDs of the tenants whose deployments can use this certificate. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. The order and the case of the IDs are not significant."),
 			"tenant_tags": resourceSchema.ListAttribute{
-				Description: "A list of tenant tags associated with this certificate, each a canonical tag name (`TagSetName/TagName`). Octopus refuses anything else with `'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for example 'Region/APAC').` and any tag the space does not hold with `Unable to find matching tag from canonical tag name …`. These come back in the order they were written.",
+				Description: "The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this certificate. When this is left out, the tags that Octopus holds are removed. Repeated tags and the case are not significant.",
 				Optional:    true,
 				ElementType: types.StringType,
+				Validators: []validator.List{
+					noNullListElementsValidator{},
+					listvalidator.ValueStringsAre(stringvalidator.RegexMatches(certificateNotBlank, "must not be blank")),
+				},
 			},
 			"thumbprint": resourceSchema.StringAttribute{
-				Description: "The certificate's thumbprint, which is how Octopus identifies it. Two certificates carrying the same certificate share a thumbprint: Octopus does not stop that.",
+				Description: "The SHA-1 thumbprint of the certificate. When it is set, it is only compared, which guards against using the wrong certificate. Case, colons and white space are not significant. Two certificates in Octopus can have the same thumbprint.",
 				Computed:    true,
 				Optional:    true,
 			},
@@ -188,9 +222,11 @@ func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 			},
 			"space_id": resourceSchema.StringAttribute{
-				Description: "The ID of the space holding the certificate. The certificate is created there even when it is not the space the provider is configured with.",
-				Optional:    true,
-				Computed:    true,
+				Description:   "The ID of the space that holds the certificate, such as `Spaces-1`. Defaults to the space of the provider. Changing it replaces the resource. This is refused when Octopus holds `environments` or `tenants` that the configuration does not name, because the new certificate would not have these limits.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(certificateSpaceID, "must be the ID of a space, such as Spaces-1")},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
 			},
 		},
 	}
