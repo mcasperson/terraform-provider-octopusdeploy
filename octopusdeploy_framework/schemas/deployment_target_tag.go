@@ -1,10 +1,12 @@
 package schemas
 
 import (
-	"regexp"
+	"fmt"
+	"strings"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -21,14 +23,27 @@ const (
 	DeploymentTargetTagDataSourceName = "deployment_target_tags"
 )
 
-// DeploymentTargetTagMaxLength is the longest tag Octopus accepts.
+// DeploymentTargetTagMaxLength is the longest tag Octopus accepts, in UTF-16 units.
 const DeploymentTargetTagMaxLength = 200
 
-// deploymentTargetTagPattern rejects the forward slash. Octopus stores a tag
-// containing one, but the read and delete routes address the tag as a single
-// path segment and the server does not decode an escaped slash, so such a tag
-// could be created but never refreshed or deleted.
-var deploymentTargetTagPattern = regexp.MustCompile(`^[^/]+$`)
+// DeploymentTargetTagProblem reports why the provider cannot manage a tag. Octopus stores a tag with a slash, and the tags
+// "." and "..", but its read and delete routes take the tag as one part of the path and cannot reach them. An empty result
+// means that there is no problem.
+func DeploymentTargetTagProblem(tag string) string {
+	switch {
+	case strings.TrimSpace(tag) == "":
+		return "it must not be blank"
+	case len(utf16.Encode([]rune(tag))) > DeploymentTargetTagMaxLength:
+		return fmt.Sprintf("it must not be longer than %d characters", DeploymentTargetTagMaxLength)
+	case strings.Contains(tag, "/"):
+		return "it cannot contain a forward slash, because Octopus could not read or delete the tag afterwards"
+	case tag == "." || tag == "..":
+		return "it cannot be `.` or `..`, because Octopus could not read or delete the tag afterwards"
+	case strings.ContainsFunc(tag, func(r rune) bool { return unicode.IsControl(r) && r != '\t' }):
+		return "it cannot contain a line break or another control character"
+	}
+	return ""
+}
 
 type DeploymentTargetTagResourceModel struct {
 	SpaceID types.String `tfsdk:"space_id"`
@@ -55,27 +70,24 @@ var _ EntitySchema = DeploymentTargetTagSchema{}
 
 func (d DeploymentTargetTagSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
-		Description: util.GetResourceSchemaDescription(DeploymentTargetTagResourceDescription),
+		Description: util.GetResourceSchemaDescription(DeploymentTargetTagResourceDescription) + " These tags have no effect on deployment targets, steps or deployments: Octopus keeps them in a separate list that nothing else reads. To define a tag that deployment targets can use, add an `octopusdeploy_tag` to the tag set `Default Target Tags`.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": GetIdResourceSchema(),
 			"space_id": resourceSchema.StringAttribute{
-				Description: "The space ID associated with this " + DeploymentTargetTagResourceDescription + ".",
-				Optional:    true,
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-					stringplanmodifier.UseStateForUnknown(),
-				},
+				Description:   "The ID of the space that holds the tag. Defaults to the space of the provider. Changing this replaces the tag.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{buildInformationTextValidator{"must be a space ID", spaceIDProblem}},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
 			},
 			"tag": resourceSchema.StringAttribute{
-				Description: "The tag to register in the space. Octopus compares tags case-insensitively, and a tag may not contain a forward slash. Every attribute of a tag is immutable, so changing it replaces the tag.",
+				Description: "The tag to register in the space, with at most 200 characters. It cannot contain a forward slash or a line break, or be `.` or `..`. Octopus ignores the case and spaces at the end when it looks for a duplicate. Changing this replaces the tag.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.LengthBetween(1, DeploymentTargetTagMaxLength),
-					stringvalidator.RegexMatches(deploymentTargetTagPattern, "cannot contain a forward slash"),
+					buildInformationTextValidator{"must be a tag that Octopus can store, read and delete", DeploymentTargetTagProblem},
 				},
 			},
 		},
@@ -94,7 +106,7 @@ func (d DeploymentTargetTagSchema) GetDatasourceSchema() datasourceSchema.Schema
 			"space_id":     GetSpaceIdDatasourceSchema(DeploymentTargetTagResourceDescription, false),
 			"take":         GetQueryTakeDatasourceSchema(),
 			"machine_ids": datasourceSchema.ListAttribute{
-				Description: "A filter to search by a list of deployment target IDs, returning only the tags those targets carry.",
+				Description: "A filter to search by a list of deployment target IDs, returning only the tags those targets carry. Octopus no longer records which targets carry a tag, so this returns nothing.",
 				ElementType: types.StringType,
 				Optional:    true,
 			},

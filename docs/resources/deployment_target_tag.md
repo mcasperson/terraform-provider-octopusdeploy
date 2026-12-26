@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_deployment_target_tag Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages deployment target tags in Octopus Deploy.
+  This resource manages deployment target tags in Octopus Deploy. These tags have no effect on deployment targets, steps or deployments: Octopus keeps them in a separate list that nothing else reads. To define a tag that deployment targets can use, add an octopusdeploy_tag to the tag set Default Target Tags.
 ---
 
 # octopusdeploy_deployment_target_tag (Resource)
 
-This resource manages deployment target tags in Octopus Deploy.
+This resource manages deployment target tags in Octopus Deploy. These tags have no effect on deployment targets, steps or deployments: Octopus keeps them in a separate list that nothing else reads. To define a tag that deployment targets can use, add an `octopusdeploy_tag` to the tag set `Default Target Tags`.
 
 ## Example Usage
 
@@ -28,42 +28,33 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# A deployment target tag registers a tag in the space so that deployment
-# targets can carry it. A tag carries nothing but its own value, so this is used
-# to standardise on a set of tags ahead of the infrastructure that uses them.
-# Octopus compares tags case-insensitively, and refuses a tag containing a
-# forward slash because it cannot address such a tag afterwards.
+# This tag has no effect. Octopus keeps it in a separate list that deployment
+# targets, steps and the Octopus portal do not use.
 resource "octopusdeploy_deployment_target_tag" "canary" {
   tag = "canary"
 }
 
-resource "octopusdeploy_deployment_target_tag" "eu_west" {
-  tag = "eu-west"
+# To define a tag that deployment targets can use, add it to the tag set
+# "Default Target Tags", which every space has. Octopus refuses to delete such a
+# tag while a deployment target uses it.
+data "octopusdeploy_tag_sets" "target_tags" {
+  partial_name = "Default Target Tags"
 }
 
-# Changing a tag replaces it, because Octopus has no modify endpoint for tags.
-# Octopus also refuses to delete a tag that deployment targets still carry.
-resource "octopusdeploy_deployment_target_tag" "blue_green" {
-  tag = "blue-green"
+resource "octopusdeploy_tag" "eu_west" {
+  name       = "eu-west"
+  color      = "#6e6e6e"
+  tag_set_id = one([for tag_set in data.octopusdeploy_tag_sets.target_tags.tag_sets : tag_set.id if tag_set.name == "Default Target Tags"])
 }
 
-# Read the tags created above by their IDs. The dependency ensures the data
-# source runs after the tag resources rather than during the initial plan.
-data "octopusdeploy_deployment_target_tags" "selected_tags" {
-  ids = [
-    octopusdeploy_deployment_target_tag.canary.id,
-    octopusdeploy_deployment_target_tag.eu_west.id,
-    octopusdeploy_deployment_target_tag.blue_green.id,
-  ]
-  depends_on = [
-    octopusdeploy_deployment_target_tag.canary,
-    octopusdeploy_deployment_target_tag.eu_west,
-    octopusdeploy_deployment_target_tag.blue_green,
-  ]
+resource "octopusdeploy_environment" "example" {
+  name = "Example environment"
 }
 
-output "selected_tags" {
-  value = [for tag in data.octopusdeploy_deployment_target_tags.selected_tags.deployment_target_tags : tag.tag]
+resource "octopusdeploy_cloud_region_deployment_target" "example" {
+  name         = "Example target"
+  environments = [octopusdeploy_environment.example.id]
+  roles        = [octopusdeploy_tag.eu_west.name]
 }
 ```
 
@@ -72,11 +63,11 @@ output "selected_tags" {
 
 ### Required
 
-- `tag` (String) The tag to register in the space. Octopus compares tags case-insensitively, and a tag may not contain a forward slash. Every attribute of a tag is immutable, so changing it replaces the tag.
+- `tag` (String) The tag to register in the space, with at most 200 characters. It cannot contain a forward slash or a line break, or be `.` or `..`. Octopus ignores the case and spaces at the end when it looks for a duplicate. Changing this replaces the tag.
 
 ### Optional
 
-- `space_id` (String) The space ID associated with this deployment target tag.
+- `space_id` (String) The ID of the space that holds the tag. Defaults to the space of the provider. Changing this replaces the tag.
 
 ### Read-Only
 
@@ -89,5 +80,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
+# A tag in the space of the provider
 terraform import [options] octopusdeploy_deployment_target_tag.<name> <tag>
+
+# A tag in another space
+terraform import [options] octopusdeploy_deployment_target_tag.<name> <space-id>:<tag>
 ```

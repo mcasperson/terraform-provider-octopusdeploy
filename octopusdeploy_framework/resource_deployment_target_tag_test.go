@@ -105,11 +105,11 @@ func TestAccDeploymentTargetTagValidatesTag(t *testing.T) {
 			},
 			{
 				Config:      testAccDeploymentTargetTagConfig(name, ""),
-				ExpectError: regexp.MustCompile(`(?i)string\s+length\s+must\s+be\s+between`),
+				ExpectError: regexp.MustCompile(`must not be blank`),
 			},
 			{
 				Config:      testAccDeploymentTargetTagConfig(name, strings.Repeat("t", schemas.DeploymentTargetTagMaxLength+1)),
-				ExpectError: regexp.MustCompile(`(?i)string\s+length\s+must\s+be\s+between`),
+				ExpectError: regexp.MustCompile(`must not be\s+longer than 200`),
 			},
 		},
 	})

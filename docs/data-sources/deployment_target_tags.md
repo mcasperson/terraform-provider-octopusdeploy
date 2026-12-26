@@ -84,7 +84,7 @@ output "tag_names" {
 ### Optional
 
 - `ids` (List of String) A filter to search by a list of IDs.
-- `machine_ids` (List of String) A filter to search by a list of deployment target IDs, returning only the tags those targets carry.
+- `machine_ids` (List of String) A filter to search by a list of deployment target IDs, returning only the tags those targets carry. Octopus no longer records which targets carry a tag, so this returns nothing.
 - `name` (String) A filter search by exact name
 - `partial_name` (String) A filter to search by a partial name.
 - `skip` (Number) A filter to specify the number of items to skip in the response.

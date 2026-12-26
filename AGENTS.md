@@ -2962,3 +2962,18 @@ guards. It uses `changeDeploymentFreeze` from the section above.
 * Give a scope its `tenant_id` from the `octopusdeploy_tenant_project`. Without that edge, the published example failed in 7 of 12 applies.
 * Octopus stores the same scope twice when the IDs are in another case. `freezeTenantScope.removeFrom` removes all copies.
 * Octopus only checks deployments, so runbook runs are not frozen (read from the code, not tested).
+
+## Deployment target tags: a list that Octopus no longer uses
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_deployment_target_tag`).
+
+* `/api/{space}/deploymenttargettags` writes to `dbo.DeploymentTargetTag`. Nothing has connected it to deployment targets since July 2024 (`db0b4accfa78`). The tags of targets
+  are in the tag set `Default Target Tags`, which `octopusdeploy_tag` manages. `TestAccOctopusDoesNotUseDeploymentTargetTags` fails when Octopus uses the list again. Remove the warning in
+  `ModifyPlan` then.
+* A create with a character that is not ASCII is stored and then answers 500 (`Invalid non-ASCII or control character in header`), because Octopus puts the tag into the `Location` header. `registerTag`
+  reads the tag after this error. Other endpoints that put a name into that header should have the same problem (not tested).
+* The tag is the ID and part of the address. Tags with `/`, and `.` and `..`, can be created, but only be removed in the database.
+* The database compares tags without case and spaces at the end, and treats `ß` as `ss`.
+* go-octopusdeploy sets the status code of an `APIError` only for a 404. Recognise any other failure by its message.
+* To switch off guards one at a time without a build for each, use `go test -c -overlay` with a copy of the file that reads the name of the guard from an environment variable. A test binary has 70 MB without
+  `-ldflags='-s -w'`, and each build adds about 110 MB to the Go cache, which filled the disk of the VM.
