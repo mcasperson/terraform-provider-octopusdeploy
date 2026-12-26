@@ -170,7 +170,7 @@ func TestAccAwsAccountMovesToAnotherSpace(t *testing.T) {
 		resource.TestStep{Config: awsAccountHCL(name, account, `tenants = [octopusdeploy_tenant.test[0].id]`)},
 		resource.TestStep{
 			Config:      awsAccountHCL(name, account, fmt.Sprintf("space_id = %q", space.ID)),
-			ExpectError: regexp.MustCompile("would lose the tenants"),
+			ExpectError: regexp.MustCompile("would lose the limits"),
 		},
 		resource.TestStep{
 			Config:           moved,

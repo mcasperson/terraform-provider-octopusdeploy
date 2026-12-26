@@ -10,6 +10,7 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -160,9 +161,7 @@ func warnAboutOpenedAccount(account accounts.IAccount, current accounts.IAccount
 	}}
 }
 
-// octopusDate matches the texts that Octopus reads as a date while it reads the JSON of an
-// account. It stores 2024-01-01T00:00:00Z as 01/01/2024 00:00:00, in any text of the account.
-var octopusDate = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}(:?\d{2})?)?|/Date\([+-]?\d+([+-]\d+)?\)/)$`)
+var octopusDate = internal.OctopusDate
 
 func refuseDateText(value interface{}, path cty.Path) diag.Diagnostics {
 	if text, ok := value.(string); ok && octopusDate.MatchString(text) {

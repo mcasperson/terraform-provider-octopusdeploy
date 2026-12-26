@@ -1205,47 +1205,7 @@ nothing to change - and the first update through it clears the pool, because
 
 `octopusdeploy_azure_service_principal` is described in "Azure service principal accounts: where the password goes" below.
 
-`octopusdeploy_azure_subscription_account` (Framework half; the SDK copy in
-`octopusdeploy/resource_azure_subscription_account.go` with `schema_azure_subscription_account.go` is
-dead code, never entered in `octopusdeploy/provider.go`) is the management-certificate account type,
-and the certificate dominates its behaviour. All of the following was measured on `2027.1.1061`:
-
-* Octopus generates a self-signed management certificate for any write that names none
-  (`AzureSubscriptionCertificateHelpers.PopulateCertificateIfNeeded`), and that certificate's common
-  name is `Octopus Deploy - <account name>`, which RFC 5280 caps at 64 - so the name limit for an
-  account that names no certificate is 47 characters, not 200: `commonName length 65 exceeds RFC 5280
-  ub-common-name (64)`. With a certificate supplied the usual account cap applies
-  (`Name is too long. Maximum length is 200 characters.` at 201).
-* Because `PopulateCertificateIfNeeded` runs before the request is mapped, a modify that sends no
-  certificate regenerates it and its thumbprint moves - three applies of one no-certificate
-  configuration gave three different thumbprints. Terraform never notices: `certificate_thumbprint` is
-  Computed and the configuration never names it. A certificate the configuration *does* name is
-  re-sent on every modify, so it and its thumbprint stay put, and removing the attribute from the
-  configuration plans nothing rather than clearing it.
-* `certificate_thumbprint` is not authoritatively settable: `AzureSubscriptionDetailsMapper.GetCertificate`
-  always takes the thumbprint of the certificate now in hand, so a configured value is discarded -
-  measured with a certificate and without one - and any mismatch ends the apply with `Provider produced
-  inconsistent result after apply … .certificate_thumbprint: inconsistent values for sensitive
-  attribute`. The attribute is still Optional here; the sibling Platform Hub resource declares it
-  Computed-only, which is the right shape.
-* The certificate content is never returned (`{"HasValue": true, "NewValue": null}`), so an import reads
-  the thumbprint but not the certificate. A PFX without a private key is refused (`The X509 Certificate
-  file lacks the private key. Please provide a file that includes the private key.`), as is anything
-  that is not base64.
-* `subscription_id` reaches Octopus as a GUID - go-octopusdeploy types it `*uuid.UUID` - so Octopus
-  always stores canonical lower-case text. A configuration written `ABCDEF01-2345-…` created the account
-  and then failed with `Provider produced inconsistent result after apply … .subscription_id`; the
-  schema's `UUIDValidator` now refuses anything that is not what `uuid.Parse` renders, which also
-  rejects the unhyphenated 32-hex form.
-* `azure_environment` now carries `AlsoRequires(management_endpoint, storage_endpoint_suffix)`, matching
-  `AzureSubscriptionValidator`, which refused the same write with `Service Management Endpoint Base URI
-  can't be empty if an isolated Azure Environment was selected`. Clearing the cloud means clearing both
-  endpoints in the same apply, which leaves an empty account and an empty plan.
-* Nothing checks `management_endpoint` as a URI or `storage_endpoint_suffix` as a hostname: the
-  go-octopusdeploy tags sit on fields the provider assigns *after* `NewAzureSubscriptionAccount` has
-  validated the struct, so `not a uri` reaches Octopus and stores. The name, the cloud and both
-  endpoints are trimmed as they map, so a padded value fails the inconsistent-result way
-  (`.storage_endpoint_suffix: was cty.StringVal(" core.usgovcloudapi.net "), but now …`).
+`octopusdeploy_azure_subscription_account` is described in "Azure subscription accounts: an update can replace the certificate" below.
 
 Two example directories name types the provider does not have -
 `examples/resources/octopusdeploy_feed` and `examples/resources/octopusdeploy_deployment_target` -
@@ -2678,7 +2638,7 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_account`). Wha
 * Octopus turns `Untenanted` into `Tenanted` when there are tenants, and refuses `Tenanted` without any. `accountTenantedMode` plans the result when no mode is named.
 * With `ignore_changes = [secret_key]` the plan of an imported account has no secret, although the attribute is required. Send `{"HasValue": true}` then.
 * A diagnostic with an attribute path makes Terraform print that line of the configuration. For a sensitive attribute, use one without a path.
-* The other account resources have not been checked for these problems.
+* `octopusdeploy_framework/account_guards.go` holds this for Plugin Framework accounts. The AWS and Azure subscription accounts use it. The other ones have not been checked for these problems.
 
 ## ECS cluster targets: guards every SDK deployment target could use
 
@@ -2830,3 +2790,20 @@ Connect one share, and `getScopedAccountSchema` the limits of any SDK account.
 * `AzureEnvironment` needs both endpoints, and all three are Optional and not Computed, as for the OpenID Connect account.
 * Octopus requires the three IDs as GUIDs with hyphens. It checks neither the endpoints nor the name of the environment, and does not contact Azure when
   the account is saved.
+
+## Azure subscription accounts: an update can replace the certificate
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_azure_subscription_account`). `GET /api/{space}/accounts/{id}/pk` downloads the public part of
+the certificate, which shows which one Octopus holds. The SDK copy of this resource in `octopusdeploy/` is dead code.
+
+* A write without `CertificateBytes`, or with `HasValue: false`, makes Octopus generate a certificate (`PopulateCertificateIfNeeded`). The stored one is
+  then gone. Send `{"HasValue": true}` in an update to keep it. The Platform Hub resource has not been checked for this.
+* Octopus never returns the certificate, but it returns the thumbprint. `Read` forgets the certificate in the state when the thumbprint has changed, so
+  that the next plan writes the configured one. This can work for any secret that has a fingerprint.
+* Octopus stores any `CertificateThumbprint` that comes with a kept certificate, so the provider never sends one and only compares it.
+* A generated certificate is named `cn=Octopus Deploy - <name>`, without escaping. A `,`, `+`, `"` or `\` in the name is refused, except that `,O=x` adds a
+  field to the subject. The whole name can have 64 UTF-16 units, which leaves 47. None of this applies once the account has a certificate.
+* `AzureEnvironment` needs both endpoints. All three are Optional and not Computed, as for the other Azure accounts. No current step of Octopus uses the
+  endpoints, but a script can read them as variables.
+* Octopus adds each certificate, with its private key, to the certificate store of the user it runs as (`CertificateEncoder`), and leaves it there when the
+  account is deleted. On Linux that is `~/.dotnet/corefx/cryptography/x509stores/my`.

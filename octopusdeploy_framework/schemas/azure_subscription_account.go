@@ -3,11 +3,21 @@ package schemas
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -34,15 +44,35 @@ type AzureSubscriptionAccountModel struct {
 	ResourceModel
 }
 
+var (
+	azureSubscriptionNotBlank = regexp.MustCompile(`\S`)
+	// A certificate can be "" for none, but not only white space.
+	azureSubscriptionEmptyOrNotBlank = regexp.MustCompile(`^$|\S`)
+	azureStorageEndpointSuffix       = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$`)
+)
+
 func (a AzureSubscriptionAccountSchema) GetResourceSchema() resourceSchema.Schema {
+	members := func(description string) resourceSchema.ListAttribute {
+		return resourceSchema.ListAttribute{
+			Description: description,
+			Optional:    true,
+			Computed:    true,
+			ElementType: types.StringType,
+			Validators: []validator.List{
+				noNullListElementsValidator{},
+				listvalidator.ValueStringsAre(stringvalidator.RegexMatches(azureSubscriptionNotBlank, "must not be blank")),
+			},
+			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+		}
+	}
+
 	return resourceSchema.Schema{
 		Description: util.GetResourceSchemaDescription(AzureSubscriptionAccountDescription),
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": GetIdResourceSchema(),
 			"azure_environment": resourceSchema.StringAttribute{
-				Description: "The isolated Azure cloud this Azure subscription account authenticates against: `AzureCloud`, `AzureChinaCloud`, `AzureGermanCloud`, or `AzureUSGovernment`. Octopus stores the name without checking it, so only this provider rejects a misspelling. When it is set, Octopus requires both `management_endpoint` and `storage_endpoint_suffix` as well (`Service Management Endpoint Base URI can't be empty if an isolated Azure Environment was selected`, and the same for the suffix), which this provider enforces while planning. Octopus trims it as it maps the request, so a padded value never reaches an empty plan.",
+				Description: "The Azure cloud of this account: `AzureCloud`, `AzureChinaCloud`, `AzureGermanCloud` or `AzureUSGovernment`. Needs `management_endpoint` and `storage_endpoint_suffix`, which must belong to the same cloud; the plan warns when they do not. When this is left out, the next apply removes the environment that Octopus holds.",
 				Optional:    true,
-				Computed:    true,
 				Validators: []validator.String{
 					stringvalidator.OneOf(
 						"AzureCloud",
@@ -57,50 +87,70 @@ func (a AzureSubscriptionAccountSchema) GetResourceSchema() resourceSchema.Schem
 				},
 			},
 			"certificate": resourceSchema.StringAttribute{
-				Description: "The management certificate, as a base64 encoded PFX file that includes the private key and has no password. Octopus refuses one whose certificate has no private key (`The X509 Certificate file lacks the private key. Please provide a file that includes the private key.`) and anything that is not base64 (`The input is not a valid Base-64 string as it contains a non-base 64 character…`), and it never returns the content, so an import cannot read it. When a write names no certificate Octopus generates a self-signed one instead, whose common name is `Octopus Deploy - <account name>`: that is why an account which never names a certificate cannot be named longer than 47 characters (`commonName length 65 exceeds RFC 5280 ub-common-name (64)`, the account cap otherwise being 200), and why Octopus replaces that certificate - and its thumbprint - on every later write, while a certificate this configuration holds is re-sent and kept.",
-				Computed:    true,
-				Optional:    true,
-				Sensitive:   true,
+				Description: "The management certificate, as a base64 encoded PFX file that includes the private key and has no password. Octopus never returns it, so the first plan after an import writes this value. When the certificate is replaced in Octopus, the next plan writes this one again. " +
+					"**When this is left out, or is an empty string, an existing account keeps the certificate it has.** A new account gets a self-signed certificate that Octopus generates. Its public part can be downloaded from `/api/<space-id>/accounts/<account-id>/pk`.",
+				Optional:   true,
+				Sensitive:  true,
+				Validators: []validator.String{stringvalidator.RegexMatches(azureSubscriptionEmptyOrNotBlank, "must not be only white space")},
 			},
 			"certificate_thumbprint": resourceSchema.StringAttribute{
-				Description: "The thumbprint of the management certificate. Octopus computes it from the certificate it holds - the one supplied through `certificate`, or the self-signed one it generates when the write names none - and discards any value the configuration supplies, so a configured thumbprint that does not match ends the apply with `Provider produced inconsistent result after apply … .certificate_thumbprint: inconsistent values for sensitive attribute`. Omit this attribute.",
+				Description: "The thumbprint of the management certificate, which Octopus computes. It is usually left out. When it is set, it is only compared: the apply fails when the account has a certificate with another thumbprint. Case, colons and white space are not significant.",
 				Computed:    true,
 				Optional:    true,
 				Sensitive:   true,
+				Validators:  []validator.String{stringvalidator.RegexMatches(azureSubscriptionNotBlank, "must not be blank")},
 			},
-			"description": GetDescriptionResourceSchema(AzureSubscriptionAccountDescription),
-			"environments": resourceSchema.ListAttribute{
-				Description: "A list of environment IDs associated with this Azure subscription account. Octopus keeps them in the account document, so they round-trip in the order written. An ID it cannot resolve in the account's space is refused with `The following resources were not found: Environments-…`.",
+			"description": resourceSchema.StringAttribute{
+				Description: "The description of this " + AzureSubscriptionAccountDescription + ". Octopus removes surrounding white space.",
 				Optional:    true,
 				Computed:    true,
-				ElementType: types.StringType,
-				Validators:  []validator.List{noNullListElementsValidator{}},
+				Default:     stringdefault.StaticString(""),
+				Validators:  []validator.String{octopusDateValidator{}},
 			},
+			"environments": members("The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so `[]` opens the account instead of closing it, and the plan warns when that happens. When this is left out, the environments that Octopus holds stay. Octopus ignores the order, the case and repeated IDs."),
 			"management_endpoint": resourceSchema.StringAttribute{
-				Description: "The service management endpoint base URI of the isolated Azure cloud named by `azure_environment`. Nothing checks it as a URI - neither this provider nor Octopus, which stores `not a uri` without complaint and never contacts Azure when the account is saved, so a wrong endpoint only fails when a step uses the account. Octopus trims it as it maps the request, so a padded value never reaches an empty plan.",
+				Description: "The address of the service management API of `azure_environment`, such as `https://management.core.usgovcloudapi.net/`. Required together with `azure_environment`. It must be an HTTPS URL without a user name, password, query or fragment. Octopus does not check it.",
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("azure_environment")),
+					azureManagementEndpointValidator{},
 				},
 			},
-			"name":     GetNameResourceSchema(true),
-			"space_id": GetSpaceIdResourceSchema(AzureSubscriptionAccountDescription),
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of this resource. It must be unique in the space, have at most 200 characters, and not be `all`. Octopus removes surrounding white space. " +
+					"A new account without a `certificate` can have at most 47 characters, and none of `,`, `+`, `\"` and `\\`, because Octopus puts the name into the certificate it generates.",
+				Required: true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(azureSubscriptionNotBlank, "must not be blank"),
+					stringvalidator.UTF8LengthAtMost(200),
+					stringvalidator.NoneOfCaseInsensitive("all"),
+					octopusDateValidator{},
+				},
+			},
+			"space_id": resourceSchema.StringAttribute{
+				Description:   "The ID of the space that holds this account. Defaults to the space of the provider. Changing it replaces the account. This is refused when Octopus holds `environments`, `tenants` or `tenant_tags` that the configuration does not name, because the new account would not have these limits. Without a `certificate`, the new account gets a generated one.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(azureSubscriptionNotBlank, "must not be blank")},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
+			},
 			"storage_endpoint_suffix": resourceSchema.StringAttribute{
-				Description: "The storage endpoint suffix of the isolated Azure cloud named by `azure_environment`, for example `core.chinacloudapi.cn`. Octopus stores it unchecked and trims it as it maps the request, so a padded value never reaches an empty plan.",
+				Description: "The host name suffix of the storage service of `azure_environment`, such as `core.usgovcloudapi.net`. Required together with `azure_environment`. It is not a URL. Octopus does not check it.",
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.AlsoRequires(path.MatchRelative().AtParent().AtName("azure_environment")),
+					stringvalidator.RegexMatches(azureStorageEndpointSuffix, "must be a host name, such as core.usgovcloudapi.net"),
 				},
 			},
 			"subscription_id": resourceSchema.StringAttribute{
-				Description: "The ID of the Azure subscription, a GUID Octopus stores as text in the form `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`. Write it in that form and in lower case: the subscription ID travels as a GUID, so Octopus always stores the canonical lower-case form and any other spelling ends the apply with `Provider produced inconsistent result after apply … .subscription_id`.",
+				Description: "The ID of the Azure subscription. It must be a GUID with hyphens and lower-case letters, which is how it is stored. Octopus does not check that it exists.",
 				Required:    true,
 				Validators: []validator.String{
 					UUIDValidator{},
 				},
 			},
 			"tenanted_deployment_participation": resourceSchema.StringAttribute{
-				Description: "The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. An account naming `tenants` or `tenant_tags` cannot be `Untenanted`: Octopus rewrites it - to `Tenanted` when the account was `Untenanted`, otherwise leaving the mode it already had - without reporting an error, so such a configuration never reaches an empty plan. `Tenanted` naming neither is refused (`You must associate this item with tenants to use Tenanted deployment mode.…`).",
+				Description: "The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.",
 				Optional:    true,
 				Computed:    true,
 				Validators: []validator.String{
@@ -110,22 +160,52 @@ func (a AzureSubscriptionAccountSchema) GetResourceSchema() resourceSchema.Schem
 						"Tenanted",
 					),
 				},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"tenants": resourceSchema.ListAttribute{
-				Description: "A list of tenant IDs associated with this Azure subscription account. Octopus keeps them in the account document, so they round-trip in the order written. An ID the space does not hold is refused (`The following resources were not found: Tenants-…`) and a tenant in use cannot be deleted before the account (`The tenant is used on the following accounts: …`).",
-				Optional:    true,
-				Computed:    true,
-				ElementType: types.StringType,
-				Validators:  []validator.List{noNullListElementsValidator{}},
-			},
-			"tenant_tags": resourceSchema.ListAttribute{
-				Description: "A list of tenant tags associated with this Azure subscription account, each written as the canonical name of a tag the space holds: `<tag set name>/<tag name>`. Anything else is refused (`'…' is not a valid tag. Tags must be in the form 'TagSetName/TagName' (for example 'Region/APAC').`) as is a tag the space does not have (`Unable to find matching tag from canonical tag name '…'`). The tag set of a tag the account uses cannot be deleted before the account (`A tag you have attempted to remove is in use in the following Accounts: …`).",
-				Optional:    true,
-				Computed:    true,
-				ElementType: types.StringType,
-				Validators:  []validator.List{noNullListElementsValidator{}},
-			},
+			"tenants":     members("The IDs of the tenants whose deployments can use this account. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. An account without tenants and `tenant_tags` cannot be used for any tenant. Octopus ignores the order, the case and repeated IDs."),
+			"tenant_tags": members("The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this account. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them."),
 		},
+	}
+}
+
+// octopusDateValidator refuses a text that Octopus reads as a date and stores in another form.
+type octopusDateValidator struct{}
+
+func (octopusDateValidator) Description(context.Context) string {
+	return "must not be a date and time in the ISO 8601 format"
+}
+
+func (v octopusDateValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (octopusDateValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if text := req.ConfigValue.ValueString(); internal.OctopusDate.MatchString(text) {
+		resp.Diagnostics.AddAttributeError(req.Path, "The value looks like a date",
+			fmt.Sprintf("Octopus stores a text such as %q in another form, for example 01/01/2024 00:00:00. Write the date in another way.", text))
+	}
+}
+
+// azureManagementEndpointValidator refuses the URLs that Octopus stores and no client can use.
+type azureManagementEndpointValidator struct{}
+
+func (azureManagementEndpointValidator) Description(context.Context) string {
+	return "must be an HTTPS URL without a user name, password, query or fragment"
+}
+
+func (v azureManagementEndpointValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v azureManagementEndpointValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	text := req.ConfigValue.ValueString()
+	parsed, err := url.Parse(text)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Hostname() == "" || strings.ContainsAny(text, "@?#\\ \t\r\n") {
+		// The value is not shown, because it can have a password in it.
+		resp.Diagnostics.AddAttributeError(req.Path, "The management endpoint cannot be used", "The value "+v.Description(ctx)+", such as https://management.core.usgovcloudapi.net/.")
 	}
 }
 

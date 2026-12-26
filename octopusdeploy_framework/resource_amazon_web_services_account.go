@@ -2,9 +2,6 @@ package octopusdeploy_framework
 
 import (
 	"context"
-	stderrors "errors"
-	"fmt"
-	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -12,8 +9,6 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -62,66 +57,21 @@ func (r *amazonWebServicesAccountResource) ModifyPlan(ctx context.Context, req r
 		return
 	}
 
-	if exists && state.SpaceId.ValueString() != "" && !strings.EqualFold(plan.SpaceId.ValueString(), state.SpaceId.ValueString()) {
-		if (config.Tenants.IsNull() && len(state.Tenants.Elements()) > 0) || (config.TenantTags.IsNull() && len(state.TenantTags.Elements()) > 0) {
-			resp.Diagnostics.AddAttributeError(path.Root("space_id"), "The replacement would lose the tenants of the AWS account",
-				fmt.Sprintf("Changing space_id replaces the AWS account %s, which is limited to tenants or tenant tags that the configuration does not name. Set tenants and tenant_tags to the ones the new account may be used for, or to [] for none.", state.GetID()))
-		}
-		// The replacement is planned again as a new account.
-		return
+	var held *accountLimits
+	if exists {
+		held = amazonWebServicesAccountLimits(state)
 	}
-
-	const mode = "tenanted_deployment_participation"
-	configuredMode := config.TenantedDeploymentParticipation
-	if exists && configuredMode.ValueString() == string(core.TenantedDeploymentModeUntenanted) {
-		// An untenanted account cannot keep the tenants it has.
-		for attribute, configured := range map[string]types.List{"tenants": config.Tenants, "tenant_tags": config.TenantTags} {
-			if configured.IsNull() {
-				resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(attribute), []string{})...)
-			}
-		}
-		resp.Diagnostics.Append(resp.Plan.Get(ctx, &plan)...)
-	}
-
-	// A new account has only what the configuration names.
-	isUnknown := func(configured, planned types.List) bool {
-		return planned.IsUnknown() && (exists || !configured.IsNull())
-	}
-	membersUnknown := isUnknown(config.Tenants, plan.Tenants) || isUnknown(config.TenantTags, plan.TenantTags)
-	hasMembers := len(plan.Tenants.Elements())+len(plan.TenantTags.Elements()) > 0
-
-	switch {
-	case configuredMode.IsUnknown():
-	case configuredMode.ValueString() == string(core.TenantedDeploymentModeUntenanted) && hasMembers:
-		resp.Diagnostics.AddAttributeError(path.Root(mode), "An untenanted AWS account cannot have tenants", untenantedAccountWithTenants)
-	case configuredMode.ValueString() == string(core.TenantedDeploymentModeTenanted) && !hasMembers && !membersUnknown:
-		resp.Diagnostics.AddAttributeError(path.Root(mode), "A tenanted AWS account needs tenants",
-			"Octopus refuses Tenanted for an account without tenants. Name at least one entry in tenants or tenant_tags.")
-	case configuredMode.IsNull() && exists && membersUnknown:
-		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(mode), types.StringUnknown())...)
-	case configuredMode.IsNull() && exists:
-		planned := accountTenantedMode(core.TenantedDeploymentMode(state.TenantedDeploymentParticipation.ValueString()), hasMembers)
-		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root(mode), string(planned))...)
-	}
-
-	if len(state.Environments.Elements()) > 0 && !plan.Environments.IsUnknown() && len(plan.Environments.Elements()) == 0 {
-		resp.Diagnostics.AddAttributeWarning(path.Root("environments"), "The AWS account can be used in every environment",
-			fmt.Sprintf("The AWS account %s is limited to %s. An account without environments is not disabled: deployments to every environment of the space can use it.", state.GetID(), strings.Join(expandStringList(state.Environments), ", ")))
-	}
+	planAccountLimits(ctx, "AWS account", *amazonWebServicesAccountLimits(config), *amazonWebServicesAccountLimits(plan), held, resp)
 }
 
-const untenantedAccountWithTenants = "Octopus changes Untenanted to a tenanted mode when the account names tenants or tenant tags. Use Tenanted or TenantedOrUntenanted, or remove the tenants and tenant_tags."
-
-// accountTenantedMode is the mode of an account whose configuration does not name
-// one. TenantedOrUntenanted allows any scope, and the other two follow from it.
-func accountTenantedMode(current core.TenantedDeploymentMode, hasMembers bool) core.TenantedDeploymentMode {
-	switch {
-	case current == core.TenantedDeploymentModeTenantedOrUntenanted:
-		return current
-	case hasMembers:
-		return core.TenantedDeploymentModeTenanted
-	default:
-		return core.TenantedDeploymentModeUntenanted
+func amazonWebServicesAccountLimits(model schemas.AmazonWebServicesAccountModel) *accountLimits {
+	return &accountLimits{
+		ID:           model.ID,
+		SpaceID:      model.SpaceId,
+		Environments: model.Environments,
+		Tenants:      model.Tenants,
+		TenantTags:   model.TenantTags,
+		Mode:         model.TenantedDeploymentParticipation,
 	}
 }
 
@@ -202,26 +152,14 @@ func (r *amazonWebServicesAccountResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	keepTenants := config.Tenants.IsNull() && config.TenantedDeploymentParticipation.ValueString() != string(core.TenantedDeploymentModeUntenanted)
-	keepTenantTags := config.TenantTags.IsNull() && config.TenantedDeploymentParticipation.ValueString() != string(core.TenantedDeploymentModeUntenanted)
-	keepMode := config.TenantedDeploymentParticipation.IsNull()
-	if keepTenants || keepTenantTags || keepMode {
-		// The update replaces the whole account. What the configuration leaves out
-		// is sent back as Octopus holds it now, not as it was in the plan.
+	limits := amazonWebServicesAccountLimits(config)
+	if limits.Tenants.IsNull() || limits.TenantTags.IsNull() || limits.Mode.IsNull() {
 		current, err := accounts.GetByID(r.Client, plan.SpaceId.ValueString(), plan.ID.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Error updating Amazon Web Services account", err.Error())
 			return
 		}
-		if keepTenants {
-			account.SetTenantIDs(current.GetTenantIDs())
-		}
-		if keepTenantTags {
-			account.SetTenantTags(current.GetTenantTags())
-		}
-		if keepMode {
-			account.SetTenantedDeploymentMode(accountTenantedMode(current.GetTenantedDeploymentMode(), len(account.GetTenantIDs())+len(account.GetTenantTags()) > 0))
-		}
+		limits.keepUnnamed(account, current)
 	}
 
 	updatedAccount, err := accounts.Update(r.Client, account)
@@ -237,16 +175,7 @@ func (r *amazonWebServicesAccountResource) Update(ctx context.Context, req resou
 	}
 
 	state := flattenAmazonWebServicesAccount(typedAccount, plan)
-	// Terraform only accepts what was planned. The next refresh reads the rest.
-	if keepTenants && !plan.Tenants.IsUnknown() {
-		state.Tenants = plan.Tenants
-	}
-	if keepTenantTags && !plan.TenantTags.IsUnknown() {
-		state.TenantTags = plan.TenantTags
-	}
-	if keepMode && !plan.TenantedDeploymentParticipation.IsUnknown() {
-		state.TenantedDeploymentParticipation = plan.TenantedDeploymentParticipation
-	}
+	limits.answerPlanned(*amazonWebServicesAccountLimits(plan), &state.Tenants, &state.TenantTags, &state.TenantedDeploymentParticipation)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -291,10 +220,8 @@ func expandAmazonWebServicesAccount(model schemas.AmazonWebServicesAccountModel)
 	account.SetTenantIDs(expandStringList(model.Tenants))
 	account.SetTenantTags(expandStringList(model.TenantTags))
 
-	// The plan checks this too, unless the tenants were not known yet.
-	if account.GetTenantedDeploymentMode() == core.TenantedDeploymentModeUntenanted &&
-		len(account.GetTenantIDs())+len(account.GetTenantTags()) > 0 {
-		return nil, stderrors.New(untenantedAccountWithTenants)
+	if err := checkUntenantedAccount(account); err != nil {
+		return nil, err
 	}
 
 	return account, nil
@@ -318,12 +245,4 @@ func flattenAmazonWebServicesAccount(account *accounts.AmazonWebServicesAccount,
 	// Octopus never returns the secret key, so the model keeps its own.
 
 	return model
-}
-
-// emptyListForNull lets a computed list be known after an import.
-func emptyListForNull(list types.List) types.List {
-	if list.IsNull() {
-		return types.ListValueMust(types.StringType, []attr.Value{})
-	}
-	return list
 }
