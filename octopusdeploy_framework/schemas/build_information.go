@@ -1,6 +1,9 @@
 package schemas
 
 import (
+	"context"
+	"strings"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -69,40 +72,58 @@ type BuildInformationDataSourceModel struct {
 
 type BuildInformationSchema struct{}
 
+// SameBuildInformationIdentity compares package IDs and versions as Octopus does, which ignores case. Letters outside
+// ASCII have to be equal, because the database and Go do not agree on their case.
+func SameBuildInformationIdentity(a string, b string) bool {
+	lower := func(r rune) rune {
+		if r >= 'A' && r <= 'Z' {
+			return r + 'a' - 'A'
+		}
+		return r
+	}
+	return strings.Map(lower, a) == strings.Map(lower, b)
+}
+
+func replaceOtherBuildInformationIdentity() planmodifier.String {
+	const description = "Replaces the record when the package or version changes in more than its case."
+	return stringplanmodifier.RequiresReplaceIf(
+		func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+			resp.RequiresReplace = req.PlanValue.IsUnknown() || !SameBuildInformationIdentity(req.PlanValue.ValueString(), req.StateValue.ValueString())
+		}, description, description)
+}
+
 var _ EntitySchema = BuildInformationSchema{}
 
 func (b BuildInformationSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
-		Description: util.GetResourceSchemaDescription(BuildInformationResourceDescription),
+		Description: util.GetResourceSchemaDescription(BuildInformationResourceDescription) + " Octopus deletes a record that no release uses after 100 days, or earlier or never for a package in the built-in feed, depending on the retention of that feed. The next apply then creates it again. Changing or deleting a record requires the `BuildInformationAdminister` permission, while creating one only requires `BuildInformationPush`.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": GetIdResourceSchema(),
 			"space_id": resourceSchema.StringAttribute{
-				Description: "The space ID associated with this " + BuildInformationResourceDescription + ". A record belongs to one space, so changing this replaces it.",
-				Optional:    true,
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-					stringplanmodifier.UseStateForUnknown(),
-				},
+				Description:   "The space ID associated with this " + BuildInformationResourceDescription + ". Defaults to the space the provider is configured for. A record belongs to one space, so changing this replaces it.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{buildInformationTextValidator{"must be a space ID", spaceIDProblem}},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
 			},
 			"package_id": resourceSchema.StringAttribute{
-				Description: "The name of the package the record describes. Octopus identifies a build information record by its package and version together, so changing this replaces the record. The pair is matched without regard to case, so a space that holds `Acme.Checkout` refuses `acme.checkout`. Word characters - letters of any alphabet, digits and underscores - are the name characters, joined by `_`, `.`, `/`, `-` and `:`, so `MyPackage`, `My.Package.Sample` and `ünïcode` store while `My Package`, `MyPackage:` and a leading space are refused `The package ID contains invalid characters. Examples of valid package IDs include 'MyPackage' and 'MyPackage.Sample'.`",
+				Description: "The name of the package the record describes. Octopus identifies a build information record by its package and version together, so changing this replaces the record. The pair is matched without regard to case, so a space that holds `Acme.Checkout` refuses `acme.checkout`, and changing only the case updates the record. Word characters - letters of any alphabet, digits and underscores - are the name characters, joined by `_`, `.`, `/`, `-` and `:`, so `MyPackage`, `My.Package.Sample` and `ünïcode` are valid while `My Package` and `MyPackage:` are refused. At most 450 characters.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
+					buildInformationTextValidator{"must be a package ID", packageIDProblem},
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
+					replaceOtherBuildInformationIdentity(),
 				},
 			},
 			"version": resourceSchema.StringAttribute{
-				Description: "The version of the package the record describes. Octopus parses it itself and refuses what it cannot parse with `The version is invalid. Please supply a valid semver version number.` - it takes `1`, `1.0`, `1.0.0` and `1.0.0-beta+3`, and refuses `not-a-version` and `1.0.0-`. The version is part of the identity of the record, so changing this replaces the record.",
+				Description: "The version of the package the record describes, such as `1`, `1.0`, `v1.0.0`, `1.0.0.0` or `1.0.0-beta+3`. `not-a-version`, `1.0.0-` and a version with white space are refused, so use `trimspace()` for one that comes from a file. At most 350 characters. Octopus keeps `1.0` and `1.0.0` as separate records. The version is part of the identity of the record, so changing it replaces the record, unless only the case changes.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
+					buildInformationTextValidator{"must be a version", packageVersionProblem},
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
+					replaceOtherBuildInformationIdentity(),
 				},
 			},
 			"branch": resourceSchema.StringAttribute{
@@ -127,10 +148,11 @@ func (b BuildInformationSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"build_url": resourceSchema.StringAttribute{
-				Description: "The URL of the build that produced the package. Nothing checks it as a URL. For `vcs_type = \"TFVC\"` it is also where Octopus takes the link from: the changeset URL is everything up to the `_build` segment of this URL, so leaving it out leaves the record without links.",
+				Description: "The URL of the build that produced the package. Octopus shows it as a link. A `javascript:`, `vbscript:` or `data:` address and one with a password are refused. For `vcs_type = \"TFVC\"` it is also where Octopus takes the link from: the changeset URL is everything up to the `_build` segment of this URL, so leaving it out leaves the record without links.",
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					buildInformationURLValidator{},
 				},
 			},
 			"vcs_type": resourceSchema.StringAttribute{
@@ -138,13 +160,15 @@ func (b BuildInformationSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					vcsTypeSpelling,
 				},
 			},
 			"vcs_root": resourceSchema.StringAttribute{
-				Description: "The URL of the repository the package was built from, which Octopus combines with each commit to build its `link_url`. Nothing checks it as a URL - `not a uri` stores and is answered as `not a uri/commit/<commit>` - but an empty root leaves the record without links. For `Git` the usual link is `<vcs_root>/commit/<commit>`, with a `git@<host>:` root taken as `https://<host>/`; a root holding `/scm/` is answered in the Bitbucket Server form `<host>/projects/<project>/repos/<repo>/commits/<commit>`, and a root whose host holds `bitbucket` as `<vcs_root>/commits/<commit>`.",
+				Description: "The URL of the repository the package was built from, which Octopus combines with each commit to build its `link_url`. Everyone who can see the record, or a release that uses the package, can read it, so an address with a password is refused, as are `javascript:`, `vbscript:` and `data:` addresses. The provider sends the address without a `.git` at the end, because Octopus would otherwise remove every `.git` in it, which turns `https://www.github.com/a/b.git` into `https://wwwhub.com/a/b`. A slash at the end breaks the links. An empty root leaves the record without links. For `Git` the usual link is `<vcs_root>/commit/<commit>`, with a `git@<host>:` root taken as `https://<host>/`; a root holding `/scm/` is answered in the Bitbucket Server form `<host>/projects/<project>/repos/<repo>/commits/<commit>`, and a root whose host holds `bitbucket` as `<vcs_root>/commits/<commit>`.",
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					buildInformationURLValidator{repository: true},
 				},
 			},
 			"vcs_commit_number": resourceSchema.StringAttribute{
@@ -152,6 +176,7 @@ func (b BuildInformationSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					commitWhiteSpace,
 				},
 			},
 			"commits": resourceSchema.ListNestedAttribute{
@@ -164,13 +189,15 @@ func (b BuildInformationSchema) GetResourceSchema() resourceSchema.Schema {
 							Required:    true,
 							Validators: []validator.String{
 								stringvalidator.LengthAtLeast(1),
+								commitWhiteSpace,
 							},
 						},
 						"comment": resourceSchema.StringAttribute{
-							Description: "The commit message.",
+							Description: "The commit message. Octopus replaces a variable expression such as `#{Name}` in it when the release notes of a release include the commits, so a message can show the value of a variable that is not sensitive.",
 							Optional:    true,
 							Validators: []validator.String{
 								stringvalidator.LengthAtLeast(1),
+								commitVariables,
 							},
 						},
 						"link_url": resourceSchema.StringAttribute{

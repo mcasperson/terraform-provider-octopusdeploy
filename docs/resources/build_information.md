@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_build_information Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages build information records in Octopus Deploy.
+  This resource manages build information records in Octopus Deploy. Octopus deletes a record that no release uses after 100 days, or earlier or never for a package in the built-in feed, depending on the retention of that feed. The next apply then creates it again. Changing or deleting a record requires the BuildInformationAdminister permission, while creating one only requires BuildInformationPush.
 ---
 
 # octopusdeploy_build_information (Resource)
 
-This resource manages build information records in Octopus Deploy.
+This resource manages build information records in Octopus Deploy. Octopus deletes a record that no release uses after 100 days, or earlier or never for a package in the built-in feed, depending on the retention of that feed. The next apply then creates it again. Changing or deleting a record requires the `BuildInformationAdminister` permission, while creating one only requires `BuildInformationPush`.
 
 ## Example Usage
 
@@ -123,19 +123,19 @@ output "checkout_release_notes" {
 
 ### Required
 
-- `package_id` (String) The name of the package the record describes. Octopus identifies a build information record by its package and version together, so changing this replaces the record. The pair is matched without regard to case, so a space that holds `Acme.Checkout` refuses `acme.checkout`. Word characters - letters of any alphabet, digits and underscores - are the name characters, joined by `_`, `.`, `/`, `-` and `:`, so `MyPackage`, `My.Package.Sample` and `ünïcode` store while `My Package`, `MyPackage:` and a leading space are refused `The package ID contains invalid characters. Examples of valid package IDs include 'MyPackage' and 'MyPackage.Sample'.`
-- `version` (String) The version of the package the record describes. Octopus parses it itself and refuses what it cannot parse with `The version is invalid. Please supply a valid semver version number.` - it takes `1`, `1.0`, `1.0.0` and `1.0.0-beta+3`, and refuses `not-a-version` and `1.0.0-`. The version is part of the identity of the record, so changing this replaces the record.
+- `package_id` (String) The name of the package the record describes. Octopus identifies a build information record by its package and version together, so changing this replaces the record. The pair is matched without regard to case, so a space that holds `Acme.Checkout` refuses `acme.checkout`, and changing only the case updates the record. Word characters - letters of any alphabet, digits and underscores - are the name characters, joined by `_`, `.`, `/`, `-` and `:`, so `MyPackage`, `My.Package.Sample` and `ünïcode` are valid while `My Package` and `MyPackage:` are refused. At most 450 characters.
+- `version` (String) The version of the package the record describes, such as `1`, `1.0`, `v1.0.0`, `1.0.0.0` or `1.0.0-beta+3`. `not-a-version`, `1.0.0-` and a version with white space are refused, so use `trimspace()` for one that comes from a file. At most 350 characters. Octopus keeps `1.0` and `1.0.0` as separate records. The version is part of the identity of the record, so changing it replaces the record, unless only the case changes.
 
 ### Optional
 
 - `branch` (String) The branch the package was built from. The `TFVC` link mapper will not build a commit link without it.
 - `build_environment` (String) The name of the build server that produced the package, which is where Octopus links the package from in the deployment UI. Nothing checks it against a list of known servers.
 - `build_number` (String) The number the build server gave the build that produced the package. Nothing checks it is a number.
-- `build_url` (String) The URL of the build that produced the package. Nothing checks it as a URL. For `vcs_type = "TFVC"` it is also where Octopus takes the link from: the changeset URL is everything up to the `_build` segment of this URL, so leaving it out leaves the record without links.
+- `build_url` (String) The URL of the build that produced the package. Octopus shows it as a link. A `javascript:`, `vbscript:` or `data:` address and one with a password are refused. For `vcs_type = "TFVC"` it is also where Octopus takes the link from: the changeset URL is everything up to the `_build` segment of this URL, so leaving it out leaves the record without links.
 - `commits` (Attributes List) The commits that are in the package. Octopus stores the commits exactly as they are declared here and answers with them in the same order, so declaring them in commit order keeps the list stable. Nothing checks a commit ID, and the list replaces the whole list on every update, so a commit left out is gone. (see [below for nested schema](#nestedatt--commits))
-- `space_id` (String) The space ID associated with this build information record. A record belongs to one space, so changing this replaces it.
+- `space_id` (String) The space ID associated with this build information record. Defaults to the space the provider is configured for. A record belongs to one space, so changing this replaces it.
 - `vcs_commit_number` (String) The commit the package was built from, which is what `vcs_commit_url` links. Nothing checks it against a repository; for `TFVC` a leading `C` is dropped from the changeset number of the link.
-- `vcs_root` (String) The URL of the repository the package was built from, which Octopus combines with each commit to build its `link_url`. Nothing checks it as a URL - `not a uri` stores and is answered as `not a uri/commit/<commit>` - but an empty root leaves the record without links. For `Git` the usual link is `<vcs_root>/commit/<commit>`, with a `git@<host>:` root taken as `https://<host>/`; a root holding `/scm/` is answered in the Bitbucket Server form `<host>/projects/<project>/repos/<repo>/commits/<commit>`, and a root whose host holds `bitbucket` as `<vcs_root>/commits/<commit>`.
+- `vcs_root` (String) The URL of the repository the package was built from, which Octopus combines with each commit to build its `link_url`. Everyone who can see the record, or a release that uses the package, can read it, so an address with a password is refused, as are `javascript:`, `vbscript:` and `data:` addresses. The provider sends the address without a `.git` at the end, because Octopus would otherwise remove every `.git` in it, which turns `https://www.github.com/a/b.git` into `https://wwwhub.com/a/b`. A slash at the end breaks the links. An empty root leaves the record without links. For `Git` the usual link is `<vcs_root>/commit/<commit>`, with a `git@<host>:` root taken as `https://<host>/`; a root holding `/scm/` is answered in the Bitbucket Server form `<host>/projects/<project>/repos/<repo>/commits/<commit>`, and a root whose host holds `bitbucket` as `<vcs_root>/commits/<commit>`.
 - `vcs_type` (String) The version control system the package was built with. Octopus stores any value, but it has a commit link mapper for exactly two names, `Git` and `TFVC`, matched exactly - `GitHub`, `GitLab`, `Bitbucket` and a `git` written in lower case all store and leave `vcs_commit_url` and every `link_url` empty.
 
 ### Read-Only
@@ -156,7 +156,7 @@ Required:
 
 Optional:
 
-- `comment` (String) The commit message.
+- `comment` (String) The commit message. Octopus replaces a variable expression such as `#{Name}` in it when the release notes of a release include the commits, so a message can show the value of a variable that is not sensitive.
 
 Read-Only:
 
@@ -180,8 +180,9 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# A build information record is addressed by the identifier Octopus gave it,
-# because the Octopus endpoint that serves it is scoped to the space alone.
+# A build information record is addressed by the identifier Octopus gave it. Put
+# the ID of the space in front of it when that is not the space of the provider.
 terraform import [options] octopusdeploy_build_information.<name> <build-information-id>
 terraform import octopusdeploy_build_information.checkout_1_0_0 BuildInformation-1
+terraform import octopusdeploy_build_information.checkout_in_tools Spaces-2:BuildInformation-3
 ```

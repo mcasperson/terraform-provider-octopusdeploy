@@ -193,8 +193,8 @@ func TestAccBuildInformationRejectsADuplicatePackageAndVersion(t *testing.T) {
 	})
 }
 
-// Octopus parses the version itself, so an unparseable one is reported by
-// Octopus rather than by the provider.
+// A version Octopus cannot parse is refused while planning, before a replacement
+// deletes the old record.
 func TestAccBuildInformationRejectsAnUnparseableVersion(t *testing.T) {
 	resourceID := testAccBuildInformationResourceID()
 
@@ -204,7 +204,7 @@ func TestAccBuildInformationRejectsAnUnparseableVersion(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config:      testAccBuildInformationInvalidVersionConfig(resourceID),
-				ExpectError: regexp.MustCompile(`(?s)version\s+is\s+invalid`),
+				ExpectError: regexp.MustCompile(`(?s)not\s+a\s+version`),
 			},
 		},
 	})

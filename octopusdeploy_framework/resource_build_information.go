@@ -3,8 +3,12 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/resources"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -21,6 +25,8 @@ type buildInformationResource struct {
 
 var _ resource.Resource = &buildInformationResource{}
 var _ resource.ResourceWithImportState = &buildInformationResource{}
+var _ resource.ResourceWithModifyPlan = &buildInformationResource{}
+var _ resource.ResourceWithValidateConfig = &buildInformationResource{}
 
 func NewBuildInformationResource() resource.Resource {
 	return &buildInformationResource{}
@@ -38,11 +44,72 @@ func (r *buildInformationResource) Configure(_ context.Context, req resource.Con
 	r.Config = ResourceConfiguration(req, resp)
 }
 
-// ImportState takes the identifier Octopus gave the record, because the build
-// information endpoint is scoped to the space alone; the space comes from the
-// provider when the resource does not name one.
+var buildInformationImportID = regexp.MustCompile(`^(?:((?i:Spaces)-[0-9]+):)?((?i:BuildInformation)-[0-9]+)$`)
+
+// ImportState takes the ID of a record in the space of the provider, or <space-id>:<id>. Anything else could change the
+// path of the request and import another kind of entity.
 func (r *buildInformationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	match := buildInformationImportID.FindStringSubmatch(req.ID)
+	if match == nil {
+		resp.Diagnostics.AddError("Incorrect Import Identifier", fmt.Sprintf("Expected the ID of a build information record, such as BuildInformation-1 or Spaces-2:BuildInformation-1. Got: %q", req.ID))
+		return
+	}
+	if match[1] != "" {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("space_id"), match[1])...)
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), match[2])...)
+}
+
+// ValidateConfig refuses a repository that makes Octopus fail. A replacement would have deleted the old record by then.
+func (r *buildInformationResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var vcsType, vcsRoot types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("vcs_type"), &vcsType)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("vcs_root"), &vcsRoot)...)
+	if problem := schemas.BitbucketServerRootProblem(vcsType.ValueString(), vcsRoot.ValueString()); problem != "" {
+		resp.Diagnostics.AddError("Invalid URL", problem)
+	}
+}
+
+// ModifyPlan warns when Octopus is going to refuse a record that will be created or that replaces another one, because
+// Terraform deletes the old record before that. It is not an error, because the same apply can remove the record that is
+// in the way. Terraform plans a replacement a second time without a state, and drops the warnings of that call.
+func (r *buildInformationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if r.Config == nil || r.Client == nil || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan schemas.BuildInformationResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	// A space ID that the configuration names and that is not known yet belongs to a space that does not exist.
+	var configuredSpace types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("space_id"), &configuredSpace)...)
+	if resp.Diagnostics.HasError() || plan.PackageID.IsUnknown() || plan.Version.IsUnknown() || configuredSpace.IsUnknown() {
+		return
+	}
+	spaceID := resolveBuildInformationSpaceID(r.Client, plan.SpaceID)
+
+	if !req.State.Raw.IsNull() {
+		var state schemas.BuildInformationResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() ||
+			strings.EqualFold(spaceID, state.SpaceID.ValueString()) &&
+				schemas.SameBuildInformationIdentity(plan.PackageID.ValueString(), state.PackageID.ValueString()) &&
+				schemas.SameBuildInformationIdentity(plan.Version.ValueString(), state.Version.ValueString()) {
+			return
+		}
+	}
+
+	const consequence = " A record that is being replaced is deleted before that."
+	existing, err := findBuildInformation(r.Client, spaceID, plan.PackageID.ValueString(), plan.Version.ValueString())
+	switch {
+	case errors.IsNotFound(err):
+		resp.Diagnostics.AddWarning("Space Not Found", fmt.Sprintf("Octopus has no space %s, or the API key can't use it, so the record can't be created there.%s", spaceID, consequence))
+	case existing != nil:
+		resp.Diagnostics.AddWarning("Build Information Already Exists", buildInformationExistsMessage(existing)+" If nothing removes it first, Octopus refuses to create this one."+consequence)
+	}
+}
+
+func buildInformationExistsMessage(existing *buildInformation) string {
+	return fmt.Sprintf("Octopus already holds the record %s for %s %s. To manage it with Terraform, import it with that ID.", existing.ID, existing.PackageID, existing.Version)
 }
 
 func (r *buildInformationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -61,12 +128,17 @@ func (r *buildInformationResource) Create(ctx context.Context, req resource.Crea
 	// the same pair an error rather than a silent overwrite.
 	record, err := createBuildInformation(r.Client, spaceID, buildInformationRequestFromPlan(plan, ""))
 	if err != nil {
-		resp.Diagnostics.AddError("unable to create build information", err.Error())
+		detail := err.Error()
+		if existing, _ := findBuildInformation(r.Client, spaceID, plan.PackageID.ValueString(), plan.Version.ValueString()); existing != nil {
+			detail += "\n\n" + buildInformationExistsMessage(existing)
+		}
+		resp.Diagnostics.AddError("unable to create build information", detail)
 		return
 	}
 
 	var state schemas.BuildInformationResourceModel
 	flattenBuildInformation(record, spaceID, plan.Commits, &state)
+	keepBuildInformationSpelling(&state, plan)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -90,6 +162,7 @@ func (r *buildInformationResource) Read(ctx context.Context, req resource.ReadRe
 
 	var refreshed schemas.BuildInformationResourceModel
 	flattenBuildInformation(record, spaceID, state.Commits, &refreshed)
+	keepBuildInformationSpelling(&refreshed, state)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
 }
@@ -105,6 +178,16 @@ func (r *buildInformationResource) Update(ctx context.Context, req resource.Upda
 
 	spaceID := resolveBuildInformationSpaceID(r.Client, plan.SpaceID)
 
+	// Overwriting a record that is gone creates another one, which Terraform would not know about.
+	if _, err := getBuildInformation(r.Client, spaceID, plan.GetID()); err != nil {
+		if errors.IsNotFound(err) {
+			resp.Diagnostics.AddError("unable to update build information", fmt.Sprintf("The record %s was deleted from Octopus after the plan was made. Nothing was changed. Plan again to create it.", plan.GetID()))
+			return
+		}
+		resp.Diagnostics.AddError("unable to load build information", err.Error())
+		return
+	}
+
 	// There is no modify endpoint: the create endpoint replaces the whole
 	// record when it is told to overwrite the one the package and version
 	// already have, so the plan is sent in full and the identifier survives.
@@ -118,6 +201,7 @@ func (r *buildInformationResource) Update(ctx context.Context, req resource.Upda
 
 	var updated schemas.BuildInformationResourceModel
 	flattenBuildInformation(record, spaceID, plan.Commits, &updated)
+	keepBuildInformationSpelling(&updated, plan)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &updated)...)
 }
@@ -131,7 +215,7 @@ func (r *buildInformationResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	if err := deleteBuildInformation(r.Client, resolveBuildInformationSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil {
+	if err := deleteBuildInformation(r.Client, resolveBuildInformationSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete build information", err.Error())
 	}
 }
@@ -217,7 +301,7 @@ func buildInformationRequestFromPlan(plan schemas.BuildInformationResourceModel,
 			BuildNumber:      plan.BuildNumber.ValueString(),
 			BuildURL:         plan.BuildURL.ValueString(),
 			VcsType:          plan.VcsType.ValueString(),
-			VcsRoot:          plan.VcsRoot.ValueString(),
+			VcsRoot:          buildInformationVcsRoot(plan.VcsRoot.ValueString()),
 			VcsCommitNumber:  plan.VcsCommitNumber.ValueString(),
 			Commits:          buildInformationCommitsFromPlan(plan.Commits),
 		},
@@ -249,6 +333,44 @@ func buildInformationCommitsFromPlan(commits types.List) []buildInformationCommi
 	}
 
 	return declared
+}
+
+// buildInformationVcsRoot removes .git from the end of a repository. Octopus does the same, but it then removes every .git
+// in the address, also the one in www.github.com, so that the links lead to another host.
+func buildInformationVcsRoot(root string) string {
+	for strings.HasSuffix(root, ".git") {
+		root = strings.TrimSuffix(root, ".git")
+	}
+	return root
+}
+
+// keepBuildInformationSpelling keeps the values that mean the same to Octopus as it holds. Another client can overwrite a
+// record with a package ID or version in another case, which must not replace the record.
+func keepBuildInformationSpelling(model *schemas.BuildInformationResourceModel, configured schemas.BuildInformationResourceModel) {
+	keep := func(answered *types.String, current types.String, same bool) {
+		if !current.IsNull() && !current.IsUnknown() && same {
+			*answered = current
+		}
+	}
+	keep(&model.PackageID, configured.PackageID, schemas.SameBuildInformationIdentity(configured.PackageID.ValueString(), model.PackageID.ValueString()))
+	keep(&model.Version, configured.Version, schemas.SameBuildInformationIdentity(configured.Version.ValueString(), model.Version.ValueString()))
+	keep(&model.VcsRoot, configured.VcsRoot, buildInformationVcsRoot(configured.VcsRoot.ValueString()) == model.VcsRoot.ValueString())
+}
+
+// findBuildInformation answers the record of a package and version, or nil when there is none. It is only used for
+// messages.
+func findBuildInformation(client newclient.Client, spaceID string, packageID string, version string) (*buildInformation, error) {
+	query := url.Values{"packageId": {packageID}, "filter": {version}, "skip": {"0"}, "take": {"1000"}}
+	found, err := newclient.Get[resources.Resources[*buildInformation]](client.HttpSession(), buildInformationPath(spaceID)+"?"+query.Encode())
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range found.Items {
+		if schemas.SameBuildInformationIdentity(record.PackageID, packageID) && schemas.SameBuildInformationIdentity(record.Version, version) {
+			return record, nil
+		}
+	}
+	return nil, nil
 }
 
 // resolveBuildInformationSpaceID falls back to the space the provider client is

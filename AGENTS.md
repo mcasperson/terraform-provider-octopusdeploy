@@ -895,9 +895,9 @@ check and the loser hits the unique index
 Measured through `terraform apply` of two identical resources; `TestAccBuildInformationRejectsADuplicatePackageAndVersion`
 matched the first text in four consecutive runs, so it is not reliable in principle. The provider never
 sends `OverwriteExisting` on create, so an author cannot choose the mode the message asks for - importing
-the existing record is the way in.
+the existing record is the way in, and the error names its ID.
 
-**Server-side limits the provider does not repeat.** `version` is parsed by Octopus: `1`, `1.0`,
+**Server-side limits, which the provider now checks while planning.** `version` is parsed by Octopus: `1`, `1.0`,
 `1.0.0`, `1.0.0-beta+3`, `1.0.0.0`, `01.0.0` and `v1.0.0` all store, while `not-a-version`, `1.0.0-` and
 `1.0.0-beta+3!` answer `The version is invalid. Please supply a valid semver version number.` and an empty
 version answers `The Version field is required.` A package ID must match `^\w+([/_.:-]+\w+)*$`
@@ -942,6 +942,23 @@ that takes `build_information[0]` is not stable. `package_id` matches the whole 
 literal filters has no dependency on the records the same configuration creates, so Terraform reads it
 while the plan is being made and it answers empty. `depends_on` over the fixtures - or building the filter
 from a fixture attribute - is what makes the read see them.
+
+### What Octopus does to a record (adversarial test)
+
+Measured on `0.0.0-local`. The checks are in `schemas/build_information_validators.go`.
+
+* When `VcsRoot` ends with `.git`, `NormalizeVcsRoot` removes every `.git` in it, so `https://www.github.com/a/b.git` becomes `https://wwwhub.com/a/b` and
+  the commit links lead to another host. The provider removes the suffix itself and keeps the configured spelling in the state.
+* The only write is an overwrite by package and version. It creates a new record when the old one is gone, so `Update` reads the record by ID first.
+* A replacement deletes the old record before Octopus sees the new values. Everything Octopus can refuse has to be refused in the plan, or the record is lost.
+* Terraform plans a replacement twice, the second time without a state, and drops the warnings of that call. Give the warning in the call that has the state.
+* `PackageIdentityValidator.idRegex` backtracks: 26 underscores and a space take the server 2 seconds, and 2 more underscores 4 times as long. Its `$` also accepts a line break at the end.
+* Octopus ignores the case of the package ID and version, and an overwrite stores the new spelling. The provider keeps its own and does not replace the record.
+* A `VcsRoot` with `/scm/` that .NET cannot parse as an absolute URI is a 500. The record is not stored.
+* Octopus trims white space around a version, and accepts it in some places inside. `packageVersionProblem` agrees with `VersionFactory.TryCreateSemanticVersion` for 204,517 generated texts, apart from white space.
+* Release notes evaluate `#{…}` in commit messages, so whoever writes a commit can show the value of a variable. Sensitive ones are masked.
+* `BuildInformationPush` is enough to create a record, but an overwrite and a delete need `BuildInformationAdminister`.
+* A release also finds the record of `1.0`, `v1.0.0` or `1.0.0.0` for the package version `1.0.0`.
 
 ## Validating the example snippets
 
