@@ -69,6 +69,8 @@ func (r *configurationSectionResource) ModifyPlan(ctx context.Context, req resou
 			return
 		}
 	}
+	r.warnAboutHiddenConfigurationSection(req.State.Raw, &resp.Diagnostics)
+	r.warnAboutRemovedFeatures(configured, &resp.Diagnostics)
 	r.warnAboutSwitchedOffSettings(configured, req.Plan.Raw, &resp.Diagnostics)
 	r.warnAboutRemovedElements(req.Config.Raw, req.State.Raw, &resp.Diagnostics)
 

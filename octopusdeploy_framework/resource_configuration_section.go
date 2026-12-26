@@ -8,7 +8,6 @@ import (
 	"math/big"
 	"net/http"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
@@ -74,13 +73,6 @@ func (r *configurationSectionResource) ImportState(ctx context.Context, req reso
 func (r *configurationSectionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	util.Create(ctx, r.section.Title)
 
-	if r.section.FeatureToggle != "" {
-		resp.Diagnostics.Append(r.Config.EnsureResourceCompatibilityByFeature(util.GetTypeName(r.section.ResourceName), r.section.FeatureToggle)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-
 	state, err := r.write(ctx, req.Config.Raw, req.Plan.Raw, resp.State.Schema.Type().TerraformType(ctx))
 	if err != nil {
 		resp.Diagnostics.AddError(fmt.Sprintf("unable to write %s settings", r.section.Title), err.Error())
@@ -93,8 +85,8 @@ func (r *configurationSectionResource) Create(ctx context.Context, req resource.
 func (r *configurationSectionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	server, err := readConfigurationSection(r.Client, r.section)
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
+		if configurationSectionNotFound(err) {
+			r.readHiddenConfigurationSection(ctx, req.State.Raw, resp)
 			return
 		}
 		resp.Diagnostics.AddError(fmt.Sprintf("unable to read %s settings", r.section.Title), err.Error())
@@ -132,7 +124,7 @@ func (r *configurationSectionResource) Delete(ctx context.Context, _ resource.De
 	util.Delete(ctx, r.section.Title)
 }
 
-func (r *configurationSectionResource) write(_ context.Context, config tftypes.Value, plan tftypes.Value, stateType tftypes.Type) (tftypes.Value, error) {
+func (r *configurationSectionResource) write(ctx context.Context, config tftypes.Value, plan tftypes.Value, stateType tftypes.Type) (tftypes.Value, error) {
 	// Two resources for one section would otherwise read the same settings and
 	// each write back the old value of what the other one changes.
 	lock := "configuration-section " + r.section.GetWritePath()
@@ -141,7 +133,7 @@ func (r *configurationSectionResource) write(_ context.Context, config tftypes.V
 
 	server, err := readConfigurationSection(r.Client, r.section)
 	if err != nil {
-		return tftypes.Value{}, err
+		return tftypes.Value{}, explainHiddenConfigurationSection(r.section, err)
 	}
 
 	managed, err := configurationManagedValues(config, plan)
@@ -157,19 +149,12 @@ func (r *configurationSectionResource) write(_ context.Context, config tftypes.V
 		return tftypes.Value{}, err
 	}
 
-	body, err := expandConfigurationSection(r.section, managed, server)
-	if err != nil {
-		return tftypes.Value{}, err
+	var written map[string]any
+	if r.section.WriteFieldsOnly {
+		written, err = r.writeChangedConfigurationFields(ctx, managed, server)
+	} else {
+		written, err = r.writeWholeConfigurationSection(managed, server)
 	}
-	if err := checkConfigurationOrder(r.section, body); err != nil {
-		return tftypes.Value{}, err
-	}
-
-	if err := writeConfigurationSection(r.Client, r.section, body); err != nil {
-		return tftypes.Value{}, r.restoreConfigurationSection(server, err)
-	}
-
-	written, err := readConfigurationSection(r.Client, r.section)
 	if err != nil {
 		return tftypes.Value{}, err
 	}
@@ -179,6 +164,21 @@ func (r *configurationSectionResource) write(_ context.Context, config tftypes.V
 		return tftypes.Value{}, err
 	}
 	return configurationPlannedValues(config, plan, state)
+}
+
+// writeWholeConfigurationSection sends everything the section holds, with the managed values applied.
+func (r *configurationSectionResource) writeWholeConfigurationSection(managed tftypes.Value, server map[string]any) (map[string]any, error) {
+	body, err := expandConfigurationSection(r.section, managed, server)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkConfigurationOrder(r.section, body); err != nil {
+		return nil, err
+	}
+	if err := writeConfigurationSection(r.Client, r.section, body); err != nil {
+		return nil, r.restoreConfigurationSection(server, err)
+	}
+	return readConfigurationSection(r.Client, r.section)
 }
 
 // configurationManagedValues answers the plan with every value the
@@ -276,16 +276,9 @@ func (d *configurationSectionDataSource) Configure(_ context.Context, req dataso
 }
 
 func (d *configurationSectionDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	if d.section.FeatureToggle != "" {
-		resp.Diagnostics.Append(d.Config.EnsureResourceCompatibilityByFeature(util.GetTypeName(d.section.ResourceName), d.section.FeatureToggle)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-
 	server, err := readConfigurationSection(d.Client, d.section)
 	if err != nil {
-		resp.Diagnostics.AddError(fmt.Sprintf("unable to read %s settings", d.section.Title), err.Error())
+		resp.Diagnostics.AddError(fmt.Sprintf("unable to read %s settings", d.section.Title), explainHiddenConfigurationSection(d.section, err).Error())
 		return
 	}
 

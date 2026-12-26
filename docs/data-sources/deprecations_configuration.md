@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_deprecations_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the Deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired.
+  Reads the Deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired. It needs Octopus 2025.3 or later, and the feature toggle DeprecationsConfigurationFeatureToggle for as long as Octopus has it. Newer versions of Octopus have removed these features, and turning on a setting does not bring them back. The setting is stored and does nothing, and the plan warns about it. Octopus records when a setting was turned on, and its portal says that it is turned off again 7 days later. This provider writes a setting only when it differs, so other changes do not move that date, but the next apply turns a setting on again that is true in the configuration and was turned off in Octopus. Octopus does not record changes to these settings in the audit log. Changing them needs the AdministerSystem permission.
 ---
 
 # octopusdeploy_deprecations_configuration (Data Source)
 
-Reads the Deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired.
+Reads the Deprecations settings of the Octopus Server. Manages which deprecated features of the Octopus Server stay available in their legacy mode while they are being retired. It needs Octopus 2025.3 or later, and the feature toggle `DeprecationsConfigurationFeatureToggle` for as long as Octopus has it. **Newer versions of Octopus have removed these features, and turning on a setting does not bring them back.** The setting is stored and does nothing, and the plan warns about it. Octopus records when a setting was turned on, and its portal says that it is turned off again 7 days later. This provider writes a setting only when it differs, so other changes do not move that date, but the next apply turns a setting on again that is `true` in the configuration and was turned off in Octopus. Octopus does not record changes to these settings in the audit log. Changing them needs the `AdministerSystem` permission.
 
 ## Example Usage
 
@@ -40,7 +40,7 @@ output "deprecations_configuration" {
 
 ### Read-Only
 
-- `azure_cloud_service_legacy_mode` (Boolean) Whether the retired Azure Cloud Service deployment targets and steps are still available.
+- `azure_cloud_service_legacy_mode` (Boolean) Whether the retired Azure Cloud Service deployment targets and steps are still available. Octopus 2026.2.4271 removed them, so `true` has no effect from that version on.
 - `id` (String) The ID of the settings, which is always `deprecations`.
-- `script_cs_legacy_mode` (Boolean) Whether scripts written in ScriptCS are still allowed.
-- `user_onboarding_legacy_mode` (Boolean) Whether the legacy user onboarding experience is still available.
+- `script_cs_legacy_mode` (Boolean) Whether C# scripts can still run with ScriptCS. Octopus 2025.4.5399 removed it in favour of dotnet-script, so `true` has no effect from that version on.
+- `user_onboarding_legacy_mode` (Boolean) Whether the old user onboarding API is still available. No Octopus version that has this setting still has that API, so `true` has no effect.

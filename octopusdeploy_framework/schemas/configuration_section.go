@@ -80,6 +80,9 @@ type ConfigurationField struct {
 	// ReadSubField names the property of a JSON object the value is read from,
 	// for an endpoint that answers {"X": {"Enabled": true}} but takes {"X": true}.
 	ReadSubField string
+	// RemovedIn is the first Octopus version in which a ConfigurationBool no longer does anything when it is true, because
+	// the feature it turns on is gone. The plan warns about it.
+	RemovedIn string
 	// Fields are the fields of a ConfigurationObject or of the elements of a
 	// ConfigurationObjectList.
 	Fields []ConfigurationField
@@ -104,10 +107,11 @@ type ConfigurationSection struct {
 	WritePath string
 	// WriteMethod is PUT unless set.
 	WriteMethod string
-	// WriteFieldsOnly sends only the declared fields, for an endpoint whose
-	// write body is shaped differently from what it answers.
+	// WriteFieldsOnly is for an endpoint whose write body is shaped differently from what it answers, and that keeps what
+	// the body leaves out. Only the fields whose value differs from the one in Octopus are sent.
 	WriteFieldsOnly bool
-	// FeatureToggle is a toggle Octopus must have enabled for the endpoint to exist.
+	// FeatureToggle is a toggle that hides the endpoint while it is off. Octopus stops listing a toggle once the feature is
+	// generally available, so a toggle that is not listed says nothing.
 	FeatureToggle string
 	// Example is a short HCL body for the documentation example.
 	Example string
@@ -166,7 +170,13 @@ func (s ConfigurationSection) GetWriteMethod() string {
 	return "PUT"
 }
 
-const configurationSectionSingletonNote = " There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails."
+const configurationSectionSingletonNote = " There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect."
+
+const configurationWholeSectionNote = " Octopus rewrites the whole section on every change, so the provider always sends every setting."
+
+const configurationChangedFieldsNote = " Only the settings that differ from what Octopus holds are written."
+
+const configurationSectionSharedNote = " Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails."
 
 const configurationSecretNote = " Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it."
 
@@ -188,8 +198,12 @@ func (s ConfigurationSection) GetResourceSchema() resourceSchema.Schema {
 		},
 	}
 
+	writeNote := configurationWholeSectionNote
+	if s.WriteFieldsOnly {
+		writeNote = configurationChangedFieldsNote
+	}
 	return resourceSchema.Schema{
-		Description: s.Description + configurationSectionSingletonNote,
+		Description: s.Description + configurationSectionSingletonNote + writeNote + configurationSectionSharedNote,
 		Attributes:  attributes,
 	}
 }

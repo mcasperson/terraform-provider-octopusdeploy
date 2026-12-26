@@ -1477,8 +1477,8 @@ How Octopus behaves, all measured on the source-built server, and what the engin
   `performance_configuration` (`/api/performanceconfiguration`), `license`
   (`/api/licenses/licenses-current`, validated by the server: an unsigned licence is a 400), and
   `deprecations_configuration`, which reads `{X: {Enabled, LastEnabledAt}}` but writes a POST of
-  `{X: bool?}` (`ReadSubField`, `WriteFieldsOnly`) and needs the instance toggle
-  `DeprecationsConfigurationFeatureToggle`.
+  `{X: bool?}` (`ReadSubField`, `WriteFieldsOnly`) and is hidden while the instance toggle
+  `DeprecationsConfigurationFeatureToggle` is off. See "Deprecations settings".
 * **Destroy leaves the settings in place.** There is nothing to delete and no single set of defaults
   to restore, so tests end with an explicit restore step and a `CheckDestroy` that checks it.
 
@@ -2977,3 +2977,17 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_deployment_target_
 * go-octopusdeploy sets the status code of an `APIError` only for a 404. Recognise any other failure by its message.
 * To switch off guards one at a time without a build for each, use `go test -c -overlay` with a copy of the file that reads the name of the guard from an environment variable. A test binary has 70 MB without
   `-ldflags='-s -w'`, and each build adds about 110 MB to the Go cache, which filled the disk of the VM.
+
+## Deprecations settings: a date that every write moves, and a toggle that will disappear
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_deprecations_configuration`). `resource_configuration_section_partial.go` holds what is
+special about it.
+
+* Every write of `true` sets `LastEnabledAt` again, and the portal counts 7 days from it. `writeChangedConfigurationFields` therefore sends only what differs. Nothing in the server turns
+  a setting off after these 7 days.
+* The endpoint keeps the fields that a write leaves out, but Octopus does not notice that two writes overlap. Both answer 200, and one is lost. The provider reads the settings again after 0.5 seconds.
+* A 404 means that the feature toggle is off. `FeatureToggle` of a section only counts as off when Octopus lists it as disabled. Do not use `EnsureResourceCompatibilityByFeature` for a
+  section: it also refuses a toggle that Octopus no longer lists.
+* No current version of Octopus reads any of the three settings. Set `RemovedIn` of a `ConfigurationField` to the first version without the feature, which `git tag --contains <commit>` in the server repository shows,
+  and the plan warns about `true`.
+* The acceptance tests need `OCTOPUS__FeatureToggles__DeprecationsConfigurationFeatureToggle=true` in the environment of the server. They skip without it.
