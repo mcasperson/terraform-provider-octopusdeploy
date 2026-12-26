@@ -46,6 +46,8 @@ type deploymentFreezeResource struct {
 }
 
 var _ resource.Resource = &deploymentFreezeResource{}
+var _ resource.ResourceWithModifyPlan = &deploymentFreezeResource{}
+var _ resource.ResourceWithImportState = &deploymentFreezeResource{}
 
 func NewDeploymentFreezeResource() resource.Resource {
 	return &deploymentFreezeResource{}
@@ -78,7 +80,11 @@ func (f *deploymentFreezeResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	deploymentFreeze, err := deploymentfreezes.GetById(f.Config.Client, state.GetID())
+	deploymentFreeze, err := getDeploymentFreeze(f.Config.Client, state.GetID())
+	if isUnusableDeploymentFreeze(err) && !state.Name.IsNull() {
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(state.GetID(), "The freeze keeps the values of the last apply", err))
+		return
+	}
 	if err != nil {
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "deployment freeze"); err != nil {
 			resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
@@ -86,13 +92,13 @@ func (f *deploymentFreezeResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	if deploymentFreeze.Name != state.Name.ValueString() {
-		state.Name = types.StringValue(deploymentFreeze.Name)
-	}
-
 	resp.Diagnostics.Append(mapToState(ctx, state, deploymentFreeze)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	if len(deploymentFreeze.ProjectEnvironmentScope) == 0 && len(deploymentFreeze.TenantProjectEnvironmentScope) == 0 {
+		resp.Diagnostics.AddWarning("The deployment freeze blocks nothing", fmt.Sprintf("Octopus reports no scope for the freeze %q (%s), so it stops no deployment. "+
+			"Add an octopusdeploy_deployment_freeze_project or octopusdeploy_deployment_freeze_tenant.", deploymentFreeze.Name, deploymentFreeze.ID))
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -115,13 +121,14 @@ func (f *deploymentFreezeResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	createdFreeze, err := deploymentfreezes.Add(f.Config.Client, deploymentFreeze)
+	createdFreeze, err := addDeploymentFreeze(f.Config.Client, deploymentFreeze)
 	if err != nil {
 		resp.Diagnostics.AddError("error while creating deployment freeze", err.Error())
 		return
 	}
 
 	resp.Diagnostics.Append(mapToState(ctx, plan, createdFreeze)...)
+	resp.Diagnostics.Append(warnAboutFinishedSchedule(createdFreeze)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -135,36 +142,37 @@ func (f *deploymentFreezeResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 
-	existingFreeze, err := deploymentfreezes.GetById(f.Config.Client, plan.ID.ValueString())
+	existingFreeze, err := getDeploymentFreeze(f.Config.Client, plan.ID.ValueString())
+	if isUnusableDeploymentFreeze(err) {
+		resp.Diagnostics.AddError("Octopus can no longer evaluate the deployment freeze", fmt.Sprintf("It cannot be updated, because Octopus does not answer its scopes. "+
+			"Replace it with terraform apply -replace.\n\n%s", err))
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
 		return
 	}
 
 	updatedFreeze, diags := mapFromState(plan)
-	if diags.HasError() {
-		resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	// Preserve both project and tenant scopes from the existing freeze
+	// The scopes and the owner are managed elsewhere, and a write that leaves them out would remove them.
+	updatedFreeze.ID = existingFreeze.ID
+	updatedFreeze.OwnerId = existingFreeze.OwnerId
 	updatedFreeze.ProjectEnvironmentScope = existingFreeze.ProjectEnvironmentScope
 	updatedFreeze.TenantProjectEnvironmentScope = existingFreeze.TenantProjectEnvironmentScope
 
-	updatedFreeze.SetID(existingFreeze.GetID())
-	updatedFreeze.Links = existingFreeze.Links
-
-	updatedFreeze, err = deploymentfreezes.Update(f.Config.Client, updatedFreeze)
+	updatedFreeze, err = updateDeploymentFreeze(f.Config.Client, existingFreeze, updatedFreeze)
 	if err != nil {
 		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
 		return
 	}
 
-	diags.Append(mapToState(ctx, plan, updatedFreeze)...)
-	if diags.HasError() {
-		resp.Diagnostics.Append(diags...)
-	}
-
+	resp.Diagnostics.Append(mapToState(ctx, plan, updatedFreeze)...)
+	resp.Diagnostics.Append(warnAboutFinishedSchedule(updatedFreeze)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -179,24 +187,15 @@ func (f *deploymentFreezeResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	freeze, err := deploymentfreezes.GetById(f.Config.Client, state.GetID())
-	if errors.IsNotFound(err) {
-		return
-	}
-	if err != nil {
-		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
-		return
-	}
-
-	err = deploymentfreezes.Delete(f.Config.Client, freeze)
-	if err != nil {
+	// The freeze is not read first, because that fails for one that Octopus can no longer evaluate.
+	freeze := &deploymentfreezes.DeploymentFreeze{}
+	freeze.ID = state.GetID()
+	if err := deploymentfreezes.Delete(f.Config.Client, freeze); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete deployment freeze", err.Error())
-		return
 	}
-
-	resp.State.RemoveResource(ctx)
 }
-func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFreeze, diag.Diagnostics) {
+
+func mapFromState(state *deploymentFreezeModel) (*deploymentFreezeDocument, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	start, startDiags := state.Start.ValueRFC3339Time()
@@ -211,11 +210,10 @@ func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFr
 		return nil, diags
 	}
 
-	freeze := deploymentfreezes.DeploymentFreeze{
-		Name:  state.Name.ValueString(),
-		Start: utcTime(start),
-		End:   utcTime(end),
-	}
+	freeze := &deploymentFreezeDocument{}
+	freeze.Name = state.Name.ValueString()
+	freeze.Start = utcTime(start)
+	freeze.End = utcTime(end)
 
 	if state.RecurringSchedule != nil {
 		var daysOfWeek []string
@@ -233,7 +231,7 @@ func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFr
 			return nil, diags
 		}
 
-		freeze.RecurringSchedule = &deploymentfreezes.RecurringSchedule{
+		freeze.RecurringSchedule = &deploymentFreezeSchedule{RecurringSchedule: deploymentfreezes.RecurringSchedule{
 			Type:                   deploymentfreezes.RecurringScheduleType(state.RecurringSchedule.Type.ValueString()),
 			Unit:                   int(state.RecurringSchedule.Unit.ValueInt64()),
 			UserUtcOffsetInMinutes: int(utcOffsetInMinutes.ValueInt64()),
@@ -244,7 +242,7 @@ func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFr
 			DayNumberOfMonth:       util.GetOptionalString(state.RecurringSchedule.DayNumberOfMonth),
 			DaysOfWeek:             daysOfWeek,
 			DayOfWeek:              util.GetOptionalString(state.RecurringSchedule.DayOfWeek),
-		}
+		}}
 
 		if !state.RecurringSchedule.EndOnDate.IsNull() {
 			date, diagsDate := state.RecurringSchedule.EndOnDate.ValueRFC3339Time()
@@ -257,7 +255,7 @@ func mapFromState(state *deploymentFreezeModel) (*deploymentfreezes.DeploymentFr
 	}
 
 	freeze.ID = state.ID.ValueString()
-	return &freeze, nil
+	return freeze, nil
 }
 
 func utcTime(value time.Time) *time.Time {
@@ -265,10 +263,8 @@ func utcTime(value time.Time) *time.Time {
 	return &utc
 }
 
-// recurringScheduleOffset is the calendar a recurring schedule repeats on. Octopus
-// accepts the offset on write but answers 0 for it on every read, so the
-// configuration is the only source of it: when the author leaves it out, the
-// offset written into start fixes the calendar instead.
+// recurringScheduleOffset is the UTC offset in which a recurring schedule repeats: the configured one, or else the one
+// written into start.
 func recurringScheduleOffset(start timetypes.RFC3339, configured types.Int64) (types.Int64, diag.Diagnostics) {
 	if !configured.IsNull() && !configured.IsUnknown() {
 		return configured, nil
@@ -282,13 +278,22 @@ func recurringScheduleOffset(start timetypes.RFC3339, configured types.Int64) (t
 	_, offsetInSeconds := startTime.Zone()
 	return types.Int64Value(int64(offsetInSeconds / 60)), nil
 }
-func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFreeze *deploymentfreezes.DeploymentFreeze) diag.Diagnostics {
+
+func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFreeze *deploymentFreezeDocument) diag.Diagnostics {
 	state.ID = types.StringValue(deploymentFreeze.ID)
 	state.Name = types.StringValue(deploymentFreeze.Name)
 
 	if deploymentFreeze.Start == nil || deploymentFreeze.End == nil {
 		return diag.Diagnostics{diag.NewErrorDiagnostic("unable to read deployment freeze",
 			fmt.Sprintf("Octopus answered deployment freeze '%s' without a start or an end.", deploymentFreeze.ID))}
+	}
+
+	// An import has no times yet. They are then written in the offset of the schedule.
+	if state.Start.IsNull() || state.End.IsNull() {
+		offset, _ := deploymentFreeze.RecurringSchedule.offset()
+		zone := time.FixedZone("", offset*60)
+		state.Start = timetypes.NewRFC3339TimeValue(deploymentFreeze.Start.In(zone))
+		state.End = timetypes.NewRFC3339TimeValue(deploymentFreeze.End.In(zone))
 	}
 
 	updatedStart, diags := util.CalculateStateTime(ctx, state.Start, *deploymentFreeze.Start)
@@ -321,14 +326,15 @@ func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFre
 			daysOfWeek = types.ListNull(types.StringType)
 		}
 
-		// Octopus answers the schedule offset as 0 on every read whatever was
-		// written, and answers end_on_date in UTC, so both are kept as the
-		// author wrote them rather than read back.
+		// Octopus answers end_on_date in UTC, and the offset only as part of the next occurrence.
 		configuredOffset := types.Int64Null()
 		configuredEndOnDate := timetypes.NewRFC3339Null()
 		if state.RecurringSchedule != nil {
 			configuredOffset = state.RecurringSchedule.UtcOffsetInMinutes
 			configuredEndOnDate = state.RecurringSchedule.EndOnDate
+		}
+		if offset, known := deploymentFreeze.RecurringSchedule.offset(); known {
+			configuredOffset = types.Int64Value(int64(offset))
 		}
 
 		utcOffsetInMinutes, offsetDiags := recurringScheduleOffset(state.Start, configuredOffset)
@@ -355,7 +361,7 @@ func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFre
 				}
 				state.RecurringSchedule.EndOnDate = updatedEndOnDate
 			} else {
-				state.RecurringSchedule.EndOnDate = timetypes.NewRFC3339TimeValue(*deploymentFreeze.RecurringSchedule.EndOnDate)
+				state.RecurringSchedule.EndOnDate = timetypes.NewRFC3339TimeValue(deploymentFreeze.RecurringSchedule.EndOnDate.In(time.FixedZone("", int(utcOffsetInMinutes.ValueInt64())*60)))
 			}
 		} else {
 			state.RecurringSchedule.EndOnDate = timetypes.NewRFC3339Null()
@@ -365,6 +371,8 @@ func mapToState(ctx context.Context, state *deploymentFreezeModel, deploymentFre
 		state.RecurringSchedule.DateOfMonth = util.MapOptionalStringValue(deploymentFreeze.RecurringSchedule.DateOfMonth)
 		state.RecurringSchedule.DayNumberOfMonth = util.MapOptionalStringValue(deploymentFreeze.RecurringSchedule.DayNumberOfMonth)
 		state.RecurringSchedule.DayOfWeek = util.MapOptionalStringValue(deploymentFreeze.RecurringSchedule.DayOfWeek)
+	} else {
+		state.RecurringSchedule = nil
 	}
 
 	return nil

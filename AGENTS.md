@@ -2029,16 +2029,15 @@ into state, so `end_on_date = "2031-06-30T23:59:59+10:00"` created the freeze an
 `.recurring_schedule.end_on_date: was cty.StringVal("2031-06-30T23:59:59+10:00"), but now
 cty.StringVal("2031-06-30T13:59:59Z")`.
 
-**Octopus stores the schedule's UTC offset and never returns it.** `UserUtcOffsetInMinutes` reaches the
+**Octopus stores the schedule's UTC offset and answers 0 for it.** `UserUtcOffsetInMinutes` reaches the
 domain `UtcOffset` (`ToRecurringSchedule` → `ChangeUtcOffset`), but no `ToRecurringScheduleResource`
 overload maps it back, so the create response and every `GET` answer 0 whatever was written. The offset
 is not decorative - it is the calendar in which a weekly or monthly schedule names its day. The same
 window of 22:00-23:00 UTC recurring on Sunday was answered with its next occurrence at
 `2030-03-03T22:00:00.000+00:00` with offset 0 and `2030-03-02T22:00:00.000+10:00` with offset 600. The
-schedule's own `StartDate`/`EndDate` are rendered in that frame, which is the only way a client can see
-what it asked for. This resource therefore writes the configured value (falling back to the offset
-written into `start`) and keeps it rather than reading it back; a change to `start`'s offset does not
-move it once set. `octopusdeploy_project_deployment_freeze` declares the attribute as well but reads it
+schedule's own `StartDate`/`EndDate` are rendered in that frame, and the resource reads the offset from
+there (see "Deployment freezes: a lost offset, and one freeze that blocks everything").
+`octopusdeploy_project_deployment_freeze` declares the attribute as well but reads it
 straight from the always-zero response, so a non-zero value there cannot survive an apply.
 
 **The schedule becomes a cron expression, so the refusals are cron texts.** `unit` 0 or -1 → `There was
@@ -2074,7 +2073,7 @@ schedule, so removing the block from a configuration really clears it. Omitting 
 (`if (command.Description is not null)`), a blank one stores `""`, and any value is trimmed. Both create
 and modify accept `Description`, but no freeze resource here exposes it, so a description set elsewhere
 survives every apply and cannot be read. Scope refusals belong to the siblings: a freeze with an empty
-scope covers the whole space, while an unknown project gives `One or more referenced projects do not
+scope blocks nothing (tried with a deployment), while an unknown project gives `One or more referenced projects do not
 exist: "Projects-999999" provided for ProjectEnvironmentScope` and an empty environment list gives
 `ProjectEnvironmentScope must contain the id of at least one environment for each project to freeze`.
 
@@ -2096,8 +2095,8 @@ colon (`DeploymentFreezes-110:Projects-914`) and `Delete` only removes that key,
   (`Attribute environment_ids list must contain at least 1 elements, got: 0`), while *omitting* the
   attribute reaches Octopus and is refused there with `ProjectEnvironmentScope must contain the id of at
   least one environment for each project to freeze`. The published snippet claimed the opposite ("a scope
-  that names no environments covers every environment of the project") and has been corrected: only a
-  freeze holding no scope entry at all covers the whole space.
+  that names no environments covers every environment of the project") and has been corrected: a
+  freeze without any scope blocks nothing.
 * **Ids are existence-checked, but the check crosses spaces** (`ProjectEnvironmentsExistQuery` with
   `CrossSpaces = true`): `Projects-999999` gives `One or more referenced projects do not exist:
   "Projects-999999" provided for ProjectEnvironmentScope` and `Environments-999999` the matching
@@ -2913,3 +2912,24 @@ section "Dashboard configuration: one document per space per user, and which fil
 * `ProjectLimit` has no effect. `HideInactiveProjects` hides disabled projects, only in the portal.
 * The first write of a user adds a row. Of ten at the same moment, eight failed on `IX_DashboardConfiguration_SpaceId_UserId`. `putDashboardConfiguration` repeats them.
 * To force a destroy to come last in a test, let a `terraform_data` with a slow destroy provisioner depend on the old resource, and replace it. Removing it does not run the provisioner.
+
+## Deployment freezes: a lost offset, and one freeze that blocks everything
+
+Measured on `0.0.0-local` with real deployments, and with the compiled `RecurringSchedule` called from a small program (adversarial test of
+`octopusdeploy_deployment_freeze`). `deployment_freeze_guards.go` and `schemas/deployment_freeze_validation.go` hold the guards. The older section
+"Deployment freezes: one document, three Terraform types" has the messages of Octopus.
+
+* A `PUT` that changes neither the start nor the end sets the UTC offset of the schedule to 0, so adding a scope moved a freeze to another day.
+  `updateDeploymentFreeze` sends such a write twice, first with an end that is one second later. Use it, with `getDeploymentFreeze`, for every write of a
+  freeze. `octopusdeploy_project_deployment_freeze` does not use it yet, and should lose the offset in the same way (read from the code, not tested).
+* Send times that end in `Z`. A server that does not run in UTC converts `+00:00` and `+10:00` to its own zone, and then shifts the schedule by it.
+  `updateDeploymentFreeze` corrects such a freeze of another client, because it sends the times in UTC.
+* Octopus evaluates every freeze for each deployment, also one without a scope. A Weekly `unit` of 2^29, `end_on_date` in the year 9999 or 5,000,000 occurrences are accepted while
+  the start is in the future. Once it has passed, all deployments fail, and so do the list and the `GET`. Only a `DELETE` by ID works. So a read must not
+  block the plan (`isUnusableDeploymentFreeze`), and a delete must not read first.
+* A Weekly freeze ends at midnight between Saturday and Sunday, and a Monthly one at the end of the month when `start` and `end` are in the same month. Daily with
+  `unit = 7` has no such limit. `deploymentFreezeWarnings` agrees with the compiled code for 887 random schedules over ten years. Pass UTC times to
+  `IsWithinSchedule` in such a program, because it adds the offset itself.
+* A freeze without a scope blocks nothing.
+* Octopus refuses every change to a freeze without a schedule that has ended, except new dates. That includes removing a scope, so the scope resources only warn then.
+* go-octopusdeploy leaves out `StartDate` of the schedule and `Description` of the freeze. A `PUT` without a description keeps it.

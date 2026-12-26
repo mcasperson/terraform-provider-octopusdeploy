@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -60,7 +59,7 @@ func (d *deploymentFreezeProjectResource) Create(ctx context.Context, req resour
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("adding project (%s) to deployment freeze (%s)", plan.ProjectID.ValueString(), plan.DeploymentFreezeID.ValueString()))
-	freeze, err := deploymentfreezes.GetById(d.Client, plan.DeploymentFreezeID.ValueString())
+	freeze, err := getDeploymentFreeze(d.Client, plan.DeploymentFreezeID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("cannot load deployment freeze", err.Error())
 		return
@@ -70,7 +69,7 @@ func (d *deploymentFreezeProjectResource) Create(ctx context.Context, req resour
 	}
 	freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
 
-	freeze, err = deploymentfreezes.Update(d.Client, freeze)
+	freeze, err = updateDeploymentFreeze(d.Client, freeze, freeze)
 	if err != nil {
 		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
 		return
@@ -99,7 +98,11 @@ func (d *deploymentFreezeProjectResource) Read(ctx context.Context, req resource
 	freezeId := bits[0]
 	projectId := bits[1]
 
-	freeze, err := deploymentfreezes.GetById(d.Client, freezeId)
+	freeze, err := getDeploymentFreeze(d.Client, freezeId)
+	if isUnusableDeploymentFreeze(err) {
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(freezeId, "This scope keeps the values of the last apply", err))
+		return
+	}
 	if err != nil {
 		var apiError *core.APIError
 		if errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound {
@@ -132,7 +135,7 @@ func (d *deploymentFreezeProjectResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	freeze, err := deploymentfreezes.GetById(d.Client, state.DeploymentFreezeID.ValueString())
+	freeze, err := getDeploymentFreeze(d.Client, state.DeploymentFreezeID.ValueString())
 	if err != nil {
 		var apiError *core.APIError
 		if errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound {
@@ -148,7 +151,7 @@ func (d *deploymentFreezeProjectResource) Update(ctx context.Context, req resour
 		freeze.ProjectEnvironmentScope = map[string][]string{}
 	}
 	freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
-	_, err = deploymentfreezes.Update(d.Client, freeze)
+	_, err = updateDeploymentFreeze(d.Client, freeze, freeze)
 	if err != nil {
 		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
 		return
@@ -174,7 +177,11 @@ func (d *deploymentFreezeProjectResource) Delete(ctx context.Context, req resour
 		return
 	}
 
-	freeze, err := deploymentfreezes.GetById(d.Client, data.DeploymentFreezeID.ValueString())
+	freeze, err := getDeploymentFreeze(d.Client, data.DeploymentFreezeID.ValueString())
+	if isUnusableDeploymentFreeze(err) {
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(data.DeploymentFreezeID.ValueString(), "The scope stays in Octopus until the freeze is removed", err))
+		return
+	}
 	if err != nil {
 		var apiError *core.APIError
 		if errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound {
@@ -185,7 +192,11 @@ func (d *deploymentFreezeProjectResource) Delete(ctx context.Context, req resour
 	}
 
 	delete(freeze.ProjectEnvironmentScope, data.ProjectID.ValueString())
-	freeze, err = deploymentfreezes.Update(d.Client, freeze)
+	_, err = updateDeploymentFreeze(d.Client, freeze, freeze)
+	if isEndedDeploymentFreeze(err) {
+		resp.Diagnostics.Append(warnAboutKeptFreezeScope(freeze))
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove project scope (%s) from deployment freeze (%s)", data.ProjectID.ValueString(), data.DeploymentFreezeID.ValueString()), err.Error())
 	}

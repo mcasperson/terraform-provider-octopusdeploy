@@ -14,7 +14,6 @@ import (
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actiontemplates"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deploymentfreezes"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/subscriptions"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tagsets"
@@ -306,7 +305,7 @@ func TestUnexpectedAnswersAreReported(t *testing.T) {
 	})
 
 	t.Run("deployment freeze", func(t *testing.T) {
-		require.True(t, mapToState(ctx, &deploymentFreezeModel{}, &deploymentfreezes.DeploymentFreeze{}).HasError())
+		require.True(t, mapToState(ctx, &deploymentFreezeModel{}, &deploymentFreezeDocument{}).HasError())
 	})
 
 	t.Run("step template", func(t *testing.T) {

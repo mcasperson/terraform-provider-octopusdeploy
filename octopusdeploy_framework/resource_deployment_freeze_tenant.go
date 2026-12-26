@@ -52,7 +52,7 @@ func (d *deploymentFreezeTenantResource) Create(ctx context.Context, req resourc
 	}
 
 	tflog.Debug(ctx, fmt.Sprintf("adding tenant (%s) to deployment freeze (%s)", plan.TenantID.ValueString(), plan.DeploymentFreezeID.ValueString()))
-	freeze, err := deploymentfreezes.GetById(d.Client, plan.DeploymentFreezeID.ValueString())
+	freeze, err := getDeploymentFreeze(d.Client, plan.DeploymentFreezeID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("cannot load deployment freeze", err.Error())
 		return
@@ -70,7 +70,7 @@ func (d *deploymentFreezeTenantResource) Create(ctx context.Context, req resourc
 
 	tflog.Info(ctx, fmt.Sprintf("[API Request] Updating deployment freeze with new scope. Total scopes: %d", len(freeze.TenantProjectEnvironmentScope)))
 
-	freeze, err = deploymentfreezes.Update(d.Client, freeze)
+	freeze, err = updateDeploymentFreeze(d.Client, freeze, freeze)
 	if err != nil {
 		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
 		return
@@ -104,7 +104,11 @@ func (d *deploymentFreezeTenantResource) Read(ctx context.Context, req resource.
 	projectId := bits[2]
 	environmentId := bits[3]
 
-	freeze, err := deploymentfreezes.GetById(d.Client, freezeId)
+	freeze, err := getDeploymentFreeze(d.Client, freezeId)
+	if isUnusableDeploymentFreeze(err) {
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(freezeId, "This scope keeps the values of the last apply", err))
+		return
+	}
 	if err != nil {
 		if errors.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -145,7 +149,7 @@ func (d *deploymentFreezeTenantResource) Update(ctx context.Context, req resourc
 		return
 	}
 
-	freeze, err := deploymentfreezes.GetById(d.Client, state.DeploymentFreezeID.ValueString())
+	freeze, err := getDeploymentFreeze(d.Client, state.DeploymentFreezeID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
 		return
@@ -177,7 +181,7 @@ func (d *deploymentFreezeTenantResource) Update(ctx context.Context, req resourc
 
 	freeze.TenantProjectEnvironmentScope = newScopes
 
-	freeze, err = deploymentfreezes.Update(d.Client, freeze)
+	freeze, err = updateDeploymentFreeze(d.Client, freeze, freeze)
 	if err != nil {
 		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
 		return
@@ -201,7 +205,11 @@ func (d *deploymentFreezeTenantResource) Delete(ctx context.Context, req resourc
 		return
 	}
 
-	freeze, err := deploymentfreezes.GetById(d.Client, data.DeploymentFreezeID.ValueString())
+	freeze, err := getDeploymentFreeze(d.Client, data.DeploymentFreezeID.ValueString())
+	if isUnusableDeploymentFreeze(err) {
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(data.DeploymentFreezeID.ValueString(), "The scope stays in Octopus until the freeze is removed", err))
+		return
+	}
 	if err != nil {
 		if errors.IsNotFound(err) {
 			// The scope is gone together with its freeze.
@@ -230,7 +238,11 @@ func (d *deploymentFreezeTenantResource) Delete(ctx context.Context, req resourc
 
 	freeze.TenantProjectEnvironmentScope = newScopes
 
-	freeze, err = deploymentfreezes.Update(d.Client, freeze)
+	_, err = updateDeploymentFreeze(d.Client, freeze, freeze)
+	if isEndedDeploymentFreeze(err) {
+		resp.Diagnostics.Append(warnAboutKeptFreezeScope(freeze))
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove tenant scope (%s) from deployment freeze (%s)", data.TenantID.ValueString(), data.DeploymentFreezeID.ValueString()), err.Error())
 		return

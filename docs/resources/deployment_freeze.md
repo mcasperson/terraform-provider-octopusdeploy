@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_deployment_freeze Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Blocks deployments in one window of time, optionally repeated on a recurring schedule. The freeze is not scoped here - octopusdeploy_deployment_freeze_project and octopusdeploy_deployment_freeze_tenant add scopes to it - and an unscoped freeze covers the whole space. Requires Octopus Server 2025.1 or later.
+  Blocks deployments in one window of time, optionally repeated on a recurring schedule. The freeze is not scoped here - octopusdeploy_deployment_freeze_project and octopusdeploy_deployment_freeze_tenant add scopes to it - and a freeze without a scope blocks nothing. Requires Octopus Server 2025.1 or later.
 ---
 
 # octopusdeploy_deployment_freeze (Resource)
 
-Blocks deployments in one window of time, optionally repeated on a recurring schedule. The freeze is not scoped here - `octopusdeploy_deployment_freeze_project` and `octopusdeploy_deployment_freeze_tenant` add scopes to it - and an unscoped freeze covers the whole space. Requires Octopus Server 2025.1 or later.
+Blocks deployments in one window of time, optionally repeated on a recurring schedule. The freeze is not scoped here - `octopusdeploy_deployment_freeze_project` and `octopusdeploy_deployment_freeze_tenant` add scopes to it - and **a freeze without a scope blocks nothing**. Requires Octopus Server 2025.1 or later.
 
 -> Supported by Octopus Server starting from version 2025.1
 
@@ -29,28 +29,47 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# A freeze blocks deployments over one window of time. With no scope it covers
-# every project in the space; octopusdeploy_deployment_freeze_project and
-# octopusdeploy_deployment_freeze_tenant attach scopes to it. The window must end
-# after it starts, and Octopus refuses one that has already finished with
-# "The end date must be set in the future". Names are not unique, are capped at
-# 200 characters, cannot be "all", and are stored exactly as written, so do not
-# pad one. The two instants may each carry any UTC offset - this window runs from
-# 14:00 UTC on the 22nd to 14:00 UTC on the 1st - Octopus keeps them as instants
-# and reports them in UTC, while Terraform keeps the offset they were written with.
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = "Default Lifecycle"
+  take         = 1
+}
+
+resource "octopusdeploy_environment" "production" {
+  name = "Freeze production (OK to Delete)"
+}
+
+resource "octopusdeploy_project_group" "retail" {
+  name = "Freeze retail (OK to Delete)"
+}
+
+resource "octopusdeploy_project" "online_store" {
+  name             = "Freeze online store (OK to Delete)"
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  project_group_id = octopusdeploy_project_group.retail.id
+}
+
+# A single freeze. Octopus refuses to create one that has already ended.
 resource "octopusdeploy_deployment_freeze" "year_end" {
   name  = "Year end shutdown (OK to Delete)"
   start = "2030-12-23T00:00:00+10:00"
   end   = "2031-01-02T00:00:00+10:00"
 }
 
-# A recurring freeze repeats its window. Octopus reads the days of the week and
-# dates of the month in the calendar named by utc_offset_in_minutes, so the same
-# instants recur on different days as that offset changes. Octopus stores the
-# offset but never returns it, so this configuration is the only record of it;
-# left out, the offset written in start fixes the calendar instead. days_of_week
-# must be written in the order Sunday, Monday, Tuesday, Wednesday, Thursday,
-# Friday, Saturday, because that is the order Octopus answers them in.
+# A freeze for every weekend, from Friday 18:00 to Monday 06:00. start is a Friday. Do not use type Weekly here, because
+# Octopus ends a Weekly freeze at midnight between Saturday and Sunday. The schedule repeats in the UTC offset of start.
+resource "octopusdeploy_deployment_freeze" "weekend" {
+  name  = "Weekend (OK to Delete)"
+  start = "2030-03-01T18:00:00+10:00"
+  end   = "2030-03-04T06:00:00+10:00"
+
+  recurring_schedule = {
+    type     = "Daily"
+    unit     = 7
+    end_type = "Never"
+  }
+}
+
+# A freeze on two evenings of each week. The days are those of utc_offset_in_minutes.
 resource "octopusdeploy_deployment_freeze" "change_window" {
   name  = "Weekly change window (OK to Delete)"
   start = "2030-03-03T22:00:00+10:00"
@@ -66,9 +85,7 @@ resource "octopusdeploy_deployment_freeze" "change_window" {
   }
 }
 
-# unit counts whole periods between occurrences and must be at least 1. A
-# recurring freeze may hold a window that has already passed, because the
-# schedule is what repeats it.
+# A freeze on the last Friday of each month, six times.
 resource "octopusdeploy_deployment_freeze" "patch_window" {
   name  = "Last Friday patch window (OK to Delete)"
   start = "2030-01-25T09:00:00+10:00"
@@ -84,19 +101,33 @@ resource "octopusdeploy_deployment_freeze" "patch_window" {
     day_of_week           = "Friday"
   }
 }
+
+# A freeze blocks nothing until it has a scope. This adds the same scope to each of them.
+resource "octopusdeploy_deployment_freeze_project" "online_store" {
+  for_each = {
+    year_end      = octopusdeploy_deployment_freeze.year_end.id
+    weekend       = octopusdeploy_deployment_freeze.weekend.id
+    change_window = octopusdeploy_deployment_freeze.change_window.id
+    patch_window  = octopusdeploy_deployment_freeze.patch_window.id
+  }
+
+  deploymentfreeze_id = each.value
+  project_id          = octopusdeploy_project.online_store.id
+  environment_ids     = [octopusdeploy_environment.production.id]
+}
 ```
 <!-- schema generated by tfplugindocs -->
 ## Schema
 
 ### Required
 
-- `end` (String) The end time of the freeze, must be RFC3339 format, and must be after start. When there is no recurring_schedule it must also be in the future; a recurring freeze may hold a window that has already passed, because the schedule repeats it.
-- `name` (String) The name of this resource.
-- `start` (String) The start time of the freeze, must be RFC3339 format. Octopus stores it as an instant and reports it in UTC; this resource keeps the offset it is written with. Must be earlier than end.
+- `end` (String) The end time of the freeze, must be RFC3339 format, and must be after start. When there is no recurring_schedule it must also be in the future, so Octopus refuses every change to a freeze that has ended, except new dates. With a recurring_schedule it is the end of the first freeze, not of the schedule, and may have passed.
+- `name` (String) The name of the freeze, up to 200 characters. It is shown when a deployment is refused, and cannot be `all`.
+- `start` (String) The start time of the freeze, must be RFC3339 format. Octopus stores it as an instant and reports it in UTC; this resource keeps the offset it is written with. A recurring freeze repeats in that offset unless utc_offset_in_minutes is set, and cannot start before the year 1900. Must be earlier than end.
 
 ### Optional
 
-- `recurring_schedule` (Attributes) Repeats the window on a schedule. Octopus turns it into a cron expression, so a schedule that cannot be parsed is refused with the cron text rather than a field message. Removing the block clears the schedule from the freeze. (see [below for nested schema](#nestedatt--recurring_schedule))
+- `recurring_schedule` (Attributes) Repeats the window from start to end on a schedule. Removing it clears the schedule from the freeze. (see [below for nested schema](#nestedatt--recurring_schedule))
 
 ### Read-Only
 
@@ -108,18 +139,24 @@ resource "octopusdeploy_deployment_freeze" "patch_window" {
 Required:
 
 - `end_type` (String) When the recurring schedule should end (Never, OnDate, AfterOccurrences). OnDate needs end_on_date and AfterOccurrences needs end_after_occurrences.
-- `type` (String) Type of recurring schedule (Daily, Weekly, Monthly, Annually). Any other value is refused while Octopus deserializes the request: 'Type `OnceDaily` does not map to a known type. Valid values: Daily, Weekly, Monthly, Annually'
-- `unit` (Number) How many days, weeks, months or years between occurrences. Must be at least 1 - Octopus builds a cron expression from it and refuses 0 and negative values with the cron text, e.g. 'Steps = 0 is out of bounds for <Day> field'.
+- `type` (String) Type of recurring schedule (Daily, Weekly, Monthly, Annually). A Weekly freeze ends at midnight between Saturday and Sunday, even when it should last longer. For a freeze over the weekend, use Daily with a unit of 7 and a start on that day.
+- `unit` (Number) How many days, weeks, months or years between occurrences: 1 to 31 for Daily, 1 to 12 for Monthly.
 
 Optional:
 
-- `date_of_month` (String) The day of the month for DateOfMonth schedules, 1 to 31. Octopus refuses anything higher with 'Value for Day filter exceeded maximum value of 31'.
+- `date_of_month` (String) The day of the month for DateOfMonth schedules: 1 to 31, L for the last day or LW for the last weekday. There is no freeze in a month without that day.
 - `day_number_of_month` (String) Specifies which weekday position in the month. Valid values: 1 (First), 2 (Second), 3 (Third), 4 (Fourth), L (Last). Used with day_of_week
 - `day_of_week` (String) The day of the week for monthly schedules when using DayOfMonth type
-- `days_of_week` (List of String) Days of the week for a Weekly schedule; required, and Octopus refuses an empty or unknown list with 'Please select at least one day of the week to schedule continuous trigger execution.'. Octopus keeps these as one flag set and answers them in the canonical order Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday whatever order they are written in, so they must be written in that order here.
-- `end_after_occurrences` (Number) Number of occurrences after which the schedule should end; required when end_type is AfterOccurrences, which Octopus otherwise refuses with 'Nullable object must have a value.'
-- `end_on_date` (String) The date when the recurring schedule should end; required when end_type is OnDate, because Octopus accepts the combination and the schedule then never produces an occurrence. Octopus answers it in UTC and this resource keeps the offset it is written with; it is ignored under end_type Never.
-- `monthly_schedule_type` (String) Type of monthly schedule (DayOfMonth, DateOfMonth); required for a Monthly schedule, which Octopus otherwise refuses with 'Please set a specific date of the month for the scheduled trigger to execute'
-- `utc_offset_in_minutes` (Number) The UTC offset in minutes whose calendar the schedule repeats on. Octopus stores it but never returns it - every read answers 0 - so this resource keeps the value it is given rather than reading it back. When it is omitted the offset written in start is used, which fixes the schedule until it is set explicitly. It is the frame in which a weekly or monthly schedule names its day: a window of 22:00-23:00 UTC with days_of_week Sunday recurs on 2030-03-03T22:00:00Z at offset 0 but on 2030-03-02T22:00:00Z at offset 600.
+- `days_of_week` (List of String) Days of the week for a Weekly schedule. Required for it, and not allowed for others. They must be written in the order Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday.
+- `end_after_occurrences` (Number) Number of occurrences after which the schedule should end. Required when end_type is AfterOccurrences. A Weekly schedule counts weeks, not freezes, and the week of start counts as the first one.
+- `end_on_date` (String) The date when the recurring schedule should end, before the year 2901. Required when end_type is OnDate, and ignored for the other types.
+- `monthly_schedule_type` (String) Type of monthly schedule (DayOfMonth, DateOfMonth). Required for a Monthly schedule, and not allowed for others.
+- `utc_offset_in_minutes` (Number) The UTC offset in minutes in which the schedule repeats, from -840 to 840. It decides the day of a weekly or monthly freeze. It defaults to the offset written in start. Octopus does not follow daylight saving time.
 
+## Import
 
+Import is supported using the following syntax:
+
+```shell
+terraform import [options] octopusdeploy_deployment_freeze.<name> <deployment-freeze-id>
+```

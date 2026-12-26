@@ -50,11 +50,11 @@ resource "octopusdeploy_project" "online_store" {
 
 # A scope entry freezes one project, and environment_ids are the environments it
 # is frozen on. At least one environment is required: Octopus refuses a scope
-# entry that names none, and only a freeze holding no scope at all covers the
-# whole space. Octopus keeps these entries inside the freeze as a map of project
-# id to environment ids, so use one resource per project - two entries naming the
-# same freeze and project overwrite each other, and destroying either removes the
-# scope for both. The id Terraform reports is the pair joined with a colon, e.g.
+# entry that names none, and a freeze without any scope blocks nothing. Octopus
+# keeps these entries inside the freeze as a map of project id to environment ids,
+# so use one resource per project - two entries naming the same freeze and project
+# overwrite each other, and destroying either removes the scope for both. The id
+# Terraform reports is the pair joined with a colon, e.g.
 # "DeploymentFreezes-1:Projects-2"; the resource cannot be imported.
 resource "octopusdeploy_deployment_freeze_project" "online_store_freeze" {
   deploymentfreeze_id = octopusdeploy_deployment_freeze.change_freeze.id

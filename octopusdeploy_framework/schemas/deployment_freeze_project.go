@@ -50,7 +50,7 @@ func (d DeploymentFreezeProjectSchema) GetResourceSchema() resourceSchema.Schema
 			"environment_ids": resourceSchema.ListAttribute{
 				Description: "The environments frozen on this project. At least one is required: an empty list is refused while planning, and " +
 					"omitting the attribute reaches Octopus, which refuses it with 'ProjectEnvironmentScope must contain the id of at least " +
-					"one environment for each project to freeze'. Only an entirely unscoped freeze covers every environment. Octopus checks " +
+					"one environment for each project to freeze'. A freeze without any scope blocks nothing. Octopus checks " +
 					"that each id exists - an unknown one is refused with 'One or more referenced environments do not exist: ...' - but never " +
 					"that the project deploys to it, and the check crosses spaces, so an environment from another space is accepted. The ids " +
 					"come back in the order they are written.",

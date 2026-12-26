@@ -13,28 +13,47 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# A freeze blocks deployments over one window of time. With no scope it covers
-# every project in the space; octopusdeploy_deployment_freeze_project and
-# octopusdeploy_deployment_freeze_tenant attach scopes to it. The window must end
-# after it starts, and Octopus refuses one that has already finished with
-# "The end date must be set in the future". Names are not unique, are capped at
-# 200 characters, cannot be "all", and are stored exactly as written, so do not
-# pad one. The two instants may each carry any UTC offset - this window runs from
-# 14:00 UTC on the 22nd to 14:00 UTC on the 1st - Octopus keeps them as instants
-# and reports them in UTC, while Terraform keeps the offset they were written with.
+data "octopusdeploy_lifecycles" "default" {
+  partial_name = "Default Lifecycle"
+  take         = 1
+}
+
+resource "octopusdeploy_environment" "production" {
+  name = "Freeze production (OK to Delete)"
+}
+
+resource "octopusdeploy_project_group" "retail" {
+  name = "Freeze retail (OK to Delete)"
+}
+
+resource "octopusdeploy_project" "online_store" {
+  name             = "Freeze online store (OK to Delete)"
+  lifecycle_id     = data.octopusdeploy_lifecycles.default.lifecycles[0].id
+  project_group_id = octopusdeploy_project_group.retail.id
+}
+
+# A single freeze. Octopus refuses to create one that has already ended.
 resource "octopusdeploy_deployment_freeze" "year_end" {
   name  = "Year end shutdown (OK to Delete)"
   start = "2030-12-23T00:00:00+10:00"
   end   = "2031-01-02T00:00:00+10:00"
 }
 
-# A recurring freeze repeats its window. Octopus reads the days of the week and
-# dates of the month in the calendar named by utc_offset_in_minutes, so the same
-# instants recur on different days as that offset changes. Octopus stores the
-# offset but never returns it, so this configuration is the only record of it;
-# left out, the offset written in start fixes the calendar instead. days_of_week
-# must be written in the order Sunday, Monday, Tuesday, Wednesday, Thursday,
-# Friday, Saturday, because that is the order Octopus answers them in.
+# A freeze for every weekend, from Friday 18:00 to Monday 06:00. start is a Friday. Do not use type Weekly here, because
+# Octopus ends a Weekly freeze at midnight between Saturday and Sunday. The schedule repeats in the UTC offset of start.
+resource "octopusdeploy_deployment_freeze" "weekend" {
+  name  = "Weekend (OK to Delete)"
+  start = "2030-03-01T18:00:00+10:00"
+  end   = "2030-03-04T06:00:00+10:00"
+
+  recurring_schedule = {
+    type     = "Daily"
+    unit     = 7
+    end_type = "Never"
+  }
+}
+
+# A freeze on two evenings of each week. The days are those of utc_offset_in_minutes.
 resource "octopusdeploy_deployment_freeze" "change_window" {
   name  = "Weekly change window (OK to Delete)"
   start = "2030-03-03T22:00:00+10:00"
@@ -50,9 +69,7 @@ resource "octopusdeploy_deployment_freeze" "change_window" {
   }
 }
 
-# unit counts whole periods between occurrences and must be at least 1. A
-# recurring freeze may hold a window that has already passed, because the
-# schedule is what repeats it.
+# A freeze on the last Friday of each month, six times.
 resource "octopusdeploy_deployment_freeze" "patch_window" {
   name  = "Last Friday patch window (OK to Delete)"
   start = "2030-01-25T09:00:00+10:00"
@@ -67,4 +84,18 @@ resource "octopusdeploy_deployment_freeze" "patch_window" {
     day_number_of_month   = "L"
     day_of_week           = "Friday"
   }
+}
+
+# A freeze blocks nothing until it has a scope. This adds the same scope to each of them.
+resource "octopusdeploy_deployment_freeze_project" "online_store" {
+  for_each = {
+    year_end      = octopusdeploy_deployment_freeze.year_end.id
+    weekend       = octopusdeploy_deployment_freeze.weekend.id
+    change_window = octopusdeploy_deployment_freeze.change_window.id
+    patch_window  = octopusdeploy_deployment_freeze.patch_window.id
+  }
+
+  deploymentfreeze_id = each.value
+  project_id          = octopusdeploy_project.online_store.id
+  environment_ids     = [octopusdeploy_environment.production.id]
 }

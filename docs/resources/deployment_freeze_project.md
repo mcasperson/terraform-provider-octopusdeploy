@@ -66,11 +66,11 @@ resource "octopusdeploy_project" "online_store" {
 
 # A scope entry freezes one project, and environment_ids are the environments it
 # is frozen on. At least one environment is required: Octopus refuses a scope
-# entry that names none, and only a freeze holding no scope at all covers the
-# whole space. Octopus keeps these entries inside the freeze as a map of project
-# id to environment ids, so use one resource per project - two entries naming the
-# same freeze and project overwrite each other, and destroying either removes the
-# scope for both. The id Terraform reports is the pair joined with a colon, e.g.
+# entry that names none, and a freeze without any scope blocks nothing. Octopus
+# keeps these entries inside the freeze as a map of project id to environment ids,
+# so use one resource per project - two entries naming the same freeze and project
+# overwrite each other, and destroying either removes the scope for both. The id
+# Terraform reports is the pair joined with a colon, e.g.
 # "DeploymentFreezes-1:Projects-2"; the resource cannot be imported.
 resource "octopusdeploy_deployment_freeze_project" "online_store_freeze" {
   deploymentfreeze_id = octopusdeploy_deployment_freeze.change_freeze.id
@@ -91,7 +91,7 @@ resource "octopusdeploy_deployment_freeze_project" "online_store_freeze" {
 
 ### Optional
 
-- `environment_ids` (List of String) The environments frozen on this project. At least one is required: an empty list is refused while planning, and omitting the attribute reaches Octopus, which refuses it with 'ProjectEnvironmentScope must contain the id of at least one environment for each project to freeze'. Only an entirely unscoped freeze covers every environment. Octopus checks that each id exists - an unknown one is refused with 'One or more referenced environments do not exist: ...' - but never that the project deploys to it, and the check crosses spaces, so an environment from another space is accepted. The ids come back in the order they are written.
+- `environment_ids` (List of String) The environments frozen on this project. At least one is required: an empty list is refused while planning, and omitting the attribute reaches Octopus, which refuses it with 'ProjectEnvironmentScope must contain the id of at least one environment for each project to freeze'. A freeze without any scope blocks nothing. Octopus checks that each id exists - an unknown one is refused with 'One or more referenced environments do not exist: ...' - but never that the project deploys to it, and the check crosses spaces, so an environment from another space is accepted. The ids come back in the order they are written.
 
 ### Read-Only
 
