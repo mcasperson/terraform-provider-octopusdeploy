@@ -19,4 +19,8 @@ resource "octopusdeploy_entra_id_authentication_configuration" "example" {
   client_id       = "00000000-0000-0000-0000-000000000001"
   client_secret   = "client-secret"
   role_claim_type = "groups"
+
+  # On a new Octopus Server, everybody in the tenant gets a user at their first sign-in.
+  allow_auto_user_creation            = false
+  require_email_domain_verified_claim = true
 }

@@ -29,7 +29,7 @@ type configurationPrivateState interface {
 	SetKey(ctx context.Context, key string, value []byte) diag.Diagnostics
 }
 
-// ValidateConfig refuses two settings that Octopus does not accept together.
+// ValidateConfig refuses settings that Octopus does not accept together.
 func (r *configurationSectionResource) ValidateConfig(_ context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	configured, err := configurationAttributes(req.Config.Raw)
 	if err != nil {
@@ -49,6 +49,16 @@ func (r *configurationSectionResource) ValidateConfig(_ context.Context, req res
 			resp.Diagnostics.AddAttributeError(path.Root(order.Lower), fmt.Sprintf("Invalid %s settings", r.section.Title), err.Error())
 		}
 	}
+	for _, exclusion := range r.section.Exclusive {
+		if configurationIsTrue(configured[exclusion.First]) && configurationIsTrue(configured[exclusion.Second]) {
+			resp.Diagnostics.AddAttributeError(path.Root(exclusion.Second), fmt.Sprintf("Invalid %s settings", r.section.Title),
+				fmt.Sprintf("%s and %s must not both be true. Octopus refuses that.", exclusion.First, exclusion.Second))
+		}
+	}
+}
+
+func configurationIsTrue(value tftypes.Value) bool {
+	return value.Type() != nil && value.Equal(tftypes.NewValue(tftypes.Bool, true))
 }
 
 // ModifyPlan refuses two resources that disagree, and warns about a setting that is no longer in the configuration. It
@@ -73,6 +83,7 @@ func (r *configurationSectionResource) ModifyPlan(ctx context.Context, req resou
 	r.warnAboutRemovedFeatures(configured, &resp.Diagnostics)
 	r.warnAboutSwitchedOffSettings(configured, req.Plan.Raw, &resp.Diagnostics)
 	r.warnAboutRemovedElements(req.Config.Raw, req.State.Raw, &resp.Diagnostics)
+	r.reviewConfigurationSettings(configured, req.Plan.Raw, req.State.Raw, &resp.Diagnostics)
 
 	planned, err := planConfigurationElementsByKey(r.section.Fields, req.Config.Raw, req.Plan.Raw, req.State.Raw)
 	if err != nil {
@@ -230,6 +241,128 @@ func checkConfigurationOrder(section schemas.ConfigurationSection, body map[stri
 	return nil
 }
 
+// checkConfigurationExclusions refuses a write in which two settings are on that Octopus does not accept together. Such a write
+// must never be sent. Octopus stores the settings in its cache one by one until it finds the conflict, and a secret among them
+// cannot be put back: see restoreConfigurationSection.
+func checkConfigurationExclusions(section schemas.ConfigurationSection, configured map[string]tftypes.Value, body map[string]any) error {
+	for _, exclusion := range section.Exclusive {
+		first, _ := body[section.Field(exclusion.First).JSON].(bool)
+		second, _ := body[section.Field(exclusion.Second).JSON].(bool)
+		if first && second {
+			return errors.New(configurationExclusionProblem(exclusion, configured))
+		}
+	}
+	return nil
+}
+
+func configurationExclusionProblem(exclusion schemas.ConfigurationExclusion, configured map[string]tftypes.Value) string {
+	problem := fmt.Sprintf("%s and %s must not both be true. Octopus refuses that.", exclusion.First, exclusion.Second)
+	for _, name := range []string{exclusion.First, exclusion.Second} {
+		if _, named := configured[name]; !named {
+			problem += fmt.Sprintf(" The configuration leaves %s out, and it is on in Octopus. Set it to false in the same resource.", name)
+		}
+	}
+	return problem
+}
+
+// checkConfigurationSecretAddress refuses to move a secret to another server when the configuration does not name it. Octopus
+// keeps the stored one, and would send it to the new address.
+func (r *configurationSectionResource) checkConfigurationSecretAddress(configured map[string]tftypes.Value, server map[string]any, address string) error {
+	secretAddress := r.section.SecretAddress
+	if secretAddress == nil {
+		return nil
+	}
+	if _, named := configured[secretAddress.Secret]; named {
+		return nil
+	}
+	if _, claimed := r.Config.claimedConfigurationSetting(r.section, secretAddress.Secret); claimed {
+		return nil
+	}
+	before, _ := server[r.section.Field(secretAddress.Address).JSON].(string)
+	hasSecret, _ := configurationHasSecret(server[r.section.Field(secretAddress.Secret).JSON])
+	if !hasSecret || strings.TrimSpace(before) == "" || address == "" || secretAddress.SameServer(before, address) {
+		return nil
+	}
+	return fmt.Errorf("%s changes from %s to %s, which is another server, and the configuration does not name %s. Octopus would send the stored one to the new server. Set %s to the secret for the new server, or to \"\" to remove it",
+		secretAddress.Address, before, address, secretAddress.Secret, secretAddress.Secret)
+}
+
+// reviewConfigurationSettings warns about what the settings do together, including the ones that the configuration leaves out.
+func (r *configurationSectionResource) reviewConfigurationSettings(configured map[string]tftypes.Value, plan, state tftypes.Value, diags *diag.Diagnostics) {
+	if r.section.Review == nil && len(r.section.Exclusive) == 0 && r.section.SecretAddress == nil || r.Config == nil {
+		return
+	}
+	planned, err := configurationAttributes(plan)
+	if err != nil {
+		return
+	}
+
+	// The state is as new as the refresh, so Octopus is only asked when there is none. The apply reports a failed read.
+	var server map[string]any
+	if state.IsNull() {
+		if server, err = readConfigurationSection(r.Client, r.section); err != nil {
+			return
+		}
+	}
+
+	settings := schemas.ConfigurationSettings{Values: map[string]any{}, Named: map[string]bool{}}
+	for _, field := range r.section.Fields {
+		if field.Kind != schemas.ConfigurationString && field.Kind != schemas.ConfigurationBool {
+			continue
+		}
+		value, named := configured[field.Name]
+		settings.Named[field.Name] = named
+		if !named {
+			value = planned[field.Name]
+			if claimed, found := r.Config.claimedConfigurationSetting(r.section, field.Name); found {
+				value, settings.Named[field.Name] = claimed, true
+			}
+		}
+		var effective any
+		switch {
+		case value.Type() != nil && value.IsKnown() && !value.IsNull():
+			if effective, err = configurationJSONValue(value); err != nil {
+				continue
+			}
+		case settings.Named[field.Name]:
+			continue
+		case server != nil:
+			effective = server[field.JSON]
+		}
+		if effective == nil && field.Kind == schemas.ConfigurationString {
+			effective = ""
+		}
+		settings.Values[field.Name] = effective
+	}
+
+	// None of these has an attribute path, which makes Terraform print the line of the configuration. That can hold a secret.
+	for _, exclusion := range r.section.Exclusive {
+		first, _ := settings.Bool(exclusion.First)
+		second, _ := settings.Bool(exclusion.Second)
+		if first && second {
+			diags.AddWarning(fmt.Sprintf("Octopus will refuse these %s settings", r.section.Title),
+				configurationExclusionProblem(exclusion, configured)+" Ignore this when another resource turns it off in the same apply.")
+		}
+	}
+	if secretAddress := r.section.SecretAddress; secretAddress != nil && settings.Named[secretAddress.Address] {
+		address, _ := settings.String(secretAddress.Address)
+		if server == nil {
+			attributes, _ := configurationAttributes(state)
+			if before := attributes[secretAddress.Address]; before.Type() != nil && !before.Equal(tftypes.NewValue(tftypes.String, address)) {
+				server, _ = readConfigurationSection(r.Client, r.section)
+			}
+		}
+		if err := r.checkConfigurationSecretAddress(configured, server, address); err != nil {
+			diags.AddWarning("The apply will be refused", err.Error()+".")
+		}
+	}
+	if r.section.Review != nil {
+		for _, warning := range r.section.Review(settings) {
+			diags.AddWarning(warning.Summary, warning.Detail)
+		}
+	}
+}
+
 // claimConfigurationSettings refuses two resources that give one setting different values. They would otherwise undo each
 // other in every apply, without an error. A value that is not known yet is claimed when it is written.
 func (r *configurationSectionResource) claimConfigurationSettings(settings map[string]tftypes.Value) error {
@@ -264,7 +397,9 @@ func (c *Config) claimedConfigurationSetting(section schemas.ConfigurationSectio
 // restoreConfigurationSection undoes what a refused write left behind. Octopus applies a write to its cached settings
 // before it has checked all of it, so a refused one can take effect until the settings are written again or Octopus
 // restarts, and nothing is audited. before is what Octopus held.
-func (r *configurationSectionResource) restoreConfigurationSection(before map[string]any, writeError error) error {
+//
+// A secret that was part of the write stays: Octopus does not return the old one, so it cannot be written again.
+func (r *configurationSectionResource) restoreConfigurationSection(before map[string]any, sent map[string]any, writeError error) error {
 	var apiError *core.APIError
 	if r.section.WriteFieldsOnly || !errors.As(writeError, &apiError) {
 		return writeError
@@ -282,6 +417,11 @@ func (r *configurationSectionResource) restoreConfigurationSection(before map[st
 	}
 	if err != nil {
 		return fmt.Errorf("%w\n\nOctopus can have applied some of the refused settings, and they could not be put back: %s. Check the %s settings in Octopus", writeError, err, r.section.Title)
+	}
+	for _, field := range r.section.Fields {
+		if secret, _ := sent[field.JSON].(map[string]any); field.Kind == schemas.ConfigurationSecret && secret["NewValue"] != nil {
+			return fmt.Errorf("%w\n\nThe other settings were put back, but Octopus has probably replaced the stored %s with the one of this configuration. Write the one you need again", writeError, field.Name)
+		}
 	}
 	return writeError
 }

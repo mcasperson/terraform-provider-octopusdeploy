@@ -153,7 +153,7 @@ func (r *configurationSectionResource) write(ctx context.Context, config tftypes
 	if r.section.WriteFieldsOnly {
 		written, err = r.writeChangedConfigurationFields(ctx, managed, server)
 	} else {
-		written, err = r.writeWholeConfigurationSection(managed, server)
+		written, err = r.writeWholeConfigurationSection(settings, managed, server)
 	}
 	if err != nil {
 		return tftypes.Value{}, err
@@ -167,7 +167,7 @@ func (r *configurationSectionResource) write(ctx context.Context, config tftypes
 }
 
 // writeWholeConfigurationSection sends everything the section holds, with the managed values applied.
-func (r *configurationSectionResource) writeWholeConfigurationSection(managed tftypes.Value, server map[string]any) (map[string]any, error) {
+func (r *configurationSectionResource) writeWholeConfigurationSection(configured map[string]tftypes.Value, managed tftypes.Value, server map[string]any) (map[string]any, error) {
 	body, err := expandConfigurationSection(r.section, managed, server)
 	if err != nil {
 		return nil, err
@@ -175,8 +175,17 @@ func (r *configurationSectionResource) writeWholeConfigurationSection(managed tf
 	if err := checkConfigurationOrder(r.section, body); err != nil {
 		return nil, err
 	}
+	if err := checkConfigurationExclusions(r.section, configured, body); err != nil {
+		return nil, err
+	}
+	if secretAddress := r.section.SecretAddress; secretAddress != nil {
+		address, _ := body[r.section.Field(secretAddress.Address).JSON].(string)
+		if err := r.checkConfigurationSecretAddress(configured, server, address); err != nil {
+			return nil, err
+		}
+	}
 	if err := writeConfigurationSection(r.Client, r.section, body); err != nil {
-		return nil, r.restoreConfigurationSection(server, err)
+		return nil, r.restoreConfigurationSection(server, body, err)
 	}
 	return readConfigurationSection(r.Client, r.section)
 }

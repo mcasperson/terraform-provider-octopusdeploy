@@ -120,6 +120,48 @@ type ConfigurationSection struct {
 	Ordered []ConfigurationOrder
 	// Switched lists settings that do nothing while another one is off.
 	Switched []ConfigurationSwitch
+	// Exclusive lists pairs of ConfigurationBool fields of which Octopus refuses the write when both are true.
+	Exclusive []ConfigurationExclusion
+	// SecretAddress describes where Octopus sends a secret, when that is a setting as well.
+	SecretAddress *ConfigurationSecretAddress
+	// Review answers warnings about settings that only cause a problem together.
+	Review func(ConfigurationSettings) []ConfigurationWarning
+}
+
+// ConfigurationExclusion names two top-level fields by their Terraform attribute.
+type ConfigurationExclusion struct {
+	First, Second string
+}
+
+// ConfigurationSecretAddress names a top-level ConfigurationSecret and the ConfigurationString with the server it is sent
+// to. SameServer compares two values of that one.
+type ConfigurationSecretAddress struct {
+	Secret, Address string
+	SameServer      func(a, b string) bool
+}
+
+// ConfigurationSettings holds the top-level strings and booleans that are in effect after an apply, by Terraform attribute,
+// as far as the plan can know them. Named says which ones the configuration names.
+type ConfigurationSettings struct {
+	Values map[string]any
+	Named  map[string]bool
+}
+
+// Bool answers a boolean, and whether it is known.
+func (s ConfigurationSettings) Bool(name string) (value bool, known bool) {
+	value, known = s.Values[name].(bool)
+	return value, known
+}
+
+// String answers a text, and whether it is known. One that is not set is known to be empty.
+func (s ConfigurationSettings) String(name string) (value string, known bool) {
+	value, known = s.Values[name].(string)
+	return value, known
+}
+
+// ConfigurationWarning is what Review found.
+type ConfigurationWarning struct {
+	Summary, Detail string
 }
 
 // ConfigurationSwitch names two top-level fields by their Terraform attribute. Octopus ignores Setting while the

@@ -34,6 +34,10 @@ resource "octopusdeploy_entra_id_authentication_configuration" "example" {
   client_id       = "00000000-0000-0000-0000-000000000001"
   client_secret   = "client-secret"
   role_claim_type = "groups"
+
+  # On a new Octopus Server, everybody in the tenant gets a user at their first sign-in.
+  allow_auto_user_creation            = false
+  require_email_domain_verified_claim = true
 }
 ```
 
@@ -42,14 +46,14 @@ resource "octopusdeploy_entra_id_authentication_configuration" "example" {
 
 ### Optional
 
-- `allow_auto_user_creation` (Boolean) Tell Octopus to automatically create a user account when a person signs in for the first time with this identity provider.
-- `client_id` (String) Octopus instances unique authentication id, as provided by your Octopus account.
-- `client_secret` (String, Sensitive) Shared secret for validating the authentication tokens. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
-- `issuer` (String) Follow our documentation to find the Issuer for your identity provider.
-- `require_email_domain_verified_claim` (Boolean) Reject a sign-in unless the security token has an email address and an xms_edov claim. Add email and xms_edov as optional claims to your app registration's ID token. While it's on, a new user's Username is their verified email address rather than their UPN.
-- `role_claim_type` (String) Tell Octopus how to find the roles/groups in the security token from Entra ID (usually "roles" or "groups").
-- `scim_enabled` (Boolean) Enable System for Cross-domain Identity Management (SCIM) to allow Entra ID to manage users and groups in Octopus Deploy. Cannot be enabled if 'Allow Auto User Creation' is enabled.
+- `allow_auto_user_creation` (Boolean) Whether Octopus creates a user when somebody signs in with Entra ID for the first time. **On by default**, so everybody who can sign in to the app registration then gets a user. Octopus refuses it together with `scim_enabled`.
+- `client_id` (String) The application (client) ID of the app registration in Entra ID, in lower case. Octopus only accepts a token that was issued for exactly this text. An empty string clears it.
+- `client_secret` (String, Sensitive) A client secret of the app registration. Octopus sends it to the server of `issuer` to get the tokens of a user. It must not contain white space, such as the line break at the end of a file. Without one, Octopus uses the hybrid flow, which only works when the app registration allows ID tokens. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `is_enabled` (Boolean) Whether people can sign in with Entra ID. Off by default. Octopus only offers the sign-in when `issuer` and `client_id` are set too. This does not turn off SCIM.
+- `issuer` (String) The URL of your Entra ID tenant: `https://login.microsoftonline.com/<tenant ID>`. Octopus reads the sign-in addresses and signing keys from `/.well-known/openid-configuration` below it. A value that is only a tenant ID, is not a URL, or has a query is refused, because Octopus stores it and then nobody can sign in. The plan warns about an http address, and about `common`, `organizations` and `consumers` instead of a tenant. When this changes to another server, `client_secret` must be named as well, because Octopus would send the stored one there. An empty string clears it.
+- `require_email_domain_verified_claim` (Boolean) Whether Octopus refuses a sign-in unless the token has an email address and an `xms_edov` claim that is true. Add `email` and `xms_edov` as optional claims to the ID token of your app registration. **While this is off, a sign-in without that claim is matched to the Octopus user with the same email address, so somebody who can set the email address of an account can sign in as that user.** It is on by default, but upgrading Octopus turned it off for a server that already used Entra ID, and the plan warns when it is off and left out of the configuration. While it is on, the username of a new user is the verified email address instead of the UPN.
+- `role_claim_type` (String) The name of the claim in the token that holds the app roles (`roles`) or groups (`groups`) of a user. Octopus puts the user into the teams that have one of them as an external group. The default is `roles`. The name is case-sensitive. With an empty string, or with a name that is not in the token, users lose the teams that they are in through a group when they next sign in. Entra ID leaves the groups of a user in more than about 200 groups out of the token. Octopus then asks Microsoft Graph, but only when this is `groups`, there is a `client_secret`, and `issuer` ends with the tenant ID.
+- `scim_enabled` (Boolean) Whether Entra ID can manage users and groups in Octopus with SCIM (System for Cross-domain Identity Management). Off by default. Octopus refuses it together with `allow_auto_user_creation`, **which is on by default, so set that to `false` in the same resource**. SCIM does not depend on `is_enabled`: it stays on when the sign-in is turned off.
 
 ### Read-Only
 

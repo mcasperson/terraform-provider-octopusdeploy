@@ -3022,3 +3022,18 @@ Measured on `0.0.0-local` with a mock and real deployments (adversarial test of 
 * `SortOrder` only counts in a create, and 0 or less means the end of the list.
 * The list of images is not checked against a space: the endpoint also answers for a space that does not exist.
 * The list of images belongs to Octopus. Do not put it into a validator, which refuses new images until the provider is updated.
+
+## Entra ID settings: a refused write that takes effect, and a secret that follows the issuer
+
+Measured on `0.0.0-local` with a mock Entra ID (adversarial test of `octopusdeploy_entra_id_authentication_configuration`). The real Entra ID was not
+tried. `schemas/entra_id_authentication_validators.go` holds what is special about it.
+
+* `AzureADConfigurationMapper` changes the cached settings before it refuses `ScimEnabled` with `AllowAutoUserCreation`, which is on by default. Describe such a pair in
+  `Exclusive` of the section, and it is never sent. Putting the settings back after a refusal does not help with a secret: that write stores the refused one.
+* Octopus sends the stored `ClientSecret` to any new `Issuer`. `SecretAddress` of a section refuses such a write unless the configuration names the secret. Okta, Google, generic
+  OIDC and Octopus ID do not have it yet, and should have the same problem (not tested).
+* `Review` of a section gets the settings as they will be in Octopus, and gives warnings in the plan.
+* The API checks neither the issuer nor the client ID. The issuer check exists only in the command line of the server.
+* While `RequireEmailDomainVerifiedClaim` is off, Octopus matches a token without `xms_edov` to the user with the same email address. `Script0845` turns it off for servers that already used Entra ID.
+* The names of the role claim and the client ID are case-sensitive. SCIM does not depend on `IsEnabled`.
+* The sign-in starts with a `POST` to `/users/authenticate/AzureAD`, without `/api`. Octopus only offers the sign-in when the issuer is an absolute URL.
