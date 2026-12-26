@@ -2708,13 +2708,13 @@ Measured on `0.0.0-local` with a mock registry (adversarial test of `octopusdepl
 compiled code of the server. No token was requested from Azure.
 
 * `RegistryPath` is the host that deployments pull `<RegistryPath>/<package>:<version>` from, and the credentials go there too. A value without a host, such as
-  `team/image`, means Docker Hub. The Docker and Google examples still have this mistake.
+  `team/image`, means Docker Hub. The Google example still has this mistake.
 * A feed without credentials cannot work, because Octopus then tries OIDC with an empty client. The same URI works as a Docker feed.
 * Octopus adds `/oauth2/exchange` to the text of `FeedUri` for OIDC, so a slash or a path at the end breaks it.
 * `ApiVersion` has to be exactly `v1` or `v2`, also with OIDC. Anything else is stored and then fails with `Unrecognised Docker API Version`.
 * A create stores the username as it was sent, and an update trims it. Send it trimmed.
 * `feeds.GetByID` refuses an answer with a username and no password, which blocked every plan and destroy. The resource uses `newclient` with
-  `feeds.FeedResource`. `octopusdeploy_feeds` finds nothing at all when there is such a feed. Docker and Google registries still use `feeds.GetByID`.
+  `feeds.FeedResource`. `octopusdeploy_feeds` finds nothing at all when there is such a feed. Google registries still use `feeds.GetByID` (not tested). Docker registries do too, where the client does not refuse it.
 * Octopus sends the stored password to a new `FeedUri`. `azureContainerRegistryPasswordProblem` finds an update that would do that with a password Terraform does not
   know. It is a warning in the plan, because an error there blocks `terraform destroy`, and an error in the update.
 * Octopus stores `OidcAuthentication` only for a feed without a username, and answers an empty one for a feed without credentials.
@@ -2991,3 +2991,18 @@ special about it.
 * No current version of Octopus reads any of the three settings. Set `RemovedIn` of a `ConfigurationField` to the first version without the feature, which `git tag --contains <commit>` in the server repository shows,
   and the plan warns about `true`.
 * The acceptance tests need `OCTOPUS__FeatureToggles__DeprecationsConfigurationFeatureToggle=true` in the environment of the server. They skip without it.
+
+## Docker feeds: the name of the image, and a login script without quotes
+
+Measured on `0.0.0-local` with a mock registry and real deployments (adversarial test of `octopusdeploy_docker_container_registry`). No pull succeeded,
+because the mock has no TLS. The login scripts come from the Calamari that the server ships.
+
+* A deployment pulls `<RegistryPath>/<package>:<version>`. Without `RegistryPath` it uses `FeedUri` with its path, so `https://host/v2` pulls `host/v2/<package>`. Only the path of
+  `index.docker.io` is ignored. Looking up versions works with `/v2` at the end, so only the deployment shows the mistake.
+* Octopus puts `https://` in front of a `RegistryPath` that does not start with `http`. The host `httpd.example.org` therefore fails with `is not a valid URI`.
+* Octopus neither trims nor checks the username. With white space around it, looking up versions fails while `docker login` works. The other registries trim it in an update.
+* A username without a password stops the deployment. A password without a username makes it pull without logging in.
+* `DockerLogin.sh` does not quote the username and the password. With a space in the username the script fails, Octopus ignores that, and the image is pulled anonymously. Repeated spaces in a
+  password become one, and `*` becomes the names of files. The provider warns about the first two only.
+* An update without a password removes the one in Octopus. `passwordProblem` keeps one that Terraform does not know, and refuses to use it with another server or username.
+* The username is sensitive too, so give its diagnostics no path either.
