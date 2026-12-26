@@ -49,7 +49,7 @@ resource "octopusdeploy_jira_integration_configuration" "example" {
 - `base_url` (String) Enter the base url of your Jira instance. Once set, work item references will render as links.
 - `is_enabled` (Boolean) Whether or not this extension is enabled.
 - `jira_instance_type` (String) Set whether you are using a cloud or server instance of Jira. One of `Cloud`, `Server`.
-- `password` (String, Sensitive) Set the password for authenticating with Jira App to allow deployment data to be sent to Jira. [Learn more](https://g.octopushq.com/JiraIntegration#connecting-jira-cloud-and-octopus). Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `password` (String, Sensitive) Set the password for authenticating with Jira App to allow deployment data to be sent to Jira. [Learn more](https://g.octopushq.com/JiraIntegration#connecting-jira-cloud-and-octopus). Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. (see [below for nested schema](#nestedatt--release_note_options))
 
 ### Read-Only
@@ -63,7 +63,7 @@ resource "octopusdeploy_jira_integration_configuration" "example" {
 
 Optional:
 
-- `password` (String, Sensitive) Set the password to authenticate with against your Jira instance. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `password` (String, Sensitive) Set the password to authenticate with against your Jira instance. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `release_note_prefix` (String) Set the prefix to look for when finding release notes for Jira issues. For example `Release note:`.
 - `username` (String) Set the username to authenticate with against your Jira instance.
 

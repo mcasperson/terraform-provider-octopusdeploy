@@ -56,7 +56,7 @@ resource "octopusdeploy_github_issue_tracker_configuration" "example" {
 
 Optional:
 
-- `password` (String, Sensitive) Set the password or Personal Access Token to authenticate with against GitHub. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `password` (String, Sensitive) Set the password or Personal Access Token to authenticate with against GitHub. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `release_note_prefix` (String) Set the prefix to look for when finding release notes for GitHub issues. For example `Release note:`.
 - `username` (String) Set the username to authenticate with against GitHub. Leave blank if using a Personal Access Token for authentication.
 

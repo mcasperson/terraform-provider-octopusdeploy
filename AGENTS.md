@@ -2806,3 +2806,19 @@ compiled code of the server. No token was requested from Azure.
   know. It is a warning in the plan, because an error there blocks `terraform destroy`, and an error in the update.
 * Octopus stores `OidcAuthentication` only for a feed without a username, and answers an empty one for a feed without credentials.
 * A server refuses to change the type of a feed, so a Docker feed from an old version of the provider has to be created again.
+
+## Azure DevOps connections: Octopus rewrites the key, and one bad URL breaks the others
+
+Measured on `0.0.0-local` with a mock Azure DevOps (adversarial test of `octopusdeploy_azure_devops_issue_tracker_configuration`).
+
+* `GetMostQualifiedConnection` adds a slash to every `BaseUrl` in the cached settings when Octopus reads work items, and `GET` answers it from then on. Give a `Key` field
+  whose value has several spellings a `NormalizeKey`. Without it, the element gets a new Id and loses its secret.
+* Octopus tries the connections from the longest URL to the shortest. One that .NET cannot parse ends the search, so the shorter ones lose their token, and `GetReleaseNote` turns it into a 500.
+* It uses only the most specific connection. One without a token hides the token of its organization.
+* `Uri.IsBaseOf` ignores a query and a fragment, and with them the last part of the path, so the token is sent for more than the URL says. The path is case-sensitive.
+* To see this, post build information with `BuildEnvironment: "Azure DevOps"` and a `BuildUrl` on a mock at `localhost`. Octopus then calls the mock.
+* `UseStateForUnknown` in a list goes by position. `planConfigurationElementsByKey` takes the values from the element with the same key.
+* `forgetChangedConfigurationSecrets` compares `HasValue` with the state on a read, for every configuration section. A new section with a secret must answer `HasValue` truthfully,
+  which Splunk and Sumo Logic, for example, do not.
+* Give no attribute path to a diagnostic about a list that holds secrets, or about anything inside it. Terraform prints the line of the configuration, and that can be the whole element.
+* Go's `url.Parse` drops the text in front of an IPv6 address (`https://a[::1]`). Compare the host with the text when .NET has to parse it too.

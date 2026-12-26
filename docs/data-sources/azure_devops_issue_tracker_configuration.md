@@ -42,14 +42,14 @@ output "azure_devops_issue_tracker_configuration" {
 
 - `connections` (Attributes List) Connect your Octopus instance to one or more Azure DevOps organisations. The list is written whole, so a connection left out of it is removed and `[]` removes them all; omitting the list leaves the connections Octopus holds. Octopus gives every connection an Id of its own and the provider matches each configured connection to it by `base_url`. (see [below for nested schema](#nestedatt--connections))
 - `id` (String) The ID of the settings, which is always `issuetracker-azuredevops-v2`.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
+- `is_enabled` (Boolean) Whether Octopus reads work items from Azure DevOps. While this is off, `connections` is stored and does nothing. When it is left out, the value in Octopus applies, and the plan warns if that is off.
 
 <a id="nestedatt--connections"></a>
 ### Nested Schema for `connections`
 
 Read-Only:
 
-- `base_url` (String) The base URL of the Azure DevOps organization, collection or project, which must be unique. Octopus accepts two connections naming the same URL but gives each an Id of its own, which the provider cannot match back to the configuration, so it refuses a repeated URL while planning. Nothing else is checked about the URL: an empty string, surrounding spaces and text that is not a URL are all stored as written and only fail when a work item is read. Changing it replaces the connection, so its personal access token must be given again.
+- `base_url` (String) The http or https URL of the Azure DevOps organization, collection or project, such as `https://dev.azure.com/example` or `https://dev.azure.com/example/project`. Octopus uses a connection for the projects below its URL, and only the most specific one: a connection for a project does not fall back to the token or the release note prefix of the one for its organization, also when it has none itself. The path is compared case-sensitively with the address of the build. Credentials, a query, a fragment and anything that is not a URL are refused, because Octopus stores them and then uses the token for the wrong projects, or fails for other connections and for the build information that needs them. Each URL can be named once, where a slash at the end makes no difference. Changing the URL replaces the connection, so its personal access token must be given again.
 - `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. Octopus always answers an object here, so leaving this out keeps the prefix the server holds. (see [below for nested schema](#nestedatt--connections--release_note_options))
 
 <a id="nestedatt--connections--release_note_options"></a>
@@ -57,4 +57,4 @@ Read-Only:
 
 Read-Only:
 
-- `release_note_prefix` (String) Specify a prefix or leave blank to use the work item's title in the release note. (Optional). Octopus stores a blank prefix as nothing and answers null, while the configuration keeps the empty string.
+- `release_note_prefix` (String) The text that a work item comment starts with when it holds the release note. The last such comment is used, and upper and lower case are the same. Leave it blank to use the title of the work item. White space at the start is never found, because Octopus trims the comments. Octopus stores a blank prefix as nothing and answers null, while the configuration keeps the empty string.

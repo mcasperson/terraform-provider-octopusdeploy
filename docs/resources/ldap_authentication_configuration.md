@@ -47,7 +47,7 @@ resource "octopusdeploy_ldap_authentication_configuration" "example" {
 
 - `allow_auto_user_creation` (Boolean) Whether unknown users will be automatically created upon successful login.
 - `attribute_mapping` (Attributes) The LDAP attributes Octopus reads user and group details from. (see [below for nested schema](#nestedatt--attribute_mapping))
-- `connect_password` (String, Sensitive) Set the password to query LDAP (leave empty for anonymous bind). Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `connect_password` (String, Sensitive) Set the password to query LDAP (leave empty for anonymous bind). Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `connect_username` (String) Set the user DN to query LDAP.
 - `constraint_time_limit` (Number) Sets the time limit in seconds for LDAP operations on the directory.  '0' specifies no limit.
 - `default_domain` (String) Set the default domain when none is given in the logon form. Optional.

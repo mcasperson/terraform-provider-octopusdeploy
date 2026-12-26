@@ -73,7 +73,9 @@ type ConfigurationField struct {
 	UniqueItems bool
 	// Min and Max bound a ConfigurationInt. They apply when Max is set.
 	Min, Max int64
-	// Validators check a ConfigurationString, or each element of a ConfigurationStringList.
+	// NormalizeKey answers the same text for two spellings of a Key that Octopus treats alike, when there are any.
+	NormalizeKey func(string) string
+	// Validators check a ConfigurationString, a ConfigurationSecret, or each element of a ConfigurationStringList.
 	Validators []validator.String
 	// ReadSubField names the property of a JSON object the value is read from,
 	// for an endpoint that answers {"X": {"Enabled": true}} but takes {"X": true}.
@@ -117,9 +119,16 @@ type ConfigurationSection struct {
 }
 
 // ConfigurationSwitch names two top-level fields by their Terraform attribute. Octopus ignores Setting while the
-// ConfigurationBool Switch is false. Consequence says what that means.
+// ConfigurationBool Switch is false. Consequence says what that means. IgnoreEmpty is for a list that means the same
+// with the switch on and off when it is empty.
 type ConfigurationSwitch struct {
 	Setting, Switch, Consequence string
+	IgnoreEmpty                  bool
+}
+
+// SameKey says whether two values of a Key field name the same element.
+func (f ConfigurationField) SameKey(a string, b string) bool {
+	return a == b || f.NormalizeKey != nil && f.NormalizeKey(a) == f.NormalizeKey(b)
 }
 
 // ConfigurationOrder names two fields by their Terraform attribute.
@@ -159,7 +168,7 @@ func (s ConfigurationSection) GetWriteMethod() string {
 
 const configurationSectionSingletonNote = " There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails."
 
-const configurationSecretNote = " Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it."
+const configurationSecretNote = " Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it."
 
 // Octopus discards blank entries when it saves some of its string lists, so a
 // blank element never comes back and would leave the configuration in conflict
@@ -255,6 +264,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			Description: description + configurationSecretNote,
 			Optional:    true,
 			Sensitive:   true,
+			Validators:  field.Validators,
 		}
 	case ConfigurationStringList:
 		// A null element is not sent, so it would be missing from the answer.
@@ -288,7 +298,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 	case ConfigurationObjectList:
 		var validators []validator.List
 		if keyField, hasKey := configurationKeyField(field.Fields); hasKey {
-			validators = append(validators, configurationUniqueKey{key: keyField.Name})
+			validators = append(validators, configurationUniqueKey{key: keyField})
 		}
 		return resourceSchema.ListNestedAttribute{
 			Description: description,
@@ -378,11 +388,11 @@ func configurationKeyField(fields []ConfigurationField) (ConfigurationField, boo
 // apply with 'inconsistent values for sensitive attribute'. Refuse it while
 // planning instead.
 type configurationUniqueKey struct {
-	key string
+	key ConfigurationField
 }
 
 func (v configurationUniqueKey) Description(_ context.Context) string {
-	return "each element must name a unique " + v.key
+	return "each element must name a unique " + v.key.Name
 }
 
 func (v configurationUniqueKey) MarkdownDescription(ctx context.Context) string {
@@ -394,25 +404,27 @@ func (v configurationUniqueKey) ValidateList(_ context.Context, req validator.Li
 		return
 	}
 
-	named := map[string]bool{}
+	var named []string
 	for _, element := range req.ConfigValue.Elements() {
 		object, ok := element.(types.Object)
 		if !ok {
 			continue
 		}
-		value, ok := object.Attributes()[v.key].(types.String)
+		value, ok := object.Attributes()[v.key.Name].(types.String)
 		if !ok || value.IsNull() || value.IsUnknown() {
 			continue
 		}
-		if named[value.ValueString()] {
-			resp.Diagnostics.AddAttributeError(
-				req.Path,
-				"invalid "+req.Path.String(),
-				fmt.Sprintf("Each element of %s must name a unique %s, and %q is named by more than one element. Octopus gives every element an Id of its own, so the provider cannot match the settings it holds back to them.",
-					req.Path.String(), v.key, value.ValueString()),
-			)
-			return
+		for _, other := range named {
+			if v.key.SameKey(other, value.ValueString()) {
+				// With an attribute path, Terraform prints the line of the configuration, which can hold a secret.
+				resp.Diagnostics.AddError(
+					"invalid "+req.Path.String(),
+					fmt.Sprintf("Each element of %s must name a unique %s, and %q is named by more than one element. Octopus gives every element an Id of its own, so the provider cannot match the settings it holds back to them.",
+						req.Path.String(), v.key.Name, value.ValueString()),
+				)
+				return
+			}
 		}
-		named[value.ValueString()] = true
+		named = append(named, value.ValueString())
 	}
 }

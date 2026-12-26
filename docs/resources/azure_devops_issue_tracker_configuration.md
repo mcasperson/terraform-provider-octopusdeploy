@@ -30,23 +30,25 @@ provider "octopusdeploy" {
 
 resource "octopusdeploy_azure_devops_issue_tracker_configuration" "example" {
   # These settings belong to the whole Octopus Server, not to one space.
-  # Octopus gives every connection an Id of its own, and the provider matches it
-  # to the configured connection by base_url, so a URL may only be named once and
-  # changing one replaces the connection and loses the token it holds. The list is
-  # written whole: a connection left out of it is removed.
+  # Octopus only reads work items while this is on.
   is_enabled = true
+
+  # The list is written whole: a connection left out of it is removed.
   connections = [
     {
+      # Every project of this organization uses this token. Octopus never returns
+      # it, so leaving it out keeps the stored one, and "" clears it.
       base_url              = "https://dev.azure.com/example"
-      # Octopus never returns the token, so leaving it out keeps the stored one
-      # rather than clearing it; set it to "" to clear it.
       personal_access_token = "personal-access-token"
       release_note_options = {
         release_note_prefix = "Release note:"
       }
     },
     {
-      base_url = "https://dev.azure.com/example/repo"
+      # Octopus uses the most specific connection only, so this project does not
+      # fall back to the token or the prefix of the organization above.
+      base_url              = "https://dev.azure.com/example/project"
+      personal_access_token = "another-personal-access-token"
     }
   ]
 }
@@ -58,7 +60,7 @@ resource "octopusdeploy_azure_devops_issue_tracker_configuration" "example" {
 ### Optional
 
 - `connections` (Attributes List) Connect your Octopus instance to one or more Azure DevOps organisations. The list is written whole, so a connection left out of it is removed and `[]` removes them all; omitting the list leaves the connections Octopus holds. Octopus gives every connection an Id of its own and the provider matches each configured connection to it by `base_url`. (see [below for nested schema](#nestedatt--connections))
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
+- `is_enabled` (Boolean) Whether Octopus reads work items from Azure DevOps. While this is off, `connections` is stored and does nothing. When it is left out, the value in Octopus applies, and the plan warns if that is off.
 
 ### Read-Only
 
@@ -69,11 +71,11 @@ resource "octopusdeploy_azure_devops_issue_tracker_configuration" "example" {
 
 Required:
 
-- `base_url` (String) The base URL of the Azure DevOps organization, collection or project, which must be unique. Octopus accepts two connections naming the same URL but gives each an Id of its own, which the provider cannot match back to the configuration, so it refuses a repeated URL while planning. Nothing else is checked about the URL: an empty string, surrounding spaces and text that is not a URL are all stored as written and only fail when a work item is read. Changing it replaces the connection, so its personal access token must be given again.
+- `base_url` (String) The http or https URL of the Azure DevOps organization, collection or project, such as `https://dev.azure.com/example` or `https://dev.azure.com/example/project`. Octopus uses a connection for the projects below its URL, and only the most specific one: a connection for a project does not fall back to the token or the release note prefix of the one for its organization, also when it has none itself. The path is compared case-sensitively with the address of the build. Credentials, a query, a fragment and anything that is not a URL are refused, because Octopus stores them and then uses the token for the wrong projects, or fails for other connections and for the build information that needs them. Each URL can be named once, where a slash at the end makes no difference. Changing the URL replaces the connection, so its personal access token must be given again.
 
 Optional:
 
-- `personal_access_token` (String, Sensitive) A Personal Access Token (PAT) authorized to read scopes 'Build' and 'Work items', added under User Settings. Octopus does not contact Azure DevOps while the settings are saved, so a placeholder token is stored and only fails when a work item is read. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `personal_access_token` (String, Sensitive) A Personal Access Token (PAT) authorized to read scopes 'Build' and 'Work items', added under User Settings. It must not contain white space, such as the line break at the end of a file. Octopus does not contact Azure DevOps while the settings are saved, so a wrong token is stored and only fails when a work item is read. Without a token, Octopus reads the work items anonymously, which only works for a public project. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. Octopus always answers an object here, so leaving this out keeps the prefix the server holds. (see [below for nested schema](#nestedatt--connections--release_note_options))
 
 <a id="nestedatt--connections--release_note_options"></a>
@@ -81,7 +83,7 @@ Optional:
 
 Optional:
 
-- `release_note_prefix` (String) Specify a prefix or leave blank to use the work item's title in the release note. (Optional). Octopus stores a blank prefix as nothing and answers null, while the configuration keeps the empty string.
+- `release_note_prefix` (String) The text that a work item comment starts with when it holds the release note. The last such comment is used, and upper and lower case are the same. Leave it blank to use the title of the work item. White space at the start is never found, because Octopus trims the comments. Octopus stores a blank prefix as nothing and answers null, while the configuration keeps the empty string.
 
 ## Import
 

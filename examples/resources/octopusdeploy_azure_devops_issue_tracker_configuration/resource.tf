@@ -15,23 +15,25 @@ provider "octopusdeploy" {
 
 resource "octopusdeploy_azure_devops_issue_tracker_configuration" "example" {
   # These settings belong to the whole Octopus Server, not to one space.
-  # Octopus gives every connection an Id of its own, and the provider matches it
-  # to the configured connection by base_url, so a URL may only be named once and
-  # changing one replaces the connection and loses the token it holds. The list is
-  # written whole: a connection left out of it is removed.
+  # Octopus only reads work items while this is on.
   is_enabled = true
+
+  # The list is written whole: a connection left out of it is removed.
   connections = [
     {
+      # Every project of this organization uses this token. Octopus never returns
+      # it, so leaving it out keeps the stored one, and "" clears it.
       base_url              = "https://dev.azure.com/example"
-      # Octopus never returns the token, so leaving it out keeps the stored one
-      # rather than clearing it; set it to "" to clear it.
       personal_access_token = "personal-access-token"
       release_note_options = {
         release_note_prefix = "Release note:"
       }
     },
     {
-      base_url = "https://dev.azure.com/example/repo"
+      # Octopus uses the most specific connection only, so this project does not
+      # fall back to the token or the prefix of the organization above.
+      base_url              = "https://dev.azure.com/example/project"
+      personal_access_token = "another-personal-access-token"
     }
   ]
 }

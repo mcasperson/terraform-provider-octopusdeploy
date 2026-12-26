@@ -65,7 +65,7 @@ Required:
 Optional:
 
 - `base_url` (String) Enter the base url of your Jira Service Management instance.
-- `token` (String, Sensitive) Enter the API token for your Jira Service Management account. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `token` (String, Sensitive) Enter the API token for your Jira Service Management account. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `username` (String) Enter the username (email address) used to authenticate with Jira Service Management.
 
 ## Import

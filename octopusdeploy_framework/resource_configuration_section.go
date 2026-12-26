@@ -101,7 +101,12 @@ func (r *configurationSectionResource) Read(ctx context.Context, req resource.Re
 		return
 	}
 
-	state, err := flattenConfigurationSection(r.section, resp.State.Schema.Type().TerraformType(ctx), server, req.State.Raw)
+	prior, err := forgetChangedConfigurationSecrets(r.section.Fields, server, req.State.Raw)
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("unable to read %s settings", r.section.Title), err.Error())
+		return
+	}
+	state, err := flattenConfigurationSection(r.section, resp.State.Schema.Type().TerraformType(ctx), server, prior)
 	if err != nil {
 		resp.Diagnostics.AddError(fmt.Sprintf("unable to read %s settings", r.section.Title), err.Error())
 		return
@@ -436,7 +441,7 @@ func expandConfigurationObjectList(field schemas.ConfigurationField, plan tftype
 		var match map[string]any
 		if hasKey {
 			if key, ok := configurationItemKey(item, keyField); ok {
-				match = findConfigurationItem(stored, keyField.JSON, key)
+				match = findConfigurationItem(stored, keyField, key)
 			}
 		}
 		object, err := expandConfigurationObject(field.Fields, item, match, match)
@@ -473,17 +478,38 @@ func configurationItemKey(item tftypes.Value, keyField schemas.ConfigurationFiel
 	return key, true
 }
 
-func findConfigurationItem(items []any, jsonKey string, key string) map[string]any {
+// findConfigurationItem answers the item Octopus holds under a key. The exact spelling goes first.
+func findConfigurationItem(items []any, keyField schemas.ConfigurationField, key string) map[string]any {
+	var similar map[string]any
 	for _, item := range items {
 		object, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
-		if value, ok := object[jsonKey].(string); ok && value == key {
+		value, ok := object[keyField.JSON].(string)
+		if ok && value == key {
 			return object
 		}
+		if ok && similar == nil && keyField.SameKey(value, key) {
+			similar = object
+		}
 	}
-	return nil
+	return similar
+}
+
+// findConfigurationValue does the same in a list of the configuration, the plan or the state.
+func findConfigurationValue(items []tftypes.Value, keyField schemas.ConfigurationField, key string) tftypes.Value {
+	var similar tftypes.Value
+	for _, item := range items {
+		value, ok := configurationItemKey(item, keyField)
+		if ok && value == key {
+			return item
+		}
+		if ok && similar.Type() == nil && keyField.SameKey(value, key) {
+			similar = item
+		}
+	}
+	return similar
 }
 
 // configurationAttributes answers the attributes of a known object value, and
@@ -619,6 +645,13 @@ func flattenConfigurationValue(field schemas.ConfigurationField, attributeType t
 		if _, ok := raw.(string); !ok {
 			return tftypes.NewValue(attributeType, fmt.Sprint(raw)), nil
 		}
+		// Keep the spelling of the author when Octopus rewrote a key into one that means the same.
+		if field.NormalizeKey != nil && priorKnown && !prior.IsNull() {
+			var spelling string
+			if err := prior.As(&spelling); err == nil && field.SameKey(spelling, s) {
+				return prior, nil
+			}
+		}
 		return tftypes.NewValue(attributeType, s), nil
 
 	case schemas.ConfigurationBool:
@@ -682,12 +715,7 @@ func flattenConfigurationValue(field schemas.ConfigurationField, attributeType t
 			priorItem := tftypes.Value{}
 			if hasKey {
 				key, _ := object[keyField.JSON].(string)
-				for _, candidate := range priorItems {
-					if candidateKey, ok := configurationItemKey(candidate, keyField); ok && candidateKey == key {
-						priorItem = candidate
-						break
-					}
-				}
+				priorItem = findConfigurationValue(priorItems, keyField, key)
 			} else if index < len(priorItems) {
 				priorItem = priorItems[index]
 			}

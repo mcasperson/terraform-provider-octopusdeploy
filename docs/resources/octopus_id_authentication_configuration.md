@@ -43,7 +43,7 @@ resource "octopusdeploy_octopus_id_authentication_configuration" "example" {
 - `allow_auto_user_creation` (Boolean) Tell Octopus to automatically create a user account when a person signs in for the first time with this identity provider.
 - `allow_dynamic_registration` (Boolean) Allow Octopus Server to register itself automatically as a client for Octopus ID.
 - `client_id` (String) Octopus instances unique authentication id, as provided by your Octopus account.
-- `client_secret` (String, Sensitive) Shared secret for validating the authentication tokens. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `client_secret` (String, Sensitive) Shared secret for validating the authentication tokens. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `is_enabled` (Boolean) Whether or not this extension is enabled.
 - `issuer` (String) Follow our documentation to find the Issuer for your identity provider.
 - `m2m_client_id` (String) The client ID issued by Octopus ID via the M2M dynamic-registration flow.

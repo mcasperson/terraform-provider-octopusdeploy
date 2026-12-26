@@ -45,7 +45,7 @@ resource "octopusdeploy_generic_oidc_authentication_configuration" "example" {
 
 - `allow_auto_user_creation` (Boolean) Tell Octopus to automatically create a user account when a person signs in for the first time with this identity provider.
 - `client_id` (String) Octopus instances unique authentication id, as provided by your Octopus account.
-- `client_secret` (String, Sensitive) Shared secret for validating the authentication tokens. Octopus never returns this value, so the provider cannot detect a change made outside Terraform. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `client_secret` (String, Sensitive) Shared secret for validating the authentication tokens. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
 - `display_name` (String) The name to show on the login page. May contain only be letters, numbers, hyphens or spaces. Defaults to "OpenID Connect" if left blank.
 - `is_enabled` (Boolean) Whether or not this extension is enabled.
 - `issuer` (String) Follow our documentation to find the Issuer for your identity provider.

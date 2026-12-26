@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -69,6 +70,14 @@ func (r *configurationSectionResource) ModifyPlan(ctx context.Context, req resou
 		}
 	}
 	r.warnAboutSwitchedOffSettings(configured, req.Plan.Raw, &resp.Diagnostics)
+	r.warnAboutRemovedElements(req.Config.Raw, req.State.Raw, &resp.Diagnostics)
+
+	planned, err := planConfigurationElementsByKey(r.section.Fields, req.Config.Raw, req.Plan.Raw, req.State.Raw)
+	if err != nil {
+		resp.Diagnostics.AddError(fmt.Sprintf("unable to plan %s settings", r.section.Title), err.Error())
+		return
+	}
+	resp.Plan.Raw = planned
 	if req.State.Raw.IsNull() {
 		return
 	}
@@ -95,7 +104,8 @@ func (r *configurationSectionResource) warnAboutSwitchedOffSettings(configured m
 	}
 
 	for _, switched := range r.section.Switched {
-		if _, named := configured[switched.Setting]; !named {
+		setting, named := configured[switched.Setting]
+		if !named || switched.IgnoreEmpty && setting.IsKnown() && configurationIsEmptyList(setting) {
 			continue
 		}
 
@@ -129,7 +139,8 @@ func (r *configurationSectionResource) warnAboutSwitchedOffSettings(configured m
 			}
 			advice = "The configuration leaves " + switched.Switch + " out, and it is off in Octopus. Set it to true. Ignore this when another resource does that in the same apply."
 		}
-		diags.AddAttributeWarning(path.Root(switched.Setting), fmt.Sprintf("%s has no effect", switched.Setting),
+		// Without an attribute path, which makes Terraform print the line of the configuration. That can hold a secret.
+		diags.AddWarning(fmt.Sprintf("%s has no effect", switched.Setting),
 			fmt.Sprintf("%s is off: %s. %s", switched.Switch, switched.Consequence, advice))
 	}
 }
@@ -271,4 +282,248 @@ func (r *configurationSectionResource) restoreConfigurationSection(before map[st
 		return fmt.Errorf("%w\n\nOctopus can have applied some of the refused settings, and they could not be put back: %s. Check the %s settings in Octopus", writeError, err, r.section.Title)
 	}
 	return writeError
+}
+
+// configurationList answers the elements of a list attribute, and false when it is null or not known.
+func configurationList(attributes map[string]tftypes.Value, name string) ([]tftypes.Value, bool) {
+	value, ok := attributes[name]
+	if !ok || !value.IsKnown() || value.IsNull() {
+		return nil, false
+	}
+	var elements []tftypes.Value
+	return elements, value.As(&elements) == nil
+}
+
+// planConfigurationElementsByKey corrects what is planned for the values that an element of a list leaves out. The plan
+// modifiers take them from the state by position, so an element that is moved, or added in front of another one, showed the
+// values of that other one. They come from the element with the same key, and are unknown for a new one.
+func planConfigurationElementsByKey(fields []schemas.ConfigurationField, config, plan, state tftypes.Value) (tftypes.Value, error) {
+	if state.IsNull() || !plan.IsKnown() || plan.IsNull() {
+		return plan, nil
+	}
+	configured, configuredErr := configurationAttributes(config)
+	planned, plannedErr := configurationAttributes(plan)
+	stored, storedErr := configurationAttributes(state)
+	if err := errors.Join(configuredErr, plannedErr, storedErr); err != nil {
+		return plan, err
+	}
+
+	for _, field := range fields {
+		keyField, hasKey := configurationKeyField(field.Fields)
+		if field.Kind != schemas.ConfigurationObjectList || !hasKey {
+			continue
+		}
+		configuredItems, hasConfigured := configurationList(configured, field.Name)
+		plannedItems, hasPlanned := configurationList(planned, field.Name)
+		if !hasConfigured || !hasPlanned || len(configuredItems) != len(plannedItems) {
+			continue
+		}
+		storedItems, _ := configurationList(stored, field.Name)
+
+		items := make([]tftypes.Value, len(plannedItems))
+		for i, item := range plannedItems {
+			known := tftypes.Value{}
+			if key, ok := configurationItemKey(configuredItems[i], keyField); ok {
+				known = findConfigurationValue(storedItems, keyField, key)
+			}
+			corrected, err := planOmittedConfigurationValues(configuredItems[i], item, known)
+			if err != nil {
+				return plan, err
+			}
+			items[i] = corrected
+		}
+		planned[field.Name] = tftypes.NewValue(planned[field.Name].Type(), items)
+	}
+	return tftypes.NewValue(plan.Type(), planned), nil
+}
+
+func planOmittedConfigurationValues(config, plan, state tftypes.Value) (tftypes.Value, error) {
+	if !config.IsKnown() || !plan.IsKnown() || plan.IsNull() || !plan.Type().Is(tftypes.Object{}) {
+		return plan, nil
+	}
+	configured, configuredErr := configurationAttributes(config)
+	planned, plannedErr := configurationAttributes(plan)
+	stored, storedErr := configurationAttributes(state)
+	if err := errors.Join(configuredErr, plannedErr, storedErr); err != nil {
+		return plan, err
+	}
+	for name, value := range planned {
+		before, found := stored[name]
+		switch {
+		case !configured[name].IsNull():
+			corrected, err := planOmittedConfigurationValues(configured[name], value, before)
+			if err != nil {
+				return plan, err
+			}
+			planned[name] = corrected
+		case value.IsKnown() && value.IsNull():
+			// A secret, which is not computed.
+		case found:
+			planned[name] = before
+		default:
+			planned[name] = tftypes.NewValue(value.Type(), tftypes.UnknownValue)
+		}
+	}
+	return tftypes.NewValue(plan.Type(), planned), nil
+}
+
+// warnAboutRemovedElements says which elements of a list disappear from Octopus without the plan showing it: all that are
+// not configured when the resource is created, and the secret of one whose key is changed.
+func (r *configurationSectionResource) warnAboutRemovedElements(config, state tftypes.Value, diags *diag.Diagnostics) {
+	configured, err := configurationAttributes(config)
+	if err != nil || r.Config == nil {
+		return
+	}
+	stored, err := configurationAttributes(state)
+	if err != nil {
+		return
+	}
+
+	for _, field := range r.section.Fields {
+		keyField, hasKey := configurationKeyField(field.Fields)
+		items, named := configurationList(configured, field.Name)
+		if field.Kind != schemas.ConfigurationObjectList || !hasKey || !named {
+			continue
+		}
+		keys, known := configurationKeys(items, keyField)
+		if !known {
+			continue
+		}
+
+		// The state is as new as the refresh, so Octopus is only asked when something is removed.
+		creates := state.IsNull()
+		if !creates {
+			storedItems, _ := configurationList(stored, field.Name)
+			storedKeys, _ := configurationKeys(storedItems, keyField)
+			if len(configurationMissingKeys(storedKeys, keys, keyField)) == 0 {
+				continue
+			}
+		}
+		server, err := readConfigurationSection(r.Client, r.section)
+		if err != nil {
+			continue
+		}
+		held, _ := server[field.JSON].([]any)
+		var heldKeys, withSecret []string
+		for _, item := range held {
+			object, _ := item.(map[string]any)
+			key, _ := object[keyField.JSON].(string)
+			heldKeys = append(heldKeys, key)
+			for _, secret := range field.Fields {
+				if hasSecret, reported := configurationHasSecret(object[secret.JSON]); secret.Kind == schemas.ConfigurationSecret && reported && hasSecret {
+					withSecret = append(withSecret, key)
+					break
+				}
+			}
+		}
+
+		if creates {
+			if removed := configurationMissingKeys(heldKeys, keys, keyField); len(removed) > 0 {
+				diags.AddWarning(fmt.Sprintf("%s in Octopus will be removed", field.Name),
+					fmt.Sprintf("Octopus already holds %s that the configuration does not name, and this apply removes them together with their secrets: %s. Import the settings with the ID %q to see them in the plan.", field.Name, quotedConfigurationKeys(removed), r.section.ID))
+			}
+			continue
+		}
+
+		losing := configurationMissingKeys(withSecret, keys, keyField)
+		if len(losing) == 0 {
+			continue
+		}
+		for _, key := range configurationMissingKeys(keys, heldKeys, keyField) {
+			attributes, err := configurationAttributes(findConfigurationValue(items, keyField, key))
+			if err != nil {
+				continue
+			}
+			for _, secret := range field.Fields {
+				if secret.Kind == schemas.ConfigurationSecret && attributes[secret.Name].IsNull() {
+					diags.AddWarning(fmt.Sprintf("%s is not kept", secret.Name),
+						fmt.Sprintf("%q is new, so it starts without a %s. This apply removes %s together with the stored secrets. If you changed the %s of an existing element, set %s as well.", key, secret.Name, quotedConfigurationKeys(losing), keyField.Name, secret.Name))
+				}
+			}
+		}
+	}
+}
+
+// configurationKeys answers the keys of the elements of a list, and false when one of them is not known yet.
+func configurationKeys(items []tftypes.Value, keyField schemas.ConfigurationField) ([]string, bool) {
+	keys := make([]string, 0, len(items))
+	known := true
+	for _, item := range items {
+		if key, ok := configurationItemKey(item, keyField); ok {
+			keys = append(keys, key)
+		} else {
+			known = false
+		}
+	}
+	return keys, known
+}
+
+// configurationMissingKeys answers which of keys are not among others.
+func configurationMissingKeys(keys []string, others []string, keyField schemas.ConfigurationField) []string {
+	var missing []string
+	for _, key := range keys {
+		if !slices.ContainsFunc(others, func(other string) bool { return keyField.SameKey(key, other) }) {
+			missing = append(missing, key)
+		}
+	}
+	return missing
+}
+
+func quotedConfigurationKeys(keys []string) string {
+	quoted := make([]string, len(keys))
+	for i, key := range keys {
+		quoted[i] = fmt.Sprintf("%q", key)
+	}
+	return strings.Join(quoted, ", ")
+}
+
+// configurationHasSecret answers whether Octopus holds a secret, and whether it says so.
+func configurationHasSecret(raw any) (hasSecret bool, reported bool) {
+	object, _ := raw.(map[string]any)
+	hasSecret, reported = object["HasValue"].(bool)
+	return hasSecret, reported
+}
+
+// forgetChangedConfigurationSecrets answers the state without the secrets that Octopus no longer holds, and without the ""
+// of a secret that it holds again. Octopus never returns a secret, but it says whether there is one, and the next plan then
+// writes the configured value.
+func forgetChangedConfigurationSecrets(fields []schemas.ConfigurationField, server map[string]any, state tftypes.Value) (tftypes.Value, error) {
+	attributes, err := configurationAttributes(state)
+	if err != nil || len(attributes) == 0 {
+		return state, err
+	}
+
+	for _, field := range fields {
+		value, ok := attributes[field.Name]
+		if !ok || !value.IsKnown() || value.IsNull() {
+			continue
+		}
+		switch field.Kind {
+		case schemas.ConfigurationSecret:
+			hasSecret, reported := configurationHasSecret(server[field.JSON])
+			if reported && hasSecret == value.Equal(tftypes.NewValue(tftypes.String, "")) {
+				attributes[field.Name] = tftypes.NewValue(value.Type(), nil)
+			}
+		case schemas.ConfigurationObject:
+			object, _ := server[field.JSON].(map[string]any)
+			if attributes[field.Name], err = forgetChangedConfigurationSecrets(field.Fields, object, value); err != nil {
+				return state, err
+			}
+		case schemas.ConfigurationObjectList:
+			keyField, hasKey := configurationKeyField(field.Fields)
+			items, _ := configurationList(attributes, field.Name)
+			held, _ := server[field.JSON].([]any)
+			if !hasKey {
+				continue
+			}
+			for i, item := range items {
+				key, _ := configurationItemKey(item, keyField)
+				if items[i], err = forgetChangedConfigurationSecrets(field.Fields, findConfigurationItem(held, keyField, key), item); err != nil {
+					return state, err
+				}
+			}
+			attributes[field.Name] = tftypes.NewValue(value.Type(), items)
+		}
+	}
+	return tftypes.NewValue(state.Type(), attributes), nil
 }
