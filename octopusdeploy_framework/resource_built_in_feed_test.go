@@ -125,7 +125,7 @@ func TestAccBuiltInFeedRejectsZeroDays(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config:      testAccBuiltInFeedConfig(resourceID, space.ID, "0", "false", "false"),
-				ExpectError: regexp.MustCompile(`(?i)must\s+be\s+at\s+least\s+1`),
+				ExpectError: regexp.MustCompile(`(?i)must\s+be\s+between\s+1`),
 			},
 		},
 	})

@@ -32,6 +32,9 @@ type Config struct {
 
 	// The values the resources of this run give to the server-wide settings, by section and setting.
 	configurationClaims sync.Map
+
+	// The settings the resources of this run give to the built-in feeds, by the ID of the space in lower case.
+	builtInFeedClaims sync.Map
 }
 
 func (c *Config) SetOctopus(ctx context.Context) diag.Diagnostics {

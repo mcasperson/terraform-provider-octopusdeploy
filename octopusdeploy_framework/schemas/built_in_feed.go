@@ -18,6 +18,10 @@ const (
 	BuiltInFeedDataSourceName = "built_in_feed"
 )
 
+// The retention task subtracts the period from the current date. A period that goes back further than the year 1 (739,975
+// days in December 2026) makes the whole task fail, for every kind of retention in the space.
+const builtInFeedMaximumDays = 730000
+
 type BuiltInFeedResourceModel struct {
 	DeletePackagesAssociatedWithReleases types.Bool   `tfsdk:"delete_packages_associated_with_releases"`
 	DeleteUnreleasedPackagesAfterDays    types.Int64  `tfsdk:"delete_unreleased_packages_after_days"`
@@ -47,29 +51,31 @@ func (s BuiltInFeedSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: "This resource manages the settings of the built-in package repository of a space in Octopus Deploy. " +
 			"Octopus creates exactly one built-in feed with every space and refuses to delete it, so this resource adopts the feed of its space and writes the settings to it. " +
-			"Every settings attribute is written as the configuration gives it: one that is left out is sent as null rather than left alone. " +
+			"Every settings attribute is written as the configuration gives it: one that is left out is sent as null rather than left alone, and the plan warns when that replaces a setting while the feed is adopted. " +
+			"Manage the feed of a space with one resource: two that give it different settings are refused, unless they use different provider configurations. " +
 			"Destroying this resource leaves the feed and its settings as they are, as the other space-wide settings resources do.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"delete_packages_associated_with_releases": resourceSchema.BoolAttribute{
 				Description: "Whether the retention policy may also delete packages that are associated with releases. " +
-					"Octopus always keeps the packages its project and runbook dashboards show; with this off or absent it also keeps every package a release or runbook snapshot references, so only packages no release uses are deleted. " +
-					"It does nothing while `delete_unreleased_packages_after_days` is left out, because with no retention period Octopus runs no cleanup at all.",
+					"Octopus always keeps the packages its project and runbook dashboards show. With this on it deletes the packages of every other release, which can then no longer be deployed; with this off or absent it also keeps every package a release or runbook snapshot references, so only packages no release uses are deleted. " +
+					"It does nothing, and the plan gives a warning, while `delete_unreleased_packages_after_days` is left out, because with no retention period Octopus runs no cleanup at all.",
 				Optional: true,
 			},
 			"delete_unreleased_packages_after_days": resourceSchema.Int64Attribute{
-				Description: "The number of days after which packages that are not used by a release are deleted, which must be at least 1. " +
-					"Octopus refuses a shorter period with `The field DeleteUnreleasedPackagesAfterDays must be between 1 and 2147483647.`. " +
+				Description: "The number of days after which packages that are not used by a release are deleted, from 1 to 730000. " +
+					"Octopus also stores longer periods, but from about 739,000 days its retention task fails before it cleans up packages, build information and events. " +
+					"The period also applies to build information: Octopus deletes the records of packages in the built-in feed that no release uses after the same number of days, even when `delete_packages_associated_with_releases` is `true`. " +
 					"Leaving this out sends null, which makes Octopus keep packages forever - it does not leave an existing policy alone, and Octopus seeds a new space with the retention period its licence allows, 90 days on a trial licence. " +
 					"A licence that limits package retention rejects values above its limit, and rejects keeping packages forever.",
 				Optional: true,
 				Validators: []validator.Int64{
-					int64validator.AtLeast(1),
+					int64validator.Between(1, builtInFeedMaximumDays),
 				},
 			},
 			"feed_id": resourceSchema.StringAttribute{
 				Description: "The ID of the built-in feed, for referencing it from steps and package references. " +
 					"A space created by an older Octopus reports `feeds-builtin`, one created recently a normal `Feeds-…` ID. " +
-					"If the space holds more than one BuiltIn feed - the UI never offers one, but a `POST` to the feeds endpoint will create it - this resource writes to the first the space reports, which is the first by name.",
+					"If the space holds more than one built-in feed - the portal never offers one, but the API creates it - this resource manages the one that Octopus takes the package retention from, which is the one whose ID comes first as text, and the plan gives a warning.",
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
@@ -83,7 +89,7 @@ func (s BuiltInFeedSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"is_built_in_repo_sync_enabled": resourceSchema.BoolAttribute{
-				Description: "Whether Octopus periodically re-indexes the package files held on disk into the index of the built-in repository, by queuing a `SynchronizeBuiltInPackageRepositoryIndex` task at most once an hour. Defaults to `false`, which is the value Octopus gives a new space. The task is skipped while the space's task queue is stopped.",
+				Description: "Whether Octopus re-indexes the package files held on disk into the index of the built-in repository when it starts. About five minutes after a server node starts, it queues a `SynchronizeBuiltInPackageRepositoryIndex` task, unless one was queued in the last hour or the task queue of the space is stopped. Turning this on therefore does nothing until Octopus restarts. Defaults to `false`, which is the value Octopus gives a new space.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
@@ -96,17 +102,11 @@ func (s BuiltInFeedSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"space_id": resourceSchema.StringAttribute{
-				Description: "The space whose built-in feed this resource manages. Changing it manages the feed of another space rather than moving this one. Leaving it out uses the space the provider is configured with, and keeps the space already managed once there is one.",
-				Optional:    true,
-				Computed:    true,
-				PlanModifiers: []planmodifier.String{
-					// An omitted space_id is planned as unknown, and unknown counts as a
-					// change, so RequiresReplace alone replaces the resource on every
-					// settings change. Carrying the prior value in first leaves the
-					// modifier to fire only when the author names another space.
-					stringplanmodifier.UseStateForUnknown(),
-					stringplanmodifier.RequiresReplace(),
-				},
+				Description:   "The space whose built-in feed this resource manages. Changing it manages the feed of another space rather than moving this one. Leaving it out uses the space the provider is configured with, and keeps the space already managed once there is one.",
+				Optional:      true,
+				Computed:      true,
+				Validators:    []validator.String{buildInformationTextValidator{"must be a space ID", spaceIDProblem}},
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
 			},
 		},
 	}
@@ -133,7 +133,7 @@ func (s BuiltInFeedSchema) GetDatasourceSchema() datasourceSchema.Schema {
 				Computed:    true,
 			},
 			"is_built_in_repo_sync_enabled": datasourceSchema.BoolAttribute{
-				Description: "Whether Octopus periodically re-indexes the package files held on disk into the index of the built-in repository.",
+				Description: "Whether Octopus re-indexes the package files held on disk into the index of the built-in repository when it starts.",
 				Computed:    true,
 			},
 			"name": datasourceSchema.StringAttribute{

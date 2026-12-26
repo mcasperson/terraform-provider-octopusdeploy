@@ -1263,7 +1263,7 @@ space created now gets `Feeds-####` and slug `octopus-server-built-in`.
 
 **Bounds and refusals, measured through the API.** A retention period must be 1 to `int32`
 (`The field DeleteUnreleasedPackagesAfterDays must be between 1 and 2147483647.` for 0 and -5); the
-provider's `int64validator.AtLeast(1)` mirrors it and fires at plan time. 100000 days stores. `PUT`
+provider refuses both while planning, and everything above 730000 (see below). `PUT`
 refuses a body with no `Name` (`The Name field is required.`), keeps the stored slug when the request
 omits it (a rename leaves `octopus-server-built-in`), and will rename the built-in feed if another
 client names one - the provider always writes back the name it read. `DELETE` answers
@@ -1274,9 +1274,7 @@ current space context.`
 **An Octopus quirk the provider does not defend against:** `POST /api/{space}/feeds` with
 `FeedType: BuiltIn` answers **201** and creates a second built-in feed, even though no UI offers it,
 and `GET …/feeds?feedType=BuiltIn` lists feeds by name, so an `aaa second built-in` sorts ahead of
-`Octopus Server (built-in)`. `selectBuiltInFeed` takes the first `BuiltIn` row it sees, so it would
-then write the impostor's settings. Documented on the page rather than prevented; a fix means
-selecting the feed whose slug is `octopus-server-built-in` (a rename does not change the slug).
+`Octopus Server (built-in)`. Which one Octopus uses is described below.
 
 **Retention limits are the licence's, and this instance has none.** `ModifyBuiltInFeedCommandHandler`
 asks the licence checker before writing, and both schemes treat null (keep forever) as non-compliant
@@ -1293,6 +1291,22 @@ dashboards (`ApplyRetentionPoliciesTaskController.cs:373-382`).
 Three acceptance tests plus five unit tests green; running all three acceptance tests in one `go test`
 invocation hits the local instance's burst limit (`Rate limit exceeded`, `l=100;rpm=1000`) inside
 `NewTestSpace`, so they pass individually and in pairs.
+
+### What Octopus does with the settings (adversarial test)
+
+Measured on `0.0.0-local`, with real retention tasks.
+
+* The retention task subtracts the period from the current date. From about 739,975 days (the year 1) it fails with `Value to add was out of range`, and
+  the clean-up of packages, build information and events in that space stops. The provider allows 730,000.
+* With two built-in feeds Octopus uses the one whose ID comes first as text, so `Feeds-1000` before `Feeds-999`, and any `Feeds-…` before
+  `feeds-builtin`. The API lists them by name. `selectBuiltInFeed` follows the ID. Nothing can delete the second one, so never create one in the default space.
+* `IsBuiltInRepoSyncEnabled` only matters about five minutes after a server node starts (`GetNextRunTime` answers `DateTimeOffset.MaxValue`).
+* The period also decides when the build information of packages in the feed is deleted (`BuildInformationCleaner`).
+* Octopus refuses the second of two overlapping writes to a feed, so `write` holds a lock.
+* A Computed `name` that Octopus can change needs care with `UseStateForUnknown`: a rename between the plan and the apply ended in an inconsistent
+  result. `plannedBuiltInFeedState` answers the planned name, and the next refresh reads the new one.
+* `Config.builtInFeedClaims` finds two resources for one feed. It does not see other provider aliases or other Terraform runs.
+* `Space.Feed` can be changed in the database of a test server to get IDs in another order. A Go program with `go-mssqldb` works; Azure SQL Edge has no `sqlcmd`.
 
 ## Octopus defects the provider works around
 

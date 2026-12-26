@@ -18,19 +18,21 @@ provider "octopusdeploy" {
 # its retention settings; destroying the resource leaves the feed and its
 # settings in place, so stopping management leaves the last written policy.
 resource "octopusdeploy_built_in_feed" "example" {
-  # Delete packages that no release uses after 30 days. Octopus refuses a value
-  # below 1, and a new space starts with the retention period its licence
-  # allows - 90 days on a trial licence.
+  # Delete packages that no release uses after 30 days, and the build
+  # information of such packages. The value is from 1 to 730000. A new space
+  # starts with the retention period its licence allows - 90 days on a trial
+  # licence.
   delete_unreleased_packages_after_days = 30
 
   # Whether packages associated with a release may be deleted too. The packages
   # the project and runbook dashboards show are always kept either way; with
   # this off, every package a release or runbook snapshot references is kept as
-  # well. It does nothing while delete_unreleased_packages_after_days is absent.
+  # well. With this on, older releases can lose their packages. It does nothing
+  # while delete_unreleased_packages_after_days is absent.
   delete_packages_associated_with_releases = false
 
-  # Periodically re-index package files held on disk into the repository index
-  # by queuing a SynchronizeBuiltInPackageRepositoryIndex task.
+  # Re-index package files held on disk into the repository index when Octopus
+  # starts, by queuing a SynchronizeBuiltInPackageRepositoryIndex task.
   is_built_in_repo_sync_enabled = false
 
   # Uncomment to manage the built-in feed of another space instead. Naming a

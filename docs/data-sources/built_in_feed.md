@@ -56,5 +56,5 @@ output "retention_days" {
 - `delete_unreleased_packages_after_days` (Number) The number of days after which packages that are not used by a release are deleted, or null when packages are kept forever.
 - `feed_id` (String) The ID of the built-in feed.
 - `id` (String) The space whose built-in feed is reported, which is how the feed is addressed.
-- `is_built_in_repo_sync_enabled` (Boolean) Whether Octopus periodically re-indexes the package files held on disk into the index of the built-in repository.
+- `is_built_in_repo_sync_enabled` (Boolean) Whether Octopus re-indexes the package files held on disk into the index of the built-in repository when it starts.
 - `name` (String) The name of the built-in feed.
