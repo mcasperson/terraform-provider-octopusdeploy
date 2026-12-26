@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_aws_openid_connect_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages AWS OIDC accounts in Octopus Deploy.
+  This resource manages AWS OIDC accounts in Octopus Deploy. environments, tenants, tenant_tags and tenanted_deployment_participation stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.
 ---
 
 # octopusdeploy_aws_openid_connect_account (Resource)
 
-This resource manages AWS OIDC accounts in Octopus Deploy.
+This resource manages AWS OIDC accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.
 
 ## Example Usage
 
@@ -61,18 +61,15 @@ resource "octopusdeploy_tenant" "example" {
 # the description, the role ARN and the region, and the provider ignores the
 # difference.
 #
-# Octopus never contacts AWS when the account is saved. The role ARN only has to
-# be non-empty, the region is stored unvalidated, and the subject keys are not
-# checked against their documented sets either, so a mistake in any of them only
-# fails when a step assumes the role.
+# Octopus never contacts AWS when the account is saved, so a mistake in the role, the
+# region, the duration or a subject key is stored. The provider warns about values that
+# cannot work. Octopus leaves a subject key that it does not know out of the token, which
+# then allows more than the configuration suggests, so compare the keys with the trust
+# policy of the role.
 #
-# Omitting session_duration leaves Octopus's own default of 3600 seconds in force;
-# Octopus answers it as text, so it is the one attribute an import cannot read and
-# the first plan after an import writes it back.
-#
-# An account scoped to tenants or tenant tags cannot be Untenanted: Octopus
-# rewrites the mode without reporting an error, and the configuration never
-# reaches an empty plan.
+# An account without environments can be used in every environment. An account without
+# tenants and tenant tags cannot be used for any tenant. Tenanted and TenantedOrUntenanted
+# are the modes for an account that names tenants or tenant tags; Untenanted is refused.
 resource "octopusdeploy_aws_openid_connect_account" "example" {
   name                              = "Example AWS OIDC account (OK to Delete)"
   description                       = "Reaches AWS without storing an access key"
@@ -89,8 +86,9 @@ resource "octopusdeploy_aws_openid_connect_account" "example" {
 
   # At most ten claims. A claim name may not be a JSON Web Token registered name
   # (iss, sub, aud, exp, nbf, iat, jti) and may not sit in the https://octopus.com
-  # namespace, which Octopus reserves for its own claims. A value is a string,
-  # which is how a nested object or a list is written - as JSON text.
+  # namespace, which Octopus reserves for its own claims. A value is a string, so a
+  # nested object or a list is written as JSON text. Octopus rewrites a value that is a
+  # date and time, such as 2024-01-01T00:00:00Z, so the provider refuses it.
   custom_claims = {
     "claim1" = "value1"
     "claim2" = "{\"nestedClaim1\":\"value2\",\"nestedClaim2\":\"value3\"}"
@@ -105,22 +103,22 @@ resource "octopusdeploy_aws_openid_connect_account" "example" {
 ### Required
 
 - `name` (String) The name of this AWS OIDC account. Octopus requires it to be unique within the space, and refuses a second account of the same name with `This account name has already been used. Please choose a different name.` It can't be blank or `all`.
-- `role_arn` (String) The Amazon Resource Name (ARN) of the role that Octopus assumes with the OpenID Connect token it mints. Octopus requires a value, refusing an empty one with `Role ARN is required and must match the Role ARN format 'arn:aws:iam::{sourceAccountId}:role/{roleName}'.`, but it checks the text against no AWS ARN grammar, and trims surrounding whitespace.
+- `role_arn` (String) The Amazon Resource Name (ARN) of the role that Octopus assumes with the OpenID Connect token it mints, such as `arn:aws:iam::123456789012:role/octopus`. It must not be blank. Octopus does not check the form, so the plan warns about a value that is not the ARN of a role. Octopus trims surrounding whitespace.
 
 ### Optional
 
-- `account_test_subject_keys` (List of String) Keys to include in an account test. Valid options are: `space`, `account`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted.
-- `custom_claims` (Map of String) Additional custom claims. Octopus accepts at most ten, refusing more with `Custom claims must be 10 or fewer.` A claim name may not be a JSON Web Token registered name - `iss`, `sub`, `aud`, `exp`, `nbf`, `iat` or `jti` - which it refuses with `Custom claims cannot use the reserved claim name sub`, and may not sit in the namespace it reserves for itself, refused with `Custom claims cannot contain the restricted namespace https://octopus.com`. A value is a string, so a nested object or a list is written as JSON text.
+- `account_test_subject_keys` (List of String) Keys to include in the subject of the token for an account test. Valid keys are `space`, `account`, `type`. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a valid key it uses `space` and `account`.
+- `custom_claims` (Map of String) Additional claims of the token, at most ten. A name can't be blank, one of the registered names that Octopus sets itself (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat` and `jti`), contain `https://octopus.com`, or be `$id`, `$ref`, `$type`, `$values`, `%` or `#`. A value is a string, so a nested object or a list is written as JSON text. A value that is a date and time, such as `2024-01-01T00:00:00Z`, is refused because Octopus stores it in another form.
 - `description` (String) A user-friendly description of this AWS OIDC account.
-- `environments` (List of String) A list of environment IDs associated with this resource.
-- `execution_subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `environment`, `project`, `tenant`, `runbook`, `account`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted.
-- `health_subject_keys` (List of String) Keys to include in a health check. Valid options are `space`, `account`, `target`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted.
-- `region` (String) The AWS region for this account. Octopus stores it without checking it against any list of regions (`not-a-region` is accepted), and trims surrounding whitespace.
-- `session_duration` (Number) The duration, in seconds, of the role session. Octopus keeps this as text and applies its own default of 3600 when the account is created without one, which is also what writing `0` does. The value is never range-checked here - Octopus parses it only when it assumes the role - so a duration AWS rejects only fails during a deployment.
-- `space_id` (String) The ID of the space that holds this account. Defaults to the space the provider is configured for. Changing it replaces the account.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. An account scoped to tenants or tenant tags cannot be `Untenanted`: Octopus rewrites the mode without reporting an error - to `Tenanted` when the account was `Untenanted`, otherwise to whatever mode it already had - so such a configuration never reaches an empty plan. `Tenanted` with neither tenants nor tenant tags is refused with `You must associate this item with tenants to use Tenanted deployment mode.`
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `environments` (List of String) The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so `[]` opens the account instead of closing it, and the apply warns when that happens. When this is left out, the environments that Octopus holds stay. The order is not significant.
+- `execution_subject_keys` (List of String) Keys to include in the subject of the token for a deployment or runbook run. Octopus leaves out `tenant` without a tenant and `runbook` for a deployment. Valid keys are `space`, `project`, `project-group`, `runbook`, `tenant`, `environment`, `account`, `type`. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a valid key it uses `space`, `project`, `environment` and `tenant`.
+- `health_subject_keys` (List of String) Keys to include in the subject of the token for a health check. Valid keys are `space`, `target`, `account`, `type`. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a valid key it uses `space`, `account` and `target`.
+- `region` (String) The AWS region that Octopus uses to test this account, which is `us-east-1` when this is left out. Octopus stores it without checking it, and trims surrounding whitespace. The plan warns about a value that cannot be a region.
+- `session_duration` (Number) The duration, in seconds, of the role session. `0` means the default. Octopus stores any value and only uses it when it assumes the role. AWS accepts 900 to 43200 seconds, up to the maximum of the role, so the plan warns about other values.
+- `space_id` (String) The ID of the space that holds this account. Defaults to the space the provider is configured for. Changing it replaces the account. This is refused when Octopus holds `environments`, `tenants` or `tenant_tags` that the configuration does not name, because the new account would not have these limits.
+- `tenant_tags` (List of String) The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this account. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.
+- `tenants` (List of String) The IDs of the tenants whose deployments can use this account. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. An account without tenants and `tenant_tags` cannot be used for any tenant. The order is not significant.
 
 ### Read-Only
 
@@ -134,10 +132,7 @@ Import is supported using the following syntax:
 # The import ID is the account's own ID when the account is in the space the provider
 # is configured for. For an account in another space, put the ID of that space in
 # front of it, separated by a colon.
-# Import reads back everything Octopus reports about the account except
-# session_duration, which Octopus answers as text and the provider cannot store as a
-# number. The first plan after the import writes the configured session_duration
-# back, and the plan after that is empty.
+# Import reads everything Octopus reports about the account.
 terraform import [options] octopusdeploy_aws_openid_connect_account.<name> <account-id>
 terraform import [options] octopusdeploy_aws_openid_connect_account.<name> <space-id>:<account-id>
 ```

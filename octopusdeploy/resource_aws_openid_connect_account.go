@@ -17,8 +17,9 @@ import (
 func resourceAmazonWebServicesOpenIDConnectAccount() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceAmazonWebServicesOpenIDConnectAccountCreate,
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error { return planAccountScope(d) },
 		DeleteContext: resourceAmazonWebServicesOpenIDConnectAccountDelete,
-		Description:   "This resource manages AWS OIDC accounts in Octopus Deploy.",
+		Description:   "This resource manages AWS OIDC accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.",
 		Importer:      &schema.ResourceImporter{StateContext: importAmazonWebServicesOpenIDConnectAccount},
 		ReadContext:   resourceAmazonWebServicesOpenIDConnectAccountRead,
 		Schema:        getAmazonWebServicesOpenIDConnectAccountSchema(),
@@ -38,6 +39,10 @@ func resourceAmazonWebServicesOpenIDConnectAccountCreate(ctx context.Context, d 
 		return diag.FromErr(err)
 	}
 
+	if err := checkAccountTenantedMode(d.GetRawConfig(), account); err != nil {
+		return diag.FromErr(err)
+	}
+
 	log.Printf("[INFO] creating AWS OIDC account")
 
 	client := m.(*client.Client)
@@ -54,12 +59,13 @@ func resourceAmazonWebServicesOpenIDConnectAccountCreate(ctx context.Context, d 
 		return diag.FromErr(err)
 	}
 
-	if err := setAmazonWebServicesOpenIDConnectAccount(ctx, d, awsOIDCAccount); err != nil {
-		return diag.FromErr(err)
+	diags := setAmazonWebServicesOpenIDConnectAccount(d, awsOIDCAccount)
+	if diags.HasError() {
+		return diags
 	}
 
 	log.Printf("[INFO] AWS OIDC account created (%s)", d.Id())
-	return nil
+	return append(diags, warnAboutEmptySubject(account.DeploymentSubjectKeys, account.HealthCheckSubjectKeys)...)
 }
 
 func resourceAmazonWebServicesOpenIDConnectAccountDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -96,12 +102,13 @@ func resourceAmazonWebServicesOpenIDConnectAccountRead(ctx context.Context, d *s
 	// an import can name the ID in another case than Octopus answers
 	d.SetId(awsOIDCAccount.GetID())
 
-	if err := setAmazonWebServicesOpenIDConnectAccount(ctx, d, awsOIDCAccount); err != nil {
-		return diag.FromErr(err)
+	diags := setAmazonWebServicesOpenIDConnectAccount(d, awsOIDCAccount)
+	if diags.HasError() {
+		return diags
 	}
 
-	log.Printf("[INFO] AWS OIDC account read: %#v", awsOIDCAccount)
-	return nil
+	log.Printf("[INFO] AWS OIDC account read (%s)", d.Id())
+	return diags
 }
 
 func resourceAmazonWebServicesOpenIDConnectAccountUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -113,9 +120,17 @@ func resourceAmazonWebServicesOpenIDConnectAccountUpdate(ctx context.Context, d 
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] updating AWS OIDC account: %#v", account)
-
 	client := m.(*client.Client)
+	current, err := accounts.GetByID(client, account.GetSpaceID(), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedAccountScope(d.GetRawConfig(), account, current)
+	if err := checkAccountTenantedMode(d.GetRawConfig(), account); err != nil {
+		return diag.FromErr(err)
+	}
+
+	log.Printf("[INFO] updating AWS OIDC account (%s)", d.Id())
 	updatedAccount, err := accounts.Update(client, account)
 	if err != nil {
 		return diag.FromErr(err)
@@ -126,12 +141,14 @@ func resourceAmazonWebServicesOpenIDConnectAccountUpdate(ctx context.Context, d 
 		return diag.FromErr(err)
 	}
 
-	if err := setAmazonWebServicesOpenIDConnectAccount(ctx, d, awsOIDCAccount); err != nil {
-		return diag.FromErr(err)
+	diags := setAmazonWebServicesOpenIDConnectAccount(d, awsOIDCAccount)
+	if diags.HasError() {
+		return diags
 	}
 
 	d.Partial(false)
 
 	log.Printf("[INFO] AWS OIDC account updated (%s)", d.Id())
-	return nil
+	diags = append(diags, warnAboutOpenedAccount(account, current)...)
+	return append(diags, warnAboutEmptySubject(account.DeploymentSubjectKeys, account.HealthCheckSubjectKeys)...)
 }

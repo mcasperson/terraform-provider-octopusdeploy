@@ -1,12 +1,12 @@
 package octopusdeploy
 
 import (
-	"context"
-	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -78,38 +78,54 @@ func expandAmazonWebServicesOpenIDConnectAccount(d *schema.ResourceData) (*accou
 }
 
 func getAmazonWebServicesOpenIDConnectAccountSchema() map[string]*schema.Schema {
+	members := func(description string) *schema.Schema {
+		return &schema.Schema{
+			Computed:    true,
+			Description: description,
+			Elem:        &schema.Schema{Type: schema.TypeString, ValidateDiagFunc: refuseBlankText},
+			Optional:    true,
+			Type:        schema.TypeList,
+		}
+	}
+	subjectKeys := func(used []string, defaults string, description string) *schema.Schema {
+		attribute := getSubjectKeysSchema(description + " Valid keys are `" + strings.Join(used, "`, `") + "`. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a valid key it uses " + defaults + ".")
+		attribute.Elem.(*schema.Schema).ValidateDiagFunc = warnAboutIgnoredSubjectKey(used, defaults)
+		return attribute
+	}
+
 	return map[string]*schema.Schema{
 		"description": {
 			Description:      "A user-friendly description of this AWS OIDC account.",
 			DiffSuppressFunc: suppressSurroundingWhiteSpace,
 			Optional:         true,
 			Type:             schema.TypeString,
+			ValidateDiagFunc: refuseDateText,
 		},
-		"environments": getEnvironmentsSchema(),
+		"environments": members("The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so `[]` opens the account instead of closing it, and the apply warns when that happens. When this is left out, the environments that Octopus holds stay. The order is not significant."),
 		"name": {
 			Description:      "The name of this AWS OIDC account. Octopus requires it to be unique within the space, and refuses a second account of the same name with `This account name has already been used. Please choose a different name.` It can't be blank or `all`.",
 			DiffSuppressFunc: suppressSurroundingWhiteSpace,
 			Required:         true,
 			Type:             schema.TypeString,
-			ValidateDiagFunc: validation.ToDiagFunc(validation.All(
+			ValidateDiagFunc: validateAll(refuseDateText, validation.ToDiagFunc(validation.All(
 				validation.StringLenBetween(1, 200),
 				validation.StringIsNotWhiteSpace,
 				validation.StringNotInSlice([]string{"all"}, true),
-			)),
+			))),
 		},
 		"space_id": {
 			Computed:         true,
-			Description:      "The ID of the space that holds this account. Defaults to the space the provider is configured for. Changing it replaces the account.",
+			Description:      "The ID of the space that holds this account. Defaults to the space the provider is configured for. Changing it replaces the account. This is refused when Octopus holds `environments`, `tenants` or `tenant_tags` that the configuration does not name, because the new account would not have these limits.",
 			DiffSuppressFunc: suppressCaseDifference,
 			ForceNew:         true,
 			Optional:         true,
 			Type:             schema.TypeString,
 		},
-		"tenants":     getTenantsSchema(),
-		"tenant_tags": getTenantTagsSchema(),
+		"tenants":     members("The IDs of the tenants whose deployments can use this account. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. An account without tenants and `tenant_tags` cannot be used for any tenant. The order is not significant."),
+		"tenant_tags": members("The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this account. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them."),
 		"tenanted_deployment_participation": {
 			Computed:    true,
-			Description: "The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`. An account scoped to tenants or tenant tags cannot be `Untenanted`: Octopus rewrites the mode without reporting an error - to `Tenanted` when the account was `Untenanted`, otherwise to whatever mode it already had - so such a configuration never reaches an empty plan. `Tenanted` with neither tenants nor tenant tags is refused with `You must associate this item with tenants to use Tenanted deployment mode.`",
+			Description: "The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.",
 			Optional:    true,
 			Type:        schema.TypeString,
 			ValidateDiagFunc: validation.ToDiagFunc(validation.StringInSlice([]string{
@@ -118,89 +134,61 @@ func getAmazonWebServicesOpenIDConnectAccountSchema() map[string]*schema.Schema 
 				"Tenanted",
 			}, false)),
 		},
-		"execution_subject_keys":    getSubjectKeysSchema("Keys to include in a deployment or runbook. Valid options are `space`, `environment`, `project`, `tenant`, `runbook`, `account`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted."),
-		"health_subject_keys":       getSubjectKeysSchema("Keys to include in a health check. Valid options are `space`, `account`, `target`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted."),
-		"account_test_subject_keys": getSubjectKeysSchema("Keys to include in an account test. Valid options are: `space`, `account`, `type`. Octopus does not check them, so a name outside that set is stored as written and only matters when the token is minted."),
+		"execution_subject_keys":    subjectKeys(executionSubjectKeys, "`space`, `project`, `environment` and `tenant`", "Keys to include in the subject of the token for a deployment or runbook run. Octopus leaves out `tenant` without a tenant and `runbook` for a deployment."),
+		"health_subject_keys":       subjectKeys(healthSubjectKeys, "`space`, `account` and `target`", "Keys to include in the subject of the token for a health check."),
+		"account_test_subject_keys": subjectKeys(accountTestSubjectKeys, "`space` and `account`", "Keys to include in the subject of the token for an account test."),
 		"region": {
-			Description:      "The AWS region for this account. Octopus stores it without checking it against any list of regions (`not-a-region` is accepted), and trims surrounding whitespace.",
+			Description:      "The AWS region that Octopus uses to test this account, which is `us-east-1` when this is left out. Octopus stores it without checking it, and trims surrounding whitespace. The plan warns about a value that cannot be a region.",
 			DiffSuppressFunc: suppressSurroundingWhiteSpace,
 			Optional:         true,
 			Type:             schema.TypeString,
+			ValidateDiagFunc: validateAll(refuseDateText, warnAboutAwsRegion),
 		},
 		"role_arn": {
-			Description:      "The Amazon Resource Name (ARN) of the role that Octopus assumes with the OpenID Connect token it mints. Octopus requires a value, refusing an empty one with `Role ARN is required and must match the Role ARN format 'arn:aws:iam::{sourceAccountId}:role/{roleName}'.`, but it checks the text against no AWS ARN grammar, and trims surrounding whitespace.",
+			Description:      "The Amazon Resource Name (ARN) of the role that Octopus assumes with the OpenID Connect token it mints, such as `arn:aws:iam::123456789012:role/octopus`. It must not be blank. Octopus does not check the form, so the plan warns about a value that is not the ARN of a role. Octopus trims surrounding whitespace.",
 			DiffSuppressFunc: suppressSurroundingWhiteSpace,
 			Required:         true,
 			Type:             schema.TypeString,
-			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
+			ValidateDiagFunc: validateAll(refuseDateText, warnAboutRoleArn, validation.ToDiagFunc(validation.StringIsNotWhiteSpace)),
 		},
 		"session_duration": {
-			Description: "The duration, in seconds, of the role session. Octopus keeps this as text and applies its own default of 3600 when the account is created without one, which is also what writing `0` does. The value is never range-checked here - Octopus parses it only when it assumes the role - so a duration AWS rejects only fails during a deployment.",
-			Required:    false,
-			Optional:    true,
-			Type:        schema.TypeInt,
+			Default:          defaultAwsSessionDuration,
+			Description:      "The duration, in seconds, of the role session. `0` means the default. Octopus stores any value and only uses it when it assumes the role. AWS accepts 900 to 43200 seconds, up to the maximum of the role, so the plan warns about other values.",
+			DiffSuppressFunc: suppressDefaultSessionDuration,
+			Optional:         true,
+			Type:             schema.TypeInt,
+			ValidateDiagFunc: validateAwsSessionDuration,
 		},
 		"custom_claims": {
-			Description: "Additional custom claims. Octopus accepts at most ten, refusing more with `Custom claims must be 10 or fewer.` A claim name may not be a JSON Web Token registered name - `iss`, `sub`, `aud`, `exp`, `nbf`, `iat` or `jti` - which it refuses with `Custom claims cannot use the reserved claim name sub`, and may not sit in the namespace it reserves for itself, refused with `Custom claims cannot contain the restricted namespace https://octopus.com`. A value is a string, so a nested object or a list is written as JSON text.",
-			Optional:    true,
-			Type:        schema.TypeMap,
-			Elem:        &schema.Schema{Type: schema.TypeString},
+			Description:      "Additional claims of the token, at most ten. A name can't be blank, one of the registered names that Octopus sets itself (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat` and `jti`), contain `https://octopus.com`, or be `$id`, `$ref`, `$type`, `$values`, `%` or `#`. A value is a string, so a nested object or a list is written as JSON text. A value that is a date and time, such as `2024-01-01T00:00:00Z`, is refused because Octopus stores it in another form.",
+			Optional:         true,
+			Type:             schema.TypeMap,
+			Elem:             &schema.Schema{Type: schema.TypeString},
+			ValidateDiagFunc: validateCustomClaims,
 		},
 	}
 }
 
-func setAmazonWebServicesOpenIDConnectAccount(ctx context.Context, d *schema.ResourceData, account *accounts.AwsOIDCAccount) error {
+func setAmazonWebServicesOpenIDConnectAccount(d *schema.ResourceData, account *accounts.AwsOIDCAccount) diag.Diagnostics {
+	sessionDuration, diags := readSessionDuration(account.SessionDuration)
 	if err := setAttributes(d, map[string]interface{}{
-		"description":                       account.GetDescription(),
+		"account_test_subject_keys": account.AccountTestSubjectKeys,
+		"custom_claims":             account.CustomClaims,
+		"description":               account.GetDescription(),
+		// Octopus drops a repeated member and answers its own spelling of an ID
+		"environments":                      keepOrderOfEqualSet(d.Get("environments"), account.GetEnvironmentIDs()),
+		"execution_subject_keys":            account.DeploymentSubjectKeys,
+		"health_subject_keys":               account.HealthCheckSubjectKeys,
 		"name":                              account.GetName(),
 		"region":                            account.Region,
-		"space_id":                          account.GetSpaceID(),
-		"tenanted_deployment_participation": account.GetTenantedDeploymentMode(),
 		"role_arn":                          account.RoleArn,
+		"session_duration":                  sessionDuration,
+		"space_id":                          account.GetSpaceID(),
+		"tenant_tags":                       keepOrderOfEqualSet(d.Get("tenant_tags"), account.GetTenantTags()),
+		"tenanted_deployment_participation": account.GetTenantedDeploymentMode(),
+		"tenants":                           keepOrderOfEqualSet(d.Get("tenants"), account.GetTenantIDs()),
 	}); err != nil {
-		return err
+		return append(diags, diag.FromErr(err)...)
 	}
-	// Octopus answers the session duration as text while the attribute is a number,
-	// so the string has to be converted before it is stored - handing it over as-is
-	// makes the SDK panic. It is only written when the configuration names a
-	// duration, because a configuration that omits one lets Octopus apply its own
-	// default, which Terraform cannot then hold without planning it back.
-	if _, ok := d.GetOk("session_duration"); ok {
-		if duration, err := strconv.Atoi(account.SessionDuration); err == nil {
-			if err := d.Set("session_duration", duration); err != nil {
-				return err
-			}
-		}
-	}
-
-	// Octopus drops a repeated member and answers its own spelling of an ID
-	if err := d.Set("environments", keepOrderOfEqualSet(d.Get("environments"), account.GetEnvironmentIDs())); err != nil {
-		return fmt.Errorf("error setting environments: %s", err)
-	}
-
-	if err := d.Set("tenants", keepOrderOfEqualSet(d.Get("tenants"), account.GetTenantIDs())); err != nil {
-		return fmt.Errorf("error setting tenants: %s", err)
-	}
-
-	if err := d.Set("tenant_tags", keepOrderOfEqualSet(d.Get("tenant_tags"), account.GetTenantTags())); err != nil {
-		return fmt.Errorf("error setting tenant_tags: %s", err)
-	}
-
-	if err := d.Set("execution_subject_keys", account.DeploymentSubjectKeys); err != nil {
-		return fmt.Errorf("error setting execution_subject_keys: %s", err)
-	}
-
-	if err := d.Set("health_subject_keys", account.HealthCheckSubjectKeys); err != nil {
-		return fmt.Errorf("error setting health_subject_keys: %s", err)
-	}
-
-	if err := d.Set("account_test_subject_keys", account.AccountTestSubjectKeys); err != nil {
-		return fmt.Errorf("error setting account_test_subject_keys: %s", err)
-	}
-
-	if err := d.Set("custom_claims", account.CustomClaims); err != nil {
-		return fmt.Errorf("error setting custom_claims: %s", err)
-	}
-
-	return nil
+	return diags
 }

@@ -47,18 +47,15 @@ resource "octopusdeploy_tenant" "example" {
 # the description, the role ARN and the region, and the provider ignores the
 # difference.
 #
-# Octopus never contacts AWS when the account is saved. The role ARN only has to
-# be non-empty, the region is stored unvalidated, and the subject keys are not
-# checked against their documented sets either, so a mistake in any of them only
-# fails when a step assumes the role.
+# Octopus never contacts AWS when the account is saved, so a mistake in the role, the
+# region, the duration or a subject key is stored. The provider warns about values that
+# cannot work. Octopus leaves a subject key that it does not know out of the token, which
+# then allows more than the configuration suggests, so compare the keys with the trust
+# policy of the role.
 #
-# Omitting session_duration leaves Octopus's own default of 3600 seconds in force;
-# Octopus answers it as text, so it is the one attribute an import cannot read and
-# the first plan after an import writes it back.
-#
-# An account scoped to tenants or tenant tags cannot be Untenanted: Octopus
-# rewrites the mode without reporting an error, and the configuration never
-# reaches an empty plan.
+# An account without environments can be used in every environment. An account without
+# tenants and tenant tags cannot be used for any tenant. Tenanted and TenantedOrUntenanted
+# are the modes for an account that names tenants or tenant tags; Untenanted is refused.
 resource "octopusdeploy_aws_openid_connect_account" "example" {
   name                              = "Example AWS OIDC account (OK to Delete)"
   description                       = "Reaches AWS without storing an access key"
@@ -75,8 +72,9 @@ resource "octopusdeploy_aws_openid_connect_account" "example" {
 
   # At most ten claims. A claim name may not be a JSON Web Token registered name
   # (iss, sub, aud, exp, nbf, iat, jti) and may not sit in the https://octopus.com
-  # namespace, which Octopus reserves for its own claims. A value is a string,
-  # which is how a nested object or a list is written - as JSON text.
+  # namespace, which Octopus reserves for its own claims. A value is a string, so a
+  # nested object or a list is written as JSON text. Octopus rewrites a value that is a
+  # date and time, such as 2024-01-01T00:00:00Z, so the provider refuses it.
   custom_claims = {
     "claim1" = "value1"
     "claim2" = "{\"nestedClaim1\":\"value2\",\"nestedClaim2\":\"value3\"}"

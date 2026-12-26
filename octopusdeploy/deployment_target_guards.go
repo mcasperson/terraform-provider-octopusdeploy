@@ -107,12 +107,17 @@ func hasMembers(list cty.Value) (has bool, known bool) {
 // planTenantScope plans the tenants and the mode that Octopus is going to hold, and
 // refuses the combinations that it refuses or changes without an error.
 func planTenantScope(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if err := refuseLosingLimits(d, "deployment target", "tenants", "tenant_tags", "is_disabled"); err != nil {
+		return err
+	}
+	return planTenantedMode(d)
+}
+
+// planTenantedMode is the part of planTenantScope that fits accounts as well.
+func planTenantedMode(d *schema.ResourceDiff) error {
 	config := d.GetRawConfig()
 	mode := configuredValue(config, "tenanted_deployment_participation")
 
-	if err := refuseLosingTenantScope(d, config); err != nil {
-		return err
-	}
 	if !mode.IsKnown() {
 		return nil
 	}
@@ -158,22 +163,23 @@ func planTenantScope(_ context.Context, d *schema.ResourceDiff, _ interface{}) e
 func checkTenantedMode(mode string, anyMembers bool, allKnown bool) error {
 	switch {
 	case mode == string(core.TenantedDeploymentModeUntenanted) && anyMembers:
-		return fmt.Errorf("tenanted_deployment_participation is Untenanted, which Octopus changes to a tenanted mode for a target with tenants or tenant tags: use Tenanted or TenantedOrUntenanted, or remove the tenants and tenant_tags")
+		return fmt.Errorf("tenanted_deployment_participation is Untenanted, which Octopus changes to a tenanted mode when there are tenants or tenant tags: use Tenanted or TenantedOrUntenanted, or remove the tenants and tenant_tags")
 	case mode == string(core.TenantedDeploymentModeTenanted) && !anyMembers && allKnown:
-		return fmt.Errorf("tenanted_deployment_participation is Tenanted, which Octopus refuses for a target without tenants and tenant tags: name at least one, or use another mode")
+		return fmt.Errorf("tenanted_deployment_participation is Tenanted, which Octopus refuses without tenants and tenant tags: name at least one, or use another mode")
 	}
 	return nil
 }
 
-// refuseLosingTenantScope refuses to replace a target in another space when Octopus
-// limits it in a way that the configuration does not name. The new target would be
-// created without that limit.
-func refuseLosingTenantScope(d *schema.ResourceDiff, config cty.Value) error {
+// refuseLosingLimits refuses to replace an entity in another space when Octopus limits it
+// in a way that the configuration does not name. The new one would be created without
+// that limit.
+func refuseLosingLimits(d *schema.ResourceDiff, kind string, limits ...string) error {
 	if d.Id() == "" || !d.HasChange("space_id") {
 		return nil
 	}
+	config := d.GetRawConfig()
 	var lost []string
-	for _, name := range []string{"tenants", "tenant_tags", "is_disabled"} {
+	for _, name := range limits {
 		if !configuredValue(config, name).IsNull() {
 			continue
 		}
@@ -183,7 +189,7 @@ func refuseLosingTenantScope(d *schema.ResourceDiff, config cty.Value) error {
 		}
 	}
 	if len(lost) > 0 {
-		return fmt.Errorf("a new space_id replaces the deployment target %s, and the new one would lose what Octopus holds for %s: name these attributes in the configuration", d.Id(), strings.Join(lost, ", "))
+		return fmt.Errorf("a new space_id replaces the %s %s, and the new one would lose what Octopus holds for %s: name these attributes in the configuration", kind, d.Id(), strings.Join(lost, ", "))
 	}
 	return nil
 }

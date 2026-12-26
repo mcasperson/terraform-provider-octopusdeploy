@@ -34,7 +34,7 @@ func TestAccOctopusDeployAWSOpenIDConnectAccountBasic(t *testing.T) {
 					resource.TestCheckResourceAttr(prefix, "space_id", space.ID),
 					resource.TestCheckResourceAttr(prefix, "tenanted_deployment_participation", string(core.TenantedDeploymentModeUntenanted)),
 					resource.TestCheckResourceAttrSet(prefix, "id"),
-					// Skip checking session_duration as SDK returns string but expects int
+					resource.TestCheckResourceAttr(prefix, "session_duration", "3600"),
 				),
 				Config: testAccAWSOpenIDConnectAccountBasic(localName, name, description, roleArn, space.ID),
 			},
@@ -133,7 +133,6 @@ func TestAccOctopusDeployAWSOpenIDConnectAccountImport(t *testing.T) {
 				ResourceName:      resourceName,
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateVerifyIgnore: []string{"session_duration"},
 				ImportStateIdFunc: testAccAWSOpenIDConnectAccountImportStateIdFunc(resourceName),
 			},
 		},

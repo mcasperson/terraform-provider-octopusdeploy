@@ -1072,8 +1072,8 @@ dereference`) instead of reporting `the required parameter, roleArn is nil or em
 handed Octopus's text `SessionDuration` to a `TypeInt` attribute, which SDK v2 `ResourceData.Set`
 *panics* on (`session_duration: '' expected type 'int', got unconvertible type 'string', value:
 '3600'`) - inside the plugin the error is only discarded, so `session_duration` never reaches state
-and `terraform import` cannot read it. It is now converted, and written only when the configuration
-names a duration, which keeps a configuration that omits it planning empty. The four framework
+and `terraform import` cannot read it. It is now converted, and the attribute defaults to `3600`, so
+that a duration changed in Octopus is shown. The four framework
 acceptance tests that were skipped citing that conversion now run and are green. Octopus applies its
 own default here: create an account without `SessionDuration` and `GET` answers `"3600"`, while a
 write that sends `""` stores empty and only fails at `int.Parse` when a step assumes the role.
@@ -1085,8 +1085,7 @@ silently rewrites `TenantedDeploymentParticipation` when the account names tenan
 `TenantedOrUntenanted` is kept and `Untenanted` becomes `Tenanted`, with no error to act on; `Tenanted`
 without any tenant or tag is refused (`You must associate this item with tenants to use Tenanted
 deployment mode.`); the role ARN validator's regex accepts any printable text, so only an empty value
-is refused; `RoleArn`, `Region` and `SessionDuration` are trimmed as they are mapped, so padded values
-fail the inconsistent-result way; the three subject-key lists are checked by neither server nor
+is refused; `RoleArn`, `Region` and `SessionDuration` are trimmed as they are mapped; the three subject-key lists are checked by neither server nor
 client - `health_subject_keys = ["target","project"]` round-trips, because go-octopusdeploy validates
 the struct in its constructor, before the keys are assigned; custom claims cap at ten, and the
 reserved-name and namespace refusals are separate (`Custom claims must be 10 or fewer.`, `Custom
@@ -2796,3 +2795,21 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_elastic_contai
 * `GetKeys` in `OidcSubjectGenerator` drops subject keys other than `space` and `feed`, case-sensitively, and uses both when none is left.
 * Terraform does not apply `ignore_changes` to a replacement, so the new entity gets the configured secret. Only an update of an imported entity has none.
 * Validators and `ValidateConfig` run again during the apply, so they also catch values that were unknown while planning.
+
+## AWS OpenID Connect accounts: what ends up in the token
+
+Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_openid_connect_account`). The subjects come from the compiled
+`OidcSubjectGenerator`, called from a small program. No token was sent to AWS. `account_guards.go` holds the guards. Only this account uses them so
+far; to add another SDK account, call `planAccountScope` from `CustomizeDiff`, and `keepUnnamedAccountScope`, `checkAccountTenantedMode` and
+`warnAboutOpenedAccount` from the update.
+
+* Octopus leaves a subject key it does not know out of the subject, case-sensitively, so `["space", "projct"]` gives `space:<slug>` for every project. Without
+  a valid key it uses its defaults. `project-group` is valid for deployments.
+* `tenant` and `runbook` are left out when there is none, so a list with only these gives an empty subject. The same goes for `target` during cloud target discovery.
+* The body of an account is read with `JObject`. Any text in it that is a date and time comes back as `01/01/2024 00:00:00`, also the name and the description, and the
+  claims `$id`, `$ref` and `$type` disappear. A date inside JSON text stays as it is. This should apply to every type of account.
+* SDK v2 answers `""` in a list as nil, and `getSliceFromTerraformTypeList` drops it. For a scope that means `[""]` becomes "everything". Put `refuseBlankText` on
+  the element; it also runs during the apply. The other SDK accounts do not have it yet.
+* A validator on the element of an SDK v2 list can give a warning while planning. The list itself cannot have one, and an element does not see the others.
+* Octopus only uses `Region` for the account test. The AWS client refuses a value that cannot be part of a host name, so it cannot send the token elsewhere.
+* An SDK v2 map cannot hold the keys `%` and `#`.
