@@ -38,6 +38,12 @@ type Config struct {
 
 	// The settings the resources of this run give to the built-in rate limiting policies, by slug.
 	rateLimitingPolicyClaims sync.Map
+
+	// The settings for Automatic Release Creation the resources of this run give to the projects, by project ID in lower case.
+	releaseCreationClaims sync.Map
+
+	// Whether the last write of this run to that setting switched it on (true) or off (false), by project ID in lower case.
+	releaseCreationWrites sync.Map
 }
 
 func (c *Config) SetOctopus(ctx context.Context) diag.Diagnostics {

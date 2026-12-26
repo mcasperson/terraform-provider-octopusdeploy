@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_built_in_trigger Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages a project's Automatic Release Creation setting: Octopus creates a release on the given channel whenever a new version appears of the watched package, which must be acquired by the watched step from the Octopus Server built-in feed. The setting lives on the project rather than being a record of its own, so a project has at most one built-in trigger, and creating or destroying this resource writes or clears that setting.
+  This resource manages a project's Automatic Release Creation setting: Octopus creates a release in the given channel when a new version of the watched package is pushed to the Octopus Server built-in feed. The setting is a part of the project, so a project has at most one built-in trigger. Creating this resource replaces the trigger the project has, and destroying it switches the setting off.
 ---
 
 # octopusdeploy_built_in_trigger (Resource)
 
-This resource manages a project's Automatic Release Creation setting: Octopus creates a release on the given channel whenever a new version appears of the watched package, which must be acquired by the watched step from the Octopus Server built-in feed. The setting lives on the project rather than being a record of its own, so a project has at most one built-in trigger, and creating or destroying this resource writes or clears that setting.
+This resource manages a project's Automatic Release Creation setting: Octopus creates a release in the given channel when a new version of the watched package is pushed to the Octopus Server built-in feed. The setting is a part of the project, so a project has at most one built-in trigger. Creating this resource replaces the trigger the project has, and destroying it switches the setting off.
 
 ## Example Usage
 
@@ -63,11 +63,8 @@ resource "octopusdeploy_process" "example" {
   project_id = octopusdeploy_project.example.id
 }
 
-# A built-in trigger is the project's Automatic Release Creation setting: it
-# creates a release when a new version of a package the deployment process
-# consumes appears, so the watched package has to belong to a step of the
-# process, and that step has to stay enabled - Octopus refuses to disable a
-# step a trigger is watching.
+# The trigger watches a package of this step. Octopus creates no releases while
+# the step is disabled.
 resource "octopusdeploy_process_step" "example" {
   process_id = octopusdeploy_process.example.id
   name       = "Deploy the console app"
@@ -97,33 +94,25 @@ resource "octopusdeploy_process_step" "example" {
   }
 }
 
-# `deployment_action` names the step and `package_reference` names the package
-# of that step whose new versions start a release. The step has to be named
-# exactly - Octopus matches the step name or its action ID, and refuses a step
-# slug - and the package reference is the key of its entry in the step above.
+# This is the Automatic Release Creation setting of the project, so a project has
+# only one. Do not use it together with `auto_create_release` or
+# `release_creation_strategy` of octopusdeploy_project, or with
+# octopusdeploy_project_auto_create_release, because they write the same setting.
 #
-# Leave `release_creation_package_step_id` out: Octopus works it out for itself
-# and answers the ID of the step's action, which is not the ID
-# octopusdeploy_process_step reports, so setting it fails the apply.
-#
-# The trigger is a setting of the project, so a project has only one. Keep
-# octopusdeploy_project_auto_create_release and the deprecated
-# octopusdeploy_project.release_creation_strategy block away from a project this
-# resource manages, because they all write the same setting.
+# Octopus refuses to delete the step or the channel of a trigger. To move the
+# trigger to another one and remove the old one in the same apply, first apply
+# `lifecycle { create_before_destroy = true }` on the step or the channel.
 resource "octopusdeploy_built_in_trigger" "example" {
   project_id = octopusdeploy_project.example.id
   channel_id = octopusdeploy_channel.example.id
 
   release_creation_package = {
+    # The name of the step, not its slug. Reading it from the step also makes
+    # Terraform create the step first.
     deployment_action = octopusdeploy_process_step.example.name
+    # The key in `packages` of the step, not the ID of the package.
     package_reference = "console.one"
   }
-
-  # Needed when deployment_action is written as a literal rather than read from
-  # the step, because that is what orders the step before the trigger.
-  depends_on = [
-    octopusdeploy_process_step.example,
-  ]
 }
 ```
 
@@ -132,22 +121,25 @@ resource "octopusdeploy_built_in_trigger" "example" {
 
 ### Required
 
-- `channel_id` (String) The ID of the channel in which triggered release will be created. It has to be a channel of the project - Octopus refuses another project's channel with 'The specified Automatic Release Creation channel belongs to a different project.' and an unknown ID with a 404 - and a channel is required whenever the project has more than one.
-- `project_id` (String) The ID of the project the trigger will be attached to. The trigger is a setting of the project, so changing this moves the setting to the new project.
-- `release_creation_package` (Attributes) Combination of deployment action and package references. (see [below for nested schema](#nestedatt--release_creation_package))
+- `channel_id` (String) The ID of the channel in which the releases are created. It has to be a channel of the project. A slug or a name is refused. An empty text stands for the default channel, which Octopus only accepts while the project has one channel.
+- `project_id` (String) The ID of the project the trigger will be attached to. Changing this switches the trigger of the old project off and creates one for the new project.
+- `release_creation_package` (Attributes) The package to watch. It has to come from the Octopus Server built-in feed. (see [below for nested schema](#nestedatt--release_creation_package))
 
 ### Optional
 
-- `release_creation_package_step_id` (String) The ID of the deployment action that acquires the watched package. Octopus works this out from the watched package and answers it, so it cannot be set: naming any value here, including the ID octopusdeploy_process_step reports (which is the step ID, not the action ID), fails the apply with 'Provider produced inconsistent result after apply'.
+- `release_creation_package_step_id` (String) The ID of the deployment action that uses the watched package. Octopus works this out from `deployment_action`, so leave it out. Another ID is refused, such as the ID of `octopusdeploy_process_step`, which is the ID of the step and not of its action.
 - `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing this replaces the trigger.
 
 <a id="nestedatt--release_creation_package"></a>
 ### Nested Schema for `release_creation_package`
 
+Required:
+
+- `deployment_action` (String) The name of the step that uses the package, exactly as in the deployment process, or the ID of its action. A slug is refused. Octopus accepts a disabled step, but creates no releases for it, so the provider warns about one.
+
 Optional:
 
-- `deployment_action` (String) Deployment action. Name the step exactly as it is named in the deployment process, or give the ID of its action; Octopus matches only those two and refuses a step slug with 'The package step provided could not be found in the project's deployment process'.
-- `package_reference` (String) Package reference. Name the package reference of that step - the key of its entry in the step's packages - or the ID Octopus gives it, not the package ID. The watched package has to come from the Octopus Server built-in feed; Octopus refuses one from any other feed with 'The Automatic Release Creation (ARC) package must be sourced from the Octopus built-in feed'.
+- `package_reference` (String) The name of the package reference, which is the key of its entry in the `packages` of the step. This is not the ID of the package. Leave it out, or use an empty text, for the primary package of the step.
 
 ## Import
 

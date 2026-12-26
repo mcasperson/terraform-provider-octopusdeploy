@@ -83,6 +83,7 @@ func (r *projectAutoCreateReleaseResource) Create(ctx context.Context, req resou
 	}
 
 	projectID := deploymentProcess.ProjectID
+	defer lockProject(projectID)()
 
 	// Get the project
 	project, err := projects.GetByID(r.Client, spaceID, projectID)
@@ -111,12 +112,18 @@ func (r *projectAutoCreateReleaseResource) Create(ctx context.Context, req resou
 	// Configure auto create release
 	r.mapDataToProject(ctx, &data, project)
 
+	if err := r.Config.claimReleaseCreation(projectID, releaseCreationSettingsOf(project.ReleaseCreationStrategy)); err != nil {
+		resp.Diagnostics.AddError("Conflicting Built-In Triggers", err.Error())
+		return
+	}
+
 	// Update the project
 	_, err = projects.Update(r.Client, project)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update project", fmt.Sprintf("Unable to update project with ID %s: %s", projectID, err.Error()))
 		return
 	}
+	r.Config.recordReleaseCreationWrite(projectID, true)
 
 	// Set the resource ID
 	data.ID = types.StringValue(fmt.Sprintf("%s-auto-create-release", projectID))
@@ -212,6 +219,7 @@ func (r *projectAutoCreateReleaseResource) Update(ctx context.Context, req resou
 	}
 
 	projectID := deploymentProcess.ProjectID
+	defer lockProject(projectID)()
 
 	// Get the project
 	project, err := projects.GetByID(r.Client, spaceID, projectID)
@@ -229,12 +237,18 @@ func (r *projectAutoCreateReleaseResource) Update(ctx context.Context, req resou
 	// Configure auto create release
 	r.mapDataToProject(ctx, &data, project)
 
+	if err := r.Config.claimReleaseCreation(projectID, releaseCreationSettingsOf(project.ReleaseCreationStrategy)); err != nil {
+		resp.Diagnostics.AddError("Conflicting Built-In Triggers", err.Error())
+		return
+	}
+
 	// Update the project
 	_, err = projects.Update(r.Client, project)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to update project", fmt.Sprintf("Unable to update project with ID %s: %s", projectID, err.Error()))
 		return
 	}
+	r.Config.recordReleaseCreationWrite(projectID, true)
 
 	// Re-read the project to get computed values
 	updatedProject, err := projects.GetByID(r.Client, spaceID, projectID)
@@ -276,11 +290,17 @@ func (r *projectAutoCreateReleaseResource) Delete(ctx context.Context, req resou
 	}
 
 	projectID := deploymentProcess.ProjectID
+	defer lockProject(projectID)()
 
 	// Get the project
 	project, err := projects.GetByID(r.Client, spaceID, projectID)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read project", fmt.Sprintf("Unable to read project with ID %s: %s", projectID, err.Error()))
+		return
+	}
+
+	if r.Config.releaseCreationWasWritten(projectID) {
+		// Another resource, such as octopusdeploy_built_in_trigger, replaces this one.
 		return
 	}
 
@@ -294,6 +314,7 @@ func (r *projectAutoCreateReleaseResource) Delete(ctx context.Context, req resou
 		resp.Diagnostics.AddError("Failed to update project", fmt.Sprintf("Unable to update project with ID %s: %s", projectID, err.Error()))
 		return
 	}
+	r.Config.recordReleaseCreationWrite(projectID, false)
 
 	resp.State.RemoveResource(ctx)
 }

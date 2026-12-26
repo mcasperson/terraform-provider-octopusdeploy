@@ -51,6 +51,7 @@ func (r *projectVersioningStrategyResource) Create(ctx context.Context, req reso
 		return
 	}
 
+	defer lockProject(plan.ProjectID.ValueString())()
 	project, err := projects.GetByID(r.Client, plan.SpaceID.ValueString(), plan.ProjectID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read associated project", err.Error())
@@ -126,6 +127,7 @@ func (r *projectVersioningStrategyResource) Update(ctx context.Context, req reso
 		return
 	}
 
+	defer lockProject(plan.ProjectID.ValueString())()
 	existingProject, err := projects.GetByID(r.Client, plan.SpaceID.ValueString(), plan.ProjectID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving associated project", err.Error())
@@ -172,6 +174,7 @@ func (r *projectVersioningStrategyResource) Delete(ctx context.Context, req reso
 		return
 	}
 
+	defer lockProject(state.ProjectID.ValueString())()
 	project, err := projects.GetByID(r.Client, state.SpaceID.ValueString(), state.ProjectID.ValueString())
 	if errors.IsNotFound(err) {
 		return

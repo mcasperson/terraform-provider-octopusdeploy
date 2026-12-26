@@ -836,8 +836,9 @@ from state whenever the project holds no strategy, so anything that clears ARC o
   answered `The package step provided could not be found in the project's deployment process (see
   Automatic Release Creation settings, via Project > Triggers).` `DeploymentAction.IsMatch` (`:377`)
   compares `Id` then `Name` with C# string equality, so a slug or a different case is not a match.
-* `package_reference` names the package *reference* - the key of its entry in the step's `packages`,
-  or the id Octopus gives it - never the package id (`PackageReferenceCollection.TryGetByIdOrName`);
+* `package_reference` names the package *reference* - the key of its entry in the step's `packages` -
+  never the package id. Octopus also finds one by its own id (`PackageReferenceCollection.TryGetByIdOrName`)
+  but answers the name, so the provider refuses that id;
   an unknown one answers `The Automatic Release Creation package could not be found (see Automatic
   Release Creation settings, via Project > Triggers)`.
 * **The watched package must come from the built-in feed**: a second step consuming a package from a
@@ -861,22 +862,35 @@ from state whenever the project holds no strategy, so anything that clears ARC o
   **accepted**, even with no strategy stored beforehand, so the `PackageStepDisabled` text in that rule
   was never reachable through this resource.
 
-**`release_creation_package_step_id` cannot be set, and naming it breaks the apply.** Octopus rebuilds
-the strategy from the watched package (`DeploymentActionPackageNameMapper.MapToIds`), so it answers the id
-of the step's **action** - not the id `octopusdeploy_process_step` reports, which is the step id. Setting
-`release_creation_package_step_id = octopusdeploy_process_step.example.id` gave
-`Provider produced inconsistent result after apply … .release_creation_package_step_id: was
-cty.StringVal("a4f04121-…"), but now cty.StringVal("7cd78171-…")` on two consecutive applies, whatever
-else the same apply changed. Worse, the project write succeeds first, so the *other* half of that apply
-lands: the `channel_id` change was already in Octopus when the apply died. The attribute should be
-Computed-only; left as Optional+Computed, and stated in its description instead.
+**`release_creation_package_step_id` follows from `deployment_action`.** Octopus rebuilds the strategy from the
+watched package (`DeploymentActionPackageNameMapper.MapToIds`), so it answers the id of the step's **action** - not
+the id `octopusdeploy_process_step` reports, which is the step id. It stored the trigger whatever the request named,
+and the apply then failed with an inconsistent result. The provider refuses another id before it writes.
 
 **It coexists with `octopusdeploy_project` by design**: `resource_project.go:168-172` writes back the
 strategy it read whenever the project asks for `AutoCreateRelease` with no strategy of its own, measured
 as a project `description` change that left `AutoCreateRelease: True` and the strategy intact. The two
 resources that write the same setting from the other side - `octopusdeploy_project_auto_create_release`
 and the deprecated `octopusdeploy_project.release_creation_strategy` block - must not share a project with
-it, which the example now says.
+it, which the example now says. `auto_create_release = false` on the project switches the trigger off in every update of it.
+
+### Writes that undo each other (adversarial test)
+
+Measured on `0.0.0-local`. `release_creation.go` holds what the resources share that write this setting.
+
+* Terraform does not order the create and the destroy of a renamed resource, and with `create_before_destroy` the destroy comes last. It switched off the
+  trigger that was just written, once without any error. A destroy now leaves the setting alone when another resource of the run wrote it.
+* Octopus does not check the version of a project (`IsConcurrencyToken(false)`), so of two writes that overlap the last one wins. Take `lockProject` around
+  every read and write of a project. It does not help against another Terraform run.
+* A project `PUT` resets `DefaultPowerShellEdition` when it is left out, and go-octopusdeploy does not know that field. `releaseCreationRequest` sends back every
+  field Octopus answered. `octopusdeploy_project_auto_create_release` still clears it. `octopusdeploy_project` and
+  `octopusdeploy_project_versioning_strategy` should as well (read from the code, not tested).
+* Two resources with the same settings are not refused, because a plan and its apply can claim the project twice. Removing one of them switches the trigger
+  off, and the next plan creates it again.
+* Octopus refuses to delete the channel or step of a trigger, and to rename its package reference or change its feed. Terraform deletes before it updates, so
+  switching and deleting in one apply only works when the old channel or step has `create_before_destroy` in the state.
+* Octopus creates no releases while the project or the step is disabled. Try it with a real package: push it to `/api/{space}/packages/raw` and look at the releases.
+* Octopus refuses the setting for version controlled projects.
 
 ## Build information: identity, commit links, derived work items
 

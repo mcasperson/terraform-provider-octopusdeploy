@@ -10,43 +10,25 @@ import (
 )
 
 func TestAccMapBuiltInTriggerFromState(t *testing.T) {
-	project := &projects.Project{
-		SpaceID:                 "Spaces-1",
-		Name:                    "Test With Trigger",
-		AutoCreateRelease:       false,
-		ReleaseCreationStrategy: nil,
+	expected := &projects.ReleaseCreationStrategy{
+		ChannelID:                    "Channels-42",
+		ReleaseCreationPackageStepID: "10000000-0000-0000-0000-000000000001",
+		ReleaseCreationPackage: &packages.DeploymentActionPackage{
+			DeploymentAction: "Name of the Action",
+			PackageReference: "my-package",
+		},
 	}
-	project.SetID("Projects-21")
 
-	state := schemas.BuiltInTriggerResourceModel{
-		SpaceID:                      types.StringValue(project.SpaceID),
-		ProjectID:                    types.StringValue(project.ID),
+	assert.Equal(t, expected, expandBuiltInTrigger(&schemas.BuiltInTriggerResourceModel{
+		SpaceID:                      types.StringValue("Spaces-1"),
+		ProjectID:                    types.StringValue("Projects-21"),
 		ChannelID:                    types.StringValue("Channels-42"),
 		ReleaseCreationPackageStepID: types.StringValue("10000000-0000-0000-0000-000000000001"),
 		ReleaseCreationPackage: schemas.ReleaseCreationPackageModel{
 			DeploymentAction: types.StringValue("Name of the Action"),
 			PackageReference: types.StringValue("my-package"),
 		},
-	}
-
-	mapBuiltInTriggerFromState(&state, project)
-
-	expected := &projects.Project{
-		SpaceID:           project.SpaceID,
-		Name:              project.Name,
-		AutoCreateRelease: true,
-		ReleaseCreationStrategy: &projects.ReleaseCreationStrategy{
-			ChannelID:                    "Channels-42",
-			ReleaseCreationPackageStepID: "10000000-0000-0000-0000-000000000001",
-			ReleaseCreationPackage: &packages.DeploymentActionPackage{
-				DeploymentAction: "Name of the Action",
-				PackageReference: "my-package",
-			},
-		},
-	}
-	expected.SetID(project.ID)
-
-	assert.Equal(t, expected, project)
+	}))
 }
 
 func TestAccMapBuiltInTriggerToState(t *testing.T) {

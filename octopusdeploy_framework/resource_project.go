@@ -263,6 +263,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 
+	defer lockProject(plan.ID.ValueString())()
 	existingDocument, err := getProject(r.Client, plan.SpaceID.ValueString(), plan.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving project", err.Error())

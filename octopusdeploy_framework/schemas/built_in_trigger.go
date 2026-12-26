@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -25,32 +26,32 @@ type BuiltInTriggersDataSourceModel struct {
 func (r BuiltInTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: "This resource manages a project's Automatic Release Creation setting: Octopus creates a " +
-			"release on the given channel whenever a new version appears of the watched package, which must be " +
-			"acquired by the watched step from the Octopus Server built-in feed. The setting lives on the project " +
-			"rather than being a record of its own, so a project has at most one built-in trigger, and creating or " +
-			"destroying this resource writes or clears that setting.",
+			"release in the given channel when a new version of the watched package is pushed to the Octopus Server " +
+			"built-in feed. The setting is a part of the project, so a project has at most one built-in trigger. " +
+			"Creating this resource replaces the trigger the project has, and destroying it switches the setting off.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"project_id": getTriggerProjectIDResourceSchema("The ID of the project the trigger will be attached to. The trigger is a setting of the project, so changing this moves the setting to the new project."),
+			"project_id": getTriggerProjectIDResourceSchema("The ID of the project the trigger will be attached to. Changing this switches the trigger of the old project off and creates one for the new project."),
 			"space_id":   getTriggerSpaceIDResourceSchema(),
 			"channel_id": util.ResourceString().
-				Description("The ID of the channel in which triggered release will be created. It has to be a channel of the project - Octopus refuses another project's channel with 'The specified Automatic Release Creation channel belongs to a different project.' and an unknown ID with a 404 - and a channel is required whenever the project has more than one.").
+				Description("The ID of the channel in which the releases are created. It has to be a channel of the project. A slug or a name is refused. An empty text stands for the default channel, which Octopus only accepts while the project has one channel.").
 				Required().
 				Build(),
 			"release_creation_package_step_id": util.ResourceString().
-				Description("The ID of the deployment action that acquires the watched package. Octopus works this out from the watched package and answers it, so it cannot be set: naming any value here, including the ID octopusdeploy_process_step reports (which is the step ID, not the action ID), fails the apply with 'Provider produced inconsistent result after apply'.").
+				Description("The ID of the deployment action that uses the watched package. Octopus works this out from `deployment_action`, so leave it out. Another ID is refused, such as the ID of `octopusdeploy_process_step`, which is the ID of the step and not of its action.").
 				Optional().
 				Computed().
 				Build(),
 			"release_creation_package": resourceSchema.SingleNestedAttribute{
 				Required:    true,
-				Description: "Combination of deployment action and package references.",
+				Description: "The package to watch. It has to come from the Octopus Server built-in feed.",
 				Attributes: map[string]resourceSchema.Attribute{
 					"deployment_action": util.ResourceString().
-						Description("Deployment action. Name the step exactly as it is named in the deployment process, or give the ID of its action; Octopus matches only those two and refuses a step slug with 'The package step provided could not be found in the project's deployment process'.").
-						Optional().
+						Description("The name of the step that uses the package, exactly as in the deployment process, or the ID of its action. A slug is refused. Octopus accepts a disabled step, but creates no releases for it, so the provider warns about one.").
+						Required().
+						Validators(stringvalidator.LengthAtLeast(1)).
 						Build(),
 					"package_reference": util.ResourceString().
-						Description("Package reference. Name the package reference of that step - the key of its entry in the step's packages - or the ID Octopus gives it, not the package ID. The watched package has to come from the Octopus Server built-in feed; Octopus refuses one from any other feed with 'The Automatic Release Creation (ARC) package must be sourced from the Octopus built-in feed'.").
+						Description("The name of the package reference, which is the key of its entry in the `packages` of the step. This is not the ID of the package. Leave it out, or use an empty text, for the primary package of the step.").
 						Optional().
 						Build(),
 				},
