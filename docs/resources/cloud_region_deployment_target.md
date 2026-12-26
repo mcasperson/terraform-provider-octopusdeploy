@@ -2,12 +2,24 @@
 page_title: "octopusdeploy_cloud_region_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages cloud region deployment targets in Octopus Deploy. A cloud region target is a virtual target standing for a region rather than a machine: Octopus never health-checks one (health_status is Healthy and has_latest_calamari and is_in_process are both true although nothing ever connects to it), it contributes no variables, package steps are skipped against it, and it is exempt from the licensed target count. It has no endpoint settings of its own beyond default_worker_pool_id, and no account can be attached - Octopus drops any account named on the endpoint. The endpoint block cannot be used here: communication_style = "CloudRegion" is refused while planning because the block validates against a list of styles that omits it (Octopus itself stores a cloud region target with communication style None), and a block naming None is never sent, which leaves that block in every later plan. A target name must be unique in the space - Octopus refuses a duplicate with A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments. - is capped at 200 characters (Display name length cannot be larger than 200.), may never be all, and is trimmed as Octopus stores it, so a padded name sits in every plan silently. Octopus keeps roles, environments and tenants in relational tables and answers them in an order of its own - roles alphabetically ignoring case, and the ids by number from the create and from every read of a target that has never been modified, but in the order the last update sent once one has run - so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. tenant_tags keeps the order it is given. A role differing from one already used in the space only in capitalisation is answered with the spelling the space holds first - and can be refused outright with the TargetTag tracking failure - so a differently-cased role never converges. machine_policy_id must name a policy in the space, otherwise the write is refused with Resource is not found or it doesn't exist in the current space context., but Octopus keeps the stored policy for a write that names none, so removing the attribute from the configuration does not clear it; removing default_worker_pool_id does clear the pool, and omitting is_disabled re-enables the target. Naming tenants or tenant tags while asking for Untenanted is answered with Tenanted and never converges, while Tenanted naming neither is refused with You must associate this item with tenants to use Tenanted deployment mode.
+  This resource manages cloud region deployment targets in Octopus Deploy. A cloud region stands for a region rather than a machine, so nothing is installed on it and nothing connects to it. A target name must be unique in the space.
+  Steps for the target run on a worker of default_worker_pool_id, unless the step names a worker pool other than the default one. Without a worker pool they run on the default worker pool of the space, which is the Octopus Server itself when that pool has no workers.
+  Octopus does not check the health of a cloud region: health_status is Healthy as long as the target is enabled. Package steps skip the target, and it does not count towards the number of targets in the license.
+  What the configuration leaves out stays as it is in Octopus, except default_worker_pool_id, which is removed.
+  Import takes the ID of the target (Machines-123), or <space-id>:<machine-id> for a target outside the space of the provider.
 ---
 
 # octopusdeploy_cloud_region_deployment_target (Resource)
 
-This resource manages cloud region deployment targets in Octopus Deploy. A cloud region target is a virtual target standing for a region rather than a machine: Octopus never health-checks one (`health_status` is `Healthy` and `has_latest_calamari` and `is_in_process` are both true although nothing ever connects to it), it contributes no variables, package steps are skipped against it, and it is exempt from the licensed target count. It has no endpoint settings of its own beyond `default_worker_pool_id`, and no account can be attached - Octopus drops any account named on the endpoint. The `endpoint` block cannot be used here: `communication_style = "CloudRegion"` is refused while planning because the block validates against a list of styles that omits it (Octopus itself stores a cloud region target with communication style `None`), and a block naming `None` is never sent, which leaves that block in every later plan. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - is capped at 200 characters (`Display name length cannot be larger than 200.`), may never be `all`, and is trimmed as Octopus stores it, so a padded name sits in every plan silently. Octopus keeps `roles`, `environments` and `tenants` in relational tables and answers them in an order of its own - `roles` alphabetically ignoring case, and the ids by number from the create and from every read of a target that has never been modified, but in the order the last update sent once one has run - so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. `tenant_tags` keeps the order it is given. A role differing from one already used in the space only in capitalisation is answered with the spelling the space holds first - and can be refused outright with the `TargetTag` tracking failure - so a differently-cased role never converges. `machine_policy_id` must name a policy in the space, otherwise the write is refused with `Resource is not found or it doesn't exist in the current space context.`, but Octopus keeps the stored policy for a write that names none, so removing the attribute from the configuration does not clear it; removing `default_worker_pool_id` does clear the pool, and omitting `is_disabled` re-enables the target. Naming tenants or tenant tags while asking for `Untenanted` is answered with `Tenanted` and never converges, while `Tenanted` naming neither is refused with `You must associate this item with tenants to use Tenanted deployment mode.`
+This resource manages cloud region deployment targets in Octopus Deploy. A cloud region stands for a region rather than a machine, so nothing is installed on it and nothing connects to it. A target name must be unique in the space.
+
+Steps for the target run on a worker of `default_worker_pool_id`, unless the step names a worker pool other than the default one. Without a worker pool they run on the default worker pool of the space, which is the Octopus Server itself when that pool has no workers.
+
+Octopus does not check the health of a cloud region: `health_status` is `Healthy` as long as the target is enabled. Package steps skip the target, and it does not count towards the number of targets in the license.
+
+What the configuration leaves out stays as it is in Octopus, except `default_worker_pool_id`, which is removed.
+
+Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.
 
 ## Example Usage
 
@@ -32,36 +44,23 @@ resource "octopusdeploy_environment" "cloud_region_example" {
   description = "Environment used by the cloud region deployment target example"
 }
 
-# A cloud region target is a virtual target standing for a region rather than a
-# machine: Octopus never health-checks it (health_status stays Healthy and
-# is_in_process and has_latest_calamari are true although nothing connects), it
-# contributes no variables, and package steps are skipped against it. Its steps
-# run on a worker, so the worker pool below is what actually executes them.
+# Steps for the target run on a worker of this pool. The pool needs a worker before
+# a deployment can use it. Octopus does not delete a pool that a target uses, and
+# Terraform deletes a pool before it updates the target. To remove or change the
+# pool, first apply the target without the old one, and then delete the old one in
+# an apply of its own.
 resource "octopusdeploy_static_worker_pool" "cloud_region_example" {
   name        = "Cloud region target worker pool (OK to delete)"
   description = "Worker pool that runs steps against the cloud region deployment target"
 }
 
-# machine_policy_id must name a policy that exists in the space - an unknown id
-# is refused with "Resource is not found or it doesn't exist in the current
-# space context." - but Octopus keeps the stored policy for a later write that
-# names none, so removing the attribute does not clear it. Removing
-# default_worker_pool_id does clear the pool.
 resource "octopusdeploy_machine_policy" "cloud_region_example" {
   name = "Cloud region target machine policy (OK to delete)"
 }
 
-# A target name is unique in the space, capped at 200 characters, never "all",
-# and is trimmed as Octopus stores it, so do not pad it. Octopus keeps roles in a
-# relational table and answers them alphabetically ignoring case, so list them
-# the way Octopus reports them; any other order leaves roles in every plan.
-# The endpoint block cannot be used here: it rejects communication_style
-# "CloudRegion" (Octopus stores these targets with communication style "None"),
-# and a block naming "None" is never sent, which leaves it in every later plan.
-# No account can be attached either - Octopus drops any account named on the
-# endpoint - and naming tenants or tenant tags while asking for "Untenanted" is
-# answered with "Tenanted", which never converges.
 resource "octopusdeploy_cloud_region_deployment_target" "example" {
+  # Without a worker pool, steps run on the default worker pool of the space, which
+  # is the Octopus Server itself when that pool has no workers.
   default_worker_pool_id            = octopusdeploy_static_worker_pool.cloud_region_example.id
   environments                      = [octopusdeploy_environment.cloud_region_example.id]
   machine_policy_id                 = octopusdeploy_machine_policy.cloud_region_example.id
@@ -75,27 +74,27 @@ resource "octopusdeploy_cloud_region_deployment_target" "example" {
 
 ### Required
 
-- `environments` (List of String) A list of environment IDs associated with this resource.
+- `environments` (List of String) The IDs of the environments the target belongs to. At least one is required. The order is not significant.
 - `name` (String) The name of this resource.
-- `roles` (List of String)
+- `roles` (List of String) The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses.
 
 ### Optional
 
-- `default_worker_pool_id` (String) The ID of the worker pool that steps running against this deployment target are executed on. Octopus does not check that the pool exists - an id naming no pool is stored as given - and unlike `machine_policy_id` it is not kept across a write that names none, so removing this attribute clears the pool. A cloud region target runs its steps on a worker, so this is the only endpoint setting the resource carries.
-- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
+- `default_worker_pool_id` (String) The ID of the worker pool that steps for this target run on. When this is left out or empty, the target has no worker pool, and steps run on the default worker pool of the space, which is the Octopus Server itself when that pool has no workers. A step that names a worker pool other than the default one ignores this value. Octopus does not check that the pool exists, and a step that needs a missing pool fails, so the provider gives a warning when it does not find the pool in the space of the target.
+- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
 - `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
-- `is_disabled` (Boolean)
-- `machine_policy_id` (String)
+- `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
+- `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
 - `operating_system` (String, Deprecated)
 - `shell_name` (String, Deprecated)
 - `shell_version` (String, Deprecated)
-- `space_id` (String) The space ID associated with this resource.
+- `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
 - `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
 - `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
+- `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
 - `thumbprint` (String, Deprecated)
 - `uri` (String, Deprecated)
 
@@ -216,5 +215,9 @@ Optional:
 Import is supported using the following syntax:
 
 ```shell
+# In the space of the provider
 terraform import [options] octopusdeploy_cloud_region_deployment_target.<name> <machine-id>
+
+# In another space
+terraform import [options] octopusdeploy_cloud_region_deployment_target.<name> <space-id>:<machine-id>
 ```

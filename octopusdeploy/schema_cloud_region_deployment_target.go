@@ -55,12 +55,23 @@ func getCloudRegionDeploymentTargetSchema() map[string]*schema.Schema {
 	cloudRegionDeploymentTargetSchema := getDeploymentTargetSchema()
 
 	cloudRegionDeploymentTargetSchema["default_worker_pool_id"] = &schema.Schema{
-		Description: "The ID of the worker pool that steps running against this deployment target are executed on. Octopus does not check that the pool exists - an id naming no pool is stored as given - and unlike `machine_policy_id` it is not kept across a write that names none, so removing this attribute clears the pool. A cloud region target runs its steps on a worker, so this is the only endpoint setting the resource carries.",
+		Description: "The ID of the worker pool that steps for this target run on. When this is left out or empty, the target has no worker pool, and steps run on the default worker pool of the space, which is the Octopus Server itself when that pool has no workers. A step that names a worker pool other than the default one ignores this value. Octopus does not check that the pool exists, and a step that needs a missing pool fails, so the provider gives a warning when it does not find the pool in the space of the target.",
 		Optional:    true,
 		Type:        schema.TypeString,
 	}
 
 	return cloudRegionDeploymentTargetSchema
+}
+
+// getCloudRegionDeploymentTargetResourceSchema adds what only makes sense for a
+// configuration to the schema that the data source uses as well.
+func getCloudRegionDeploymentTargetResourceSchema() map[string]*schema.Schema {
+	attributes := getCloudRegionDeploymentTargetSchema()
+	guardDeploymentTargetSchema(attributes)
+
+	attributes["default_worker_pool_id"].DiffSuppressFunc = suppressCaseDifference
+	attributes["default_worker_pool_id"].ValidateDiagFunc = validateTargetWorkerPoolID
+	return attributes
 }
 
 func setCloudRegionDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
@@ -73,5 +84,5 @@ func setCloudRegionDeploymentTarget(ctx context.Context, d *schema.ResourceData,
 		return err
 	}
 
-	return setDeploymentTarget(ctx, d, deploymentTarget)
+	return setDeploymentTargetKeepingOrder(ctx, d, deploymentTarget)
 }

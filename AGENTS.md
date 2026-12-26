@@ -1810,7 +1810,7 @@ pool (measured: `WorkerPools-1` → `""` after a `PUT` omitting it; through Terr
 planned empty and left Octopus cleared), while a write that names no `MachinePolicyId` keeps the stored policy
 (still `MachinePolicies-1` after an API `PUT`, and still `MachinePolicies-391` after a Terraform apply with the
 attribute removed), and a write that omits `IsDisabled` resets it to `false`. So `machine_policy_id` cannot be
-cleared from Terraform at all, and omitting `is_disabled` re-enables the target. `default_worker_pool_id` is
+cleared from Terraform at all. The provider keeps `is_disabled` when the configuration leaves it out. `default_worker_pool_id` is
 never validated - `WorkerPools-999999` stores - while `machine_policy_id` is (unknown id → `Resource is not
 found or it doesn't exist in the current space context.`).
 
@@ -2661,7 +2661,7 @@ Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_account`). Wha
 ## ECS cluster targets: guards every SDK deployment target could use
 
 Measured on `0.0.0-local` (adversarial test of `octopusdeploy_aws_ecs_cluster_deployment_target`). `deployment_target_guards.go` holds the guards. Only
-the ECS, Azure cloud service, Service Fabric and Azure web app targets use them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
+the ECS, Azure cloud service, Service Fabric, Azure web app and cloud region targets use them so far. To add another target, call `guardDeploymentTargetSchema` for its resource schema, not for the one of its data source, and
 use the plan, update and write functions as well.
 
 * A target `PUT` replaces the whole document, and in SDK v2 `d.Get` answers the state for what the configuration leaves out. `keepUnnamedTargetValues` uses
@@ -2879,3 +2879,19 @@ Measured on `0.0.0-local` with real releases (adversarial test of `octopusdeploy
 * Deleting a step removes the rules for it. After Terraform replaces a step, the channel has no rule until the next apply.
 * An ephemeral channel needs a template only while `AutomaticEphemeralEnvironmentDeployments` is true, so removing the template has to switch that off.
 * Creating a parent environment also creates a lifecycle with the same name.
+
+## Cloud region targets: the worker pool decides where the steps run
+
+Measured on `0.0.0-local` with real deployments (adversarial test of `octopusdeploy_cloud_region_deployment_target`). `cloud_region_target.go` holds what
+is special about it. The older section "Cloud region deployment targets: the endpoint style is `None`, and nothing runs on the target" was written before
+these guards, so the plans that never become empty in it are gone.
+
+* Without `DefaultWorkerPoolId`, or with a blank one, a step runs on the default worker pool of the space. When that pool has no workers, this is the Octopus
+  Server itself, as the user of the server. Treat a pool that gets lost like a limit that gets lost.
+* A step uses the pool of the target when it names no pool or the default one. A step that names another pool ignores the target.
+* Octopus finds a pool in any case, also when it checks who uses it. White space around the ID, `WorkerPools-01`, the name of a pool and a pool of another space
+  are stored, and then every such step fails with `Unable to find a pool with ID`.
+* Octopus does not delete a pool that a target uses. Terraform deletes before it updates, so changing the pool and deleting the old one needs two applies.
+* When a broken value can already be in the state, do not trim it in the read or in the `DiffSuppressFunc`. The next plan has to show it. Refuse the white space in the
+  configuration instead.
+* Octopus refuses to change the kind of an existing target (`Model Endpoint type does not match incoming type`).

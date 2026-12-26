@@ -14,11 +14,20 @@ import (
 func resourceCloudRegionDeploymentTarget() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceCloudRegionDeploymentTargetCreate,
+		CustomizeDiff: planTenantScope,
 		DeleteContext: resourceCloudRegionDeploymentTargetDelete,
-		Description:   "This resource manages cloud region deployment targets in Octopus Deploy. A cloud region target is a virtual target standing for a region rather than a machine: Octopus never health-checks one (`health_status` is `Healthy` and `has_latest_calamari` and `is_in_process` are both true although nothing ever connects to it), it contributes no variables, package steps are skipped against it, and it is exempt from the licensed target count. It has no endpoint settings of its own beyond `default_worker_pool_id`, and no account can be attached - Octopus drops any account named on the endpoint. The `endpoint` block cannot be used here: `communication_style = \"CloudRegion\"` is refused while planning because the block validates against a list of styles that omits it (Octopus itself stores a cloud region target with communication style `None`), and a block naming `None` is never sent, which leaves that block in every later plan. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.` - is capped at 200 characters (`Display name length cannot be larger than 200.`), may never be `all`, and is trimmed as Octopus stores it, so a padded name sits in every plan silently. Octopus keeps `roles`, `environments` and `tenants` in relational tables and answers them in an order of its own - `roles` alphabetically ignoring case, and the ids by number from the create and from every read of a target that has never been modified, but in the order the last update sent once one has run - so write each list in the order Octopus reports it: a configuration that lists them any other way shows that attribute in every plan and never reaches an empty plan. `tenant_tags` keeps the order it is given. A role differing from one already used in the space only in capitalisation is answered with the spelling the space holds first - and can be refused outright with the `TargetTag` tracking failure - so a differently-cased role never converges. `machine_policy_id` must name a policy in the space, otherwise the write is refused with `Resource is not found or it doesn't exist in the current space context.`, but Octopus keeps the stored policy for a write that names none, so removing the attribute from the configuration does not clear it; removing `default_worker_pool_id` does clear the pool, and omitting `is_disabled` re-enables the target. Naming tenants or tenant tags while asking for `Untenanted` is answered with `Tenanted` and never converges, while `Tenanted` naming neither is refused with `You must associate this item with tenants to use Tenanted deployment mode.`",
-		Importer:      getImporter(),
+		Description: "This resource manages cloud region deployment targets in Octopus Deploy. A cloud region stands for a region rather than a machine, so nothing is installed on it and nothing connects to it. A target name must be unique in the space.\n" +
+			"\n" +
+			"Steps for the target run on a worker of `default_worker_pool_id`, unless the step names a worker pool other than the default one. Without a worker pool they run on the default worker pool of the space, which is the Octopus Server itself when that pool has no workers.\n" +
+			"\n" +
+			"Octopus does not check the health of a cloud region: `health_status` is `Healthy` as long as the target is enabled. Package steps skip the target, and it does not count towards the number of targets in the license.\n" +
+			"\n" +
+			"What the configuration leaves out stays as it is in Octopus, except `default_worker_pool_id`, which is removed.\n" +
+			"\n" +
+			"Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.",
+		Importer:      &schema.ResourceImporter{StateContext: importCloudRegionDeploymentTarget},
 		ReadContext:   resourceCloudRegionDeploymentTargetRead,
-		Schema:        getCloudRegionDeploymentTargetSchema(),
+		Schema:        getCloudRegionDeploymentTargetResourceSchema(),
 		UpdateContext: resourceCloudRegionDeploymentTargetUpdate,
 	}
 }
@@ -26,10 +35,17 @@ func resourceCloudRegionDeploymentTarget() *schema.Resource {
 func resourceCloudRegionDeploymentTargetCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	deploymentTarget := expandCloudRegionDeploymentTarget(d)
 
-	log.Printf("[INFO] creating cloud region deployment target: %#v", deploymentTarget)
+	log.Printf("[INFO] creating cloud region deployment target: %s", deploymentTarget.Name)
 
 	client := m.(*client.Client)
-	createdDeploymentTarget, err := machines.Add(client, deploymentTarget)
+	warnings, err := checkCloudRegionDeploymentTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	createdDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Add(client, target)
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -42,7 +58,7 @@ func resourceCloudRegionDeploymentTargetCreate(ctx context.Context, d *schema.Re
 	}
 
 	log.Printf("[INFO] cloud region deployment target created (%s)", d.Id())
-	return nil
+	return warnings
 }
 
 func resourceCloudRegionDeploymentTargetDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -50,7 +66,8 @@ func resourceCloudRegionDeploymentTargetDelete(ctx context.Context, d *schema.Re
 
 	client := m.(*client.Client)
 	if err := machines.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
-		return diag.FromErr(err)
+		// A target that is already gone is deleted.
+		return errors.ProcessApiError(ctx, d, err, "cloud region deployment target")
 	}
 
 	d.SetId("")
@@ -84,10 +101,28 @@ func resourceCloudRegionDeploymentTargetUpdate(ctx context.Context, d *schema.Re
 
 	deploymentTarget := expandCloudRegionDeploymentTarget(d)
 	client := m.(*client.Client)
-	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
+
+	current, err := machines.GetByID(client, d.Get("space_id").(string), d.Id())
 	if err != nil {
 		return diag.FromErr(err)
 	}
+	if err := keepUnnamedCloudRegionValues(d, deploymentTarget, current); err != nil {
+		return diag.FromErr(err)
+	}
+
+	warnings, err := checkCloudRegionDeploymentTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	updatedDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Update(client, target)
+	})
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	warnings = append(warnings, warnAboutRemovedWorkerPool(deploymentTarget, current)...)
 
 	d.Partial(false)
 	if err := setCloudRegionDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
@@ -95,5 +130,5 @@ func resourceCloudRegionDeploymentTargetUpdate(ctx context.Context, d *schema.Re
 	}
 
 	log.Printf("[INFO] cloud region deployment target updated (%s)", d.Id())
-	return nil
+	return warnings
 }
