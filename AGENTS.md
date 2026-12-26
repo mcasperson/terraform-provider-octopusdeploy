@@ -2124,12 +2124,8 @@ colon (`DeploymentFreezes-110:Projects-914`) and `Delete` only removes that key,
 
 This resource had no version guard, so the `2025.1` minimum its page already advertised was unenforced; its
 `Configure` now calls `EnsureResourceCompatibilityByVersion`, as `octopusdeploy_deployment_freeze` does.
-`Import` is not implemented - `terraform import` fails with `Resource Import Not Implemented` - and there is
-no acceptance test for the type (the freeze tests are commented out), so all of the above was measured
-through the CLI: apply (6 resources) → empty re-plan → reversed `environment_ids` → empty re-plan → two
-scopes on one freeze → rename of the freeze → destroy, each step read through
-`GET /api/deploymentfreezes/{id}`, plus API-level probes for the refusals above. Every fixture was deleted;
-the only freezes left on the instance are still the two `repro-freeze-*` documents from earlier sessions.
+All of this was measured through the CLI and the API, before the changes described in "Freeze scopes: several writers of one document".
+Import exists now, two resources for the same pair with other environments are refused, and `environment_ids` is required.
 
 ## Platform Hub Generic OIDC account subject keys
 
@@ -2933,3 +2929,20 @@ Measured on `0.0.0-local` with real deployments, and with the compiled `Recurrin
 * A freeze without a scope blocks nothing.
 * Octopus refuses every change to a freeze without a schedule that has ended, except new dates. That includes removing a scope, so the scope resources only warn then.
 * go-octopusdeploy leaves out `StartDate` of the schedule and `Description` of the freeze. A `PUT` without a description keeps it.
+
+## Freeze scopes: several writers of one document
+
+Measured on `0.0.0-local` with real deployments (adversarial test of `octopusdeploy_deployment_freeze_project`). `deployment_freeze_scope.go` holds the
+guards. The older section "Deployment freezes: one document, three Terraform types" has the messages of Octopus.
+
+* Every scope is a write of the whole freeze. Octopus only finds a conflict when two writes overlap in the server (`submitted data was out of date`), and one that is
+  based on an older read removes the scopes of others without an error. `changeDeploymentFreeze` repeats a refused write, and reads the freeze again after 0.5 seconds.
+  `octopusdeploy_deployment_freeze` and `octopusdeploy_deployment_freeze_tenant` do not use it yet.
+* Octopus stores IDs in its own case, so find a scope with `projectFreezeScope`. It accepts an ID in any case, but no slugs.
+* An environment of another space is accepted and blocks nothing. An entity can only be looked up within a space, so `warnAboutOtherSpace` compares what the space of the provider holds.
+* Octopus hides a scope from a user who cannot view the project, and refuses every write of that user. `Read` therefore keeps a missing scope in the state, without environments. Otherwise a
+  destroy would report success and leave the project frozen.
+* Terraform does not order the resources of one freeze. `Config.freezeScopeWrites` keeps a destroy from removing a scope that the same run has written.
+* Deleting an environment or project removes it from the freezes, and an entry without environments goes away. Octopus can refuse that delete while the freeze is written.
+* Do not run more than one `go test` build at a time on a machine with 8 GB. Five at once made the kernel kill the database container of Octopus. `docker start octopusmssql` brings it back, and Octopus
+  reconnects after about a minute.

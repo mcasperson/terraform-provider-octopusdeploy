@@ -53,6 +53,15 @@ type Config struct {
 
 	// The spaces whose dashboard configuration this run has written, by space ID in lower case.
 	dashboardConfigurationWrites sync.Map
+
+	// The environments the resources of this run give to the project scopes of the deployment freezes, by freezeScopeKey.
+	freezeScopeClaims sync.Map
+
+	// The project scopes of deployment freezes that this run keeps (true) or removes (false), by freezeScopeKey and that value.
+	freezeScopePlans sync.Map
+
+	// The project scopes of deployment freezes that this run has written, by freezeScopeKey.
+	freezeScopeWrites sync.Map
 }
 
 func (c *Config) SetOctopus(ctx context.Context) diag.Diagnostics {

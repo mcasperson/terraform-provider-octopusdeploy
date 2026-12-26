@@ -2,19 +2,19 @@ package octopusdeploy_framework
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
+	"regexp"
+	"strings"
+
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
-	"github.com/hashicorp/terraform-plugin-log/tflog"
-	"net/http"
 )
+
+var freezeProjectID = regexp.MustCompile(`^(?i:projects)-[0-9]+$`)
 
 type deploymentFreezeProjectResource struct {
 	*Config
@@ -25,6 +25,8 @@ const deploymentFreezeProjectResourceName = "deployment_freeze_project"
 
 var _ resource.Resource = &deploymentFreezeProjectResource{}
 var _ resource.ResourceWithConfigure = &deploymentFreezeProjectResource{}
+var _ resource.ResourceWithModifyPlan = &deploymentFreezeProjectResource{}
+var _ resource.ResourceWithImportState = &deploymentFreezeProjectResource{}
 
 func NewDeploymentFreezeProjectResource() resource.Resource {
 	return &deploymentFreezeProjectResource{}
@@ -46,10 +48,58 @@ func (d *deploymentFreezeProjectResource) Configure(_ context.Context, req resou
 	}
 }
 
-func (d *deploymentFreezeProjectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
+// ModifyPlan refuses two resources that give one project different environments, and warns about what the plan does not show.
+func (d *deploymentFreezeProjectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if d.Config == nil || d.Client == nil {
+		return
+	}
+	var plan, state schemas.DeploymentFreezeProjectResourceModel
+	if !req.State.Raw.IsNull() {
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if req.Plan.Raw.IsNull() {
+		resp.Diagnostics.Append(d.warnAboutRemovedDuplicate(state.DeploymentFreezeID.ValueString(), state.ProjectID.ValueString(), false)...)
+		return
+	}
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
+	freezeID, projectID := plan.DeploymentFreezeID.ValueString(), plan.ProjectID.ValueString()
+	sameFreeze := !plan.DeploymentFreezeID.IsUnknown() && strings.EqualFold(freezeID, state.DeploymentFreezeID.ValueString())
+	sameProject := !plan.ProjectID.IsUnknown() && strings.EqualFold(projectID, state.ProjectID.ValueString())
+
+	id := types.StringUnknown()
+	if !plan.DeploymentFreezeID.IsUnknown() && !plan.ProjectID.IsUnknown() {
+		id = types.StringValue(util.BuildCompositeId(freezeID, projectID))
+	}
+	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("id"), id)...)
+
+	environmentIDs, known := knownStrings(plan.EnvironmentIDs)
+	if !known {
+		return
+	}
+	if !id.IsUnknown() {
+		if err := d.claimProjectScope(freezeID, projectID, environmentIDs); err != nil {
+			resp.Diagnostics.AddError("Conflicting scopes of a deployment freeze", err.Error())
+			return
+		}
+		if !sameFreeze || !sameProject {
+			resp.Diagnostics.Append(d.warnAboutReplacedScope(freezeID, projectID, environmentIDs)...)
+		} else if resp.Plan.Raw.Equal(req.State.Raw) {
+			resp.Diagnostics.Append(d.warnAboutRemovedDuplicate(freezeID, projectID, true)...)
+		}
+	}
+	if !plan.ProjectID.IsUnknown() && (!sameProject || !sameIDs(environmentIDs, util.StringElements(state.EnvironmentIDs))) {
+		resp.Diagnostics.Append(d.warnAboutOtherSpace(projectID, environmentIDs)...)
+	}
+}
+
+func (d *deploymentFreezeProjectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	util.Create(ctx, description)
 
 	var plan schemas.DeploymentFreezeProjectResourceModel
@@ -58,27 +108,14 @@ func (d *deploymentFreezeProjectResource) Create(ctx context.Context, req resour
 		return
 	}
 
-	tflog.Debug(ctx, fmt.Sprintf("adding project (%s) to deployment freeze (%s)", plan.ProjectID.ValueString(), plan.DeploymentFreezeID.ValueString()))
-	freeze, err := getDeploymentFreeze(d.Client, plan.DeploymentFreezeID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("cannot load deployment freeze", err.Error())
-		return
-	}
-	if freeze.ProjectEnvironmentScope == nil {
-		freeze.ProjectEnvironmentScope = map[string][]string{}
-	}
-	freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
-
-	freeze, err = updateDeploymentFreeze(d.Client, freeze, freeze)
-	if err != nil {
-		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
+	freezeID, projectID := plan.DeploymentFreezeID.ValueString(), plan.ProjectID.ValueString()
+	if err := d.writeProjectScope(ctx, freezeID, projectID, "", util.StringElements(plan.EnvironmentIDs)); err != nil {
+		resp.Diagnostics.AddError("cannot add the project to the deployment freeze", err.Error())
 		return
 	}
 
-	plan.ID = types.StringValue(util.BuildCompositeId(plan.DeploymentFreezeID.ValueString(), plan.ProjectID.ValueString()))
-	plan.EnvironmentIDs = mapEnvironmentIds(freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()])
+	plan.ID = types.StringValue(util.BuildCompositeId(freezeID, projectID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	tflog.Debug(ctx, fmt.Sprintf("scope for project (%s) added to deployment freeze (%s)", plan.ProjectID, plan.DeploymentFreezeID))
 	util.Created(ctx, description)
 }
 
@@ -95,80 +132,68 @@ func (d *deploymentFreezeProjectResource) Read(ctx context.Context, req resource
 		resp.Diagnostics.AddError("unable to load deployment freeze project scope", err.Error())
 		return
 	}
-	freezeId := bits[0]
-	projectId := bits[1]
+	freezeID, projectID := bits[0], bits[1]
+	isImport := data.DeploymentFreezeID.IsNull()
 
-	freeze, err := getDeploymentFreeze(d.Client, freezeId)
-	if isUnusableDeploymentFreeze(err) {
-		resp.Diagnostics.Append(warnAboutUnusableFreeze(freezeId, "This scope keeps the values of the last apply", err))
+	freeze, err := getDeploymentFreeze(d.Client, freezeID)
+	if isUnusableDeploymentFreeze(err) && !isImport {
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(freezeID, "This scope keeps the values of the last apply", err))
+		return
+	}
+	if errors.IsNotFound(err) {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 	if err != nil {
-		var apiError *core.APIError
-		if errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
-			return
-		}
 		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
 		return
 	}
 
-	data.EnvironmentIDs = mapEnvironmentIds(freeze.ProjectEnvironmentScope[projectId])
+	heldID, environmentIDs, found := projectFreezeScope(freeze, projectID)
+	if isImport {
+		if !found {
+			resp.Diagnostics.AddError("Cannot import non-existent remote object",
+				fmt.Sprintf("The deployment freeze %q (%s) has no scope for project %s, or the user of the provider cannot view it.", freeze.Name, freeze.ID, projectID))
+			return
+		}
+		data.ID = types.StringValue(util.BuildCompositeId(freeze.ID, heldID))
+		data.DeploymentFreezeID, data.ProjectID = types.StringValue(freeze.ID), types.StringValue(heldID)
+	}
+	// A scope that is missing stays in the state without environments. Octopus also hides it from a user who cannot view the
+	// project, and a destroy would then report success and leave the project frozen.
+	if !sameIDs(util.StringElements(data.EnvironmentIDs), environmentIDs) || data.EnvironmentIDs.IsNull() {
+		data.EnvironmentIDs = util.FlattenStringList(environmentIDs)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 	util.Read(ctx, description)
 }
 
 func (d *deploymentFreezeProjectResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	util.Update(ctx, description)
 
 	var plan, state schemas.DeploymentFreezeProjectResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
+	freezeID, projectID := plan.DeploymentFreezeID.ValueString(), plan.ProjectID.ValueString()
+	previousID := state.ProjectID.ValueString()
+	if strings.EqualFold(previousID, projectID) {
+		previousID = ""
+	}
+	if err := d.writeProjectScope(ctx, freezeID, projectID, previousID, util.StringElements(plan.EnvironmentIDs)); err != nil {
+		resp.Diagnostics.AddError("cannot update the project in the deployment freeze", err.Error())
 		return
 	}
 
-	freeze, err := getDeploymentFreeze(d.Client, state.DeploymentFreezeID.ValueString())
-	if err != nil {
-		var apiError *core.APIError
-		if errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
-		return
-	}
-
-	tflog.Debug(ctx, fmt.Sprintf("updating project (%s) to deployment freeze (%s)", plan.ProjectID.ValueString(), plan.DeploymentFreezeID.ValueString()))
-	if freeze.ProjectEnvironmentScope == nil {
-		freeze.ProjectEnvironmentScope = map[string][]string{}
-	}
-	freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()] = util.ExpandStringList(plan.EnvironmentIDs)
-	_, err = updateDeploymentFreeze(d.Client, freeze, freeze)
-	if err != nil {
-		resp.Diagnostics.AddError("error while updating deployment freeze", err.Error())
-		return
-	}
-
-	plan.ID = types.StringValue(util.BuildCompositeId(plan.DeploymentFreezeID.ValueString(), plan.ProjectID.ValueString()))
-	plan.EnvironmentIDs = mapEnvironmentIds(freeze.ProjectEnvironmentScope[plan.ProjectID.ValueString()])
-
+	plan.ID = types.StringValue(util.BuildCompositeId(freezeID, projectID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	tflog.Debug(ctx, fmt.Sprintf("updated project (%s) to deployment freeze (%s)", plan.ProjectID.ValueString(), plan.DeploymentFreezeID.ValueString()))
 	util.Updated(ctx, description)
 }
 
 func (d *deploymentFreezeProjectResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	internal.Mutex.Lock()
-	defer internal.Mutex.Unlock()
-
 	util.Delete(ctx, description)
 
 	var data schemas.DeploymentFreezeProjectResourceModel
@@ -177,39 +202,41 @@ func (d *deploymentFreezeProjectResource) Delete(ctx context.Context, req resour
 		return
 	}
 
-	freeze, err := getDeploymentFreeze(d.Client, data.DeploymentFreezeID.ValueString())
-	if isUnusableDeploymentFreeze(err) {
-		resp.Diagnostics.Append(warnAboutUnusableFreeze(data.DeploymentFreezeID.ValueString(), "The scope stays in Octopus until the freeze is removed", err))
+	freezeID, projectID := data.DeploymentFreezeID.ValueString(), data.ProjectID.ValueString()
+	writtenByThisRun := func() bool {
+		_, written := d.freezeScopeWrites.Load(freezeScopeKey(freezeID, projectID))
+		return written
+	}
+	if writtenByThisRun() {
 		return
 	}
-	if err != nil {
-		var apiError *core.APIError
-		if errors.As(err, &apiError) && apiError.StatusCode == http.StatusNotFound {
-			return
-		}
-		resp.Diagnostics.AddError("unable to load deployment freeze", err.Error())
-		return
-	}
-
-	delete(freeze.ProjectEnvironmentScope, data.ProjectID.ValueString())
-	_, err = updateDeploymentFreeze(d.Client, freeze, freeze)
-	if isEndedDeploymentFreeze(err) {
+	freeze, err := changeDeploymentFreeze(ctx, d.Client, freezeID, freezeChange{
+		edit:    func(freeze *deploymentFreezeDocument) { d.releaseProjectScope(freeze, projectID) },
+		written: func() {},
+		holds: func(freeze *deploymentFreezeDocument) bool {
+			_, _, found := projectFreezeScope(freeze, projectID)
+			return !found || writtenByThisRun()
+		},
+	})
+	switch {
+	case err == nil || errors.IsNotFound(err):
+	case isUnusableDeploymentFreeze(err):
+		resp.Diagnostics.Append(warnAboutUnusableFreeze(freezeID, "The scope stays in Octopus until the freeze is removed", err))
+	case isEndedDeploymentFreeze(err):
 		resp.Diagnostics.Append(warnAboutKeptFreezeScope(freeze))
+	default:
+		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove project scope (%s) from deployment freeze (%s)", projectID, freezeID), err.Error())
 		return
 	}
-	if err != nil {
-		resp.Diagnostics.AddError(fmt.Sprintf("cannot remove project scope (%s) from deployment freeze (%s)", data.ProjectID.ValueString(), data.DeploymentFreezeID.ValueString()), err.Error())
-	}
-
-	tflog.Debug(ctx, fmt.Sprintf("scope for project (%s) removed from deployment freeze (%s)", data.ProjectID.ValueString(), data.DeploymentFreezeID.ValueString()))
 	util.Deleted(ctx, description)
 }
 
-func mapEnvironmentIds(ids []string) basetypes.ListValue {
-	environmentIDs := make([]attr.Value, len(ids))
-	for i, envID := range ids {
-		environmentIDs[i] = types.StringValue(envID)
+func (d *deploymentFreezeProjectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	freezeID, projectID, _ := strings.Cut(req.ID, ":")
+	if !deploymentFreezeID.MatchString(freezeID) || !freezeProjectID.MatchString(projectID) {
+		resp.Diagnostics.AddError("Incorrect Import Identifier",
+			fmt.Sprintf("Expected <deployment-freeze-id>:<project-id>, such as DeploymentFreezes-1:Projects-2. Got: %q", req.ID))
+		return
 	}
-	environmentIdList, _ := types.ListValue(types.StringType, environmentIDs)
-	return environmentIdList
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
