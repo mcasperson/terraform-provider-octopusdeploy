@@ -331,12 +331,12 @@ var ConfigurationSections = []ConfigurationSection{
 	{
 		ResourceName: "event_retention_configuration",
 		Title:        "Event retention",
-		Description:  "Manages how long the Octopus Server keeps audit events before moving them to long-term storage.",
+		Description:  "Manages how long the Octopus Server keeps audit events before moving them to long-term storage. Octopus requires the ConfigureServer permission to read or change these settings.",
 		ID:           "eventretention",
 		Path:         ConfigurationValuesPath("eventretention"),
 		Example:      "  event_retention_days = 365",
 		Fields: []ConfigurationField{
-			{Name: "event_retention_days", JSON: "EventRetentionDays", Kind: ConfigurationInt, Description: "Any events outside this retention range will be moved to long-term storage."},
+			{Name: "event_retention_days", JSON: "EventRetentionDays", Kind: ConfigurationInt, Min: 30, Max: 3650, Description: "Any events outside this retention range will be moved to long-term storage. Must be between 30 and 3650, because Octopus refuses any other number, and a new Octopus Server keeps events for 90 days. Octopus reads its upper bound from the OCTOPUS__EventRetention__MaximumEventRetentionDays environment variable, so a server can allow more than the provider does."},
 		},
 	},
 	{

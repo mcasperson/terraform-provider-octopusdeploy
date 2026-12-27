@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_event_retention_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the Event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage.
+  Reads the Event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage. Octopus requires the ConfigureServer permission to read or change these settings.
 ---
 
 # octopusdeploy_event_retention_configuration (Data Source)
 
-Reads the Event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage.
+Reads the Event retention settings of the Octopus Server. Manages how long the Octopus Server keeps audit events before moving them to long-term storage. Octopus requires the ConfigureServer permission to read or change these settings.
 
 ## Example Usage
 
@@ -40,5 +40,5 @@ output "event_retention_configuration" {
 
 ### Read-Only
 
-- `event_retention_days` (Number) Any events outside this retention range will be moved to long-term storage.
+- `event_retention_days` (Number) Any events outside this retention range will be moved to long-term storage. Must be between 30 and 3650, because Octopus refuses any other number, and a new Octopus Server keeps events for 90 days. Octopus reads its upper bound from the OCTOPUS__EventRetention__MaximumEventRetentionDays environment variable, so a server can allow more than the provider does.
 - `id` (String) The ID of the settings, which is always `eventretention`.

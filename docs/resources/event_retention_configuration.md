@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_event_retention_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages how long the Octopus Server keeps audit events before moving them to long-term storage. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+  Manages how long the Octopus Server keeps audit events before moving them to long-term storage. Octopus requires the ConfigureServer permission to read or change these settings. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_event_retention_configuration (Resource)
 
-Manages how long the Octopus Server keeps audit events before moving them to long-term storage. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+Manages how long the Octopus Server keeps audit events before moving them to long-term storage. Octopus requires the ConfigureServer permission to read or change these settings. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 
@@ -38,7 +38,7 @@ resource "octopusdeploy_event_retention_configuration" "example" {
 
 ### Optional
 
-- `event_retention_days` (Number) Any events outside this retention range will be moved to long-term storage.
+- `event_retention_days` (Number) Any events outside this retention range will be moved to long-term storage. Must be between 30 and 3650, because Octopus refuses any other number, and a new Octopus Server keeps events for 90 days. Octopus reads its upper bound from the OCTOPUS__EventRetention__MaximumEventRetentionDays environment variable, so a server can allow more than the provider does.
 
 ### Read-Only
 
