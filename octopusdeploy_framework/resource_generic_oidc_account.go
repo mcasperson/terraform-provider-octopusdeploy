@@ -3,20 +3,25 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
+	"net/url"
+	"slices"
+	"strings"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
-var _ resource.Resource = &genericOidcAccountResource{}
-var _ resource.ResourceWithImportState = &genericOidcAccountResource{}
+var (
+	_ resource.ResourceWithImportState = &genericOidcAccountResource{}
+	_ resource.ResourceWithModifyPlan  = &genericOidcAccountResource{}
+)
 
 type genericOidcAccountResource struct {
 	*Config
@@ -27,7 +32,7 @@ func NewGenericOidcResource() resource.Resource {
 }
 
 func (r *genericOidcAccountResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = util.GetTypeName("generic_oidc_account")
+	resp.TypeName = util.GetTypeName(schemas.GenericOidcAccountResourceName)
 }
 
 func (r *genericOidcAccountResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -37,37 +42,92 @@ func (r *genericOidcAccountResource) Schema(_ context.Context, _ resource.Schema
 func (r *genericOidcAccountResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.Config = ResourceConfiguration(req, resp)
 }
+
+// ModifyPlan plans the tenanted deployment mode Octopus will answer, refuses the
+// combinations it refuses or rewrites, reports an account that loses its scope, and warns
+// about a subject that can end up empty.
+func (r *genericOidcAccountResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var config, plan schemas.GenericOidcAccountResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+
+	exists := !req.State.Raw.IsNull()
+	var held *accountLimits
+	if exists {
+		var state schemas.GenericOidcAccountResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		held = genericOidcAccountLimits(state)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	planAccountLimits(ctx, schemas.GenericOidcAccountResourceDescription, *genericOidcAccountLimits(config), *genericOidcAccountLimits(plan), held, resp)
+	warnAboutGenericOidcEmptySubject(config, resp)
+}
+
+func genericOidcAccountLimits(model schemas.GenericOidcAccountResourceModel) *accountLimits {
+	return &accountLimits{
+		ID:           model.ID,
+		SpaceID:      model.SpaceID,
+		Environments: model.Environments,
+		Tenants:      model.Tenants,
+		TenantTags:   model.TenantTags,
+		Mode:         model.TenantedDeploymentParticipation,
+	}
+}
+
+// warnAboutGenericOidcEmptySubject reports subject key lists whose valid keys can all be
+// missing, so that the token Octopus mints has an empty subject.
+func warnAboutGenericOidcEmptySubject(config schemas.GenericOidcAccountResourceModel, resp *resource.ModifyPlanResponse) {
+	warn := func(attribute string, configured types.List, used []string, optional []string, when string) {
+		valid := slices.DeleteFunc(slices.Clone(util.ExpandStringList(configured)), func(key string) bool { return !slices.Contains(used, key) })
+		if len(valid) == 0 || slices.ContainsFunc(valid, func(key string) bool { return !slices.Contains(optional, key) }) {
+			return
+		}
+
+		resp.Diagnostics.AddAttributeWarning(path.Root(attribute), "The subject of the token can be empty",
+			fmt.Sprintf("%s only names %s, which Octopus leaves out %s. The token then has an empty subject. Add another key, such as space.", attribute, strings.Join(valid, " and "), when))
+	}
+
+	// The subject keys are the same for every OIDC account type, so this warns with the
+	// lists the GCP account schema declares.
+	warn("execution_subject_keys", config.ExecutionSubjectKeys, schemas.GcpOpenIDConnectExecutionSubjectKeys, []string{"tenant", "runbook"}, "for a deployment without a tenant")
+	warn("health_subject_keys", config.HealthSubjectKeys, schemas.GcpOpenIDConnectHealthSubjectKeys, []string{"target"}, "when it health checks a target that uses the account")
+}
+
 func (r *genericOidcAccountResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	util.Create(ctx, schemas.GenericOidcAccountResourceDescription)
+
 	var plan schemas.GenericOidcAccountResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	tflog.Debug(ctx, "Creating generic oidc account", map[string]interface{}{
-		"name": plan.Name.ValueString(),
-	})
-
-	account, err := expandGenericOidcAccountResource(ctx, plan)
+	account, err := createGenericOidcAccount(r.Client, resolveGenericOidcAccountSpaceID(r.Client, plan.SpaceID), expandGenericOidcAccount(plan))
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating generic oidc account", err.Error())
+		resp.Diagnostics.AddError("unable to create Generic OIDC account", err.Error())
 		return
 	}
 
-	createdAccount, err := accounts.Add(r.Client, account)
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating generic oidc account", err.Error())
-		return
-	}
+	// The plan carries the spelling the configuration wrote, so flattening into it keeps a
+	// padded text, another case of an ID and a repeated ID, which Octopus trims, resolves
+	// without case and collapses.
+	state := plan
+	flattenGenericOidcAccount(account, &state)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 
-	typedAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](createdAccount)
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating generic oidc account", err.Error())
-		return
+	// An account without environments is open rather than closed, so say so before the
+	// account is used.
+	if len(account.EnvironmentIDs) == 0 {
+		resp.Diagnostics.AddWarning("The account can be used in every environment",
+			fmt.Sprintf("The account %s has no environments. An account without environments is not disabled: deployments to every environment of the space can use it. Name environments to limit the account.", account.ID))
 	}
-
-	state := flattenGenericOidcAccountResource(ctx, typedAccount, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
 func (r *genericOidcAccountResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -77,165 +137,260 @@ func (r *genericOidcAccountResource) Read(ctx context.Context, req resource.Read
 		return
 	}
 
-	account, err := accounts.GetByID(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
+	account, err := getGenericOidcAccount(r.Client, resolveGenericOidcAccountSpaceID(r.Client, state.SpaceID), state.GetID())
 	if err != nil {
+		// An account that no longer exists is removed from the state; every other failure
+		// says nothing about the account, so the state is left alone.
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "genericOidcAccountResource"); err != nil {
-			resp.Diagnostics.AddError("unable to load generic oidc account", err.Error())
+			resp.Diagnostics.AddError("unable to load Generic OIDC account", err.Error())
 		}
 		return
 	}
 
-	typedAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](account)
-	if err != nil {
-		resp.Diagnostics.AddError("Error reading generic oidc account", err.Error())
+	if account.AccountType != schemas.GenericOidcAccountType {
+		resp.Diagnostics.AddError("unable to load Generic OIDC account",
+			fmt.Sprintf("account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
 		return
 	}
 
-	newState := flattenGenericOidcAccountResource(ctx, typedAccount, state)
-	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
+	// Flattening into the state keeps the spelling the configuration wrote where Octopus
+	// holds the same value, so a refresh does not turn a padded text or another case of an
+	// ID into a change.
+	flattenGenericOidcAccount(account, &state)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 func (r *genericOidcAccountResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan, state schemas.GenericOidcAccountResourceModel
+	var plan schemas.GenericOidcAccountResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	keepUnmanagedList(&plan.Environments, state.Environments)
-	keepUnmanagedList(&plan.Tenants, state.Tenants)
-	keepUnmanagedList(&plan.TenantTags, state.TenantTags)
 
-	account, err := expandGenericOidcAccountResource(ctx, plan)
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating generic oidc account", err.Error())
+	var config schemas.GenericOidcAccountResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	updatedAccount, err := accounts.Update(r.Client, account)
+	request := expandGenericOidcAccount(plan)
+
+	// The write replaces the whole account, so the environments, the tenants, the tags and
+	// the mode that the configuration leaves out are sent back as Octopus holds them now
+	// rather than as the plan - which can be old - holds them.
+	limits := genericOidcAccountLimits(config)
+	if limits.Environments.IsNull() || limits.Tenants.IsNull() || limits.TenantTags.IsNull() || limits.Mode.IsNull() {
+		current, err := getGenericOidcAccount(r.Client, resolveGenericOidcAccountSpaceID(r.Client, plan.SpaceID), plan.GetID())
+		if err != nil {
+			resp.Diagnostics.AddError("unable to update Generic OIDC account", err.Error())
+			return
+		}
+		keepUnnamedGenericOidcAccount(request, current, *limits)
+	}
+
+	account, err := modifyGenericOidcAccount(r.Client, resolveGenericOidcAccountSpaceID(r.Client, plan.SpaceID), plan.GetID(), request)
 	if err != nil {
-		resp.Diagnostics.AddError("Error updating generic oidc account", err.Error())
+		resp.Diagnostics.AddError("unable to update Generic OIDC account", err.Error())
 		return
 	}
 
-	typedAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](updatedAccount)
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating generic oidc account", err.Error())
-		return
+	// The plan carries the spelling the configuration wrote, so flattening into it keeps
+	// what Octopus trims, resolves without case and collapses; the tenants, the tags and
+	// the mode that keepUnnamed has kept answer the plan, because Terraform only accepts
+	// what was planned.
+	state := plan
+	flattenGenericOidcAccount(account, &state)
+	limits.answerPlanned(*genericOidcAccountLimits(plan), &state.Tenants, &state.TenantTags, &state.TenantedDeploymentParticipation)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// keepUnnamedGenericOidcAccount replaces the environments, the tenants, the tenant tags and
+// the mode that the configuration leaves out with what Octopus holds now. It is the
+// accountLimits.keepUnnamed of the plain request type this resource sends; see
+// account_guards.go.
+func keepUnnamedGenericOidcAccount(request *genericOidcAccountRequest, current *genericOidcAccount, config accountLimits) {
+	keepsMembers := func(members types.List) bool {
+		return members.IsNull() && config.Mode.ValueString() != string(core.TenantedDeploymentModeUntenanted)
 	}
 
-	updated := flattenGenericOidcAccountResource(ctx, typedAccount, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, updated)...)
+	// Environments are independent of the tenanted mode, so they are kept whenever the
+	// configuration leaves them out.
+	if config.Environments.IsNull() {
+		request.EnvironmentIDs = current.EnvironmentIDs
+	}
+	if keepsMembers(config.Tenants) {
+		request.TenantIDs = current.TenantIDs
+	}
+	if keepsMembers(config.TenantTags) {
+		request.TenantTags = current.TenantTags
+	}
+	if config.Mode.IsNull() {
+		request.TenantedDeploymentParticipation = string(accountTenantedMode(core.TenantedDeploymentMode(current.TenantedDeploymentParticipation), len(request.TenantIDs)+len(request.TenantTags) > 0))
+	}
 }
 
 func (r *genericOidcAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	util.Delete(ctx, schemas.GenericOidcAccountResourceDescription)
+
 	var state schemas.GenericOidcAccountResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	err := accounts.DeleteByID(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Error deleting generic oidc account", err.Error())
-		return
+	// An account that is already gone is deleted from the state as well, so that a destroy
+	// after an out-of-band delete succeeds.
+	if err := deleteGenericOidcAccount(r.Client, resolveGenericOidcAccountSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil && !errors.IsNotFound(err) {
+		resp.Diagnostics.AddError("unable to delete Generic OIDC account", err.Error())
 	}
 }
 
+// ImportState accepts the ID of an account in the provider's space, or
+// <space-id>:<account-id>. The read refuses an account of another type.
 func (r *genericOidcAccountResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	accountID := req.ID
-
-	account, err := accounts.GetByID(r.Client, r.Client.GetSpaceID(), accountID)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error reading generic oidc account",
-			fmt.Sprintf("Unable to read generic oidc account with ID %s: %s", accountID, err.Error()),
-		)
-		return
-	}
-
-	genericOidcAccount, err := internal.AsAccount[*accounts.GenericOIDCAccount](account)
-	if err != nil {
-		resp.Diagnostics.AddError("Error importing generic oidc account", err.Error())
-		return
-	}
-
-	state := schemas.GenericOidcAccountResourceModel{
-		SpaceID:                         types.StringValue(genericOidcAccount.GetSpaceID()),
-		Name:                            types.StringValue(genericOidcAccount.GetName()),
-		Description:                     types.StringValue(genericOidcAccount.GetDescription()),
-		TenantedDeploymentParticipation: types.StringValue(string(genericOidcAccount.GetTenantedDeploymentMode())),
-		Environments:                    flattenStringList(genericOidcAccount.GetEnvironmentIDs(), types.ListNull(types.StringType)),
-		Tenants:                         flattenStringList(genericOidcAccount.GetTenantIDs(), types.ListNull(types.StringType)),
-		TenantTags:                      flattenStringList(genericOidcAccount.TenantTags, types.ListNull(types.StringType)),
-		ExecutionSubjectKeys:            flattenStringList(genericOidcAccount.DeploymentSubjectKeys, types.ListNull(types.StringType)),
-	}
-
-	if genericOidcAccount.CustomClaims != nil && len(genericOidcAccount.CustomClaims) > 0 {
-		customClaimsMapValue, _ := types.MapValue(types.StringType, util.ConvertMapStringToMapAttrValue(genericOidcAccount.CustomClaims))
-		state.CustomClaims = customClaimsMapValue
-	} else {
-		state.CustomClaims = types.MapNull(types.StringType)
-	}
-
-	if genericOidcAccount.Audience != "" {
-		state.Audience = types.StringValue(genericOidcAccount.Audience)
-	}
-
-	state.ID = types.StringValue(genericOidcAccount.ID)
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	importFromTriggerSpace(ctx, req, resp, "id", "AccountId", "Accounts-1")
 }
 
-func expandGenericOidcAccountResource(ctx context.Context, model schemas.GenericOidcAccountResourceModel) (*accounts.GenericOIDCAccount, error) {
-	account, err := accounts.NewGenericOIDCAccount(model.Name.ValueString())
-	if err != nil {
-		// the client answers a nil account for values it refuses, such as a blank name
-		return nil, err
-	}
-
-	account.SetID(model.ID.ValueString())
-	account.SetDescription(model.Description.ValueString())
-	account.SetSpaceID(model.SpaceID.ValueString())
-	account.SetEnvironmentIDs(util.ExpandStringList(model.Environments))
-	account.SetTenantedDeploymentMode(core.TenantedDeploymentMode(model.TenantedDeploymentParticipation.ValueString()))
-	account.SetTenantIDs(util.ExpandStringList(model.Tenants))
-	account.SetTenantTags(util.ExpandStringList(model.TenantTags))
-	account.DeploymentSubjectKeys = util.ExpandStringList(model.ExecutionSubjectKeys)
-	account.Audience = model.Audience.ValueString()
-	if !model.CustomClaims.IsNull() && !model.CustomClaims.IsUnknown() {
-		account.CustomClaims = util.ConvertAttrStringMapToStringMap(model.CustomClaims.Elements())
-	}
-
-	return account, nil
+// genericOidcAccount is the GenericOidcAccountResource the account endpoints return. The
+// go-octopusdeploy accounts type for this account models the deployment subject keys, the
+// audience and the custom claims only, so the health check and the account test subject
+// keys - which the write replaces like everything else - would be lost by every update the
+// client sends. The document is decoded here instead, the way the GCP account decodes its
+// own.
+type genericOidcAccount struct {
+	ID                              string            `json:"Id"`
+	Name                            string            `json:"Name"`
+	Description                     string            `json:"Description"`
+	SpaceID                         string            `json:"SpaceId"`
+	Slug                            string            `json:"Slug"`
+	TenantedDeploymentParticipation string            `json:"TenantedDeploymentParticipation"`
+	EnvironmentIDs                  []string          `json:"EnvironmentIds"`
+	TenantIDs                       []string          `json:"TenantIds"`
+	TenantTags                      []string          `json:"TenantTags"`
+	AccountType                     string            `json:"AccountType"`
+	Audience                        string            `json:"Audience"`
+	ExecutionSubjectKeys            []string          `json:"DeploymentSubjectKeys"`
+	HealthSubjectKeys               []string          `json:"HealthCheckSubjectKeys"`
+	AccountTestSubjectKeys          []string          `json:"AccountTestSubjectKeys"`
+	CustomClaims                    map[string]string `json:"CustomClaims"`
 }
 
-func flattenGenericOidcAccountResource(ctx context.Context, account *accounts.GenericOIDCAccount, model schemas.GenericOidcAccountResourceModel) schemas.GenericOidcAccountResourceModel {
-	model.ID = types.StringValue(account.GetID())
-	model.SpaceID = types.StringValue(account.GetSpaceID())
-	model.Name = types.StringValue(account.GetName())
-	model.Description = types.StringValue(account.GetDescription())
-	model.TenantedDeploymentParticipation = types.StringValue(string(account.GetTenantedDeploymentMode()))
+// genericOidcAccountRequest is the body the create and modify endpoints accept. The space,
+// the slug and the last modified fields are worked out by Octopus from the URL and the
+// stored document, so they are not sent.
+type genericOidcAccountRequest struct {
+	ID                              string            `json:"Id,omitempty"`
+	Name                            string            `json:"Name"`
+	AccountType                     string            `json:"AccountType"`
+	Audience                        string            `json:"Audience"`
+	ExecutionSubjectKeys            []string          `json:"DeploymentSubjectKeys"`
+	HealthSubjectKeys               []string          `json:"HealthCheckSubjectKeys"`
+	AccountTestSubjectKeys          []string          `json:"AccountTestSubjectKeys"`
+	CustomClaims                    map[string]string `json:"CustomClaims"`
+	Description                     string            `json:"Description"`
+	EnvironmentIDs                  []string          `json:"EnvironmentIds"`
+	TenantIDs                       []string          `json:"TenantIds"`
+	TenantTags                      []string          `json:"TenantTags"`
+	TenantedDeploymentParticipation string            `json:"TenantedDeploymentParticipation"`
+}
 
-	model.Environments = util.FlattenStringList(account.GetEnvironmentIDs())
-	model.Tenants = util.FlattenStringList(account.GetTenantIDs())
-	model.TenantTags = util.FlattenStringList(account.TenantTags)
+// resolveGenericOidcAccountSpaceID falls back to the space the provider client is bound to,
+// which Octopus resolves to the default space when the provider has no space configured.
+func resolveGenericOidcAccountSpaceID(client newclient.Client, spaceID types.String) string {
+	if !spaceID.IsNull() && !spaceID.IsUnknown() && spaceID.ValueString() != "" {
+		return spaceID.ValueString()
+	}
 
-	// These three are not computed, and Octopus cannot tell an omitted value from an
-	// empty one, so an empty answer keeps the shape the author wrote.
-	if len(account.DeploymentSubjectKeys) > 0 || !model.ExecutionSubjectKeys.IsNull() {
-		model.ExecutionSubjectKeys = util.FlattenStringList(account.DeploymentSubjectKeys)
+	return client.GetSpaceID()
+}
+
+// genericOidcAccountsPath builds the accounts path of a space. The space is escaped so that
+// a space ID carrying a slash or a query cannot point the request at another route; no
+// legitimate space ID or slug has a character it changes.
+func genericOidcAccountsPath(spaceID string) string {
+	return fmt.Sprintf("/api/%s/accounts", url.PathEscape(spaceID))
+}
+
+func genericOidcAccountPath(spaceID string, accountID string) string {
+	return fmt.Sprintf("%s/%s", genericOidcAccountsPath(spaceID), url.PathEscape(accountID))
+}
+
+func createGenericOidcAccount(client newclient.Client, spaceID string, request *genericOidcAccountRequest) (*genericOidcAccount, error) {
+	return newclient.Post[genericOidcAccount](client.HttpSession(), genericOidcAccountsPath(spaceID), request)
+}
+
+func getGenericOidcAccount(client newclient.Client, spaceID string, accountID string) (*genericOidcAccount, error) {
+	return newclient.Get[genericOidcAccount](client.HttpSession(), genericOidcAccountPath(spaceID, accountID))
+}
+
+func modifyGenericOidcAccount(client newclient.Client, spaceID string, accountID string, request *genericOidcAccountRequest) (*genericOidcAccount, error) {
+	return newclient.Put[genericOidcAccount](client.HttpSession(), genericOidcAccountPath(spaceID, accountID), request)
+}
+
+func deleteGenericOidcAccount(client newclient.Client, spaceID string, accountID string) error {
+	return newclient.Delete(client.HttpSession(), genericOidcAccountPath(spaceID, accountID))
+}
+
+func expandGenericOidcAccount(model schemas.GenericOidcAccountResourceModel) *genericOidcAccountRequest {
+	request := &genericOidcAccountRequest{
+		AccountType:                     schemas.GenericOidcAccountType,
+		Name:                            model.Name.ValueString(),
+		Audience:                        model.Audience.ValueString(),
+		ExecutionSubjectKeys:            util.ExpandStringList(model.ExecutionSubjectKeys),
+		HealthSubjectKeys:               util.ExpandStringList(model.HealthSubjectKeys),
+		AccountTestSubjectKeys:          util.ExpandStringList(model.AccountTestSubjectKeys),
+		CustomClaims:                    util.ConvertAttrStringMapToStringMap(model.CustomClaims.Elements()),
+		Description:                     model.Description.ValueString(),
+		EnvironmentIDs:                  util.ExpandStringList(model.Environments),
+		TenantIDs:                       util.ExpandStringList(model.Tenants),
+		TenantTags:                      util.ExpandStringList(model.TenantTags),
+		TenantedDeploymentParticipation: model.TenantedDeploymentParticipation.ValueString(),
+	}
+
+	// The modify endpoint takes the identifier from the route, but the body is given one as
+	// well so that a request cannot be pointed at another account.
+	if model.ID.ValueString() != "" {
+		request.ID = model.ID.ValueString()
+	}
+
+	return request
+}
+
+// flattenGenericOidcAccount keeps the spelling of the model where Octopus holds the same
+// value: it trims the texts, answers the space in its own case, and keeps the scopes as
+// sets that ignore case, so that repeated IDs and another case do not end the apply with an
+// inconsistent result.
+func flattenGenericOidcAccount(account *genericOidcAccount, model *schemas.GenericOidcAccountResourceModel) {
+	model.ID = types.StringValue(account.ID)
+	model.SpaceID = keepIDCase(model.SpaceID, account.SpaceID)
+	model.Slug = types.StringValue(account.Slug)
+	model.Name = keepUntrimmedValue(model.Name, account.Name)
+	model.Description = keepUntrimmedValue(model.Description, account.Description)
+	model.TenantedDeploymentParticipation = types.StringValue(account.TenantedDeploymentParticipation)
+
+	model.Environments = keepEqualIDSet(model.Environments, account.EnvironmentIDs)
+	model.Tenants = keepEqualIDSet(emptyListForNull(model.Tenants), account.TenantIDs)
+	model.TenantTags = keepEqualIDSet(emptyListForNull(model.TenantTags), account.TenantTags)
+
+	// The subject keys, the audience and the claims are not computed, and Octopus cannot
+	// tell an omitted value from an empty one, so an empty answer keeps the shape the
+	// author wrote.
+	if len(account.ExecutionSubjectKeys) > 0 || !model.ExecutionSubjectKeys.IsNull() {
+		model.ExecutionSubjectKeys = util.FlattenStringList(account.ExecutionSubjectKeys)
+	}
+	if len(account.HealthSubjectKeys) > 0 || !model.HealthSubjectKeys.IsNull() {
+		model.HealthSubjectKeys = util.FlattenStringList(account.HealthSubjectKeys)
+	}
+	if len(account.AccountTestSubjectKeys) > 0 || !model.AccountTestSubjectKeys.IsNull() {
+		model.AccountTestSubjectKeys = util.FlattenStringList(account.AccountTestSubjectKeys)
 	}
 	if account.Audience != "" || !model.Audience.IsNull() {
-		model.Audience = types.StringValue(account.Audience)
+		model.Audience = keepUntrimmedValue(model.Audience, account.Audience)
 	}
 
-	if account.CustomClaims != nil && len(account.CustomClaims) > 0 {
-		customClaimsMapValue, _ := types.MapValue(types.StringType, util.ConvertMapStringToMapAttrValue(account.CustomClaims))
-		model.CustomClaims = customClaimsMapValue
+	if len(account.CustomClaims) > 0 {
+		model.CustomClaims = types.MapValueMust(types.StringType, util.ConvertMapStringToMapAttrValue(account.CustomClaims))
 	} else if !model.CustomClaims.IsNull() {
 		model.CustomClaims = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	}
-
-	return model
 }

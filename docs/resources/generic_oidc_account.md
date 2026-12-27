@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_generic_oidc_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages a Generic OIDC Account in Octopus Deploy.
+  This resource manages Generic OIDC accounts in Octopus Deploy. environments, tenants, tenant_tags and tenanted_deployment_participation stay as they are in Octopus when the configuration leaves them out; leaving out environments opens the account to every environment of the space. Every other attribute that is left out is reset by the next update.
 ---
 
 # octopusdeploy_generic_oidc_account (Resource)
 
-This resource manages a Generic OIDC Account in Octopus Deploy.
+This resource manages Generic OIDC accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out; leaving out `environments` opens the account to every environment of the space. Every other attribute that is left out is reset by the next update.
 
 ## Example Usage
 
@@ -28,10 +28,35 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
+# A generic OpenID Connect account lets Octopus reach a service that trusts the
+# tokens Octopus mints, which exchange for an access token on the deployment's
+# behalf without a stored secret. The audience is the value the service accepts,
+# and the subject keys are the claims Octopus puts in the token; Octopus stores
+# any other key and leaves it out of the token, so only the keys it uses are
+# named. This account names no environments, which opens it to every environment
+# of the space; the account below limits it to one.
 resource "octopusdeploy_generic_oidc_account" "example" {
-  name                   = "Generic OpenID Connect Account (OK to Delete)"
-  execution_subject_keys = ["space", "project"]
-  audience               = "api://default"
+  name                      = "Generic OpenID Connect Account (OK to Delete)"
+  audience                  = "api://default"
+  description               = "Reaches the service without storing a secret"
+  execution_subject_keys    = ["space", "project"]
+  health_subject_keys       = ["space", "target"]
+  account_test_subject_keys = ["space"]
+  custom_claims             = { team = "site-reliability" }
+}
+
+# An account given environment IDs, tenants or tenant tags can only be used by
+# the deployments of those environments and tenants. The configuration that
+# leaves `tenants` or `tenant_tags` out keeps what Octopus holds; use [] to
+# remove them.
+resource "octopusdeploy_environment" "example" {
+  name = "Generic OIDC example environment"
+}
+
+resource "octopusdeploy_generic_oidc_account" "staging_only" {
+  name         = "Generic OpenID Connect staging (OK to Delete)"
+  audience     = "api://staging"
+  environments = [octopusdeploy_environment.example.id]
 }
 ```
 
@@ -40,23 +65,26 @@ resource "octopusdeploy_generic_oidc_account" "example" {
 
 ### Required
 
-- `name` (String) The name of the generic oidc account.
+- `name` (String) The name of this Generic OIDC account. Octopus requires it to be unique within the space, and refuses a second account of the same name with `This account name has already been used. Please choose a different name.` It cannot be blank or `all` in any case, and is limited to 200 characters. Octopus removes surrounding white space from it, and reads a text that is a date and time in another form, so such a text is refused here.
 
 ### Optional
 
-- `audience` (String) The audience associated with this resource.
-- `custom_claims` (Map of String) Custom claims to be included in the OIDC token.
-- `description` (String) The description of this generic oidc account.
-- `environments` (List of String) A list of environment IDs associated with this resource.
-- `execution_subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `environment`, `project`, `tenant`, `runbook`, `account`, `type`.
-- `space_id` (String) The space ID associated with this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `account_test_subject_keys` (List of String) The claims Octopus puts in the token it mints when it tests this account. Valid keys are `space`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it. Without a valid key it uses `space` and `account`. Leaving this out resets the keys Octopus holds.
+- `audience` (String) The audience the token is minted for. Octopus removes surrounding white space from it, and reads a text that is a date and time in another form, so such a text is refused here. Leaving this out resets the audience Octopus holds.
+- `custom_claims` (Map of String) Further claims to put in the token Octopus mints, of which at most 10 may be given. A name cannot be blank, one of the registered names Octopus sets itself (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat` and `jti`), contain https://octopus.com, or be `$id`, `$ref`, `$type` or `$values`, which Octopus reads as a part of the JSON format of the account. A value that is a date and time, such as `2024-01-01T00:00:00Z`, is refused, because Octopus stores it in another form. Leaving this out resets the claims Octopus holds.
+- `description` (String) The description of this Generic OIDC account. Octopus removes surrounding white space from it and refuses more than 10240 characters, and reads a text that is a date and time in another form, so such a text is refused here. Leaving it out resets the description Octopus holds.
+- `environments` (List of String) The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so leaving this out or setting it to `[]` opens the account instead of closing it, and the plan warns when an account loses its last environment. Every ID must name an environment in the account's space; Octopus does not resolve the case of an ID, and drops repeated IDs. The order is not significant.
+- `execution_subject_keys` (List of String) The claims Octopus puts in the token it mints for a deployment or a runbook run. Valid keys are `space`, `project`, `project-group`, `runbook`, `tenant`, `environment`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it; it leaves out `tenant` and `runbook` when the deployment has none. Without a valid key it uses `space`, `project`, `environment` and `tenant`. Leaving this out resets the keys Octopus holds.
+- `health_subject_keys` (List of String) The claims Octopus puts in the token it mints when it health checks a target that uses this account. Valid keys are `space`, `target`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it. Without a valid key it uses `space`, `account` and `target`. Leaving this out resets the keys Octopus holds.
+- `space_id` (String) The space ID associated with this Generic OIDC account. Defaults to the space the provider is configured for. Octopus has no endpoint to move an account between spaces, so changing this replaces the account. That is refused when Octopus holds `environments`, `tenants` or `tenant_tags` that the configuration does not name, because the new account would not have these limits.
+- `tenant_tags` (List of String) The tenant tags of this Generic OIDC account, in the form `TagSetName/TagName`. Deployments for a tenant with one of these tags can use the account. Each tag must exist in the account's space. Leaving this out keeps the tags Octopus holds; use `[]` to remove them. Octopus answers the spelling of its own tag sets, and drops repeated tags. The order is not significant.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without, the way Octopus forces it. `Untenanted` removes the tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.
+- `tenants` (List of String) The IDs of the tenants whose deployments can use this account. An account without tenants and tenant tags cannot be used for any tenant. Leaving this out keeps the tenants Octopus holds; use `[]` to remove them. Every ID must name a tenant in the account's space; Octopus does not resolve the case of an ID, and drops repeated IDs. The order is not significant.
 
 ### Read-Only
 
 - `id` (String) The unique ID for this resource.
+- `slug` (String) The slug Octopus generates from the name when this Generic OIDC account is created. Octopus leaves it untouched when the account is renamed, so it is read only.
 
 ## Import
 
