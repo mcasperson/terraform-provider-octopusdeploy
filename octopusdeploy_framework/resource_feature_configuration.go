@@ -2,7 +2,9 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
@@ -11,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 type featureConfigurationResource struct {
@@ -19,6 +22,7 @@ type featureConfigurationResource struct {
 
 var _ resource.Resource = &featureConfigurationResource{}
 var _ resource.ResourceWithConfigValidators = &featureConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &featureConfigurationResource{}
 var _ resource.ResourceWithImportState = &featureConfigurationResource{}
 
 func NewFeatureConfigurationResource() resource.Resource {
@@ -42,7 +46,81 @@ func (r *featureConfigurationResource) Configure(_ context.Context, req resource
 }
 
 func (r *featureConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.FeatureConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for feature configuration",
+			fmt.Sprintf("There is only one feature configuration per Octopus Server, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.FeatureConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan warns about the help sidebar link, its label and the default
+// PowerShell edition that a create is about to replace or clear.
+//
+// Octopus keeps one feature configuration per instance and replaces those three
+// properties with every write rather than merging them, so the first apply of a
+// resource writes over whatever the portal or another resource last wrote, with
+// nothing in the plan saying so - the plan of a new resource holds the
+// configuration's values, not the ones the instance already holds. An update
+// plans against the state, which holds what the instance holds, so its changes
+// are already visible and need no warning.
+func (r *featureConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || !req.State.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	configuration, err := getFeatureConfiguration(r.Client)
+	if err != nil {
+		// The apply reports a server it cannot reach, so a read failure here
+		// must not fail the plan.
+		tflog.Debug(ctx, "unable to look for the feature configuration the instance holds: "+err.Error())
+		return
+	}
+
+	var link, label, edition types.String
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("help_sidebar_support_link"), &link)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("help_sidebar_support_link_label"), &label)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("default_powershell_edition"), &edition)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	var cleared, replaced []string
+	warnAbout := func(attribute string, held *string, planned types.String) {
+		// A property the instance holds nothing for has nothing to warn about,
+		// and a planned value that is not yet known cannot be compared.
+		if held == nil || *held == "" || planned.IsUnknown() {
+			return
+		}
+		if !planned.IsNull() && planned.ValueString() == *held {
+			return
+		}
+		if planned.IsNull() {
+			cleared = append(cleared, attribute)
+		} else {
+			replaced = append(replaced, attribute)
+		}
+	}
+	warnAbout("help_sidebar_support_link", configuration.HelpSidebarSupportLink, link)
+	warnAbout("help_sidebar_support_link_label", configuration.HelpSidebarSupportLinkLabel, label)
+	warnAbout("default_powershell_edition", configuration.DefaultPowerShellEdition, edition)
+
+	if len(cleared) == 0 && len(replaced) == 0 {
+		return
+	}
+
+	var action string
+	switch {
+	case len(cleared) > 0 && len(replaced) > 0:
+		action = fmt.Sprintf("clear %s and replace %s", strings.Join(cleared, ", "), strings.Join(replaced, ", "))
+	case len(cleared) > 0:
+		action = fmt.Sprintf("clear %s", strings.Join(cleared, ", "))
+	default:
+		action = fmt.Sprintf("replace %s", strings.Join(replaced, ", "))
+	}
+
+	resp.Diagnostics.AddWarning("Octopus already holds a feature configuration",
+		fmt.Sprintf("This Octopus Server holds a feature configuration this resource does not manage yet, and the plan will %s. Octopus replaces the help sidebar link, its label and the default PowerShell edition with every write rather than merging them, clearing the ones a request leaves out, so applying the plan overwrites or removes the values the instance holds for them. Name every value you want the instance to keep in the resource, or leave the values out to let the instance clear them.", action))
 }
 
 func (r *featureConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

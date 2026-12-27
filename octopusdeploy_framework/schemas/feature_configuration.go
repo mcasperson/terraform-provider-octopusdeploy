@@ -2,7 +2,10 @@ package schemas
 
 import (
 	"context"
+	"fmt"
+	"net/url"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -77,10 +80,10 @@ var _ EntitySchemaWithResourceValidators = FeatureConfigurationSchema{}
 
 func (s FeatureConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
-		Description: util.GetResourceSchemaDescription(FeatureConfigurationResourceDescription) + " There is one feature configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus applies it to every space at once. Octopus changes only the features a request names, so an attribute left out of this resource keeps the value the instance already holds, except for the help sidebar link, its label and the default PowerShell edition, which Octopus clears when a request leaves them out. The configuration itself cannot be removed, so destroying this resource leaves the features it wrote exactly as it wrote them.",
+		Description: util.GetResourceSchemaDescription(FeatureConfigurationResourceDescription) + " There is one feature configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus applies it to every space at once. Octopus changes only the features a request names, so an attribute left out of this resource keeps the value the instance already holds, except for the help sidebar link, its label and the default PowerShell edition, which Octopus clears when a request leaves them out. The configuration itself cannot be removed, so destroying this resource leaves the features it wrote exactly as it wrote them. Reading it needs no permission; writing it needs the `ConfigureServer` permission, and turning the built-in worker or feeds with local or SMB paths on while they are off additionally needs `AdministerSystem`.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"built_in_worker_enabled": resourceSchema.BoolAttribute{
-				Description: "Whether Octopus offers built-in workers, which are the workers it runs inside itself. Leaving it out keeps the value the instance already holds.",
+				Description: "Whether Octopus offers built-in workers, which are the workers it runs inside itself. Leaving it out keeps the value the instance already holds. Turning this feature on while it is off needs the `AdministerSystem` permission as well as the `ConfigureServer` permission every write needs, which Octopus refuses for anyone without it.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -95,7 +98,7 @@ func (s FeatureConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 			},
 			"configure_feeds_with_local_or_smb_paths_enabled": resourceSchema.BoolAttribute{
-				Description: "Whether Octopus accepts feeds pointing at a local directory or an SMB share. Leaving it out keeps the value the instance already holds.",
+				Description: "Whether Octopus accepts feeds pointing at a local directory or an SMB share. Leaving it out keeps the value the instance already holds. Turning this feature on while it is off needs the `AdministerSystem` permission as well as the `ConfigureServer` permission every write needs, which Octopus refuses for anyone without it.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -124,17 +127,18 @@ func (s FeatureConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 			},
 			"help_sidebar_support_link": resourceSchema.StringAttribute{
-				Description: "The link the help sidebar points at, which Octopus accepts as an `http:`, `https:`, `mailto:` or `tel:` URI and refuses as any other kind of value. Octopus trims a value before storing it and reports it trimmed, so this attribute has to name the link without any whitespace around it. Leaving it out clears the link the instance holds.",
+				Description: "The link the help sidebar points at. Octopus accepts an `http:`, `https:`, `mailto:` or `tel:` URI and refuses any other kind of value, comparing the scheme case sensitively, so an upper-case scheme such as `HTTPS:` is refused as well. An `http:` or `https:` link also has to name a host, and it must not carry a user name or password, because the portal shows the link to every user of the instance and would hand such a credential to all of them; this attribute refuses both before it sends them. Octopus trims a value before storing it and reports it trimmed, so this attribute has to name the link without any whitespace around it. Leaving it out clears the link the instance holds; naming an empty string is refused, because a link the sidebar cannot point at manages nothing.",
 				Optional:    true,
 				Validators: []validator.String{
+					featureConfigurationLinkValidator{},
 					featureConfigurationTrimmedValueValidator{},
 				},
 			},
 			"help_sidebar_support_link_label": resourceSchema.StringAttribute{
-				Description: "The label the help sidebar shows for its support link, which Octopus requires to be 2 to 38 characters once it has trimmed it. Octopus trims a value before storing it and reports it trimmed, so this attribute has to name the label without any whitespace around it. Leaving it out clears the label the instance holds, and naming one without a `help_sidebar_support_link` is refused, because Octopus shows a label only beside a link.",
+				Description: "The label the help sidebar shows for its support link, which Octopus requires to be 2 to 38 characters counted in UTF-16 code units - an emoji counts as two - and refuses as anything shorter or longer, so this attribute is measured the same way rather than by bytes or runes. Octopus trims a value before storing it and reports it trimmed, so this attribute has to name the label without any whitespace around it. Leaving it out clears the label the instance holds, and naming one without a `help_sidebar_support_link` is refused, because Octopus shows a label only beside a link.",
 				Optional:    true,
 				Validators: []validator.String{
-					stringvalidator.LengthBetween(2, 38),
+					featureConfigurationLabelValidator{},
 					featureConfigurationTrimmedValueValidator{},
 				},
 			},
@@ -268,6 +272,127 @@ func (v featureConfigurationSupportLinkValidator) ValidateResource(ctx context.C
 		"help sidebar support link is missing",
 		"The configuration names a help sidebar support link label without naming a help sidebar support link; Octopus shows a label beside a link, so a configuration has to name the link as well.",
 	)
+}
+
+// featureConfigurationLinkValidator refuses a support link Octopus does not
+// accept as one, or accepts but should never be written.
+//
+// Octopus accepts a link only when it is an absolute URI beginning - compared
+// case sensitively - with http:, https:, mailto: or tel:, and the portal shows
+// the link to every user of the instance, so a link carrying a user name or
+// password would hand that credential to all of them. An upper-case scheme, a
+// link with no host and a value that is not a URI at all are all refused by
+// Octopus at apply time, which this refuses while planning instead.
+type featureConfigurationLinkValidator struct{}
+
+var _ validator.String = featureConfigurationLinkValidator{}
+
+func (featureConfigurationLinkValidator) Description(context.Context) string {
+	return "must be an http:, https:, mailto: or tel: URI, compared case sensitively; an http: or https: URI must name a host and carry no user name or password"
+}
+
+func (v featureConfigurationLinkValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (featureConfigurationLinkValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	value := req.ConfigValue.ValueString()
+	// A value with white space around it belongs to the trim validator, which
+	// names the padding; refusing it here as well would report one problem
+	// twice.
+	if value != strings.TrimSpace(value) {
+		return
+	}
+
+	problem := ""
+	switch {
+	case value == "":
+		problem = "it is empty; leave the attribute out to clear the link the instance holds"
+	case featureConfigurationHasControlCharacter(value):
+		problem = "it carries a control character, which no browser opens and no phone dials"
+	case strings.HasPrefix(value, "mailto:"), strings.HasPrefix(value, "tel:"):
+		// A mailto address and a tel number carry no host, and a tel number
+		// may hold white space as its formatting, so nothing else is checked.
+	case strings.HasPrefix(value, "http:"), strings.HasPrefix(value, "https:"):
+		problem = featureConfigurationWebLinkProblem(value)
+	default:
+		problem = "it does not begin with http:, https:, mailto: or tel:, which Octopus compares case sensitively, so an upper-case scheme is refused as well"
+	}
+	if problem == "" {
+		return
+	}
+
+	resp.Diagnostics.AddAttributeError(req.Path, "Invalid help sidebar support link",
+		fmt.Sprintf("Attribute %s %s: %s.", req.Path, featureConfigurationLinkValidator{}.Description(ctx), problem))
+}
+
+// featureConfigurationWebLinkProblem names what is wrong with an http: or
+// https: link, answering "" when Octopus would accept it.
+func featureConfigurationWebLinkProblem(value string) string {
+	parsed, err := url.Parse(value)
+	if err != nil {
+		return fmt.Sprintf("it is not a valid absolute URI (%s)", err)
+	}
+
+	if parsed.Hostname() == "" {
+		return "it names no host"
+	}
+
+	if parsed.User != nil {
+		return "it carries a user name or password; the portal shows the link to every user of the instance, so Octopus would hand the credential to all of them"
+	}
+
+	return ""
+}
+
+// featureConfigurationHasControlCharacter reports whether a value carries an
+// ASCII control character, which Octopus refuses in a link at every scheme.
+func featureConfigurationHasControlCharacter(value string) bool {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7F {
+			return true
+		}
+	}
+
+	return false
+}
+
+// featureConfigurationLabelValidator refuses a support link label Octopus does
+// not store.
+//
+// Octopus measures the label in UTF-16 code units - an emoji counts as two -
+// between two and thirty eight characters. A byte or a rune count disagrees
+// with it at both ends: a one character label of two bytes passes a byte count
+// of two but is one character to Octopus, and a label of nineteen emoji is well
+// within thirty eight characters but far beyond a byte count of thirty eight.
+type featureConfigurationLabelValidator struct{}
+
+var _ validator.String = featureConfigurationLabelValidator{}
+
+func (featureConfigurationLabelValidator) Description(context.Context) string {
+	return "must be 2 to 38 characters long, counted in UTF-16 code units the way Octopus counts them"
+}
+
+func (v featureConfigurationLabelValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (featureConfigurationLabelValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	length := len(utf16.Encode([]rune(req.ConfigValue.ValueString())))
+	if length >= 2 && length <= 38 {
+		return
+	}
+
+	resp.Diagnostics.AddAttributeError(req.Path, "Invalid help sidebar support link label",
+		fmt.Sprintf("Attribute %s: the string length must be between 2 and 38 characters, counted in UTF-16 code units the way Octopus counts them; this label is %d character(s) long.", req.Path, length))
 }
 
 // featureConfigurationTrimmedValueValidator refuses a value with whitespace
