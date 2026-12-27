@@ -43,13 +43,13 @@ func getExternalFeedCreateReleaseTriggerSchema() map[string]*schema.Schema {
 			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
 		},
 		"package": {
-			Description: "List of referenced packages that will cause the trigger to fire. New versions of any of the packages you select will trigger release creation.",
+			Description: "List of referenced packages that will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. The trigger only fires for a package whose step is enabled, runs in the trigger's channel, and still has the package reference; a trigger that watches no packages never fires.",
 			Optional:    true,
 			Type:        schema.TypeList,
 			Elem:        &schema.Resource{Schema: getDeploymentActionSlugPackageSchema()},
 		},
 		"primary_package": {
-			Description: "List of deployment actions for which the primary packages will cause the trigger to fire. New versions of any of the packages you select will trigger release creation.",
+			Description: "List of deployment actions for which the primary packages will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. The trigger only fires for a package whose step is enabled, runs in the trigger's channel, and still has the package reference; a trigger that watches no packages never fires.",
 			Optional:    true,
 			Type:        schema.TypeList,
 			Elem:        &schema.Resource{Schema: getDeploymentActionSlugPrimaryPackageSchema()},

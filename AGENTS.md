@@ -782,6 +782,25 @@ fixture secret rather than asserting an absent attribute.
 watched action's *primary* package. The flatten splits it into `primary_package` and
 `package` the same way the resource accepts them, instead of making authors re-split.
 
+**A feed trigger can be stored but never fire, so compare the write check with the
+runtime.** At write time `FeedFilterValidator` only checks that each watched step's
+slug exists (case-sensitive, over *all* actions, disabled ones included) and that the
+package reference is on that step (case-insensitive by name or ID). It does not check
+that the step is enabled, that the step runs in the trigger's channel, or that the
+package list is non-empty. At runtime `FeedTriggerDetailsLoader` considers only
+enabled actions that apply to the trigger's channel and drops a package reference the
+step no longer has, logging a warning nobody sees; an empty list is
+`NoPackagesReferenced`, "Trigger failed to create release, as no packages are
+referenced". So a trigger watching a disabled step, a step restricted to other
+channels, or a reference the step lost is accepted and looks healthy but never creates
+a release, and Octopus refuses any later change to it with a clear error. The runtime
+reads the default-branch process of a version controlled project, the same document
+`GET /api/{space}/projects/{id}/deploymentprocesses` answers, so a check built on that
+route is valid for every project type. `octopusdeploy_external_feed_create_release_trigger`
+reads the process on create, update and read and warns for each package that will never
+fire (`octopusdeploy/external_feed_trigger_guards.go`); a failure to read the process is
+silent so a warning never becomes an error.
+
 **Fixtures must satisfy server validation, and the syntax differs by which provider
 owns the resource.** Framework resources (`octopusdeploy_git_trigger`,
 `octopusdeploy_webhook_trigger`, `octopusdeploy_built_in_trigger`) take HCL

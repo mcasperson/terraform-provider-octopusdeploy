@@ -73,7 +73,11 @@ func resourceExternalFeedCreateReleaseTriggerCreate(ctx context.Context, d *sche
 	}
 
 	d.SetId(createdTrigger.GetID())
-	return diag.FromErr(setExternalFeedCreateReleaseTrigger(d, createdTrigger))
+	diags := diag.FromErr(setExternalFeedCreateReleaseTrigger(d, createdTrigger))
+	if !diags.HasError() {
+		diags = append(diags, warnAboutFeedTriggerPackages(client, createdTrigger)...)
+	}
+	return diags
 }
 
 func resourceExternalFeedCreateReleaseTriggerRead(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -84,7 +88,11 @@ func resourceExternalFeedCreateReleaseTriggerRead(ctx context.Context, d *schema
 		return errors.ProcessApiError(ctx, d, err, "external feed create release trigger")
 	}
 
-	return diag.FromErr(setExternalFeedCreateReleaseTrigger(d, projectTrigger))
+	diags := diag.FromErr(setExternalFeedCreateReleaseTrigger(d, projectTrigger))
+	if !diags.HasError() {
+		diags = append(diags, warnAboutFeedTriggerPackages(client, projectTrigger)...)
+	}
+	return diags
 }
 
 func resourceExternalFeedCreateReleaseTriggerUpdate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -105,7 +113,11 @@ func resourceExternalFeedCreateReleaseTriggerUpdate(ctx context.Context, d *sche
 	}
 
 	d.Partial(false)
-	return diag.FromErr(setExternalFeedCreateReleaseTrigger(d, updatedTrigger))
+	diags := diag.FromErr(setExternalFeedCreateReleaseTrigger(d, updatedTrigger))
+	if !diags.HasError() {
+		diags = append(diags, warnAboutFeedTriggerPackages(client, updatedTrigger)...)
+	}
+	return diags
 }
 
 func resourceExternalFeedCreateReleaseTriggerDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {

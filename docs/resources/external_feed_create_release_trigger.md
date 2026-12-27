@@ -130,8 +130,8 @@ resource "octopusdeploy_external_feed_create_release_trigger" "example" {
 ### Optional
 
 - `is_disabled` (Boolean) Disables the trigger from being run when set.
-- `package` (Block List) List of referenced packages that will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. (see [below for nested schema](#nestedblock--package))
-- `primary_package` (Block List) List of deployment actions for which the primary packages will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. (see [below for nested schema](#nestedblock--primary_package))
+- `package` (Block List) List of referenced packages that will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. The trigger only fires for a package whose step is enabled, runs in the trigger's channel, and still has the package reference; a trigger that watches no packages never fires. (see [below for nested schema](#nestedblock--package))
+- `primary_package` (Block List) List of deployment actions for which the primary packages will cause the trigger to fire. New versions of any of the packages you select will trigger release creation. The trigger only fires for a package whose step is enabled, runs in the trigger's channel, and still has the package reference; a trigger that watches no packages never fires. (see [below for nested schema](#nestedblock--primary_package))
 - `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing it replaces the trigger.
 
 ### Read-Only
