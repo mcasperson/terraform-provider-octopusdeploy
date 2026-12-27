@@ -118,6 +118,16 @@ func (r *configurationSectionResource) warnAboutSwitchedOffSettings(configured m
 
 	for _, switched := range r.section.Switched {
 		setting, named := configured[switched.Setting]
+		if !named {
+			// An object setting counts as named when the configuration names any of its settings, which the configured
+			// settings hold under the dotted path of each one.
+			for name, value := range configured {
+				if strings.HasPrefix(name, switched.Setting+".") {
+					setting, named = value, true
+					break
+				}
+			}
+		}
 		if !named || switched.IgnoreEmpty && setting.IsKnown() && configurationIsEmptyList(setting) {
 			continue
 		}

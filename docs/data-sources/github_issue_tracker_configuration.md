@@ -40,15 +40,15 @@ output "github_issue_tracker_configuration" {
 
 ### Read-Only
 
-- `base_url` (String) Set the base url for the Git repositories.
+- `base_url` (String) The http or https URL of the GitHub instance whose issues are linked, such as `https://github.com` or `https://github.example.com`. Octopus requires it and stores it without change, then builds the link of every work item from it, so credentials, a query, a fragment and anything that is not a URL are refused. Octopus reads work items from the GitHub API at `https://api.github.com` whatever this is; the base URL only shapes the links shown in the portal, and a slash at the end of it makes no difference.
 - `id` (String) The ID of the settings, which is always `issuetracker-github`.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
-- `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. (see [below for nested schema](#nestedatt--release_note_options))
+- `is_enabled` (Boolean) Whether Octopus reads work items from GitHub. While this is off, the settings are stored and do nothing. When it is left out, the value in Octopus applies, and the plan warns if that is off.
+- `release_note_options` (Attributes) How Octopus reads release notes from the linked GitHub issues. Octopus always answers an object here, so leaving this out keeps the settings the server holds. (see [below for nested schema](#nestedatt--release_note_options))
 
 <a id="nestedatt--release_note_options"></a>
 ### Nested Schema for `release_note_options`
 
 Read-Only:
 
-- `release_note_prefix` (String) Set the prefix to look for when finding release notes for GitHub issues. For example `Release note:`.
-- `username` (String) Set the username to authenticate with against GitHub. Leave blank if using a Personal Access Token for authentication.
+- `release_note_prefix` (String) The text that a GitHub issue comment must start with for it to become the release note. The last comment that matches is used, its prefix is removed, and the result is trimmed; upper and lower case are the same. Octopus matches it as a regular expression with `^` in front of it, so regex metacharacters such as `( ) [ ] { } * + ? \ |` are special and must be escaped with a backslash, for example `Release note \(v2\):`. A prefix that is not a regular expression .NET can compile is stored without an error, and every release note then falls back to the number of the issue. Leave it blank to use the title of the issue instead.
+- `username` (String) The user name Octopus authenticates to GitHub with, together with a password. Octopus uses the username and the password together, the password alone as a personal access token, and neither for anonymous access, so a username without a password is ignored and this should be left out unless a password is set as well.

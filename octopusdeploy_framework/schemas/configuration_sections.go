@@ -309,14 +309,18 @@ var ConfigurationSections = []ConfigurationSection{
 		ID:           "issuetracker-github",
 		Path:         ConfigurationValuesPath("issuetracker-github"),
 		Example:      "  is_enabled = true\n  base_url   = \"https://github.com\"\n  release_note_options = {\n    password            = \"personal-access-token\"\n    release_note_prefix = \"Release note:\"\n  }",
+		Switched: []ConfigurationSwitch{
+			{Setting: "base_url", Switch: "is_enabled", Consequence: "Octopus stores the setting and links no work items"},
+			{Setting: "release_note_options", Switch: "is_enabled", Consequence: "Octopus stores the settings and reads no release notes"},
+		},
 		Fields: []ConfigurationField{
-			{Name: "base_url", JSON: "BaseUrl", Kind: ConfigurationString, Description: "Set the base url for the Git repositories."},
-			{Name: "release_note_options", JSON: "ReleaseNoteOptions", Kind: ConfigurationObject, Description: "How Octopus reads release notes from the linked work items.", Fields: []ConfigurationField{
-				{Name: "username", JSON: "Username", Kind: ConfigurationString, Description: "Set the username to authenticate with against GitHub. Leave blank if using a Personal Access Token for authentication."},
-				{Name: "password", JSON: "Password", Kind: ConfigurationSecret, Description: "Set the password or Personal Access Token to authenticate with against GitHub."},
-				{Name: "release_note_prefix", JSON: "ReleaseNotePrefix", Kind: ConfigurationString, Description: "Set the prefix to look for when finding release notes for GitHub issues. For example `Release note:`."},
+			{Name: "base_url", JSON: "BaseUrl", Kind: ConfigurationString, Required: true, Validators: []validator.String{githubIssueTrackerURLValidator{}}, Description: "The http or https URL of the GitHub instance whose issues are linked, such as `https://github.com` or `https://github.example.com`. Octopus requires it and stores it without change, then builds the link of every work item from it, so credentials, a query, a fragment and anything that is not a URL are refused. Octopus reads work items from the GitHub API at `https://api.github.com` whatever this is; the base URL only shapes the links shown in the portal, and a slash at the end of it makes no difference."},
+			{Name: "release_note_options", JSON: "ReleaseNoteOptions", Kind: ConfigurationObject, Description: "How Octopus reads release notes from the linked GitHub issues. Octopus always answers an object here, so leaving this out keeps the settings the server holds.", Fields: []ConfigurationField{
+				{Name: "username", JSON: "Username", Kind: ConfigurationString, Description: "The user name Octopus authenticates to GitHub with, together with a password. Octopus uses the username and the password together, the password alone as a personal access token, and neither for anonymous access, so a username without a password is ignored and this should be left out unless a password is set as well."},
+				{Name: "password", JSON: "Password", Kind: ConfigurationSecret, Description: "The password or personal access token Octopus authenticates to GitHub with. Octopus sends it to the GitHub API at `https://api.github.com` whatever the base URL is."},
+				{Name: "release_note_prefix", JSON: "ReleaseNotePrefix", Kind: ConfigurationString, Validators: []validator.String{githubReleaseNotePrefixValidator{}}, Description: "The text that a GitHub issue comment must start with for it to become the release note. The last comment that matches is used, its prefix is removed, and the result is trimmed; upper and lower case are the same. Octopus matches it as a regular expression with `^` in front of it, so regex metacharacters such as `( ) [ ] { } * + ? \\ |` are special and must be escaped with a backslash, for example `Release note \\(v2\\):`. A prefix that is not a regular expression .NET can compile is stored without an error, and every release note then falls back to the number of the issue. Leave it blank to use the title of the issue instead."},
 			}},
-			{Name: "is_enabled", JSON: "IsEnabled", Kind: ConfigurationBool, Description: "Whether or not this extension is enabled."},
+			{Name: "is_enabled", JSON: "IsEnabled", Kind: ConfigurationBool, Description: "Whether Octopus reads work items from GitHub. While this is off, the settings are stored and do nothing. When it is left out, the value in Octopus applies, and the plan warns if that is off."},
 		},
 	},
 	{
