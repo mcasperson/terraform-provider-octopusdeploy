@@ -5,8 +5,10 @@ subcategory: ""
 description: |-
   Manages the order of the worker pools in a space, which is the order Octopus shows them in throughout the portal.
   The worker pools listed in worker_pool_ids are placed first, in the order given. Every other worker pool in the space follows them, keeping its current relative order, so the list does not have to name every worker pool. Only one of these resources should manage a space.
+  The worker_pool_ids elements are compared without regard to case, as Octopus compares them, so no two elements may name the same worker pool.
   Destroying this resource leaves the worker pools in the order they are in.
-  Octopus rejects a sort order that leaves out any worker pool in the space, so the API key must be able to see every worker pool in the space.
+  Octopus rejects a sort order that leaves out any worker pool in the space, so the API key must be able to see every worker pool in the space. If an item is created between the read and the write, Octopus refuses the order and the provider reads the collection again and retries.
+  Other resources manage a single worker pool's position with their own sort_order attribute, which writes the same setting as this resource. A configuration using both makes the two change the order back and forth on every apply, so manage a space's order with one or the other.
 ---
 
 # octopusdeploy_worker_pool_sort_order (Resource)
@@ -15,9 +17,13 @@ Manages the order of the worker pools in a space, which is the order Octopus sho
 
 The worker pools listed in `worker_pool_ids` are placed first, in the order given. Every other worker pool in the space follows them, keeping its current relative order, so the list does not have to name every worker pool. Only one of these resources should manage a space.
 
+The `worker_pool_ids` elements are compared without regard to case, as Octopus compares them, so no two elements may name the same worker pool.
+
 Destroying this resource leaves the worker pools in the order they are in.
 
-Octopus rejects a sort order that leaves out any worker pool in the space, so the API key must be able to see every worker pool in the space.
+Octopus rejects a sort order that leaves out any worker pool in the space, so the API key must be able to see every worker pool in the space. If an item is created between the read and the write, Octopus refuses the order and the provider reads the collection again and retries.
+
+Other resources manage a single worker pool's position with their own `sort_order` attribute, which writes the same setting as this resource. A configuration using both makes the two change the order back and forth on every apply, so manage a space's order with one or the other.
 
 ## Example Usage
 
@@ -60,7 +66,7 @@ resource "octopusdeploy_worker_pool_sort_order" "default" {
 
 ### Required
 
-- `worker_pool_ids` (List of String) The IDs of the worker pools to place first, in order, such as `WorkerPools-1`. Each must be one of the worker pools in the space, and none may be listed twice.
+- `worker_pool_ids` (List of String) The IDs of the worker pools to place first, in order, such as `WorkerPools-1`. Each must be one of the worker pools in the space, and none may be listed twice. IDs are compared without regard to case, so an ID in another case names the same worker pool.
 
 ### Optional
 

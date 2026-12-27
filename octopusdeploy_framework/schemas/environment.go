@@ -188,7 +188,7 @@ func (e EnvironmentSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			EnvironmentSortOrder: resourceSchema.Int64Attribute{
-				Description: "The position of this environment in the space's environment order, counting from zero. On create, Octopus replaces 0 with the number of environments the space holds, which appends the environment to the end of the list, so leave the attribute out to append to the end or give a positive position. On update, 0 moves the environment to the front, and Octopus refuses a negative value.",
+				Description: "The position of this environment in the space's environment order, counting from zero. On create, Octopus replaces 0 with the number of environments the space holds, which appends the environment to the end of the list, so leave the attribute out to append to the end or give a positive position. On update, 0 moves the environment to the front, and Octopus refuses a negative value. The `octopusdeploy_environment_sort_order` resource reorders the whole space and writes this attribute for every environment, so a configuration using both makes the two change the order back and forth on every apply; manage the space's order with one or the other.",
 				Optional:    true,
 				Computed:    true,
 				Validators: []validator.Int64{

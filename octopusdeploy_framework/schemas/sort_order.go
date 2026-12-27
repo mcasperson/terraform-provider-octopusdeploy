@@ -3,7 +3,6 @@ package schemas
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -77,9 +76,15 @@ func (s SortOrderSchema) GetResourceSchema() resourceSchema.Schema {
 			"The " + k.Plural + " listed in `" + k.Attribute + "` are placed first, in the order given. Every other " +
 			k.Singular + " in the space follows them, keeping its current relative order, so the list does not " +
 			"have to name every " + k.Singular + ". Only one of these resources should manage a space.\n\n" +
+			"The `" + k.Attribute + "` elements are compared without regard to case, as Octopus compares them, " +
+			"so no two elements may name the same " + k.Singular + ".\n\n" +
 			"Destroying this resource leaves the " + k.Plural + " in the order they are in.\n\n" +
 			"Octopus rejects a sort order that leaves out any " + k.Singular + " in the space, so the API key must " +
-			"be able to see every " + k.Singular + " in the space.",
+			"be able to see every " + k.Singular + " in the space. If an item is created between the read and " +
+			"the write, Octopus refuses the order and the provider reads the collection again and retries.\n\n" +
+			"Other resources manage a single " + k.Singular + "'s position with their own `sort_order` attribute, " +
+			"which writes the same setting as this resource. A configuration using both makes the two change " +
+			"the order back and forth on every apply, so manage a space's order with one or the other.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": util.ResourceString().
 				Computed().
@@ -97,12 +102,12 @@ func (s SortOrderSchema) GetResourceSchema() resourceSchema.Schema {
 			},
 			k.Attribute: util.ResourceList(types.StringType).
 				Description("The IDs of the "+k.Plural+" to place first, in order, such as `"+k.Example+"`. "+
-					"Each must be one of the "+k.Plural+" in the space, and none may be listed twice.").
+					"Each must be one of the "+k.Plural+" in the space, and none may be listed twice. IDs are "+
+					"compared without regard to case, so an ID in another case names the same "+k.Singular+".").
 				Required().
 				Validators(
 					listvalidator.SizeAtLeast(1),
-					listvalidator.UniqueValues(),
-					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+					NewSortOrderIDsValidator(k),
 				).
 				Build(),
 		},
