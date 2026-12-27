@@ -2,7 +2,10 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
@@ -11,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 type gitCommitSigningConfigurationResource struct {
@@ -18,6 +22,7 @@ type gitCommitSigningConfigurationResource struct {
 }
 
 var _ resource.Resource = &gitCommitSigningConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &gitCommitSigningConfigurationResource{}
 var _ resource.ResourceWithImportState = &gitCommitSigningConfigurationResource{}
 
 func NewGitCommitSigningConfigurationResource() resource.Resource {
@@ -36,8 +41,90 @@ func (r *gitCommitSigningConfigurationResource) Configure(_ context.Context, req
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// ImportState refuses an ID this resource is not addressed by. Octopus keeps one
+// git commit signing configuration per instance and addresses it by its route
+// rather than by an ID it allocates, so an import names a fixed ID, and an ID of
+// another shape - a key ID, a space ID, a typo - would silently adopt the
+// singleton and manage a configuration the user never named.
 func (r *gitCommitSigningConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.GitCommitSigningConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for git commit signing configuration",
+			fmt.Sprintf("There is only one git commit signing configuration per Octopus Server, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.GitCommitSigningConfigurationID))
+		return
+	}
+
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan warns about the signing key and the trailer flag a create is about
+// to replace or clear.
+//
+// Octopus keeps one git commit signing configuration per instance and replaces
+// the key with every write that names one and the flag with every write it
+// accepts, so the first apply of a resource writes over whatever the portal or
+// another client last wrote, with nothing in the plan saying so - the plan of a
+// new resource holds the configuration's values, not the ones the instance
+// already holds. Octopus never reports a private key, so the plan cannot say
+// whether the key it writes is the key the instance already holds, and the
+// warning says so. An update plans against the state, which holds what the
+// instance holds, so its changes are already visible and need no warning.
+func (r *gitCommitSigningConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || !req.State.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	held, err := getGitCommitSigningConfiguration(r.Client)
+	if err != nil {
+		// The apply reports a server it cannot reach, so a read failure
+		// here must not fail the plan.
+		tflog.Debug(ctx, "unable to look for the git commit signing configuration the instance holds: "+err.Error())
+		return
+	}
+
+	var key types.String
+	var trailer types.Bool
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("signing_key"), &key)...)
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("add_co_author_trailer"), &trailer)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	var cleared, replaced []string
+
+	if held.HasSigningKey && !key.IsUnknown() {
+		switch {
+		case key.IsNull():
+			// The plan names no key, so the instance keeps the one it
+			// holds, which is what the configuration asks for.
+		case schemas.NormalizeGitCommitSigningKey(key.ValueString()) == "":
+			cleared = append(cleared, "signing_key")
+		default:
+			replaced = append(replaced, "signing_key")
+		}
+	}
+
+	// A planned flag that is not known cannot be compared, and one that names
+	// the flag the instance holds changes nothing about it.
+	if !trailer.IsUnknown() && !trailer.IsNull() && trailer.ValueBool() != held.AddCoAuthorTrailer {
+		replaced = append(replaced, "add_co_author_trailer")
+	}
+
+	if len(cleared) == 0 && len(replaced) == 0 {
+		return
+	}
+
+	var action string
+	switch {
+	case len(cleared) > 0 && len(replaced) > 0:
+		action = fmt.Sprintf("clear %s and replace %s", strings.Join(cleared, ", "), strings.Join(replaced, ", "))
+	case len(cleared) > 0:
+		action = fmt.Sprintf("clear %s", strings.Join(cleared, ", "))
+	default:
+		action = fmt.Sprintf("replace %s", strings.Join(replaced, ", "))
+	}
+
+	resp.Diagnostics.AddWarning("Octopus already holds a git commit signing configuration",
+		fmt.Sprintf("This Octopus Server holds values this resource does not manage yet, and the plan will %s. Octopus replaces the signing key with every write that names one and never reports a key back, so the plan cannot say whether the key it writes is the key the instance already holds, and it replaces the trailer flag with every write it accepts. Name every value you want the instance to keep in the resource, or leave the values out to let the instance keep them.", action))
 }
 
 func (r *gitCommitSigningConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -49,19 +136,13 @@ func (r *gitCommitSigningConfigurationResource) Create(ctx context.Context, req 
 		return
 	}
 
-	// Octopus requires a value for the trailer flag with every request it
-	// accepts, and a configuration naming none asks for no change to it, so
-	// the flag the instance already holds is the one this write carries
-	// rather than a default of the provider's own.
-	if plan.AddCoAuthorTrailer.IsNull() || plan.AddCoAuthorTrailer.IsUnknown() {
-		held, err := getGitCommitSigningConfiguration(r.Client)
-		if err != nil {
-			resp.Diagnostics.AddError("unable to load git commit signing configuration", err.Error())
-			return
-		}
-
-		plan.AddCoAuthorTrailer = types.BoolValue(held.AddCoAuthorTrailer)
+	trailer, err := gitCommitSigningTrailerFlag(r.Client, &plan)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load git commit signing configuration", err.Error())
+		return
 	}
+
+	plan.AddCoAuthorTrailer = types.BoolValue(trailer)
 
 	configuration, err := modifyGitCommitSigningConfiguration(r.Client, gitCommitSigningConfigurationRequest(nil, &plan))
 	if err != nil {
@@ -71,6 +152,10 @@ func (r *gitCommitSigningConfigurationResource) Create(ctx context.Context, req 
 
 	state := plan
 	flattenGitCommitSigningConfiguration(configuration, &state)
+
+	if summary, detail, ok := gitCommitSigningExpiredKeyWarning(configuration); ok {
+		resp.Diagnostics.AddWarning(summary, detail)
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -95,6 +180,10 @@ func (r *gitCommitSigningConfigurationResource) Read(ctx context.Context, req re
 
 	flattenGitCommitSigningConfiguration(configuration, &state)
 
+	if summary, detail, ok := gitCommitSigningExpiredKeyWarning(configuration); ok {
+		resp.Diagnostics.AddWarning(summary, detail)
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -117,6 +206,18 @@ func (r *gitCommitSigningConfigurationResource) Update(ctx context.Context, req 
 		return
 	}
 
+	// An update this resource makes for another attribute plans the flag a
+	// configuration leaves out as unknown, and a flag that is unknown carries
+	// no value of its own, so the flag the instance holds is the one this
+	// write carries rather than a default of the provider's own.
+	trailer, err := gitCommitSigningTrailerFlag(r.Client, &plan)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load git commit signing configuration", err.Error())
+		return
+	}
+
+	plan.AddCoAuthorTrailer = types.BoolValue(trailer)
+
 	configuration, err := modifyGitCommitSigningConfiguration(r.Client, gitCommitSigningConfigurationRequest(&state, &plan))
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update git commit signing configuration", err.Error())
@@ -126,15 +227,103 @@ func (r *gitCommitSigningConfigurationResource) Update(ctx context.Context, req 
 	next := plan
 	flattenGitCommitSigningConfiguration(configuration, &next)
 
+	if summary, detail, ok := gitCommitSigningExpiredKeyWarning(configuration); ok {
+		resp.Diagnostics.AddWarning(summary, detail)
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
 
-// Delete leaves the configuration alone, because Octopus offers no way of
-// removing it: the instance keeps the flag and the key this resource wrote until
-// something else writes them, which is why the key is reported as held by an
-// instance a configuration of this type was destroyed on.
+// Delete drops the signing key this resource wrote, leaving the trailer flag the
+// instance holds in place, because a private key left installed by a resource
+// that no longer manages it outlives every configuration that meant to protect
+// it. A key the instance holds that this resource never wrote is one it was
+// told nothing about, so it is left exactly where it is and reported.
 func (r *gitCommitSigningConfigurationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	util.Delete(ctx, schemas.GitCommitSigningConfigurationResourceDescription)
+
+	var state schemas.GitCommitSigningConfigurationResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	held, err := getGitCommitSigningConfiguration(r.Client)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load git commit signing configuration", err.Error())
+		return
+	}
+
+	if schemas.NormalizeGitCommitSigningKey(state.SigningKey.ValueString()) == "" {
+		// This resource wrote no key, so it drops none: the instance keeps
+		// whatever key it holds, which is reported rather than removed.
+		if held.HasSigningKey {
+			resp.Diagnostics.AddWarning("Octopus holds a signing key this resource did not write",
+				"Destroying this resource leaves the signing key of this Octopus Server in place, because this resource never wrote it. Remove it from the web interface, or write this resource with the key it should hold and destroy it again, to drop it.")
+		}
+
+		return
+	}
+
+	// The key is dropped by the request Octopus reads a key of no value at
+	// all from, which is also how a configuration that stops naming a key
+	// drops it. The flag is written back the way the instance holds it,
+	// because Octopus requires one with every request it accepts and this
+	// resource is told nothing of a flag it should change.
+	if _, err := modifyGitCommitSigningConfiguration(r.Client, &gitCommitSigningConfiguration{
+		AddCoAuthorTrailer: held.AddCoAuthorTrailer,
+		SigningKey:         &gitCommitSigningSensitiveValue{},
+	}); err != nil {
+		resp.Diagnostics.AddError("unable to drop the signing key this resource wrote", err.Error())
+		return
+	}
+}
+
+// gitCommitSigningTrailerFlag answers the trailer flag a write carries. Octopus
+// requires a value for the flag with every request it accepts, and a
+// configuration naming none asks for no change to it, so the flag the instance
+// already holds is the one such a write carries rather than a default of the
+// provider's own.
+func gitCommitSigningTrailerFlag(client newclient.Client, plan *schemas.GitCommitSigningConfigurationResourceModel) (bool, error) {
+	if !plan.AddCoAuthorTrailer.IsNull() && !plan.AddCoAuthorTrailer.IsUnknown() {
+		return plan.AddCoAuthorTrailer.ValueBool(), nil
+	}
+
+	held, err := getGitCommitSigningConfiguration(client)
+	if err != nil {
+		return false, err
+	}
+
+	return held.AddCoAuthorTrailer, nil
+}
+
+// gitCommitSigningExpiredKeyWarning answers a warning for a key Octopus reports
+// as expired. Octopus accepts a key whose expiry has passed and stores it, and
+// signs with it, but it refuses to write a commit back to version control while
+// it holds one: every such commit fails with "PGP signing key has expired.
+// Please update the commit signing private key or disable git commit signing."
+// A key that never expires and an instance that holds no key are both reported
+// with no expiry, and neither is warned about.
+func gitCommitSigningExpiredKeyWarning(configuration *gitCommitSigningConfiguration) (string, string, bool) {
+	if configuration.Expires == nil || *configuration.Expires == "" {
+		return "", "", false
+	}
+
+	var expires time.Time
+	var err error
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05.000-07:00"} {
+		if expires, err = time.Parse(layout, *configuration.Expires); err == nil {
+			break
+		}
+	}
+
+	if err != nil || !expires.Before(time.Now()) {
+		return "", "", false
+	}
+
+	return "The signing key of this Octopus Server has expired",
+		fmt.Sprintf("Octopus holds a signing key that expired at %s. It signs its commits with it, but it fails every commit it writes back to version control while it holds an expired key, with \"PGP signing key has expired. Please update the commit signing private key or disable git commit signing.\". Write a new key, or name an empty signing_key, to clear it.", *configuration.Expires),
+		true
 }
 
 // gitCommitSigningConfiguration is the GitCommitConfigurationResource the git
@@ -210,7 +399,12 @@ func gitCommitSigningConfigurationRequest(state *schemas.GitCommitSigningConfigu
 		return configuration
 	}
 
-	value := plan.SigningKey.ValueString()
+	// A byte order mark and the white space around the key are removed before
+	// it is sent, because Octopus reads the key as ASCII and refuses a key
+	// either of them hides the `-----BEGIN` line from. A key of nothing but
+	// white space is an empty key after the removal, and an empty key is one
+	// Octopus cannot use.
+	value := schemas.NormalizeGitCommitSigningKey(plan.SigningKey.ValueString())
 
 	// Octopus reads an empty private key as a key it cannot use and refuses it,
 	// so an empty value is taken for what it asks for, which is the key of the

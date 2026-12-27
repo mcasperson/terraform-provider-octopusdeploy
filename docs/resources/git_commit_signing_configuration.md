@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_git_commit_signing_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages git commit signing configurations in Octopus Deploy. There is one git commit signing configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus signs the commits it writes back to version control with the key it holds. A private key is written but never reported, so this resource keeps the key it wrote and reports the committer and the details of the key, which Octopus reads from the key itself. Destroying this resource changes nothing: Octopus offers no way of removing the configuration, so the key and the trailer it wrote are kept until something else writes them.
+  This resource manages git commit signing configurations in Octopus Deploy. There is one git commit signing configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus signs the commits it writes back to version control with the key it holds. A private key is written but never reported, so this resource keeps the key it wrote and reports the committer and the details of the key, which Octopus reads from the key itself. Destroying this resource drops the signing key it wrote and leaves the trailer flag the instance holds in place: Octopus offers no way of removing the configuration itself, and a key the instance holds that this resource never wrote is left alone.
 ---
 
 # octopusdeploy_git_commit_signing_configuration (Resource)
 
-This resource manages git commit signing configurations in Octopus Deploy. There is one git commit signing configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus signs the commits it writes back to version control with the key it holds. A private key is written but never reported, so this resource keeps the key it wrote and reports the committer and the details of the key, which Octopus reads from the key itself. Destroying this resource changes nothing: Octopus offers no way of removing the configuration, so the key and the trailer it wrote are kept until something else writes them.
+This resource manages git commit signing configurations in Octopus Deploy. There is one git commit signing configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus signs the commits it writes back to version control with the key it holds. A private key is written but never reported, so this resource keeps the key it wrote and reports the committer and the details of the key, which Octopus reads from the key itself. Destroying this resource drops the signing key it wrote and leaves the trailer flag the instance holds in place: Octopus offers no way of removing the configuration itself, and a key the instance holds that this resource never wrote is left alone.
 
 ## Example Usage
 
@@ -32,9 +32,10 @@ provider "octopusdeploy" {
 # it belongs to no space, every space shares it, and Octopus signs the commits it
 # writes back to version control - the ones it makes when version-controlled
 # settings are changed in the web interface - with the key it holds. Destroying
-# this resource changes nothing: Octopus offers no way of removing the
-# configuration, so the flag and the key written here are what the instance keeps
-# until something else writes them.
+# this resource drops the signing key it wrote and leaves the trailer flag the
+# instance holds in place: Octopus offers no way of removing the configuration
+# itself, and a key the instance holds that this resource never wrote is left
+# alone.
 resource "octopusdeploy_git_commit_signing_configuration" "instance" {
   # Whether Octopus adds a `Co-authored-by` trailer naming the committer to the
   # commits it writes. Octopus requires a value for this flag with every request
@@ -59,8 +60,13 @@ resource "octopusdeploy_git_commit_signing_configuration" "instance" {
   # a secret store, and Octopus never reports a private key back, which is why
   # this attribute holds only what was written to it - leaving it out leaves a key
   # of the instance that this resource never wrote exactly where it is, and drops
-  # a key this resource wrote. Naming an empty value asks Octopus to drop the key
-  # it holds.
+  # a key this resource wrote. Naming an empty value, or one of nothing but white
+  # space, drops the key it holds. A UTF-8 byte order mark and the white space
+  # around the key are removed before it is sent, because Octopus reads a signing
+  # key as ASCII and refuses a key either of them hides the `-----BEGIN` line
+  # from; a key carrying any other character outside ASCII is refused while
+  # planning, because Octopus replaces every character it does not know and the
+  # key it stores is corrupted.
   signing_key = trimspace(<<-EOT
     -----BEGIN PGP PRIVATE KEY BLOCK-----
 
@@ -127,7 +133,7 @@ output "octopus_committer" {
 ### Optional
 
 - `add_co_author_trailer` (Boolean) Whether Octopus adds a `Co-authored-by` trailer naming the committer to the commits it writes back to version control. Octopus requires a value for this flag with every request it accepts, so the provider always writes one: leaving this attribute out keeps the value the instance already holds, which is what a configuration writing a key alone, or one imported onto an instance that has a flag of its own, is left with.
-- `signing_key` (String, Sensitive) The ASCII armored private key Octopus signs its commits with. Octopus reads a signing key out of what it is given and signs something with it before it stores it, so a key it cannot use is refused and nothing about the configuration changes. The name and email address the key carries become the committer of every commit this instance writes, which is why no other attribute names them. Octopus never reports a private key, so this attribute holds only what was written to it: leaving it out leaves a key of the instance that this resource never wrote exactly where it is, and drops a key this resource wrote. Naming an empty value asks Octopus to drop the key it holds, which is what an empty private key is to it, because a key can only be replaced by another one.
+- `signing_key` (String, Sensitive) The ASCII armored private key Octopus signs its commits with. Octopus reads a signing key out of what it is given and signs something with it before it stores it, so a key it cannot use is refused and nothing about the configuration changes. The name and email address the key carries become the committer of every commit this instance writes, which is why no other attribute names them. A UTF-8 byte order mark and the white space around the key are removed before the key is sent, because Octopus reads a signing key as ASCII and refuses a key either of them hides the `-----BEGIN` line from, and a key carrying any other character outside ASCII is refused while planning. Octopus never reports a private key, so this attribute holds only what was written to it: leaving it out leaves a key of the instance that this resource never wrote exactly where it is, and drops a key this resource wrote, which is also what naming an empty value or one of nothing but white space asks for, because an empty private key is a key Octopus cannot use and a key can only be replaced by another one. Destroying this resource drops the key this resource wrote.
 
 ### Read-Only
 
@@ -135,7 +141,7 @@ output "octopus_committer" {
 - `committer_email` (String) The email address Octopus commits as, which it reads from the key it holds and stores beside it, so it is reported for as long as that key is held and is nothing at all when no key is held. Octopus commits as an unknown author when the key names no email address of its own.
 - `committer_name` (String) The name Octopus commits as, which it reads from the key it holds and stores beside it, so it is reported for as long as that key is held and is nothing at all when no key is held. Octopus commits as `Unknown Author` when no name is stored.
 - `created` (String) When the key Octopus signs with was created, which Octopus reads from the key and reports as an RFC 3339 date and time, and reports nothing for when no key is held.
-- `expires` (String) When the key Octopus signs with expires, which Octopus reads from the key and reports as an RFC 3339 date and time. Nothing is reported for it when the key never expires, and nothing is reported for it when no key is held, so a state naming no expiry cannot tell those two apart.
+- `expires` (String) When the key Octopus signs with expires, which Octopus reads from the key and reports as an RFC 3339 date and time. Nothing is reported for it when the key never expires, and nothing is reported for it when no key is held, so a state naming no expiry cannot tell those two apart. The plan and the state warn when the reported expiry is in the past, because Octopus accepts an expired key and stores it, and fails every commit it writes back to version control while it holds one.
 - `has_signing_key` (Boolean) Whether Octopus holds a private key to sign its commits with. A configuration this resource imports or writes no key for reports whatever key the instance already holds, because Octopus changes nothing about the key a request says nothing about.
 - `id` (String) The ID this resource gives the configuration of the instance. Octopus addresses that configuration by its route and reports no ID of its own for it, so this attribute, and the ID this resource is imported by, is the same for every instance.
 - `key_id` (String) The ID of the key Octopus signs with, which Octopus reads from the key and reports in upper case hexadecimal, and reports nothing for when no key is held. This is the ID a Git host reads from the public key this instance publishes, so it is the ID a user matches a key against when they check a signed commit.

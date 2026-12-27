@@ -17,9 +17,10 @@ provider "octopusdeploy" {
 # it belongs to no space, every space shares it, and Octopus signs the commits it
 # writes back to version control - the ones it makes when version-controlled
 # settings are changed in the web interface - with the key it holds. Destroying
-# this resource changes nothing: Octopus offers no way of removing the
-# configuration, so the flag and the key written here are what the instance keeps
-# until something else writes them.
+# this resource drops the signing key it wrote and leaves the trailer flag the
+# instance holds in place: Octopus offers no way of removing the configuration
+# itself, and a key the instance holds that this resource never wrote is left
+# alone.
 resource "octopusdeploy_git_commit_signing_configuration" "instance" {
   # Whether Octopus adds a `Co-authored-by` trailer naming the committer to the
   # commits it writes. Octopus requires a value for this flag with every request
@@ -44,8 +45,13 @@ resource "octopusdeploy_git_commit_signing_configuration" "instance" {
   # a secret store, and Octopus never reports a private key back, which is why
   # this attribute holds only what was written to it - leaving it out leaves a key
   # of the instance that this resource never wrote exactly where it is, and drops
-  # a key this resource wrote. Naming an empty value asks Octopus to drop the key
-  # it holds.
+  # a key this resource wrote. Naming an empty value, or one of nothing but white
+  # space, drops the key it holds. A UTF-8 byte order mark and the white space
+  # around the key are removed before it is sent, because Octopus reads a signing
+  # key as ASCII and refuses a key either of them hides the `-----BEGIN` line
+  # from; a key carrying any other character outside ASCII is refused while
+  # planning, because Octopus replaces every character it does not know and the
+  # key it stores is corrupted.
   signing_key = trimspace(<<-EOT
     -----BEGIN PGP PRIVATE KEY BLOCK-----
 

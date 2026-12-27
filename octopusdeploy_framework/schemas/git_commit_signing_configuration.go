@@ -8,6 +8,7 @@ import (
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -58,7 +59,7 @@ var _ EntitySchema = GitCommitSigningConfigurationSchema{}
 
 func (s GitCommitSigningConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
-		Description: util.GetResourceSchemaDescription(GitCommitSigningConfigurationResourceDescription) + " There is one git commit signing configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus signs the commits it writes back to version control with the key it holds. A private key is written but never reported, so this resource keeps the key it wrote and reports the committer and the details of the key, which Octopus reads from the key itself. Destroying this resource changes nothing: Octopus offers no way of removing the configuration, so the key and the trailer it wrote are kept until something else writes them.",
+		Description: util.GetResourceSchemaDescription(GitCommitSigningConfigurationResourceDescription) + " There is one git commit signing configuration per Octopus Deploy instance, it is system wide, so it belongs to no space, and Octopus signs the commits it writes back to version control with the key it holds. A private key is written but never reported, so this resource keeps the key it wrote and reports the committer and the details of the key, which Octopus reads from the key itself. Destroying this resource drops the signing key it wrote and leaves the trailer flag the instance holds in place: Octopus offers no way of removing the configuration itself, and a key the instance holds that this resource never wrote is left alone.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"add_co_author_trailer": resourceSchema.BoolAttribute{
 				Description: "Whether Octopus adds a `Co-authored-by` trailer naming the committer to the commits it writes back to version control. Octopus requires a value for this flag with every request it accepts, so the provider always writes one: leaving this attribute out keeps the value the instance already holds, which is what a configuration writing a key alone, or one imported onto an instance that has a flag of its own, is left with.",
@@ -82,7 +83,7 @@ func (s GitCommitSigningConfigurationSchema) GetResourceSchema() resourceSchema.
 				Computed:    true,
 			},
 			"expires": resourceSchema.StringAttribute{
-				Description: "When the key Octopus signs with expires, which Octopus reads from the key and reports as an RFC 3339 date and time. Nothing is reported for it when the key never expires, and nothing is reported for it when no key is held, so a state naming no expiry cannot tell those two apart.",
+				Description: "When the key Octopus signs with expires, which Octopus reads from the key and reports as an RFC 3339 date and time. Nothing is reported for it when the key never expires, and nothing is reported for it when no key is held, so a state naming no expiry cannot tell those two apart. The plan and the state warn when the reported expiry is in the past, because Octopus accepts an expired key and stores it, and fails every commit it writes back to version control while it holds one.",
 				Computed:    true,
 			},
 			"has_signing_key": resourceSchema.BoolAttribute{
@@ -105,9 +106,12 @@ func (s GitCommitSigningConfigurationSchema) GetResourceSchema() resourceSchema.
 				Computed:    true,
 			},
 			"signing_key": resourceSchema.StringAttribute{
-				Description: "The ASCII armored private key Octopus signs its commits with. Octopus reads a signing key out of what it is given and signs something with it before it stores it, so a key it cannot use is refused and nothing about the configuration changes. The name and email address the key carries become the committer of every commit this instance writes, which is why no other attribute names them. Octopus never reports a private key, so this attribute holds only what was written to it: leaving it out leaves a key of the instance that this resource never wrote exactly where it is, and drops a key this resource wrote. Naming an empty value asks Octopus to drop the key it holds, which is what an empty private key is to it, because a key can only be replaced by another one.",
+				Description: "The ASCII armored private key Octopus signs its commits with. Octopus reads a signing key out of what it is given and signs something with it before it stores it, so a key it cannot use is refused and nothing about the configuration changes. The name and email address the key carries become the committer of every commit this instance writes, which is why no other attribute names them. A UTF-8 byte order mark and the white space around the key are removed before the key is sent, because Octopus reads a signing key as ASCII and refuses a key either of them hides the `-----BEGIN` line from, and a key carrying any other character outside ASCII is refused while planning. Octopus never reports a private key, so this attribute holds only what was written to it: leaving it out leaves a key of the instance that this resource never wrote exactly where it is, and drops a key this resource wrote, which is also what naming an empty value or one of nothing but white space asks for, because an empty private key is a key Octopus cannot use and a key can only be replaced by another one. Destroying this resource drops the key this resource wrote.",
 				Optional:    true,
 				Sensitive:   true,
+				Validators: []validator.String{
+					gitCommitSigningASCIIKeyValidator{},
+				},
 			},
 		},
 	}
