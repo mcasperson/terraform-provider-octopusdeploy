@@ -248,7 +248,10 @@ func (r *environmentTypeResource) Delete(ctx context.Context, req resource.Delet
 	}
 
 	// An environment that is already gone is deleted from the state, like a failed read of one.
-	if err := environments.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
+	err := errors.RetryDelete(ctx, "deleting environment "+data.ID.ValueString(), func() error {
+		return environments.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString())
+	})
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete environment", err.Error())
 		return
 	}

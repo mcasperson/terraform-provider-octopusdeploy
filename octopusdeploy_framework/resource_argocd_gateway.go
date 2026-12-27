@@ -284,7 +284,12 @@ func (r *argoCDGatewayResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 
 	defer lockArgoCDGatewayClient(state.ClientID.ValueString())()
-	if err := deleteArgoCDGateway(r.Client, resolveArgoCDGatewaySpaceID(r.Client, state.SpaceID), state.GetID()); err != nil && !errors.IsNotFound(err) {
+	// Octopus checks the health of a gateway soon after its registration, and refuses a delete that overlaps with the result.
+	spaceID := resolveArgoCDGatewaySpaceID(r.Client, state.SpaceID)
+	err := errors.RetryDelete(ctx, "deleting Argo CD gateway "+state.GetID(), func() error {
+		return deleteArgoCDGateway(r.Client, spaceID, state.GetID())
+	})
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete Argo CD gateway", err.Error())
 	}
 }

@@ -100,6 +100,8 @@ func (r *featureFlagResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	recordCreatedEntity(ctx, resp, flag.ID, spaceID)
+	// Octopus only finds a flag through its project
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
 
 	// The create endpoint has no DefaultIsEnabled property, so a flag that
 	// enables it is updated once Octopus has assigned the identifiers the

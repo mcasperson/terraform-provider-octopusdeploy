@@ -191,7 +191,10 @@ func (r *tenantTypeResource) Delete(ctx context.Context, req resource.DeleteRequ
 		return
 	}
 
-	if err := tenants.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	err := errors.RetryDelete(ctx, "deleting tenant "+data.ID.ValueString(), func() error {
+		return tenants.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString())
+	})
+	if err != nil {
 		resp.Diagnostics.AddError("unable to delete tenant", err.Error())
 		return
 	}

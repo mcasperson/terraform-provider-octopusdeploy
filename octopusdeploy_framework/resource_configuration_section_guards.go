@@ -237,6 +237,27 @@ func configurationRemovedSettings(before []string, configured map[string]tftypes
 	return removed
 }
 
+// checkConfigurationSettingsExist refuses a setting that this version of Octopus does not have. Octopus answers every setting
+// it has, with null for one that is not set, and ignores an unknown one in a write. An empty value asks for nothing.
+func checkConfigurationSettingsExist(section schemas.ConfigurationSection, configured map[string]tftypes.Value, server map[string]any) error {
+	var missing []string
+	for _, field := range section.Fields {
+		value, named := configured[field.Name]
+		if _, found := server[field.JSON]; found || !named {
+			continue
+		}
+		empty := value.Type().Is(tftypes.String) && value.Equal(tftypes.NewValue(tftypes.String, "")) ||
+			value.Type().Is(tftypes.List{}) && value.IsKnown() && configurationIsEmptyList(value)
+		if !empty {
+			missing = append(missing, field.Name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("this version of Octopus does not have the setting %s. Remove it from the configuration, or upgrade Octopus", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 // checkConfigurationOrder refuses a write that Octopus would refuse. It matters that such a write is never sent: see
 // restoreConfigurationSection.
 func checkConfigurationOrder(section schemas.ConfigurationSection, body map[string]any) error {

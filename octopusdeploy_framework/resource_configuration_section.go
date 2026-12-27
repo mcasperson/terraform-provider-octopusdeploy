@@ -172,6 +172,9 @@ func (r *configurationSectionResource) writeWholeConfigurationSection(configured
 	if err != nil {
 		return nil, err
 	}
+	if err := checkConfigurationSettingsExist(r.section, configured, server); err != nil {
+		return nil, err
+	}
 	if err := checkConfigurationOrder(r.section, body); err != nil {
 		return nil, err
 	}

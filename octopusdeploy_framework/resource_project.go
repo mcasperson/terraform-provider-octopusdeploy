@@ -484,14 +484,15 @@ const (
 	publishAttemptGraceDelay   = time.Second
 )
 
-// deleteProjectWithPublishAttemptGrace retries a delete that raced that writer.
+// deleteProjectWithPublishAttemptGrace retries a delete that raced that writer, or
+// another delete for a document that refers to both, such as a deployment freeze.
 // Retrying converges: by the next attempt the record is either present, in which
 // case the delete cascades it along with everything else, or it was rejected
 // because the project is already gone. Anything else is returned untouched.
 func deleteProjectWithPublishAttemptGrace(ctx context.Context, client newclient.Client, spaceID string, projectID string) error {
 	for attempt := 0; ; attempt++ {
 		err := projects.DeleteByID(client, spaceID, projectID)
-		if err == nil || !isPublishAttemptForeignKeyConflict(err) || attempt == publishAttemptGraceRetries {
+		if err == nil || !isRetryableProjectDelete(err) || attempt == publishAttemptGraceRetries {
 			return err
 		}
 
@@ -501,6 +502,10 @@ func deleteProjectWithPublishAttemptGrace(ctx context.Context, client newclient.
 		case <-time.After(publishAttemptGraceDelay):
 		}
 	}
+}
+
+func isRetryableProjectDelete(err error) bool {
+	return isPublishAttemptForeignKeyConflict(err) || errors.IsTransientFailure(err) || errors.IsOutOfDate(err)
 }
 
 func isPublishAttemptForeignKeyConflict(err error) bool {

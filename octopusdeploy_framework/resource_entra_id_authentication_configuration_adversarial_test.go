@@ -115,7 +115,16 @@ func TestAccEntraIDSecretStaysWithItsServer(t *testing.T) {
 
 func TestAccEntraIDShowsWhatChangedInOctopus(t *testing.T) {
 	section := resetEntraID(t, nil)
-	config := entraIDConfig("test", fmt.Sprintf("issuer = %q", entraIDTestTenant), `client_secret = "secret"`, "require_email_domain_verified_claim = true")
+	lines := []string{fmt.Sprintf("issuer = %q", entraIDTestTenant), `client_secret = "secret"`}
+	expected := map[string]string{"Issuer": entraIDTestTenant, "ClientSecret.HasValue": "true"}
+	// Older versions of Octopus do not have this setting.
+	server, err := readConfigurationSection(octoClient, section)
+	require.NoError(t, err)
+	if _, found := server["RequireEmailDomainVerifiedClaim"]; found {
+		lines = append(lines, "require_email_domain_verified_claim = true")
+		expected["RequireEmailDomainVerifiedClaim"] = "true"
+	}
+	config := entraIDConfig("test", lines...)
 	testEntraID(t,
 		resource.TestStep{Config: config},
 		resource.TestStep{
@@ -128,11 +137,30 @@ func TestAccEntraIDShowsWhatChangedInOctopus(t *testing.T) {
 			ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 				plancheck.ExpectResourceAction("octopusdeploy_entra_id_authentication_configuration.test", plancheck.ResourceActionUpdate),
 			}},
-			Check: testConfigurationSectionAPI(section, map[string]string{
-				"Issuer": entraIDTestTenant, "ClientSecret.HasValue": "true", "RequireEmailDomainVerifiedClaim": "true",
-			}),
+			Check: testConfigurationSectionAPI(section, expected),
 		},
 	)
+}
+
+// Octopus ignored the setting, and Terraform reported an inconsistent result after the other settings were written.
+func TestEntraIDRefusesASettingThatOctopusDoesNotHave(t *testing.T) {
+	section := configurationSectionByName(t, "entra_id_authentication_configuration")
+	server := map[string]any{"Issuer": nil, "IsEnabled": false}
+	configured := func(name string, value any) map[string]tftypes.Value {
+		var kind tftypes.Type = tftypes.String
+		if _, isBool := value.(bool); isBool {
+			kind = tftypes.Bool
+		}
+		return map[string]tftypes.Value{name: tftypes.NewValue(kind, value)}
+	}
+	for _, value := range []bool{true, false} {
+		err := checkConfigurationSettingsExist(section, configured("require_email_domain_verified_claim", value), server)
+		require.ErrorContains(t, err, "does not have the setting require_email_domain_verified_claim")
+	}
+	require.ErrorContains(t, checkConfigurationSettingsExist(section, configured("client_id", "x"), server), "client_id")
+	require.NoError(t, checkConfigurationSettingsExist(section, configured("client_id", ""), server))
+	require.NoError(t, checkConfigurationSettingsExist(section, configured("issuer", entraIDTestTenant), server))
+	require.NoError(t, checkConfigurationSettingsExist(section, configured("is_enabled", true), server))
 }
 
 func TestAccEntraIDRefusesUnusableValuesWhilePlanning(t *testing.T) {
