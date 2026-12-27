@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_github_repository_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages a GitHub repository feed in Octopus Deploy.
+  This resource manages a GitHub repository feed in Octopus Deploy, which serves packages out of a GitHub repository. Octopus fixes the package acquisition locations of this feed type to Server and ExecutionTarget, so package_acquisition_location_options should be left out.
 ---
 
 # octopusdeploy_github_repository_feed (Resource)
 
-This resource manages a GitHub repository feed in Octopus Deploy.
+This resource manages a GitHub repository feed in Octopus Deploy, which serves packages out of a GitHub repository. Octopus fixes the package acquisition locations of this feed type to `Server` and `ExecutionTarget`, so `package_acquisition_location_options` should be left out.
 
 ## Example Usage
 
@@ -41,14 +41,14 @@ resource "octopusdeploy_github_repository_feed" "example" {
 
 ### Required
 
-- `feed_uri` (String)
-- `name` (String) The name of this resource.
+- `feed_uri` (String) The URL of the GitHub API the feed reads packages from, such as `https://api.github.com` or `https://ghe.example.com/api/v3` for a GitHub Enterprise Server instance. Octopus appends `repos/...` to it, so it must not carry a query, a fragment or credentials. The plan warns about an address with another scheme, which Octopus can never request.
+- `name` (String) The name of this resource. Octopus caps it at 44 characters (`The field Name must be a string with a maximum length of 44.`) and requires it to be unique in the space (`A feed with this name already exists. Please choose a different name.`).
 
 ### Optional
 
 - `download_attempts` (Number) The number of times a deployment should attempt to download a package from this feed before failing.
 - `download_retry_backoff_seconds` (Number) The number of seconds to apply as a linear back off between download attempts.
-- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this for each type of feed and ignores what is sent, so any other value ends with an error. Leave this out.
+- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this to `Server` and `ExecutionTarget`, and any other value is refused. Leave this out.
 - `password` (String, Sensitive) The password associated with this resource.
 - `space_id` (String) The space ID associated with this github repository feed. Changing this replaces the feed.
 - `username` (String, Sensitive) The username associated with this resource.

@@ -3,6 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
@@ -24,7 +26,45 @@ func NewGitHubRepositoryFeedResource() resource.Resource {
 	return &githubRepositoryFeedTypeResource{}
 }
 
-var _ resource.ResourceWithImportState = &githubRepositoryFeedTypeResource{}
+var (
+	_ resource.ResourceWithImportState    = &githubRepositoryFeedTypeResource{}
+	_ resource.ResourceWithValidateConfig = &githubRepositoryFeedTypeResource{}
+)
+
+// ValidateConfig warns about credentials Octopus stores and sends to GitHub in a shape it refuses, or corrupts on the
+// wire, so the feed can never download a package.
+func (r *githubRepositoryFeedTypeResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var data schemas.GitHubRepositoryFeedTypeResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// These have no path, because Terraform would then print the line of the configuration with the credential.
+	if !data.Username.IsUnknown() && !data.Password.IsUnknown() &&
+		strings.TrimSpace(data.Username.ValueString()) != "" &&
+		(data.Password.IsNull() || strings.TrimSpace(data.Password.ValueString()) == "") {
+		resp.Diagnostics.AddWarning("The username has no password",
+			"username is set without a password. Octopus authenticates with it as Basic authentication with an empty "+
+				"password, which GitHub refuses, so the feed never downloads a package. Set the password, or remove the "+
+				"username for a repository GitHub serves anonymously.")
+	}
+
+	for _, credential := range []struct {
+		label string
+		value types.String
+	}{{"username", data.Username}, {"password", data.Password}} {
+		if credential.value.IsUnknown() || credential.value.IsNull() {
+			continue
+		}
+		if strings.ContainsFunc(credential.value.ValueString(), func(r rune) bool { return r > unicode.MaxASCII }) {
+			resp.Diagnostics.AddWarning("The "+credential.label+" carries characters outside ASCII",
+				"Octopus encodes the credentials of the feed as ASCII when it authenticates with GitHub, and replaces "+
+					"every character it does not know with a question mark, so GitHub receives a different credential "+
+					"than the one configured.")
+		}
+	}
+}
 
 func (r *githubRepositoryFeedTypeResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("github_repository_feed")
@@ -97,6 +137,8 @@ func (r *githubRepositoryFeedTypeResource) Read(ctx context.Context, req resourc
 		return
 	}
 	updateDataFromGitHubRepositoryFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), githubRepositoryFeed)
+	// Octopus only says whether it holds a password, so a password removed there is invisible unless the state forgets it.
+	data.Password = feedStoredPassword(data.Password, githubRepositoryFeed.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("GitHub Repository feed read (%s)", githubRepositoryFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -118,6 +160,9 @@ func (r *githubRepositoryFeedTypeResource) Update(ctx context.Context, req resou
 		return
 	}
 	feed.ID = state.ID.ValueString()
+	// The password is write-only: an update that names none keeps the one Octopus holds, as after an import, and one
+	// removed from a configuration that the state still names is cleared.
+	feed.Password = feedPasswordUpdate(data.Password, state.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("updating GitHub Repository feed (%s)", data.ID))
 
