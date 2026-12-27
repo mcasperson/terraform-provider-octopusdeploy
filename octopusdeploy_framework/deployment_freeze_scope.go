@@ -111,7 +111,7 @@ func freezeChangeStays(ctx context.Context, octopus *client.Client, id string, c
 // deletes something that another scope refers to. ids are those of the change, for which the same message is a real error.
 func isFreezeConflict(err error, ids []string) bool {
 	message := strings.ToLower(err.Error())
-	if errors.IsTransientFailure(err) || strings.Contains(message, "submitted data was out of date") {
+	if errors.IsTransientFailure(err) || errors.IsOutOfDate(err) {
 		return true
 	}
 	return strings.Contains(message, "do not exist") && !slices.ContainsFunc(ids, func(id string) bool {

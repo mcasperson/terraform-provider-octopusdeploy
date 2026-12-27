@@ -29,6 +29,28 @@ func IsTransientFailure(err error) bool {
 	return err != nil && strings.Contains(err.Error(), TransientFailureMessage)
 }
 
+// OutOfDateMessage is part of the error Octopus answers when a document changed
+// between reading and writing it. This also happens to a delete: deleting an
+// environment, project or tenant removes it from every document that refers to
+// it, such as a deployment freeze, so parallel deletes compete for that document.
+const OutOfDateMessage = "submitted data was out of date"
+
+// IsOutOfDate reports whether err is Octopus's answer to a request that lost
+// such a race.
+func IsOutOfDate(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), OutOfDateMessage)
+}
+
+// RetryDelete repeats a delete that lost a deadlock, or a race for a document
+// that refers to what is deleted. Octopus reads that document again each time.
+func RetryDelete(ctx context.Context, description string, operation func() error) error {
+	return RetryWhile(ctx, description, isRetryableDeleteFailure, operation)
+}
+
+func isRetryableDeleteFailure(err error) bool {
+	return IsTransientFailure(err) || IsOutOfDate(err)
+}
+
 // RetryOnTransientFailure calls operation until it succeeds, fails with
 // anything other than a transient failure, or has been retried
 // TransientFailureRetries times. The losing request was rolled back, so retrying
