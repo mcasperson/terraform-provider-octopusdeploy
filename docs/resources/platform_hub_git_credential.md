@@ -66,8 +66,8 @@ resource "octopusdeploy_platform_hub_git_credential" "example" {
 
 Required:
 
-- `allowed_repositories` (Set of String) Set of allowed repository URL's.
-- `enabled` (Boolean) Whether repository restrictions are enabled.
+- `allowed_repositories` (Set of String) Set of allowed repository URL's. Each entry is a Git remote URL, in the scp form user@host:path or as an absolute URI, and the '*' wildcard may only appear at the end. Octopus trims each entry when it stores it, and discards the whole list when enabled is false.
+- `enabled` (Boolean) Whether repository restrictions are enabled. Octopus refuses an enabled restriction whose allowed_repositories is empty, and discards the list when the restriction is disabled.
 
 ## Import
 

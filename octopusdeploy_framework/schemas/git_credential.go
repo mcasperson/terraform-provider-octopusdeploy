@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -24,19 +25,36 @@ func (g GitCredentialSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: "Manages a Git credential in Octopus Deploy.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":          GetIdResourceSchema(),
-			"space_id":    util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Description("The space ID associated with this Git Credential.").Build(),
-			"name":        util.ResourceString().Required().Description("The name of this Git Credential.").Build(),
-			"description": util.ResourceString().Optional().Computed().Default("").Description("The description of this Git Credential.").Build(),
+			"id": GetIdResourceSchema(),
+			"space_id": util.ResourceString().
+				Optional().
+				Computed().
+				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				Description("The space ID associated with this Git Credential. Octopus keeps a credential in the space it was created in and refuses to move it, so changing this replaces the credential. Leave it out to use the space the provider connects with.").
+				Validators(gitCredentialSpaceIDValidator{}).
+				Build(),
+			"name": util.ResourceString().
+				Required().
+				Description("The name of this Git Credential. Octopus trims it, stores at most 200 characters, and refuses a name another credential in the space already holds, ignoring case.").
+				Validators(gitCredentialNameValidator{}).
+				Build(),
+			"description": util.ResourceString().
+				Optional().
+				Computed().
+				Default("").
+				Description("The description of this Git Credential. Octopus trims it and stores at most 10240 characters. Leaving it out writes an empty description, which removes one Octopus holds.").
+				Validators(gitCredentialDescriptionValidator{}).
+				Build(),
 			"type": util.ResourceString().
 				Optional().
-				Description("The Git credential authentication type.").
+				Description("The Git credential authentication type. This resource manages username and password credentials only, and the attribute is never sent to Octopus, so the only accepted value is UsernamePassword. Manage an SSH key credential with octopusdeploy_ssh_key_git_credential.").
+				Validators(gitCredentialTypeValidator{}).
 				Build(),
 			"username": util.ResourceString().
 				Required().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
-				Description("The username for the Git credential.").
-				Validators(stringvalidator.LengthAtLeast(1)).
+				Description("The username for the Git credential. Octopus stores it exactly as it is written, and refuses a blank one.").
+				Validators(gitCredentialUsernameValidator{}).
 				Build(),
 			"password": util.ResourceString().
 				Required().
@@ -55,12 +73,13 @@ func gitCredentialRepositoryRestrictionAttribute() resourceSchema.SingleNestedAt
 		Description: "Sets the repository restrictions associated with the Git credential.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"enabled": util.ResourceBool().
-				Description("Whether repository restrictions are enabled.").
+				Description("Whether repository restrictions are enabled. Octopus refuses an enabled restriction whose allowed_repositories is empty, and discards the list when the restriction is disabled.").
 				Required().
 				Build(),
 			"allowed_repositories": util.ResourceSet(types.StringType).
-				Description("Set of allowed repository URL's.").
+				Description("Set of allowed repository URL's. Each entry is a Git remote URL, in the scp form user@host:path or as an absolute URI, and the '*' wildcard may only appear at the end. Octopus trims each entry when it stores it, and discards the whole list when enabled is false.").
 				Required().
+				Validators(noNullElementsValidator{}, setvalidator.ValueStringsAre(gitCredentialRepositoryURLValidator{})).
 				Build(),
 		},
 		Optional: true,

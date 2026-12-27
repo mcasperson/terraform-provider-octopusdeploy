@@ -47,16 +47,16 @@ resource "octopusdeploy_git_credential" "example" {
 
 ### Required
 
-- `name` (String) The name of this Git Credential.
+- `name` (String) The name of this Git Credential. Octopus trims it, stores at most 200 characters, and refuses a name another credential in the space already holds, ignoring case.
 - `password` (String, Sensitive) The password for the Git credential.
-- `username` (String) The username for the Git credential.
+- `username` (String) The username for the Git credential. Octopus stores it exactly as it is written, and refuses a blank one.
 
 ### Optional
 
-- `description` (String) The description of this Git Credential.
+- `description` (String) The description of this Git Credential. Octopus trims it and stores at most 10240 characters. Leaving it out writes an empty description, which removes one Octopus holds.
 - `repository_restrictions` (Attributes) Sets the repository restrictions associated with the Git credential. (see [below for nested schema](#nestedatt--repository_restrictions))
-- `space_id` (String) The space ID associated with this Git Credential.
-- `type` (String) The Git credential authentication type.
+- `space_id` (String) The space ID associated with this Git Credential. Octopus keeps a credential in the space it was created in and refuses to move it, so changing this replaces the credential. Leave it out to use the space the provider connects with.
+- `type` (String) The Git credential authentication type. This resource manages username and password credentials only, and the attribute is never sent to Octopus, so the only accepted value is UsernamePassword. Manage an SSH key credential with octopusdeploy_ssh_key_git_credential.
 
 ### Read-Only
 
@@ -67,5 +67,5 @@ resource "octopusdeploy_git_credential" "example" {
 
 Required:
 
-- `allowed_repositories` (Set of String) Set of allowed repository URL's.
-- `enabled` (Boolean) Whether repository restrictions are enabled.
+- `allowed_repositories` (Set of String) Set of allowed repository URL's. Each entry is a Git remote URL, in the scp form user@host:path or as an absolute URI, and the '*' wildcard may only appear at the end. Octopus trims each entry when it stores it, and discards the whole list when enabled is false.
+- `enabled` (Boolean) Whether repository restrictions are enabled. Octopus refuses an enabled restriction whose allowed_repositories is empty, and discards the list when the restriction is disabled.

@@ -3,18 +3,31 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
-var _ resource.Resource = &gitCredentialResource{}
+var (
+	_ resource.Resource                   = &gitCredentialResource{}
+	_ resource.ResourceWithImportState    = &gitCredentialResource{}
+	_ resource.ResourceWithValidateConfig = &gitCredentialResource{}
+)
+
+// isSshKeyGitCredentialRefusal reports whether Octopus refused a v1 read of the credential because it holds an SSH
+// key. The v1 endpoint answers this for any SSH key credential, so the read of one never reaches setGitCredential.
+func isSshKeyGitCredentialRefusal(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "does not support SSH key credentials")
+}
 
 type gitCredentialResource struct {
 	*Config
@@ -53,6 +66,35 @@ func (g *gitCredentialResource) Schema(_ context.Context, _ resource.SchemaReque
 func (g *gitCredentialResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	g.Config = ResourceConfiguration(req, resp)
 }
+
+// ImportState accepts a bare credential ID, looked up in the provider's space, or <space-id>:<id>.
+func (g *gitCredentialResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importFromTriggerSpace(ctx, req, resp, "id", "GitCredentialId", "GitCredentials-1")
+}
+
+// ValidateConfig refuses while planning the two shapes of repository restrictions Octopus cannot store: an enabled
+// restriction with an empty allow list, and a disabled one that still names repositories, because Octopus discards
+// that list and the configuration can never converge. The per-entry rules live in the schema validators.
+func (g *gitCredentialResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config gitCredentialResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	restrictions := config.RepositoryRestrictions
+	if restrictions == nil ||
+		restrictions.Enabled.IsNull() || restrictions.Enabled.IsUnknown() ||
+		restrictions.AllowedRepositories.IsNull() || restrictions.AllowedRepositories.IsUnknown() {
+		return
+	}
+
+	problem := schemas.GitCredentialRestrictionsProblem(restrictions.Enabled.ValueBool(), len(restrictions.AllowedRepositories.Elements()))
+	if problem != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("repository_restrictions"), "Invalid repository restrictions", problem)
+	}
+}
+
 func (g *gitCredentialResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan gitCredentialResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -108,6 +150,11 @@ func (g *gitCredentialResource) Read(ctx context.Context, req resource.ReadReque
 
 	gitCredential, err := credentials.GetByID(g.Client, state.SpaceID.ValueString(), state.ID.ValueString())
 	if err != nil {
+		if isSshKeyGitCredentialRefusal(err) {
+			resp.Diagnostics.AddError("Error reading Git credential",
+				err.Error()+"\n\nSSH key Git credentials live in the same collection but are managed by octopusdeploy_ssh_key_git_credential, which reads them through the v2 endpoint.")
+			return
+		}
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "git credential"); err != nil {
 			resp.Diagnostics.AddError("Error reading Git credential", err.Error())
 		}
@@ -150,7 +197,8 @@ func (g *gitCredentialResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 
 	err := credentials.DeleteByID(g.Client, state.SpaceID.ValueString(), state.ID.ValueString())
-	if err != nil {
+	// A credential Octopus no longer holds is gone; failing the destroy would leave it in the state forever.
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting Git credential", err.Error())
 		return
 	}
