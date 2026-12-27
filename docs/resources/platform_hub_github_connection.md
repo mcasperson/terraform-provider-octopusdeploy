@@ -44,7 +44,7 @@ resource "octopusdeploy_platform_hub_github_connection" "octo_org" {
 
 ### Required
 
-- `installation_id` (String) The numeric ID of the GitHub App installation, as shown in the URL of the installation's settings page on GitHub. Changing it replaces the connection.
+- `installation_id` (String) The numeric ID of the GitHub App installation, as shown in the URL of the installation's settings page on GitHub. Octopus parses it as a 64-bit integer and stores the normalized form, so an ID with leading zeros or outside that range is refused. Changing it replaces the connection.
 - `repository_ids` (Set of String) The numeric GitHub IDs of the repositories the connection gives access to. At least one is required, and the installation must have access to each of them.
 
 ### Read-Only

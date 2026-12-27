@@ -113,10 +113,11 @@ func gitHubConnectionResourceAttributes() map[string]resourceSchema.Attribute {
 		"id": GetIdResourceSchema(),
 		"installation_id": resourceSchema.StringAttribute{
 			Description: "The numeric ID of the GitHub App installation, as shown in the URL of the installation's " +
-				"settings page on GitHub. Changing it replaces the connection.",
+				"settings page on GitHub. Octopus parses it as a 64-bit integer and stores the normalized form, so an " +
+				"ID with leading zeros or outside that range is refused. Changing it replaces the connection.",
 			Required: true,
 			Validators: []validator.String{
-				stringvalidator.RegexMatches(gitHubNumericIDPattern, "must be the numeric ID of a GitHub App installation"),
+				GitHubInstallationIDValidator(),
 			},
 			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		},

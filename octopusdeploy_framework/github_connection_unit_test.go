@@ -2,12 +2,21 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sort"
 	"testing"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	frameworkresource "github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/stretchr/testify/require"
 )
 
 func gitHubTestStringSet(values ...string) types.Set {
@@ -132,5 +141,194 @@ func TestFlattenGitHubConnectionSummaryWithoutInstallation(t *testing.T) {
 	attributes := value.(types.Object).Attributes()
 	if attributes["installation_id"].(types.String).ValueString() != "" || attributes["status"].(types.String).ValueString() != "" {
 		t.Fatalf("unexpected attributes: %v", attributes)
+	}
+}
+
+// Octopus parses the installation ID with long.TryParse and stores the
+// normalized text, so an ID it would rewrite, or refuse at apply, must be
+// refused while planning instead of ending in an inconsistent result.
+func TestGitHubInstallationIDValidator(t *testing.T) {
+	for name, test := range map[string]struct {
+		value   types.String
+		wantErr bool
+	}{
+		"plain":               {types.StringValue("42"), false},
+		"padded":              {types.StringValue(" 42 "), false},
+		"zero":                {types.StringValue("0"), false},
+		"max int64":           {types.StringValue("9223372036854775807"), false},
+		"null":                {types.StringNull(), false},
+		"unknown":             {types.StringUnknown(), false},
+		"empty":               {types.StringValue(""), false},
+		"leading zero":        {types.StringValue("042"), true},
+		"all zeros":           {types.StringValue("0000"), true},
+		"padded leading zero": {types.StringValue(" 0042 "), true},
+		"above int64":         {types.StringValue("9223372036854775808"), true},
+		"far above int64":     {types.StringValue("99999999999999999999"), true},
+		"not numeric":         {types.StringValue("abc"), true},
+		"signed":              {types.StringValue("-42"), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := &validator.StringResponse{}
+			schemas.GitHubInstallationIDValidator().ValidateString(context.Background(), validator.StringRequest{
+				Path:        path.Root("installation_id"),
+				ConfigValue: test.value,
+			}, resp)
+			if resp.Diagnostics.HasError() != test.wantErr {
+				t.Fatalf("ValidateString(%q) errors = %v, want %v", test.value, resp.Diagnostics.HasError(), test.wantErr)
+			}
+		})
+	}
+}
+
+// The space-scoped resource imports a bare ID in the provider's space, or
+// <space-id>:<id>, like the other space-scoped resources.
+func TestGitHubConnectionImportStateParsesTheIdentifier(t *testing.T) {
+	for name, test := range map[string]struct {
+		id         string
+		importedID string
+		spaceID    string
+		wantErr    bool
+	}{
+		"bare id":     {"GitHubAppConnections-1", "GitHubAppConnections-1", "", false},
+		"composite":   {"Spaces-2:GitHubAppConnections-1", "GitHubAppConnections-1", "Spaces-2", false},
+		"empty space": {"Spaces-2:", "", "", true},
+		"empty id":    {":GitHubAppConnections-1", "", "", true},
+		"extra colon": {"Spaces-2:GitHubAppConnections-1:x", "", "", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			schema := schemas.GitHubConnectionSchema{}.GetResourceSchema()
+			objectType := schema.Type().TerraformType(context.Background()).(tftypes.Object)
+			values := map[string]tftypes.Value{}
+			for attribute, attributeType := range objectType.AttributeTypes {
+				values[attribute] = tftypes.NewValue(attributeType, nil)
+			}
+			resp := &frameworkresource.ImportStateResponse{State: tfsdk.State{Schema: schema, Raw: tftypes.NewValue(objectType, values)}}
+			(&gitHubConnectionResource{}).ImportState(context.Background(), frameworkresource.ImportStateRequest{ID: test.id}, resp)
+
+			if test.wantErr {
+				require.True(t, resp.Diagnostics.HasError())
+				return
+			}
+			require.False(t, resp.Diagnostics.HasError())
+			var importedID, importedSpace types.String
+			diags := resp.State.GetAttribute(context.Background(), path.Root("id"), &importedID)
+			diags.Append(resp.State.GetAttribute(context.Background(), path.Root("space_id"), &importedSpace)...)
+			require.False(t, diags.HasError())
+			require.Equal(t, test.importedID, importedID.ValueString())
+			require.Equal(t, test.spaceID, importedSpace.ValueString())
+		})
+	}
+}
+
+// A read-back that fails after the create must not orphan the connection: the
+// identity is recorded before the read, so Terraform knows the entity and
+// replaces it in the next apply.
+func TestCreateGitHubConnectionRecordsTheEntityBeforeTheReadBack(t *testing.T) {
+	ctx := context.Background()
+	var recorded string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/Spaces-1/github/connections":
+			require.Equal(t, http.MethodPost, r.Method)
+			_, _ = fmt.Fprint(w, `"GitHubAppConnections-7"`)
+		case "/api/Spaces-1/github/connections/GitHubAppConnections-7":
+			require.Equal(t, http.MethodGet, r.Method)
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprint(w, `{"ErrorMessage":"boom"}`)
+		default:
+			_, _ = fmt.Fprint(w, `{}`)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	config := &Config{Address: server.URL, ApiKey: "API-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+	require.Empty(t, config.SetOctopus(ctx).Errors())
+
+	model := &schemas.PlatformHubGitHubConnectionResourceModel{
+		InstallationID: types.StringValue("123456"),
+		RepositoryIDs:  gitHubTestStringSet("1001"),
+	}
+	diags := createGitHubConnection(ctx, config.Client, spaceGitHubConnectionAPI("Spaces-1"), model, func(id string) {
+		recorded = id
+	})
+
+	require.True(t, diags.HasError())
+	require.Equal(t, "GitHubAppConnections-7", recorded, "the create must record the identity before the read-back")
+	require.Equal(t, "GitHubAppConnections-7", model.ID.ValueString())
+}
+
+// Octopus answers 404 for every GitHub connection endpoint while the server's
+// GitHub App is disabled, so a 404 alone does not mean the connection is gone.
+func TestGitHubAppHiddenMessage(t *testing.T) {
+	for name, test := range map[string]struct {
+		status     int
+		body       string
+		wantHidden bool
+	}{
+		"disabled":         {http.StatusOK, `{"IsGitHubAppEnabled":false}`, true},
+		"enabled":          {http.StatusOK, `{"IsGitHubAppEnabled":true}`, false},
+		"probe fails":      {http.StatusInternalServerError, `{"ErrorMessage":"boom"}`, true},
+		"endpoint missing": {http.StatusNotFound, `{"ErrorMessage":"not found"}`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path != "/api/featuresconfiguration" {
+					_, _ = fmt.Fprint(w, `{}`)
+					return
+				}
+				w.WriteHeader(test.status)
+				_, _ = fmt.Fprint(w, test.body)
+			}))
+			t.Cleanup(server.Close)
+
+			config := &Config{Address: server.URL, ApiKey: "API-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+			require.Empty(t, config.SetOctopus(context.Background()).Errors())
+
+			message, hidden := gitHubAppHiddenMessage(context.Background(), config.Client)
+			require.Equal(t, test.wantHidden, hidden)
+			if test.wantHidden {
+				require.NotEmpty(t, message)
+			} else {
+				require.Empty(t, message)
+			}
+		})
+	}
+}
+
+// A delete whose 404 the disabled GitHub App explains must not report success
+// and orphan the connection; one the server answers for a connection it does
+// not hold must.
+func TestDeleteGitHubConnectionOnlyForgivesAnExplained404(t *testing.T) {
+	for name, test := range map[string]struct {
+		featureStatus int
+		featureBody   string
+		wantErr       bool
+	}{
+		"disabled GitHub App explains the 404":            {http.StatusOK, `{"IsGitHubAppEnabled":false}`, true},
+		"enabled GitHub App means the connection is gone": {http.StatusOK, `{"IsGitHubAppEnabled":true}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/api/Spaces-1/github/connections/GitHubAppConnections-7":
+					require.Equal(t, http.MethodDelete, r.Method)
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = fmt.Fprint(w, `{"ErrorMessage":"not found"}`)
+				case "/api/featuresconfiguration":
+					w.WriteHeader(test.featureStatus)
+					_, _ = fmt.Fprint(w, test.featureBody)
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			config := &Config{Address: server.URL, ApiKey: "API-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
+			require.Empty(t, config.SetOctopus(context.Background()).Errors())
+
+			diags := deleteGitHubConnection(context.Background(), config.Client, spaceGitHubConnectionAPI("Spaces-1"), "GitHubAppConnections-7")
+			require.Equal(t, test.wantErr, diags.HasError())
+		})
 	}
 }

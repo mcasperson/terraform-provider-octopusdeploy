@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -87,6 +88,64 @@ func testAccGitHubConnection(t *testing.T, resourceType string, installationID s
 			},
 		},
 	})
+
+	// The space-scoped resource imports <space-id>:<id> as well as a bare ID;
+	// the Platform Hub resource is system-scoped and has no space to name.
+	if resourceType != "octopusdeploy_github_connection" {
+		return
+	}
+	importLocalName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
+	importResourceName := resourceType + "." + importLocalName
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccGitHubConnectionCheckDestroy(resourceType),
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccGitHubConnectionConfig(resourceType, importLocalName, installationID, repositoryIDs[:1]),
+			},
+			{
+				ResourceName:      importResourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					rs, ok := s.RootModule().Resources[importResourceName]
+					if !ok {
+						return "", fmt.Errorf("not found: %s", importResourceName)
+					}
+					return rs.Primary.Attributes["space_id"] + ":" + rs.Primary.ID, nil
+				},
+			},
+		},
+	})
+}
+
+// Octopus parses the installation ID as a 64-bit integer and stores the
+// normalized form, so an ID it would rewrite or refuse both have to be refused
+// while planning; an apply that got that far would end in an inconsistent
+// result, or a 400 that leaves the configuration unreplayable.
+func TestAccGitHubConnectionRefusesIDsOctopusNormalizesOrRejects(t *testing.T) {
+	_, repositoryIDs := gitHubConnectionTestSettings(t)
+
+	for name, test := range map[string]struct {
+		installationID string
+		errorText      string
+	}{
+		"leading zero": {"0" + strings.TrimLeft(repositoryIDs[0], "0"), "has leading zeros"},
+		"above int64":  {"99999999999999999999", "out of range"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
+			resource.Test(t, resource.TestCase{
+				PreCheck:                 func() { TestAccPreCheck(t) },
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+				Steps: []resource.TestStep{{
+					Config:      testAccGitHubConnectionConfig("octopusdeploy_github_connection", localName, test.installationID, repositoryIDs[:1]),
+					ExpectError: regexp.MustCompile(regexp.QuoteMeta(test.errorText)),
+				}},
+			})
+		})
+	}
 }
 
 func testAccGitHubConnectionConfig(resourceType, localName, installationID string, repositoryIDs []string) string {

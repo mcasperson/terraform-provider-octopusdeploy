@@ -44,7 +44,7 @@ func (r *gitHubConnectionResource) Configure(_ context.Context, req resource.Con
 }
 
 func (r *gitHubConnectionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFromTriggerSpace(ctx, req, resp, "id", "GitHub App connection ID", "GitHubAppConnections-1")
 }
 
 func (r *gitHubConnectionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -57,7 +57,9 @@ func (r *gitHubConnectionResource) Create(ctx context.Context, req resource.Crea
 	}
 
 	api := spaceGitHubConnectionAPI(r.resolveSpaceID(plan.SpaceID))
-	resp.Diagnostics.Append(createGitHubConnection(ctx, r.Client, api, &plan.PlatformHubGitHubConnectionResourceModel)...)
+	resp.Diagnostics.Append(createGitHubConnection(ctx, r.Client, api, &plan.PlatformHubGitHubConnectionResourceModel, func(id string) {
+		recordCreatedEntity(ctx, resp, id, api.spaceID)
+	})...)
 	plan.SpaceID = types.StringValue(api.spaceID)
 	if plan.ID.IsUnknown() || plan.ID.IsNull() {
 		return
@@ -79,6 +81,10 @@ func (r *gitHubConnectionResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 	if !found {
+		if message, hidden := gitHubAppHiddenMessage(ctx, r.Client); hidden {
+			resp.Diagnostics.AddWarning("unable to refresh "+api.description+" "+state.ID.ValueString(), message)
+			return
+		}
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -115,7 +121,7 @@ func (r *gitHubConnectionResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	api := spaceGitHubConnectionAPI(r.resolveSpaceID(state.SpaceID))
-	resp.Diagnostics.Append(deleteGitHubConnection(r.Client, api, state.ID.ValueString())...)
+	resp.Diagnostics.Append(deleteGitHubConnection(ctx, r.Client, api, state.ID.ValueString())...)
 }
 
 func (r *gitHubConnectionResource) resolveSpaceID(spaceID types.String) string {
@@ -163,7 +169,9 @@ func (r *platformHubGitHubConnectionResource) Create(ctx context.Context, req re
 		return
 	}
 
-	resp.Diagnostics.Append(createGitHubConnection(ctx, r.Client, platformHubGitHubConnectionAPI(), &plan)...)
+	resp.Diagnostics.Append(createGitHubConnection(ctx, r.Client, platformHubGitHubConnectionAPI(), &plan, func(id string) {
+		recordCreatedEntity(ctx, resp, id, "")
+	})...)
 	if plan.ID.IsUnknown() || plan.ID.IsNull() {
 		return
 	}
@@ -183,6 +191,11 @@ func (r *platformHubGitHubConnectionResource) Read(ctx context.Context, req reso
 		return
 	}
 	if !found {
+		if message, hidden := gitHubAppHiddenMessage(ctx, r.Client); hidden {
+			api := platformHubGitHubConnectionAPI()
+			resp.Diagnostics.AddWarning("unable to refresh "+api.description+" "+state.ID.ValueString(), message)
+			return
+		}
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -214,7 +227,7 @@ func (r *platformHubGitHubConnectionResource) Delete(ctx context.Context, req re
 		return
 	}
 
-	resp.Diagnostics.Append(deleteGitHubConnection(r.Client, platformHubGitHubConnectionAPI(), state.ID.ValueString())...)
+	resp.Diagnostics.Append(deleteGitHubConnection(ctx, r.Client, platformHubGitHubConnectionAPI(), state.ID.ValueString())...)
 }
 
 // ---- shared behaviour ---------------------------------------------------------------
@@ -247,7 +260,10 @@ func (a gitHubConnectionAPI) item(id string) string {
 	return a.collection + "/" + url.PathEscape(id)
 }
 
-func createGitHubConnection(ctx context.Context, client newclient.Client, api gitHubConnectionAPI, model *schemas.PlatformHubGitHubConnectionResourceModel) diag.Diagnostics {
+// createGitHubConnection posts the connection and reads it back. record, when
+// not nil, saves the created identity to the state before the read-back, so a
+// failing read leaves the connection known to Terraform instead of orphaned.
+func createGitHubConnection(ctx context.Context, client newclient.Client, api gitHubConnectionAPI, model *schemas.PlatformHubGitHubConnectionResourceModel, record func(id string)) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	request := gitHubConnectionRequest{
@@ -259,7 +275,7 @@ func createGitHubConnection(ctx context.Context, client newclient.Client, api gi
 	// The create endpoints answer with the new connection's ID as a bare JSON string.
 	id, err := newclient.Post[string](client.HttpSession(), api.collection, request)
 	if err != nil {
-		diags.AddError("unable to create "+api.description, err.Error())
+		diags.AddError("unable to create "+api.description, describeGitHubConnectionWriteError(ctx, client, err))
 		return diags
 	}
 	if id == nil || *id == "" {
@@ -268,6 +284,9 @@ func createGitHubConnection(ctx context.Context, client newclient.Client, api gi
 	}
 
 	model.ID = types.StringValue(*id)
+	if record != nil {
+		record(*id)
+	}
 	found, readDiags := readGitHubConnection(ctx, client, api, model)
 	diags.Append(readDiags...)
 	if !found && !diags.HasError() {
@@ -315,7 +334,7 @@ func updateGitHubConnection(ctx context.Context, client newclient.Client, api gi
 		RepositoryIDs: expandGitHubRepositoryIDs(model.RepositoryIDs),
 	}
 	if _, err := newclient.Put[any](client.HttpSession(), api.item(id), request); err != nil {
-		diags.AddError("unable to update "+api.description, err.Error())
+		diags.AddError("unable to update "+api.description, describeGitHubConnectionWriteError(ctx, client, err))
 		return diags
 	}
 
@@ -346,12 +365,57 @@ func readGitHubConnection(ctx context.Context, client newclient.Client, api gitH
 	return true, diags
 }
 
-func deleteGitHubConnection(client newclient.Client, api gitHubConnectionAPI, id string) diag.Diagnostics {
+func deleteGitHubConnection(ctx context.Context, client newclient.Client, api gitHubConnectionAPI, id string) diag.Diagnostics {
 	var diags diag.Diagnostics
-	if err := newclient.Delete(client.HttpSession(), api.item(id)); err != nil && !isAPINotFound(err) {
-		diags.AddError("unable to delete "+api.description, err.Error())
+	if err := newclient.Delete(client.HttpSession(), api.item(id)); err != nil {
+		if !isAPINotFound(err) {
+			diags.AddError("unable to delete "+api.description, err.Error())
+			return diags
+		}
+		// Octopus also answers 404 for every connection while the server's
+		// GitHub App is disabled, and the connection then still exists, so a
+		// delete that only forgets the state would orphan it.
+		if message, _ := gitHubAppHiddenMessage(ctx, client); message != "" {
+			diags.AddError("unable to delete "+api.description, message)
+		}
 	}
 	return diags
+}
+
+// gitHubAppFeatureConfiguration is the part of GET /api/featuresconfiguration
+// that decides whether Octopus answers GitHub App connection requests at all.
+type gitHubAppFeatureConfiguration struct {
+	IsGitHubAppEnabled bool `json:"IsGitHubAppEnabled"`
+}
+
+// gitHubAppHiddenMessage explains a 404 for a connection that may still exist:
+// every GitHub App connection endpoint, the GET by ID and the DELETE included,
+// answers 404 while the server's GitHub App is disabled. The second return
+// value reports whether the state should be kept.
+func gitHubAppHiddenMessage(ctx context.Context, client newclient.Client) (string, bool) {
+	configuration, err := newclient.Get[gitHubAppFeatureConfiguration](client.HttpSession(), "/api/featuresconfiguration")
+	if err != nil {
+		// Without an answer the 404 cannot be explained, and dropping the state
+		// would orphan a connection that may still exist.
+		return fmt.Sprintf("Octopus answered 404 for the connection, and the provider could not check whether the server's GitHub App is enabled (%s). The connection stays in the state as it was last read.", err.Error()), true
+	}
+	if configuration.IsGitHubAppEnabled {
+		return "", false
+	}
+	return "Octopus does not answer requests for GitHub App connections while its GitHub App is disabled, and answers 404 for every connection. The connection may still exist; it stays in the state as it was last read.", true
+}
+
+// describeGitHubConnectionWriteError adds what a 404 can mean on a write:
+// Octopus answers the same text for a disabled GitHub App as for a connection
+// or a space it cannot find.
+func describeGitHubConnectionWriteError(ctx context.Context, client newclient.Client, err error) string {
+	if !isAPINotFound(err) {
+		return err.Error()
+	}
+	if message, _ := gitHubAppHiddenMessage(ctx, client); message != "" {
+		return err.Error() + "\n\n" + message
+	}
+	return err.Error()
 }
 
 // ---- wire types ---------------------------------------------------------------------
