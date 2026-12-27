@@ -184,15 +184,15 @@ resource "octopusdeploy_feature_flag" "new_pricing" {
 
 ### Required
 
-- `environments` (Attributes List) The environments the flag is configured for. Every environment may appear once. (see [below for nested schema](#nestedatt--environments))
-- `name` (String) The name of this resource.
+- `environments` (Attributes List) The environments the flag is configured for. Every environment may appear once. An environment with no phases, or with phases none of which is enabled, is on for everyone in it while is_enabled is true - Octopus evaluates such an environment as enabled with nothing to match - so the phases are what narrow a flag down to a cohort. (see [below for nested schema](#nestedatt--environments))
+- `name` (String) The name of the feature flag. Octopus keeps at most 200 characters of it and refuses a name that holds nothing but white space.
 - `project_id` (String) The ID of the project the feature flag belongs to. A flag cannot move between projects, so changing this replaces it.
 
 ### Optional
 
 - `default_is_enabled` (Boolean) Whether the flag is enabled for everything that no phase matches. The create endpoint does not accept this value, so a flag that enables it is created and then updated; Octopus reports it as `false` until that update lands.
-- `description` (String) The description of this feature flag.
-- `rollout_group_id` (String) The ID of the rollout group the flag belongs to. Flags in one rollout group share a rollout percentage.
+- `description` (String) The description of the feature flag. Octopus keeps at most 1000 characters of it.
+- `rollout_group_id` (String) The ID of the rollout group the flag belongs to, in the same project. Flags in one rollout group share a rollout percentage. The group a flag holds is kept while this attribute is left out, so a flag cannot be taken out of its group through this resource; name another group to move it.
 - `slug` (String) The slug of the feature flag. Octopus generates one from the name when this is not supplied.
 - `space_id` (String) The space ID associated with this feature flag.
 - `tags` (Set of String) The tags assigned to the flag, given as canonical tag names such as `Feature Flags/beta-cohort`. The tags must come from a tag set whose scope is `Feature Flag`. Octopus keeps them in a collection of its own and answers them in an order of its own, so the order they are written in here is not significant.
@@ -212,15 +212,15 @@ Required:
 
 Optional:
 
-- `phases` (Attributes List) The rollout phases of the flag in this environment, evaluated in order. Octopus requires at least one rule in every phase. (see [below for nested schema](#nestedatt--environments--phases))
+- `phases` (Attributes List) The rollout phases of the flag in this environment, evaluated in order. Octopus requires at least one rule in every phase, and the enabled phases of an environment must come before its disabled ones. Leaving the phases out, or writing an empty list, configures the environment to be on for everyone while is_enabled is true - the phases are what narrow a flag down to a cohort. (see [below for nested schema](#nestedatt--environments--phases))
 
 <a id="nestedatt--environments--phases"></a>
 ### Nested Schema for `environments.phases`
 
 Required:
 
-- `is_enabled` (Boolean) Whether the phase is enabled. A disabled phase never matches.
-- `name` (String) The name of the phase.
+- `is_enabled` (Boolean) Whether the phase is enabled. A disabled phase never matches - unless one of its triggers has already fired: Octopus enables a phase whose trigger has passed when it saves the flag, and the applied flag would no longer match the plan, so the provider refuses a disabled phase whose absolute-date trigger lies in the past before it writes anything. Set this to true once the trigger has fired.
+- `name` (String) The name of the phase. Octopus keeps at most 200 characters of it and refuses a name that holds nothing but white space.
 
 Optional:
 
@@ -239,7 +239,7 @@ Read-Only:
 Required:
 
 - `conditions` (Attributes List) The conditions of the rule. The rule matches when every condition matches, so a rule needs at least one condition. (see [below for nested schema](#nestedatt--environments--phases--rules--conditions))
-- `name` (String) The name of the rule.
+- `name` (String) The name of the rule. Octopus keeps at most 200 characters of it and refuses a name that holds nothing but white space.
 
 <a id="nestedatt--environments--phases--rules--conditions"></a>
 ### Nested Schema for `environments.phases.rules.conditions`
@@ -268,10 +268,10 @@ Required:
 
 Optional:
 
-- `enable_at` (String) The wall-clock date and time at which an `absolute-date` trigger activates the phase, without a UTC marker or offset, for example `2027-06-01T09:30:00`. Octopus keeps this to millisecond precision; the value in state is the one written here, so a configuration need not spell out the digits itself.
-- `timezone` (String) The time zone an `absolute-date` trigger interprets `enable_at` in. Octopus rewrites the value to its own identifier - `Australia/Sydney` becomes `AUS Eastern Standard Time` - and stores that, so use an identifier from `GET /api/serverstatus/timezones` to keep the configuration identical to the stored value.
-- `unit` (String) The unit of a `relative-to-previous-phase` trigger. Valid values are `Hours` or `Days`.
-- `value` (Number) The number of `unit`s after the previous phase at which a `relative-to-previous-phase` trigger activates the phase.
+- `enable_at` (String) The wall-clock date and time at which an `absolute-date` trigger activates the phase, without a UTC marker or offset, for example `2027-06-01T09:30:00`. An `absolute-date` trigger must set this - Octopus reads a missing date as the year 1, which activates the phase at once - and a `relative-to-previous-phase` trigger must not. Octopus keeps the value to millisecond precision; the value in state is the one written here, so a configuration need not spell out the digits itself.
+- `timezone` (String) The time zone an `absolute-date` trigger interprets `enable_at` in, and a value an `absolute-date` trigger must carry - Octopus refuses one without it. Octopus rewrites the value to its own identifier - `Australia/Sydney` becomes `AUS Eastern Standard Time` - and stores that, so use an identifier from `GET /api/serverstatus/timezones` to keep the configuration identical to the stored value. A `relative-to-previous-phase` trigger must not set this.
+- `unit` (String) The unit of a `relative-to-previous-phase` trigger, which must set this - Octopus answers one that omits it with `Hours`, which the plan would hold as a change - and a value an `absolute-date` trigger must not. Valid values are `Hours` or `Days`.
+- `value` (Number) The number of `unit`s after the previous phase at which a `relative-to-previous-phase` trigger activates the phase. A `relative-to-previous-phase` trigger must set this to at least 1 - Octopus refuses a delay of zero - and an `absolute-date` trigger must not. The delay must also leave the year 9999, which is the last year a .NET date holds.
 
 ## Import
 

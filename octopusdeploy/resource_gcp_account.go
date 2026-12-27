@@ -15,13 +15,22 @@ import (
 func resourceGoogleCloudPlatformAccount() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceGoogleCloudPlatformAccountCreate,
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+			return planGoogleCloudPlatformAccount(d)
+		},
 		DeleteContext: resourceGoogleCloudPlatformAccountDelete,
-		Description:   "This resource manages GCP accounts in Octopus Deploy.",
-		Importer:      getImporter(),
+		Description:   "This resource manages GCP accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Every other attribute that is left out is reset by the next update.",
+		Importer:      &schema.ResourceImporter{StateContext: importGoogleCloudPlatformAccount},
 		ReadContext:   resourceGoogleCloudPlatformAccountRead,
 		Schema:        getGoogleCloudPlatformAccountSchema(),
 		UpdateContext: resourceGoogleCloudPlatformAccountUpdate,
 	}
+}
+
+// importGoogleCloudPlatformAccount takes the ID of an account in the provider's space, or
+// the ID of its space and its own ID separated by a colon.
+func importGoogleCloudPlatformAccount(_ context.Context, d *schema.ResourceData, _ interface{}) ([]*schema.ResourceData, error) {
+	return importFromSpace(d, "AccountId", "Accounts-1")
 }
 
 func resourceGoogleCloudPlatformAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -30,7 +39,11 @@ func resourceGoogleCloudPlatformAccountCreate(ctx context.Context, d *schema.Res
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] creating GCP account: %#v", account)
+	if err := checkGoogleCloudPlatformAccount(d, account); err != nil {
+		return diag.FromErr(err)
+	}
+
+	log.Printf("[INFO] creating GCP account")
 
 	client := m.(*client.Client)
 	createdAccount, err := accounts.Add(client, account)
@@ -51,14 +64,14 @@ func resourceGoogleCloudPlatformAccountCreate(ctx context.Context, d *schema.Res
 	}
 
 	log.Printf("[INFO] GCP account created (%s)", d.Id())
-	return nil
+	return warnAboutUnlimitedEnvironments(typedAccount)
 }
 
 func resourceGoogleCloudPlatformAccountDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	log.Printf("[INFO] deleting GCP account (%s)", d.Id())
 
 	client := m.(*client.Client)
-	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
+	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil && !errors.IsNotFound(err) {
 		return diag.FromErr(err)
 	}
 
@@ -89,7 +102,7 @@ func resourceGoogleCloudPlatformAccountRead(ctx context.Context, d *schema.Resou
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] GCP account read: %#v", typedAccount)
+	log.Printf("[INFO] GCP account read (%s)", d.Id())
 	return nil
 }
 
@@ -102,9 +115,22 @@ func resourceGoogleCloudPlatformAccountUpdate(ctx context.Context, d *schema.Res
 		return diag.FromErr(err)
 	}
 
-	log.Printf("[INFO] updating GCP account: %#v", account)
-
 	client := m.(*client.Client)
+	currentAccount, err := accounts.GetByID(client, account.GetSpaceID(), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	current, err := internal.AsAccount[*accounts.GoogleCloudPlatformAccount](currentAccount)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedAccountScope(d.GetRawConfig(), account, current)
+	keepUnknownGoogleCloudPlatformKey(account)
+	if err := checkGoogleCloudPlatformAccount(d, account); err != nil {
+		return diag.FromErr(err)
+	}
+
+	log.Printf("[INFO] updating GCP account (%s)", d.Id())
 	updatedAccount, err := accounts.Update(client, account)
 	if err != nil {
 		return diag.FromErr(err)
@@ -122,5 +148,5 @@ func resourceGoogleCloudPlatformAccountUpdate(ctx context.Context, d *schema.Res
 	d.Partial(false)
 
 	log.Printf("[INFO] GCP account updated (%s)", d.Id())
-	return nil
+	return warnAboutOpenedAccount(account, current)
 }
