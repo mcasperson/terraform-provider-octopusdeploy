@@ -14,13 +14,16 @@ import (
 )
 
 // Deleting an environment, project or tenant removes it from the deployment freezes that refer to it. Terraform deletes them
-// in parallel, and Octopus refuses all but one of the deletes that change the same freeze.
-func TestDeleteIsRepeatedWhenAFreezeChangedAtTheSameTime(t *testing.T) {
+// in parallel, and Octopus refuses all but one of the deletes that change the same freeze. It also refuses to delete an Argo
+// CD gateway while its health check stores a result.
+func TestDeleteIsRepeatedWhenTheDataChangedAtTheSameTime(t *testing.T) {
 	const outOfDate = "Modification failed for 'DeploymentFreeze' document with 'DeploymentFreezes-1' Id because submitted data was out of date. Refresh the document and try again."
+	const rowOutOfDate = "The database operation was expected to affect 1 row(s), but actually affected 0 row(s); data may have been modified or deleted since entities were loaded. See https://go.microsoft.com/fwlink/?LinkId=527962 for information on understanding and handling optimistic concurrency exceptions."
 	for name, create := range map[string]func(*Config) resource.Resource{
-		"environments": func(c *Config) resource.Resource { return &environmentTypeResource{Config: c} },
-		"projects":     func(c *Config) resource.Resource { return &projectResource{Config: c} },
-		"tenants":      func(c *Config) resource.Resource { return &tenantTypeResource{Config: c} },
+		"argocdgateways": func(c *Config) resource.Resource { return &argoCDGatewayResource{Config: c} },
+		"environments":   func(c *Config) resource.Resource { return &environmentTypeResource{Config: c} },
+		"projects":       func(c *Config) resource.Resource { return &projectResource{Config: c} },
+		"tenants":        func(c *Config) resource.Resource { return &tenantTypeResource{Config: c} },
 	} {
 		for _, test := range []struct {
 			name, refusal string
@@ -29,6 +32,7 @@ func TestDeleteIsRepeatedWhenAFreezeChangedAtTheSameTime(t *testing.T) {
 			fails         bool
 		}{
 			{"out of date", outOfDate, 1, 2, false},
+			{"row out of date", rowOutOfDate, 1, 2, false},
 			{"always out of date", outOfDate, 100, errors.TransientFailureRetries + 1, true},
 			{"another error", "It is in use.", 100, 1, true},
 		} {

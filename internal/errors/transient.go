@@ -35,14 +35,23 @@ func IsTransientFailure(err error) bool {
 // it, such as a deployment freeze, so parallel deletes compete for that document.
 const OutOfDateMessage = "submitted data was out of date"
 
+// outOfDateRowMessage is the same answer for an entity that Octopus keeps in a
+// relational table, where Entity Framework notices the change. A server task can
+// be the other writer, such as the health check of a new Argo CD gateway.
+const outOfDateRowMessage = "data may have been modified or deleted since entities were loaded"
+
 // IsOutOfDate reports whether err is Octopus's answer to a request that lost
 // such a race.
 func IsOutOfDate(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), OutOfDateMessage)
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, OutOfDateMessage) || strings.Contains(message, outOfDateRowMessage)
 }
 
-// RetryDelete repeats a delete that lost a deadlock, or a race for a document
-// that refers to what is deleted. Octopus reads that document again each time.
+// RetryDelete repeats a delete that lost a deadlock, or a race for the entity or
+// for a document that refers to it. Octopus reads both again each time.
 func RetryDelete(ctx context.Context, description string, operation func() error) error {
 	return RetryWhile(ctx, description, isRetryableDeleteFailure, operation)
 }
