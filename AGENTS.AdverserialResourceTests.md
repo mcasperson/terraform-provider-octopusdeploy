@@ -302,7 +302,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_web_portal_configuration` | | | | |
 | `octopusdeploy_webhook_triggers` | | | | |
 | `octopusdeploy_worker_pools` | | | | |
-| `octopusdeploy_workers` | | | | |
+| `octopusdeploy_workers` | ✓ | **Tested 2026-12-27** on the local server (`2027.0.13664`, unlicensed): 8 adversarial acceptance tests plus direct API probes of every filter and page bound.<br>**Fixed, silently wrong answers:** (1) With `skip` and `take` both unset the query sent neither, and Octopus answered its default first page of 30: a space with 35 workers answered 30, and the rest vanished without a word. The read now asks for the whole collection (the server's own `Page.All` take) when the configuration does not page, and follows `Page.Next` should a server ever answer fewer workers than its own `TotalResults` (tested with a proxy that caps the page). (2) `is_disabled = false` reached the server as no filter at all: the client library's `WorkersQuery` holds `IsDisabled` as a bool, whose zero value its query expansion omits, and Octopus reads a missing `isDisabled` as "either state", so disabled workers came back for a filter that asked for enabled ones. The read now queries with a struct that holds `isDisabled`, `skip` and `take` as strings, so an explicit `false` or `0` is sent. (3) An empty or null element in `ids`, `communication_styles` or `health_statuses` is dropped by Octopus, and a list of nothing but empty elements removes the filter altogether: the read answered every worker in the space for a configuration that named none. These attributes now refuse null and empty elements while planning.<br>**Fixed, late failure:** (4) a negative `skip` or `take`, or one past `Int32.MaxValue`, failed the apply with a server 400; both now refuse everything outside 0 to 2147483647 while planning, the range Octopus itself accepts.<br>**Not fixed, documented:** the schema omits attributes Octopus answers (`status`, `status_summary`, `operating_system`, `shell_name`, `shell_version`, `has_latest_calamari`, `is_in_process`) and filters it does not offer (`worker_pool_ids`, `operating_system_names`, `shell_names`, `thumbprint`); the server's order is not stable between reads, so `workers[N]` can drift, now said in the schema. The sibling `octopusdeploy_polling_tentacle_workers` data source has the same truncation and `is_disabled` defect family and needs the same treatment.<br>**Tests:** `octopusdeploy_framework/datasource_workers_adversarial_test.go`; the five defect tests fail on the old code (30 of 35 workers answered, disabled workers for `is_disabled = false`, no plan-time refusal), all eight pass on the fixed code, and the happy-path, mapper and missing-value tests pass. | ✓ | |
 
 # Testing strategies
 
@@ -597,6 +597,10 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Run the import step of a configuration-section test while every string attribute holds a non-empty value.** Octopus stores `""` as null, so an import after a cleared string reads null where the configuration holds `""` and the verification fails; this was a gap in the new test, not a defect in the old code. (`octopusdeploy_github_issue_tracker_configuration`)
 * **Refuse a collection the server fixes.** Octopus answers a hardcoded pair of package acquisition locations for a feed whatever is sent, in that order, so any other configuration ended in an inconsistent result with the feed left behind; validate the list against the fixed pair, order included. (`octopusdeploy_github_repository_feed`)
 * **Follow the stored credential into the header the server builds.** A username without a password authenticates as Basic with an empty password, and an ASCII encoding turns every character it does not know into `?`, so GitHub receives a credential the author did not write; both warn at plan time, with no attribute path. (`octopusdeploy_github_repository_feed`)
+* **Read a collection bigger than the server's default page.** Create more entities than the API's default page size (30 for workers), read with no paging, and assert the whole set: a query that sends no `take` is answered with the first page alone, and the read drops the rest without a word. Then simulate a server that caps the page anyway, with a proxy that truncates the answer and offers a `Page.Next` link, and check the read follows it rather than trusting the first answer. (`octopusdeploy_workers`)
+* **Filter on a boolean `false`, not only `true`.** A typed query struct whose expansion omits zero values drops `false`, `0` and `""`, and Octopus reads a missing filter parameter as "no filter", so `is_disabled = false` answered every worker in the space. Send the filter as the server spells it, and compare the answered set with the set the filter names. (`octopusdeploy_workers`)
+* **Put an empty or null element in every list filter.** Octopus drops empty elements, so `[""]` narrows to nothing, and a list of only empty elements removes the filter and answers everything; refuse such a list while planning. (`octopusdeploy_workers`)
+* **Send paging values past the server's own range.** A negative `skip` or `take`, or one past `Int32.MaxValue`, is a 400 at read time, after the plan has been made; refuse everything outside the range the server documents, while planning. (`octopusdeploy_workers`)
 
 ## Automation
 
@@ -604,8 +608,10 @@ To count the entries that still need adversarial testing, run this parser agains
 splits each table row on unescaped pipes (notes contain escaped `\|`), skips the header rows
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
-is the number of unverified entries and `workid` is the first entry in file order that is unverified
-or has a failed or rejected judge result.
+is the number of unverified entries and `workid` is the entry the current task instruction selects.
+The instruction of 2026-12-27 requires selecting from the end of the list, so `workid` is the last
+entry in file order that is unverified or has a failed or rejected judge result; set `PICK` to
+`first` to select from the start instead.
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -661,7 +667,8 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-workid = todo[0]['name'] if todo else ''
+PICK = 'last'   # the 2026-12-27 instruction selects from the end of the list; 'first' selects from the start
+workid = (todo[-1] if PICK == 'last' else todo[0])['name'] if todo else ''
 
 print(json.dumps({
     'proceed': bool(todo),
@@ -677,10 +684,11 @@ Expected shape of the answer, and nothing else should be printed:
 {
   "proceed": true,
   "remaining": 230,
-  "workid": "octopusdeploy_gitlab_connection"
+  "workid": "octopusdeploy_workers"
 }
 ```
 
 State as of 2026-12-27: 284 entries (170 resources, 114 data sources), 54 verified (52 `✓`,
 1 `✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 230 unverified. The
-first unverified entry is `octopusdeploy_gitlab_connection`.
+first unverified entry is `octopusdeploy_gitlab_connection`; the last is `octopusdeploy_workers`
+(the final row of the data sources table), which is what the end-of-list selection picks.

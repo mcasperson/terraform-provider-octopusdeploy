@@ -64,20 +64,20 @@ output "worker_names" {
 
 ### Optional
 
-- `communication_styles` (List of String) A filter to search by communication styles
-- `health_statuses` (List of String) A filter to search by health statuses
+- `communication_styles` (List of String) A filter to search by communication styles. An empty list leaves the filter out.
+- `health_statuses` (List of String) A filter to search by health statuses. An empty list leaves the filter out.
 - `ids` (List of String) A filter to search by a list of IDs.
-- `is_disabled` (Boolean)
+- `is_disabled` (Boolean) A filter to search by disabled state. Leave it out to search workers in either state; false returns only the workers that are enabled, and true only the workers that are disabled.
 - `name` (String) The name of this resource.
 - `partial_name` (String) A filter to search by a partial name.
-- `skip` (Number) A filter to specify the number of items to skip in the response.
+- `skip` (Number) A filter to specify the number of items to skip in the response. Leave it out, together with take, to receive every worker that matches the filters.
 - `space_id` (String) The space ID associated with this workers.
-- `take` (Number) A filter to specify the number of items to take (or return) in the response.
+- `take` (Number) A filter to specify the number of items to take (or return) in the response. Leave it out, together with skip, to receive every worker that matches the filters.
 
 ### Read-Only
 
 - `id` (String) The unique ID for this resource.
-- `workers` (Attributes List) (see [below for nested schema](#nestedatt--workers))
+- `workers` (Attributes List) Every worker that matches the filters, in the order the server answers them. The order is not guaranteed to be stable between reads. (see [below for nested schema](#nestedatt--workers))
 
 <a id="nestedatt--workers"></a>
 ### Nested Schema for `workers`

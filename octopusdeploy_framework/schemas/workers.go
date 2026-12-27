@@ -3,9 +3,13 @@ package schemas
 import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -21,29 +25,63 @@ func (f WorkersSchema) GetDatasourceSchema() datasourceSchema.Schema {
 	return datasourceSchema.Schema{
 		Description: "Provides information about existing workers.",
 		Attributes: map[string]datasourceSchema.Attribute{
-			"ids":          GetQueryIDsDatasourceSchema(),
+			// Octopus drops an empty or null element of these filters, and a list holding
+			// nothing but empty elements removes the filter altogether, answering every
+			// worker in the space. The validators refuse such a list instead.
+			"ids": datasourceSchema.ListAttribute{
+				Description: "A filter to search by a list of IDs.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Validators: []validator.List{
+					noNullListElementsValidator{},
+					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+				},
+			},
 			"name":         GetNameDatasourceSchema(false),
 			"partial_name": GetQueryPartialNameDatasourceSchema(),
-			"skip":         GetQuerySkipDatasourceSchema(),
-			"take":         GetQueryTakeDatasourceSchema(),
-			"space_id":     GetSpaceIdDatasourceSchema("workers", false),
+			"skip": datasourceSchema.Int64Attribute{
+				Description: "A filter to specify the number of items to skip in the response. Leave it out, together with take, to receive every worker that matches the filters.",
+				Optional:    true,
+				// The server refuses a negative skip, and one past Int32.MaxValue.
+				Validators: []validator.Int64{int64validator.Between(0, 2147483647)},
+			},
+			"take": datasourceSchema.Int64Attribute{
+				Description: "A filter to specify the number of items to take (or return) in the response. Leave it out, together with skip, to receive every worker that matches the filters.",
+				Optional:    true,
+				// The server refuses a negative take, and one past Int32.MaxValue.
+				Validators: []validator.Int64{int64validator.Between(0, 2147483647)},
+			},
+			"space_id": GetSpaceIdDatasourceSchema("workers", false),
 			"communication_styles": datasourceSchema.ListAttribute{
-				Description: "A filter to search by communication styles",
+				Description: "A filter to search by communication styles. An empty list leaves the filter out.",
 				ElementType: types.StringType,
 				Optional:    true,
+				Validators: []validator.List{
+					noNullListElementsValidator{},
+					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+				},
 			},
 			"health_statuses": datasourceSchema.ListAttribute{
-				Description: "A filter to search by health statuses",
+				Description: "A filter to search by health statuses. An empty list leaves the filter out.",
 				ElementType: types.StringType,
 				Optional:    true,
+				Validators: []validator.List{
+					noNullListElementsValidator{},
+					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+				},
 			},
-			"is_disabled": GetBooleanDatasourceAttribute("", true),
+			"is_disabled": datasourceSchema.BoolAttribute{
+				Description: "A filter to search by disabled state. Leave it out to search workers in either state; false returns only the workers that are enabled, and true only the workers that are disabled.",
+				Optional:    true,
+				Computed:    true,
+			},
 
 			// response
 			"id": GetIdDatasourceSchema(true),
 			"workers": datasourceSchema.ListNestedAttribute{
-				Computed: true,
-				Optional: false,
+				Description: "Every worker that matches the filters, in the order the server answers them. The order is not guaranteed to be stable between reads.",
+				Computed:    true,
+				Optional:    false,
 				NestedObject: datasourceSchema.NestedAttributeObject{
 					Attributes: map[string]datasourceSchema.Attribute{
 						"id":       GetIdDatasourceSchema(true),
