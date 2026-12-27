@@ -69,11 +69,11 @@ resource "octopusdeploy_gcs_storage_feed" "example_with_oidc" {
 
 - `download_attempts` (Number) The number of times a deployment should attempt to download a package from this feed before failing.
 - `download_retry_backoff_seconds` (Number) The number of seconds to apply as a linear back off between download attempts.
-- `oidc_authentication` (Attributes) (see [below for nested schema](#nestedatt--oidc_authentication))
-- `project` (String) The GCP project ID
-- `service_account_json_key` (String, Sensitive) The GCP service account JSON key content
+- `oidc_authentication` (Attributes) Authenticate with an OpenID Connect token instead of a service account key. Octopus exchanges the token for a GCS access token at deployment time. (see [below for nested schema](#nestedatt--oidc_authentication))
+- `project` (String) The GCP project ID.
+- `service_account_json_key` (String, Sensitive) The content of the GCP service account JSON key. Octopus stores it and never answers it, so an import cannot read it and a plan that holds none keeps the key Octopus already has. Required when `use_service_account_key` is true, and not used when `oidc_authentication` is set.
 - `space_id` (String) The space ID associated with this GCS storage feed. Changing this replaces the feed.
-- `use_service_account_key` (Boolean) Whether to use a service account key for authentication
+- `use_service_account_key` (Boolean) Whether to authenticate with the GCP service account key in `service_account_json_key`. When `oidc_authentication` is set, Octopus authenticates with OIDC instead and never uses the key.
 
 ### Read-Only
 
@@ -84,8 +84,8 @@ resource "octopusdeploy_gcs_storage_feed" "example_with_oidc" {
 
 Optional:
 
-- `audience` (String) Audience for OIDC token
-- `subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are space, feed.
+- `audience` (String) The intended recipient of the OIDC token, such as `https://gcs.googleapis.com`. Octopus rewrites an absolute URL to its `//host/path` form. A feed without an audience can never download a package.
+- `subject_keys` (List of String) Keys to include in a deployment or runbook. Octopus only uses `space` and `feed`, and ignores any other key.
 
 ## Import
 

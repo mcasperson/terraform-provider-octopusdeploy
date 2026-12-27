@@ -10,8 +10,6 @@ import (
 )
 
 func TestAccOctopusDeployGcsStorageFeed(t *testing.T) {
-	t.Skip("Skipping until server is updated with GCS storage feed support")
-
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcs_storage_feed." + localName
 
@@ -42,8 +40,6 @@ func TestAccOctopusDeployGcsStorageFeed(t *testing.T) {
 }
 
 func TestAccOctopusDeployGcsStorageFeedWithOIDC(t *testing.T) {
-	t.Skip("Skipping until server is updated with GCS storage feed support")
-
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcs_storage_feed." + localName
 
@@ -63,8 +59,8 @@ func TestAccOctopusDeployGcsStorageFeedWithOIDC(t *testing.T) {
 					resource.TestCheckResourceAttr(prefix, "project", project),
 					resource.TestCheckResourceAttr(prefix, "use_service_account_key", "false"),
 					resource.TestCheckResourceAttr(prefix, "oidc_authentication.audience", audience),
-					resource.TestCheckTypeSetElemAttr(prefix, "oidc_authentication.subject_keys.*", "feed"),
-					resource.TestCheckTypeSetElemAttr(prefix, "oidc_authentication.subject_keys.*", "space"),
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.subject_keys.0", "feed"),
+					resource.TestCheckResourceAttr(prefix, "oidc_authentication.subject_keys.1", "space"),
 				),
 				Config: testGcsStorageFeedWithOIDC(localName, name, project, audience),
 			},
