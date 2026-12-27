@@ -75,6 +75,10 @@ func (r *gitTriggerResource) Create(ctx context.Context, req resource.CreateRequ
 
 	tflog.Info(ctx, fmt.Sprintf("Git trigger created (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+
+	// The trigger is in the state before the guards read the process, so a
+	// failure there cannot lose it.
+	r.warnAboutGitTriggerSources(data, &resp.Diagnostics)
 }
 
 func (r *gitTriggerResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -100,6 +104,7 @@ func (r *gitTriggerResource) Read(ctx context.Context, req resource.ReadRequest,
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	r.warnAboutGitTriggerSources(data, &resp.Diagnostics)
 }
 
 func (r *gitTriggerResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -131,6 +136,7 @@ func (r *gitTriggerResource) Update(ctx context.Context, req resource.UpdateRequ
 
 	tflog.Info(ctx, fmt.Sprintf("Git Trigger updated (%s)", data.ID))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	r.warnAboutGitTriggerSources(data, &resp.Diagnostics)
 }
 
 func (r *gitTriggerResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

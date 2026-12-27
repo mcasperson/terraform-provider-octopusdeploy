@@ -242,6 +242,11 @@ type gitTriggerSpaceTest struct {
 	disabled     bool
 	slug         string
 	includePaths string
+	// stepDisabled and stepChannels shape the process step into something a
+	// Git trigger stores but never fires on: Octopus checks a source only for
+	// the existence of its step and git dependency when the trigger is written.
+	stepDisabled bool
+	stepChannels string
 }
 
 // config names the space on every resource and leaves the provider on its own.
@@ -255,6 +260,25 @@ func (c gitTriggerSpaceTest) config(space *TestSpace) string {
 
 	config := ""
 	for _, project := range []string{"first", "second"} {
+		otherChannel := ""
+		if c.stepChannels != "" {
+			otherChannel = fmt.Sprintf(`
+resource "octopusdeploy_channel" "other_%[1]s" {
+  space_id   = "%[2]s"
+  name       = "Other"
+  project_id = octopusdeploy_project.%[1]s.id
+}
+`, project, space.ID)
+		}
+
+		stepExtra := ""
+		if c.stepDisabled {
+			stepExtra += "\n  is_disabled = true"
+		}
+		if c.stepChannels != "" {
+			stepExtra += fmt.Sprintf("\n  channels = %s", c.stepChannels)
+		}
+
 		config += fmt.Sprintf(`
 resource "octopusdeploy_project" "%[1]s" {
   space_id         = "%[2]s"
@@ -268,7 +292,7 @@ resource "octopusdeploy_channel" "%[1]s" {
   name       = "Git trigger"
   project_id = octopusdeploy_project.%[1]s.id
 }
-
+%[5]s
 resource "octopusdeploy_process" "%[1]s" {
   space_id   = "%[2]s"
   project_id = octopusdeploy_project.%[1]s.id
@@ -280,6 +304,7 @@ resource "octopusdeploy_process_step" "%[1]s" {
   name       = "Run"
   slug       = "run"
   type       = "Octopus.Script"
+%[6]s
 
   git_dependencies = {
     my_lib = {
@@ -300,7 +325,7 @@ resource "octopusdeploy_process_step" "%[1]s" {
     "Octopus.Action.TargetRoles" = "web"
   }
 }
-`, project, space.ID, space.LifecycleID, space.ProjectGroupID)
+`, project, space.ID, space.LifecycleID, space.ProjectGroupID, otherChannel, stepExtra)
 	}
 
 	return config + fmt.Sprintf(`

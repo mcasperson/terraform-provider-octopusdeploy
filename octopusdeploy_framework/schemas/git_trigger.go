@@ -5,9 +5,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+// gitTriggerNameMaxLength is ColumnMapping.DefaultMaxStringLength, which
+// ProjectTrigger.ChangeName refuses a Git trigger name longer than.
+const gitTriggerNameMaxLength = 200
 
 type GitTriggerSchema struct{}
 
@@ -28,12 +33,26 @@ type GitTriggersDataSourceModel struct {
 }
 
 func (d GitTriggerSchema) GetResourceSchema() resourceSchema.Schema {
+	name := GetNameResourceSchema(true).(resourceSchema.StringAttribute)
+	// ProjectTrigger.ChangeName refuses a name longer than 200 characters, and
+	// refuses the name "all" on the raw value while storing the trimmed one, so
+	// a padded "all" would be stored as the reserved name.
+	name.Validators = append(name.Validators,
+		stringvalidator.LengthAtMost(gitTriggerNameMaxLength),
+		gitTriggerNameValidator{},
+	)
+
+	description := GetDescriptionResourceSchema("Git trigger.").(resourceSchema.StringAttribute)
+	// ChangeDescription trims the description and then refuses anything longer
+	// than 10240 characters.
+	description.Validators = append(description.Validators, gitTriggerDescriptionValidator{})
+
 	return resourceSchema.Schema{
 		Description: "This resource manages Git triggers in Octopus Deploy",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":          GetIdResourceSchema(),
-			"name":        GetNameResourceSchema(true),
-			"description": GetDescriptionResourceSchema("Git trigger."),
+			"name":        name,
+			"description": description,
 			"space_id":    getTriggerSpaceIDResourceSchema(),
 			"project_id":  getTriggerProjectIDResourceSchema("The ID of the project to attach the trigger. Octopus cannot move a trigger to another project, so changing this replaces the trigger."),
 			"channel_id":  GetRequiredStringResourceSchema("The ID of the channel in which the release will be created if the action type is CreateRelease."),
@@ -53,14 +72,14 @@ func GetSourcesAttributeSchema() datasourceSchema.ListNestedAttribute {
 				"include_file_paths": resourceSchema.ListAttribute{
 					Required:    true,
 					ElementType: types.StringType,
-					Description: "The file paths to include.",
-					Validators:  []validator.List{noNullListElementsValidator{}},
+					Description: "The file paths to include. Octopus evaluates each entry as a path pattern when the trigger runs and refuses a pattern it cannot parse, so a trigger with one such pattern fails every run instead of firing; patterns that parse are accepted.",
+					Validators:  []validator.List{noNullListElementsValidator{}, gitTriggerGlobListValidator{}},
 				},
 				"exclude_file_paths": resourceSchema.ListAttribute{
 					Required:    true,
 					ElementType: types.StringType,
-					Description: "The file paths to exclude.",
-					Validators:  []validator.List{noNullListElementsValidator{}},
+					Description: "The file paths to exclude. Octopus evaluates each entry as a path pattern when the trigger runs and refuses a pattern it cannot parse, so a trigger with one such pattern fails every run instead of firing; patterns that parse are accepted.",
+					Validators:  []validator.List{noNullListElementsValidator{}, gitTriggerGlobListValidator{}},
 				},
 			},
 		},

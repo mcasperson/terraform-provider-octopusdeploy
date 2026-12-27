@@ -132,9 +132,9 @@ resource "octopusdeploy_git_trigger" "example" {
 Required:
 
 - `deployment_action_slug` (String) The deployment action slug.
-- `exclude_file_paths` (List of String) The file paths to exclude.
+- `exclude_file_paths` (List of String) The file paths to exclude. Octopus evaluates each entry as a path pattern when the trigger runs and refuses a pattern it cannot parse, so a trigger with one such pattern fails every run instead of firing; patterns that parse are accepted.
 - `git_dependency_name` (String) The git dependency name.
-- `include_file_paths` (List of String) The file paths to include.
+- `include_file_paths` (List of String) The file paths to include. Octopus evaluates each entry as a path pattern when the trigger runs and refuses a pattern it cannot parse, so a trigger with one such pattern fails every run instead of firing; patterns that parse are accepted.
 
 ## Import
 
