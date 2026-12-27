@@ -71,6 +71,9 @@ type ConfigurationField struct {
 	NoBlankItems bool
 	// UniqueItems rejects a repeated element of a ConfigurationStringList.
 	UniqueItems bool
+	// MustContain lists elements that a ConfigurationStringList has to hold when the configuration names the list.
+	// Octopus refuses a write that does not request all of them.
+	MustContain []string
 	// Min and Max bound a ConfigurationInt. They apply when Max is set.
 	Min, Max int64
 	// NormalizeKey answers the same text for two spellings of a Key that Octopus treats alike, when there are any.
@@ -335,6 +338,9 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 		if field.UniqueItems {
 			validators = append(validators, listvalidator.UniqueValues())
 		}
+		if len(field.MustContain) > 0 {
+			validators = append(validators, configurationMustContainValidator{items: field.MustContain})
+		}
 		return resourceSchema.ListAttribute{
 			Description:   description,
 			ElementType:   types.StringType,
@@ -435,6 +441,50 @@ func configurationKeyField(fields []ConfigurationField) (ConfigurationField, boo
 		}
 	}
 	return ConfigurationField{}, false
+}
+
+// configurationMustContainValidator rejects a list that does not hold every
+// element Octopus requires. Octopus refuses a write that does not request all
+// of them, so the refusal belongs in the plan rather than at apply time.
+type configurationMustContainValidator struct {
+	items []string
+}
+
+var _ validator.List = configurationMustContainValidator{}
+
+func (v configurationMustContainValidator) Description(context.Context) string {
+	return "must contain " + quotedList(v.items)
+}
+
+func (v configurationMustContainValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v configurationMustContainValidator) ValidateList(_ context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	var held []string
+	if err := req.ConfigValue.ElementsAs(context.Background(), &held, false); err != nil {
+		return
+	}
+	var missing []string
+	for _, item := range v.items {
+		found := false
+		for _, element := range held {
+			if element == item {
+				found = true
+				break
+			}
+		}
+		if !found {
+			missing = append(missing, item)
+		}
+	}
+	if len(missing) > 0 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid list",
+			fmt.Sprintf("Attribute %s must contain %s. Octopus refuses a write that does not request all of them.", req.Path.String(), quotedList(missing)))
+	}
 }
 
 // configurationUniqueKey rejects two elements of a list of objects naming the
