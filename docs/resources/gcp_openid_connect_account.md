@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_gcp_openid_connect_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages GCP OpenID Connect accounts in Octopus Deploy. The account lets Octopus reach Google Cloud without storing a Google Cloud key: Octopus mints an OpenID Connect token, which Google Cloud exchanges for an access token on the federated workload's behalf.
+  This resource manages GCP OpenID Connect accounts in Octopus Deploy. The account lets Octopus reach Google Cloud without storing a Google Cloud key: Octopus mints an OpenID Connect token, which Google Cloud exchanges for an access token on the federated workload's behalf. tenants, tenant_tags and tenanted_deployment_participation stay as they are in Octopus when the configuration leaves them out; leaving out environments opens the account to every environment of the space. Every other attribute that is left out is reset by the next update.
 ---
 
 # octopusdeploy_gcp_openid_connect_account (Resource)
 
-This resource manages GCP OpenID Connect accounts in Octopus Deploy. The account lets Octopus reach Google Cloud without storing a Google Cloud key: Octopus mints an OpenID Connect token, which Google Cloud exchanges for an access token on the federated workload's behalf.
+This resource manages GCP OpenID Connect accounts in Octopus Deploy. The account lets Octopus reach Google Cloud without storing a Google Cloud key: Octopus mints an OpenID Connect token, which Google Cloud exchanges for an access token on the federated workload's behalf. `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out; leaving out `environments` opens the account to every environment of the space. Every other attribute that is left out is reset by the next update.
 
 ## Example Usage
 
@@ -31,15 +31,18 @@ provider "octopusdeploy" {
 # Octopus reaches Google Cloud without a stored key when the Google Cloud
 # workload identity federation trusts the OpenID Connect token Octopus mints.
 # The audience is the value that trust is configured to accept, and the subject
-# keys are the claims Google Cloud maps onto the workload it authorises.
+# keys are the claims Google Cloud maps onto the workload it authorises; Octopus
+# leaves any other key out of the token, so only the keys it uses are named.
+# This account names no environments, which opens it to every environment of
+# the space; the second account below limits it to one.
 resource "octopusdeploy_gcp_openid_connect_account" "data_lake" {
   name                              = "GCP data lake"
   audience                          = "octopus-deploy-data-lake"
   description                       = "Reaches the data lake without storing a Google Cloud key"
   token_lifetime_seconds            = 1800
   execution_subject_keys            = ["project", "space"]
-  health_subject_keys               = ["project"]
-  account_test_subject_keys         = ["project"]
+  health_subject_keys               = ["space", "target"]
+  account_test_subject_keys         = ["space"]
   custom_claims                     = { team = "site-reliability" }
   tenanted_deployment_participation = "TenantedOrUntenanted"
 }
@@ -66,21 +69,21 @@ resource "octopusdeploy_gcp_openid_connect_account" "staging_only" {
 
 ### Required
 
-- `audience` (String) The audience the token is minted for, which has to be the audience the Google Cloud workload identity pool accepts from this Octopus instance. Octopus refuses an account without one.
-- `name` (String) The name of this GCP OpenID Connect account. Octopus trims the surrounding whitespace from it and compares it with the names of the other accounts without regard to case.
+- `audience` (String) The audience the token is minted for, which has to be the audience the Google Cloud workload identity pool accepts from this Octopus instance. Octopus refuses an account without one, removes surrounding white space from it, and reads a text that is a date and time in another form, so such a text is refused here.
+- `name` (String) The name of this GCP OpenID Connect account. Octopus requires it to be unique within the space, and refuses a second account of the same name with `This account name has already been used. Please choose a different name.` It cannot be blank or `all` in any case, and is limited to 200 characters. Octopus removes surrounding white space from it, and reads a text that is a date and time in another form, so such a text is refused here.
 
 ### Optional
 
-- `account_test_subject_keys` (List of String) The claims Octopus puts in the token it mints when it tests this account, which Google Cloud maps onto the workload it authorises. Octopus accepts any value; the claims it normally uses are `space`, `environment`, `project`, `tenant`, `account` and `type`.
-- `custom_claims` (Map of String) Further claims to put in the token Octopus mints, of which at most 10 may be given.
-- `description` (String) The description of this GCP OpenID Connect account.
-- `environments` (List of String) A list of environment IDs that this GCP OpenID Connect account may be used by.
-- `execution_subject_keys` (List of String) The claims Octopus puts in the token it mints for a deployment or a runbook run, which Google Cloud maps onto the workload it authorises. Octopus accepts any value; the claims it normally uses are `space`, `environment`, `project`, `tenant`, `account` and `type`.
-- `health_subject_keys` (List of String) The claims Octopus puts in the token it mints when it health checks a target that uses this account, which Google Cloud maps onto the workload it authorises. Octopus accepts any value; the claims it normally uses are `space`, `environment`, `project`, `tenant`, `account` and `type`.
-- `space_id` (String) The space ID associated with this GCP OpenID Connect account. Octopus has no endpoint to move an account between spaces, so changing this replaces the account.
-- `tenant_tags` (List of String) A list of tenant tags associated with this GCP OpenID Connect account.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this GCP OpenID Connect account.
+- `account_test_subject_keys` (List of String) The claims Octopus puts in the token it mints when it tests this account. Valid keys are `space`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it. Without a valid key it uses `space` and `account`.
+- `custom_claims` (Map of String) Further claims to put in the token Octopus mints, of which at most 10 may be given. A name cannot be blank, one of the registered names Octopus sets itself (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat` and `jti`), contain https://octopus.com, or be `$id`, `$ref`, `$type` or `$values`, which Octopus reads as a part of the JSON format of the account. A value that is a date and time, such as `2024-01-01T00:00:00Z`, is refused, because Octopus stores it in another form.
+- `description` (String) The description of this GCP OpenID Connect account. Octopus removes surrounding white space from it and refuses more than 10240 characters, and reads a text that is a date and time in another form, so such a text is refused here. Leaving it out resets the description Octopus holds.
+- `environments` (List of String) The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so leaving this out or setting it to `[]` opens the account instead of closing it, and the plan warns when an account loses its last environment. Every ID must name an environment in the account's space; Octopus does not resolve the case of an ID, and drops repeated IDs. The order is not significant.
+- `execution_subject_keys` (List of String) The claims Octopus puts in the token it mints for a deployment or a runbook run, which Google Cloud maps onto the workload it authorises. Valid keys are `space`, `project`, `project-group`, `runbook`, `tenant`, `environment`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it; it leaves out `tenant` and `runbook` when the deployment has none. Without a valid key it uses `space`, `project`, `environment` and `tenant`.
+- `health_subject_keys` (List of String) The claims Octopus puts in the token it mints when it health checks a target that uses this account. Valid keys are `space`, `target`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it. Without a valid key it uses `space`, `account` and `target`.
+- `space_id` (String) The space ID associated with this GCP OpenID Connect account. Defaults to the space the provider is configured for. Octopus has no endpoint to move an account between spaces, so changing this replaces the account. That is refused when Octopus holds `tenants` or `tenant_tags` that the configuration does not name, because the new account would not have these limits.
+- `tenant_tags` (List of String) The tenant tags of this GCP OpenID Connect account, in the form `TagSetName/TagName`. Deployments for a tenant with one of these tags can use the account. Each tag must exist in the account's space. Leaving this out keeps the tags Octopus holds; use `[]` to remove them. Octopus answers the spelling of its own tag sets, and drops repeated tags. The order is not significant.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without, the way Octopus forces it. `Untenanted` removes the tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.
+- `tenants` (List of String) The IDs of the tenants whose deployments can use this account. An account without tenants and tenant tags cannot be used for any tenant. Leaving this out keeps the tenants Octopus holds; use `[]` to remove them. Every ID must name a tenant in the account's space; Octopus does not resolve the case of an ID, and drops repeated IDs. The order is not significant.
 - `token_lifetime_seconds` (Number) How long the token Octopus mints stays valid, in seconds, which Octopus accepts between 600 and 43200 and defaults to 3600. Octopus stores and reports it as a string but accepts and returns it here as a number.
 
 ### Read-Only

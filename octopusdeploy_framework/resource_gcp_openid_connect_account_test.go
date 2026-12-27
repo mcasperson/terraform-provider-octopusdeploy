@@ -54,8 +54,10 @@ func TestAccGcpOpenIDConnectAccountBasic(t *testing.T) {
 }
 
 // Octopus modifies these accounts in place, so an update leaves the identifier
-// and the slug alone, and a collection that is dropped from the configuration is
-// cleared rather than left behind.
+// and the slug alone. Only environments is cleared when the configuration drops
+// it, because an account without environments is open rather than closed; the
+// tenants, the tags and the mode the configuration leaves out are kept
+// (see TestAccGcpOpenIDConnectAccountUpdateKeepsUnnamedScope).
 //
 // The environment is kept in both configurations because Octopus refuses to
 // delete an environment an account still references; only the account's
@@ -163,7 +165,11 @@ func TestAccGcpOpenIDConnectAccountValidatesConfiguration(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config:      testAccGcpOpenIDConnectAccountConfig(name, name, ""),
-				ExpectError: regexp.MustCompile(`(?i)length\s+must\s+be\s+at\s+least\s+1`),
+				ExpectError: regexp.MustCompile(`(?i)must not be blank`),
+			},
+			{
+				Config:      testAccGcpOpenIDConnectAccountConfig(name, "  ", "audience"),
+				ExpectError: regexp.MustCompile(`(?i)must not be blank`),
 			},
 			{
 				Config:      testAccGcpOpenIDConnectAccountTokenLifetimeConfig(name, 100),
@@ -445,8 +451,8 @@ resource "octopusdeploy_gcp_openid_connect_account" "%[1]s" {
   description                     = "reaches Google Cloud without a key"
   token_lifetime_seconds          = 1800
   execution_subject_keys         = ["project", "space"]
-  health_subject_keys       = ["project"]
-  account_test_subject_keys       = ["project"]
+  health_subject_keys       = ["space"]
+  account_test_subject_keys       = ["space"]
   custom_claims                   = { team = "site-reliability" }
   tenanted_deployment_participation = "Untenanted"
 }

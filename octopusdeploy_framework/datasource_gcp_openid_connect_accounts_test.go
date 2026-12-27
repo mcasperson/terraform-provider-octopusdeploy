@@ -38,7 +38,7 @@ func TestAccDataSourceGcpOpenIDConnectAccounts(t *testing.T) {
 					resource.TestCheckResourceAttrPair(nameAttribute, "gcp_openid_connect_accounts.0.token_lifetime_seconds", accountResourceName, "token_lifetime_seconds"),
 					resource.TestCheckResourceAttrPair(nameAttribute, "gcp_openid_connect_accounts.0.custom_claims.team", accountResourceName, "custom_claims.team"),
 					resource.TestCheckResourceAttr(nameAttribute, "gcp_openid_connect_accounts.0.execution_subject_keys.#", "2"),
-					resource.TestCheckResourceAttr(nameAttribute, "gcp_openid_connect_accounts.0.health_subject_keys.0", "project"),
+					resource.TestCheckResourceAttr(nameAttribute, "gcp_openid_connect_accounts.0.health_subject_keys.0", "space"),
 				),
 			},
 			// A partial name that is in no account name returns no accounts, and

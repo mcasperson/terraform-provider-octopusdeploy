@@ -112,7 +112,7 @@ func (s PlatformHubGcpOpenIDConnectAccountSchema) GetResourceSchema() resourceSc
 				Computed().
 				DefaultEmpty().
 				Description(fmt.Sprintf("Further claims to put in the token Octopus mints, of which at most %d may be given.", MaximumGcpOpenIDConnectAccountCustomClaims)).
-				Validators(mapvalidator.SizeAtMost(MaximumGcpOpenIDConnectAccountCustomClaims), &openIDConnectCustomClaimNameValidator{}).
+				Validators(mapvalidator.SizeAtMost(MaximumGcpOpenIDConnectAccountCustomClaims), &openIDConnectCustomClaimValidator{}).
 				Build(),
 		},
 	}

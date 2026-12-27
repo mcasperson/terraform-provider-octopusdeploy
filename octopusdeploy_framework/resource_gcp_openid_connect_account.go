@@ -4,18 +4,20 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/resources"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -24,8 +26,10 @@ type gcpOpenIDConnectAccountResource struct {
 	*Config
 }
 
-var _ resource.Resource = &gcpOpenIDConnectAccountResource{}
-var _ resource.ResourceWithImportState = &gcpOpenIDConnectAccountResource{}
+var (
+	_ resource.ResourceWithImportState = &gcpOpenIDConnectAccountResource{}
+	_ resource.ResourceWithModifyPlan  = &gcpOpenIDConnectAccountResource{}
+)
 
 func NewGcpOpenIDConnectAccountResource() resource.Resource {
 	return &gcpOpenIDConnectAccountResource{}
@@ -43,6 +47,61 @@ func (r *gcpOpenIDConnectAccountResource) Configure(_ context.Context, req resou
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// ModifyPlan plans the tenanted deployment mode Octopus will answer, refuses the
+// combinations it refuses or rewrites, reports an account that loses its scope,
+// and warns about a subject that can end up empty.
+func (r *gcpOpenIDConnectAccountResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var config, plan schemas.GcpOpenIDConnectAccountResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+
+	exists := !req.State.Raw.IsNull()
+	var held *accountLimits
+	if exists {
+		var state schemas.GcpOpenIDConnectAccountResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		held = gcpOpenIDConnectAccountLimits(state)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	planAccountLimits(ctx, "GCP OpenID Connect account", *gcpOpenIDConnectAccountLimits(config), *gcpOpenIDConnectAccountLimits(plan), held, resp)
+	warnAboutGcpOpenIDConnectEmptySubject(config, resp)
+}
+
+func gcpOpenIDConnectAccountLimits(model schemas.GcpOpenIDConnectAccountResourceModel) *accountLimits {
+	return &accountLimits{
+		ID:           model.ID,
+		SpaceID:      model.SpaceID,
+		Environments: model.Environments,
+		Tenants:      model.Tenants,
+		TenantTags:   model.TenantTags,
+		Mode:         model.TenantedDeploymentParticipation,
+	}
+}
+
+// warnAboutGcpOpenIDConnectEmptySubject reports subject key lists whose valid
+// keys can all be missing, so that the token Octopus mints has an empty subject.
+func warnAboutGcpOpenIDConnectEmptySubject(config schemas.GcpOpenIDConnectAccountResourceModel, resp *resource.ModifyPlanResponse) {
+	warn := func(attribute string, configured types.List, used []string, optional []string, when string) {
+		valid := slices.DeleteFunc(slices.Clone(util.ExpandStringList(configured)), func(key string) bool { return !slices.Contains(used, key) })
+		if len(valid) == 0 || slices.ContainsFunc(valid, func(key string) bool { return !slices.Contains(optional, key) }) {
+			return
+		}
+
+		resp.Diagnostics.AddAttributeWarning(path.Root(attribute), "The subject of the token can be empty",
+			fmt.Sprintf("%s only names %s, which Octopus leaves out %s. The token then has an empty subject. Add another key, such as space.", attribute, strings.Join(valid, " and "), when))
+	}
+
+	warn("execution_subject_keys", config.ExecutionSubjectKeys, schemas.GcpOpenIDConnectExecutionSubjectKeys, []string{"tenant", "runbook"}, "for a deployment without a tenant")
+	warn("health_subject_keys", config.HealthSubjectKeys, schemas.GcpOpenIDConnectHealthSubjectKeys, []string{"target"}, "while it discovers targets in the cloud")
+}
+
 func (r *gcpOpenIDConnectAccountResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	util.Create(ctx, schemas.GcpOpenIDConnectAccountResourceDescription)
 
@@ -58,9 +117,19 @@ func (r *gcpOpenIDConnectAccountResource) Create(ctx context.Context, req resour
 		return
 	}
 
-	var state schemas.GcpOpenIDConnectAccountResourceModel
+	// The plan carries the spelling the configuration wrote, so flattening into
+	// it keeps a padded text, another case of an ID and a repeated ID, which
+	// Octopus trims, resolves without case and collapses.
+	state := plan
 	resp.Diagnostics.Append(flattenGcpOpenIDConnectAccount(account, &state)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+
+	// An account without environments is open rather than closed, so say so
+	// before the account is used.
+	if len(account.EnvironmentIDs) == 0 {
+		resp.Diagnostics.AddWarning("The account can be used in every environment",
+			fmt.Sprintf("The account %s has no environments. An account without environments is not disabled: deployments to every environment of the space can use it. Name environments to limit the account.", account.ID))
+	}
 }
 
 func (r *gcpOpenIDConnectAccountResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -72,12 +141,11 @@ func (r *gcpOpenIDConnectAccountResource) Read(ctx context.Context, req resource
 
 	account, err := getGcpOpenIDConnectAccount(r.Client, resolveGcpOpenIDConnectAccountSpaceID(r.Client, state.SpaceID), state.GetID())
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
-			return
+		// An account that no longer exists is removed from the state; every other
+		// failure says nothing about the account, so the state is left alone.
+		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "gcpOpenIDConnectAccountResource"); err != nil {
+			resp.Diagnostics.AddError("unable to load GCP OpenID Connect account", err.Error())
 		}
-
-		resp.Diagnostics.AddError("unable to load GCP OpenID Connect account", err.Error())
 		return
 	}
 
@@ -87,9 +155,11 @@ func (r *gcpOpenIDConnectAccountResource) Read(ctx context.Context, req resource
 		return
 	}
 
-	var refreshed schemas.GcpOpenIDConnectAccountResourceModel
-	resp.Diagnostics.Append(flattenGcpOpenIDConnectAccount(account, &refreshed)...)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
+	// Flattening into the state keeps the spelling the configuration wrote where
+	// Octopus holds the same value, so a refresh does not turn a padded text or
+	// another case of an ID into a change.
+	resp.Diagnostics.Append(flattenGcpOpenIDConnectAccount(account, &state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 func (r *gcpOpenIDConnectAccountResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -99,15 +169,61 @@ func (r *gcpOpenIDConnectAccountResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	account, err := modifyGcpOpenIDConnectAccount(r.Client, resolveGcpOpenIDConnectAccountSpaceID(r.Client, plan.SpaceID), plan.GetID(), expandGcpOpenIDConnectAccount(plan))
+	var config schemas.GcpOpenIDConnectAccountResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	request := expandGcpOpenIDConnectAccount(plan)
+
+	// The write replaces the whole account, so the tenants, the tags and the mode
+	// that the configuration leaves out are sent back as Octopus holds them now
+	// rather than as the plan - which can be old - holds them.
+	limits := gcpOpenIDConnectAccountLimits(config)
+	if limits.Tenants.IsNull() || limits.TenantTags.IsNull() || limits.Mode.IsNull() {
+		current, err := getGcpOpenIDConnectAccount(r.Client, resolveGcpOpenIDConnectAccountSpaceID(r.Client, plan.SpaceID), plan.GetID())
+		if err != nil {
+			resp.Diagnostics.AddError("unable to update GCP OpenID Connect account", err.Error())
+			return
+		}
+		keepUnnamedGcpOpenIDConnectAccount(request, current, *limits)
+	}
+
+	account, err := modifyGcpOpenIDConnectAccount(r.Client, resolveGcpOpenIDConnectAccountSpaceID(r.Client, plan.SpaceID), plan.GetID(), request)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update GCP OpenID Connect account", err.Error())
 		return
 	}
 
-	var state schemas.GcpOpenIDConnectAccountResourceModel
+	// The plan carries the spelling the configuration wrote, so flattening into
+	// it keeps what Octopus trims, resolves without case and collapses; the
+	// tenants, the tags and the mode that keepUnnamed has kept answer the plan,
+	// because Terraform only accepts what was planned.
+	state := plan
 	resp.Diagnostics.Append(flattenGcpOpenIDConnectAccount(account, &state)...)
+	limits.answerPlanned(*gcpOpenIDConnectAccountLimits(plan), &state.Tenants, &state.TenantTags, &state.TenantedDeploymentParticipation)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// keepUnnamedGcpOpenIDConnectAccount replaces the tenants, the tenant tags and the
+// mode that the configuration leaves out with what Octopus holds now. It is the
+// accountLimits.keepUnnamed of the plain request type this resource sends; see
+// account_guards.go.
+func keepUnnamedGcpOpenIDConnectAccount(request *gcpOpenIDConnectAccountRequest, current *gcpOpenIDConnectAccount, config accountLimits) {
+	keepsMembers := func(members types.List) bool {
+		return members.IsNull() && config.Mode.ValueString() != string(core.TenantedDeploymentModeUntenanted)
+	}
+
+	if keepsMembers(config.Tenants) {
+		request.TenantIDs = current.TenantIDs
+	}
+	if keepsMembers(config.TenantTags) {
+		request.TenantTags = current.TenantTags
+	}
+	if config.Mode.IsNull() {
+		request.TenantedDeploymentParticipation = string(accountTenantedMode(core.TenantedDeploymentMode(current.TenantedDeploymentParticipation), len(request.TenantIDs)+len(request.TenantTags) > 0))
+	}
 }
 
 func (r *gcpOpenIDConnectAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -119,39 +235,17 @@ func (r *gcpOpenIDConnectAccountResource) Delete(ctx context.Context, req resour
 		return
 	}
 
-	if err := deleteGcpOpenIDConnectAccount(r.Client, resolveGcpOpenIDConnectAccountSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil {
+	// An account that is already gone is deleted from the state as well, so that
+	// a destroy after an out-of-band delete succeeds.
+	if err := deleteGcpOpenIDConnectAccount(r.Client, resolveGcpOpenIDConnectAccountSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete GCP OpenID Connect account", err.Error())
 	}
 }
 
+// ImportState accepts the ID of an account in the provider's space, or
+// <space-id>:<account-id>. The read refuses an account of another type.
 func (r *gcpOpenIDConnectAccountResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// The account is read here rather than left to the read operation so that an
-	// account of another type - the accounts endpoints serve all of them from the
-	// same routes - is refused instead of read into attributes it does not fill.
-	account, err := getGcpOpenIDConnectAccount(r.Client, r.Client.GetSpaceID(), req.ID)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"unable to import GCP OpenID Connect account",
-			fmt.Sprintf("unable to read the account '%s' in the space '%s': %s", req.ID, r.Client.GetSpaceID(), err.Error()),
-		)
-		return
-	}
-
-	if account.AccountType != schemas.GcpOpenIDConnectAccountType {
-		resp.Diagnostics.AddError(
-			"unable to import GCP OpenID Connect account",
-			fmt.Sprintf("the account '%s' is an %s rather than a %s, so it belongs to another resource", account.ID, account.AccountType, schemas.GcpOpenIDConnectAccountType),
-		)
-		return
-	}
-
-	var state schemas.GcpOpenIDConnectAccountResourceModel
-	resp.Diagnostics.Append(flattenGcpOpenIDConnectAccount(account, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	importFromTriggerSpace(ctx, req, resp, "id", "AccountId", "Accounts-1")
 }
 
 // gcpOpenIDConnectAccount is the GoogleCloudOidcAccountResource the account
@@ -211,8 +305,11 @@ func resolveGcpOpenIDConnectAccountSpaceID(client newclient.Client, spaceID type
 	return client.GetSpaceID()
 }
 
+// gcpOpenIDConnectAccountsPath builds the accounts path of a space. The space is
+// escaped so that a space ID carrying a slash or a query cannot point the request
+// at another route; no legitimate space ID or slug has a character it changes.
 func gcpOpenIDConnectAccountsPath(spaceID string) string {
-	return fmt.Sprintf("/api/%s/accounts", spaceID)
+	return fmt.Sprintf("/api/%s/accounts", url.PathEscape(spaceID))
 }
 
 func gcpOpenIDConnectAccountPath(spaceID string, accountID string) string {
@@ -315,6 +412,10 @@ func gcpOpenIDConnectAccountTokenLifetimeSeconds(value string) (int64, error) {
 	return seconds, nil
 }
 
+// flattenGcpOpenIDConnectAccount keeps the spelling of the model where Octopus
+// holds the same value: it trims the texts, answers the space in its own case,
+// and keeps the scopes as sets that ignore case, so that repeated IDs and
+// another case do not end the apply with an inconsistent result.
 func flattenGcpOpenIDConnectAccount(account *gcpOpenIDConnectAccount, model *schemas.GcpOpenIDConnectAccountResourceModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -325,17 +426,17 @@ func flattenGcpOpenIDConnectAccount(account *gcpOpenIDConnectAccount, model *sch
 	}
 
 	model.ID = types.StringValue(account.ID)
-	model.SpaceID = types.StringValue(account.SpaceID)
+	model.SpaceID = keepIDCase(model.SpaceID, account.SpaceID)
 	model.Slug = types.StringValue(account.Slug)
-	model.Name = types.StringValue(account.Name)
-	model.Description = types.StringValue(account.Description)
+	model.Name = keepUntrimmedValue(model.Name, account.Name)
+	model.Description = keepUntrimmedValue(model.Description, account.Description)
 	model.TenantedDeploymentParticipation = types.StringValue(account.TenantedDeploymentParticipation)
-	model.Audience = types.StringValue(account.Audience)
+	model.Audience = keepUntrimmedValue(model.Audience, account.Audience)
 	model.TokenLifetimeSeconds = types.Int64Value(tokenLifetimeSeconds)
 
-	model.Environments = util.FlattenStringList(account.EnvironmentIDs)
-	model.Tenants = util.FlattenStringList(account.TenantIDs)
-	model.TenantTags = util.FlattenStringList(account.TenantTags)
+	model.Environments = keepEqualIDSet(model.Environments, account.EnvironmentIDs)
+	model.Tenants = keepEqualIDSet(emptyListForNull(model.Tenants), account.TenantIDs)
+	model.TenantTags = keepEqualIDSet(emptyListForNull(model.TenantTags), account.TenantTags)
 	model.ExecutionSubjectKeys = util.FlattenStringList(account.ExecutionSubjectKeys)
 	model.HealthSubjectKeys = util.FlattenStringList(account.HealthSubjectKeys)
 	model.AccountTestSubjectKeys = util.FlattenStringList(account.AccountTestSubjectKeys)
