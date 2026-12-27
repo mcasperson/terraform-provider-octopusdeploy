@@ -3,17 +3,20 @@ package schemas
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"math"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/environments"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/extensions"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -165,11 +168,34 @@ func (e EnvironmentSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: util.GetResourceSchemaDescription(EnvironmentResourceDescription),
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":                 GetIdResourceSchema(),
-			"slug":               GetSlugResourceSchema(EnvironmentResourceDescription),
-			"name":               GetNameResourceSchema(true),
-			"description":        GetDescriptionResourceSchema(EnvironmentResourceDescription),
-			EnvironmentSortOrder: GetSortOrderResourceSchema(EnvironmentResourceDescription),
+			"id":   GetIdResourceSchema(),
+			"slug": GetSlugResourceSchema(EnvironmentResourceDescription),
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of this environment. Octopus trims the name as it stores it and answers the trimmed value, and refuses a name of more than 50 characters, counted in UTF-16 code units. Names are unique within the space.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					environmentNameValidator{},
+				},
+			},
+			"description": resourceSchema.StringAttribute{
+				Description: "The description of this environment. Octopus trims the description as it stores it and answers the trimmed value, and refuses one of more than 10240 characters, counted in UTF-16 code units.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Validators: []validator.String{
+					environmentDescriptionValidator{},
+				},
+			},
+			EnvironmentSortOrder: resourceSchema.Int64Attribute{
+				Description: "The position of this environment in the space's environment order, counting from zero. On create, Octopus replaces 0 with the number of environments the space holds, which appends the environment to the end of the list, so leave the attribute out to append to the end or give a positive position. On update, 0 moves the environment to the front, and Octopus refuses a negative value.",
+				Optional:    true,
+				Computed:    true,
+				Validators: []validator.Int64{
+					int64validator.AtLeast(0),
+					int64validator.AtMost(math.MaxInt32),
+				},
+			},
 			EnvironmentAllowDynamicInfrastructure: resourceSchema.BoolAttribute{
 				Optional: true,
 				Computed: true,
@@ -181,19 +207,22 @@ func (e EnvironmentSchema) GetResourceSchema() resourceSchema.Schema {
 				Default:  booldefault.StaticBool(false),
 			},
 			"space_id": util.ResourceString().
-				Description("The space ID associated with this "+EnvironmentResourceDescription+".").
+				Description("The space ID associated with this " + EnvironmentResourceDescription + ". Changing it replaces the environment. Octopus answers a space ID in its own case; this provider keeps the case the configuration writes.").
 				Computed().
 				Optional().
 				PlanModifiers(
 					stringplanmodifier.UseStateForUnknown(),
-					stringplanmodifier.RequiresReplace(),
 				).
 				Build(),
 			"environment_tags": resourceSchema.SetAttribute{
-				Description: "A list of environment tags associated with this resource.",
+				Description: "The environment tags applied to this environment, each written as \"TagSetName/TagName\" (for example \"Region/APAC\"). Octopus resolves a tag name without regard to case and answers the tag set's own spelling; this provider keeps the spelling the configuration writes. A tag set can only be assigned to environments when its scope includes Environment, and SingleSelect and FreeText tag sets allow a single tag each. On create the environment starts with these tags. On update, leave the attribute out and Octopus keeps the tags it holds; an empty set removes them all.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.Set{
+					noNullElementsValidator{},
+					environmentTagsValidator{},
+				},
 			},
 		},
 		Blocks: map[string]resourceSchema.Block{
