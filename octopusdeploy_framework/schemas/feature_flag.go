@@ -3,6 +3,7 @@ package schemas
 import (
 	"context"
 	"regexp"
+	"time"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -12,6 +13,7 @@ import (
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -79,6 +81,11 @@ const (
 // FeatureFlagSlugPattern is the shape Octopus accepts for a feature flag slug:
 // runs of lowercase letters and digits separated by single dashes.
 const FeatureFlagSlugPattern = `^[\p{Ll}\p{N}]+(?:-[\p{L}\p{N}]+)*$`
+
+// nonBlankText matches a string holding at least one character that is not
+// white space. Octopus refuses the names that hold nothing else, answering
+// that the name is required rather than that it is blank.
+var nonBlankText = regexp.MustCompile(`\S`)
 
 // FeatureFlagConditionModel is one condition of a feature flag rule. The type
 // selects which of the remaining attributes are meaningful; the provider
@@ -168,10 +175,25 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 		Description: util.GetResourceSchemaDescription(FeatureFlagResourceDescription) +
 			" A feature flag belongs to a project and is rolled out to that project's environments through a sequence of phases, each of which targets a subset of tenants, contexts or versions. Only projects that use rule-based feature flags - which is every project created on Octopus 2026.3 and later - can be addressed this way.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":          GetIdResourceSchema(),
-			"description": GetDescriptionResourceSchema(FeatureFlagResourceDescription),
-			"name":        GetNameResourceSchema(true),
-			"space_id":    GetSpaceIdResourceSchema(FeatureFlagResourceDescription),
+			"id": GetIdResourceSchema(),
+			"description": resourceSchema.StringAttribute{
+				Description: "The description of the feature flag. Octopus keeps at most 1000 characters of it.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(1000),
+				},
+			},
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of the feature flag. Octopus keeps at most 200 characters of it and refuses a name that holds nothing but white space.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthBetween(1, 200),
+					stringvalidator.RegexMatches(nonBlankText, "must hold something other than white space"),
+				},
+			},
+			"space_id": GetSpaceIdResourceSchema(FeatureFlagResourceDescription),
 			"created": resourceSchema.StringAttribute{
 				Description: "The date and time at which Octopus created the feature flag.",
 				Computed:    true,
@@ -183,7 +205,7 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 				Default:     booldefault.StaticBool(false),
 			},
 			"environments": resourceSchema.ListNestedAttribute{
-				Description: "The environments the flag is configured for. Every environment may appear once.",
+				Description: "The environments the flag is configured for. Every environment may appear once. An environment with no phases, or with phases none of which is enabled, is on for everyone in it while is_enabled is true - Octopus evaluates such an environment as enabled with nothing to match - so the phases are what narrow a flag down to a cohort.",
 				Required:    true,
 				NestedObject: resourceSchema.NestedAttributeObject{
 					Attributes: map[string]resourceSchema.Attribute{
@@ -196,7 +218,7 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 							Required:    true,
 						},
 						"phases": resourceSchema.ListNestedAttribute{
-							Description: "The rollout phases of the flag in this environment, evaluated in order. Octopus requires at least one rule in every phase.",
+							Description: "The rollout phases of the flag in this environment, evaluated in order. Octopus requires at least one rule in every phase, and the enabled phases of an environment must come before its disabled ones. Leaving the phases out, or writing an empty list, configures the environment to be on for everyone while is_enabled is true - the phases are what narrow a flag down to a cohort.",
 							Optional:    true,
 							Computed:    true,
 							NestedObject: resourceSchema.NestedAttributeObject{
@@ -206,14 +228,15 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 										Computed:    true,
 									},
 									"name": resourceSchema.StringAttribute{
-										Description: "The name of the phase.",
+										Description: "The name of the phase. Octopus keeps at most 200 characters of it and refuses a name that holds nothing but white space.",
 										Required:    true,
 										Validators: []validator.String{
 											stringvalidator.LengthBetween(1, 200),
+											stringvalidator.RegexMatches(nonBlankText, "must hold something other than white space"),
 										},
 									},
 									"is_enabled": resourceSchema.BoolAttribute{
-										Description: "Whether the phase is enabled. A disabled phase never matches.",
+										Description: "Whether the phase is enabled. A disabled phase never matches - unless one of its triggers has already fired: Octopus enables a phase whose trigger has passed when it saves the flag, and the applied flag would no longer match the plan, so the provider refuses a disabled phase whose absolute-date trigger lies in the past before it writes anything. Set this to true once the trigger has fired.",
 										Required:    true,
 									},
 									"enabled_at": resourceSchema.StringAttribute{
@@ -231,10 +254,11 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 										NestedObject: resourceSchema.NestedAttributeObject{
 											Attributes: map[string]resourceSchema.Attribute{
 												"name": resourceSchema.StringAttribute{
-													Description: "The name of the rule.",
+													Description: "The name of the rule. Octopus keeps at most 200 characters of it and refuses a name that holds nothing but white space.",
 													Required:    true,
 													Validators: []validator.String{
 														stringvalidator.LengthBetween(1, 200),
+														stringvalidator.RegexMatches(nonBlankText, "must hold something other than white space"),
 													},
 												},
 												"conditions": resourceSchema.ListNestedAttribute{
@@ -261,31 +285,33 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 													},
 												},
 												"enable_at": resourceSchema.StringAttribute{
-													Description: "The wall-clock date and time at which an `absolute-date` trigger activates the phase, without a UTC marker or offset, for example `2027-06-01T09:30:00`. Octopus keeps this to millisecond precision; the value in state is the one written here, so a configuration need not spell out the digits itself.",
+													Description: "The wall-clock date and time at which an `absolute-date` trigger activates the phase, without a UTC marker or offset, for example `2027-06-01T09:30:00`. An `absolute-date` trigger must set this - Octopus reads a missing date as the year 1, which activates the phase at once - and a `relative-to-previous-phase` trigger must not. Octopus keeps the value to millisecond precision; the value in state is the one written here, so a configuration need not spell out the digits itself.",
 													Optional:    true,
 													Validators: []validator.String{
 														stringvalidator.RegexMatches(
 															regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?$`),
 															"must be an unzoned wall-clock date and time, for example 2027-06-01T09:30:00",
 														),
+														featureFlagWallClockDateTimeValidator{},
 													},
 												},
 												"timezone": resourceSchema.StringAttribute{
-													Description: "The time zone an `absolute-date` trigger interprets `enable_at` in. Octopus rewrites the value to its own identifier - `Australia/Sydney` becomes `AUS Eastern Standard Time` - and stores that, so use an identifier from `GET /api/serverstatus/timezones` to keep the configuration identical to the stored value.",
+													Description: "The time zone an `absolute-date` trigger interprets `enable_at` in, and a value an `absolute-date` trigger must carry - Octopus refuses one without it. Octopus rewrites the value to its own identifier - `Australia/Sydney` becomes `AUS Eastern Standard Time` - and stores that, so use an identifier from `GET /api/serverstatus/timezones` to keep the configuration identical to the stored value. A `relative-to-previous-phase` trigger must not set this.",
 													Optional:    true,
 												},
 												"unit": resourceSchema.StringAttribute{
-													Description: "The unit of a `relative-to-previous-phase` trigger. Valid values are `Hours` or `Days`.",
+													Description: "The unit of a `relative-to-previous-phase` trigger, which must set this - Octopus answers one that omits it with `Hours`, which the plan would hold as a change - and a value an `absolute-date` trigger must not. Valid values are `Hours` or `Days`.",
 													Optional:    true,
 													Validators: []validator.String{
 														stringvalidator.OneOf(FeatureFlagTriggerDelayUnits...),
 													},
 												},
 												"value": resourceSchema.Int64Attribute{
-													Description: "The number of `unit`s after the previous phase at which a `relative-to-previous-phase` trigger activates the phase.",
+													Description: "The number of `unit`s after the previous phase at which a `relative-to-previous-phase` trigger activates the phase. A `relative-to-previous-phase` trigger must set this to at least 1 - Octopus refuses a delay of zero - and an `absolute-date` trigger must not. The delay must also leave the year 9999, which is the last year a .NET date holds.",
 													Optional:    true,
 													Validators: []validator.Int64{
 														int64validator.AtLeast(0),
+														int64validator.AtMost(2147483647),
 													},
 												},
 											},
@@ -305,7 +331,7 @@ func (f FeatureFlagSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"rollout_group_id": resourceSchema.StringAttribute{
-				Description: "The ID of the rollout group the flag belongs to. Flags in one rollout group share a rollout percentage.",
+				Description: "The ID of the rollout group the flag belongs to, in the same project. Flags in one rollout group share a rollout percentage. The group a flag holds is kept while this attribute is left out, so a flag cannot be taken out of its group through this resource; name another group to move it.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -553,6 +579,36 @@ func featureFlagConditionDatasourceAttributes() map[string]datasourceSchema.Attr
 		},
 	}
 }
+
+// featureFlagWallClockDateTimeValidator rejects an unzoned date and time that
+// the regex above lets through but Octopus cannot read: a month that does not
+// exist, a day the month does not have, or a year earlier than 1, all of which
+// fail the .NET DateTime parse the endpoint runs.
+type featureFlagWallClockDateTimeValidator struct{}
+
+func (v featureFlagWallClockDateTimeValidator) Description(_ context.Context) string {
+	return "must be a real date and time, no earlier than the year 1"
+}
+
+func (v featureFlagWallClockDateTimeValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v featureFlagWallClockDateTimeValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	parsed, err := time.Parse(featureFlagWallClockLayout, req.ConfigValue.ValueString())
+	if err != nil || parsed.Year() < 1 {
+		resp.Diagnostics.AddAttributeError(req.Path, "invalid date and time",
+			"the date and time is not a real one; Octopus reads it as a .NET DateTime and refuses the one that does not exist")
+	}
+}
+
+// featureFlagWallClockLayout parses an unzoned date and time with or without
+// fractional seconds, the shape the enable_at attribute holds.
+const featureFlagWallClockLayout = "2006-01-02T15:04:05.999"
 
 // featureFlagPercentageMultipleValidator rejects the percentages Octopus
 // refuses, which are the ones that are not a multiple of ten.

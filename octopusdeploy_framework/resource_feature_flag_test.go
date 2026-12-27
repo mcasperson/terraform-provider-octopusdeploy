@@ -681,7 +681,9 @@ func TestValidateFeatureFlagEnvironments(t *testing.T) {
 	})
 	require.EqualError(t, err, "the phase 'Beta' cannot have a relative trigger because it is the first phase of Environments-1")
 
-	// The same trigger is fine once a phase precedes it.
+	// The same trigger is fine once a phase precedes it, provided it carries
+	// the delay a relative trigger needs.
+	delay := int64(7)
 	err = validateFeatureFlagEnvironments([]featureFlagEnvironmentRequest{
 		{
 			DeploymentEnvironmentID: "Environments-1",
@@ -690,7 +692,7 @@ func TestValidateFeatureFlagEnvironments(t *testing.T) {
 				{
 					Name:     "Everyone",
 					Rules:    []featureFlagRuleRequest{{Name: "every tenant", Conditions: []featureFlagConditionRequest{condition}}},
-					Triggers: []featureFlagTriggerRequest{{Type: "relative-to-previous-phase"}},
+					Triggers: []featureFlagTriggerRequest{{Type: "relative-to-previous-phase", Unit: "Days", Value: &delay}},
 				},
 			},
 		},

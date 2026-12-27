@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -43,13 +44,21 @@ func (r *featureFlagResource) Configure(_ context.Context, req resource.Configur
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// featureFlagImportProjectID and featureFlagImportFlagID are the shapes an
+// import identifier's two parts must hold. An import ID is used to build a
+// request path, so a part carrying a separator or a dot segment is refused
+// rather than turned into an address the caller did not name.
+var (
+	featureFlagImportProjectID = regexp.MustCompile(`^(?i:projects)-\d+$`)
+	featureFlagImportFlagID    = regexp.MustCompile(`^(?i:featuretoggles)-\d+$`)
+)
+
 // ImportState takes the project and the flag, separated by a colon, because
 // every feature flag endpoint is scoped to a project; the flag ID alone cannot
 // be resolved.
 func (r *featureFlagResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	identifiers := strings.Split(req.ID, ":")
-
-	if len(identifiers) != 2 {
+	projectID, flagID, found := strings.Cut(req.ID, ":")
+	if !found || !featureFlagImportProjectID.MatchString(projectID) || !featureFlagImportFlagID.MatchString(flagID) {
 		resp.Diagnostics.AddError(
 			"Incorrect Import Identifier",
 			fmt.Sprintf("Expected import identifier with format: ProjectId:FeatureFlagId (e.g. Projects-123:FeatureToggles-1). Got: %q", req.ID),
@@ -57,8 +66,8 @@ func (r *featureFlagResource) ImportState(ctx context.Context, req resource.Impo
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), identifiers[0])...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), identifiers[1])...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), flagID)...)
 }
 
 func (r *featureFlagResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -91,7 +100,6 @@ func (r *featureFlagResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	recordCreatedEntity(ctx, resp, flag.ID, spaceID)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
 
 	// The create endpoint has no DefaultIsEnabled property, so a flag that
 	// enables it is updated once Octopus has assigned the identifiers the
@@ -109,6 +117,7 @@ func (r *featureFlagResource) Create(ctx context.Context, req resource.CreateReq
 
 	orderFlagEnvironments(ctx, flag, plan.Environments, &resp.Diagnostics)
 	retainConfiguredTriggerValues(ctx, flag, plan.Environments, &resp.Diagnostics)
+	keepConfiguredIDCasing(ctx, flag, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -139,6 +148,9 @@ func (r *featureFlagResource) Read(ctx context.Context, req resource.ReadRequest
 
 	orderFlagEnvironments(ctx, flag, state.Environments, &resp.Diagnostics)
 	retainConfiguredTriggerValues(ctx, flag, state.Environments, &resp.Diagnostics)
+	// The state holds the spelling the configuration last wrote, which is kept
+	// where Octopus answers its own capitalisation of the same identifier.
+	keepConfiguredIDCasing(ctx, flag, &state, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -203,6 +215,7 @@ func (r *featureFlagResource) Update(ctx context.Context, req resource.UpdateReq
 
 	orderFlagEnvironments(ctx, flag, plan.Environments, &resp.Diagnostics)
 	retainConfiguredTriggerValues(ctx, flag, plan.Environments, &resp.Diagnostics)
+	keepConfiguredIDCasing(ctx, flag, &plan, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -480,9 +493,25 @@ func validateFeatureFlagEnvironments(environments []featureFlagEnvironmentReques
 		}
 		seenEnvironments[environment.DeploymentEnvironmentID] = true
 
+		firstDisabledPhase := ""
 		for phaseIndex, phase := range environment.Phases {
 			if len(phase.Rules) == 0 {
 				return fmt.Errorf("the phase '%s' needs at least one rule; a phase without rules never matches and Octopus rejects it", phase.Name)
+			}
+
+			// Octopus requires the enabled phases of an environment to come
+			// before its disabled ones, and refuses the configuration that
+			// interleaves them.
+			if !phase.IsEnabled {
+				if firstDisabledPhase == "" {
+					firstDisabledPhase = phase.Name
+				}
+			} else if firstDisabledPhase != "" {
+				return fmt.Errorf("the phase '%s' cannot be enabled while the earlier phase '%s' is disabled; Octopus requires the enabled phases of an environment to come first", phase.Name, firstDisabledPhase)
+			}
+
+			if len(phase.Triggers) > 1 {
+				return fmt.Errorf("the phase '%s' of %s has %d triggers; a phase can have at most one", phase.Name, environment.DeploymentEnvironmentID, len(phase.Triggers))
 			}
 
 			if phaseIndex == 0 {
@@ -490,6 +519,12 @@ func validateFeatureFlagEnvironments(environments []featureFlagEnvironmentReques
 					if trigger.Type == schemas.FeatureFlagTriggerRelativeToPreviousPhase {
 						return fmt.Errorf("the phase '%s' cannot have a relative trigger because it is the first phase of %s", phase.Name, environment.DeploymentEnvironmentID)
 					}
+				}
+			}
+
+			for _, trigger := range phase.Triggers {
+				if err := validateFeatureFlagTrigger(trigger, phase.IsEnabled); err != nil {
+					return fmt.Errorf("the trigger of the phase '%s' of %s %s", phase.Name, environment.DeploymentEnvironmentID, err.Error())
 				}
 			}
 
@@ -508,6 +543,100 @@ func validateFeatureFlagEnvironments(environments []featureFlagEnvironmentReques
 	}
 
 	return nil
+}
+
+// validateFeatureFlagTrigger rejects a trigger Octopus either refuses or
+// answers by dropping part of it. The two trigger types read disjoint sets of
+// attributes, and a phase Octopus finds due when it saves the flag comes back
+// enabled whatever the configuration asked for, so a trigger it can already
+// fire is refused before it is written.
+func validateFeatureFlagTrigger(trigger featureFlagTriggerRequest, phaseIsEnabled bool) error {
+	switch trigger.Type {
+	case schemas.FeatureFlagTriggerRelativeToPreviousPhase:
+		if trigger.EnableAt != "" {
+			return fmt.Errorf("a relative-to-previous-phase trigger must not populate enable_at; Octopus ignores it and answers none, which the plan would hold as a change")
+		}
+		if trigger.Timezone != "" {
+			return fmt.Errorf("a relative-to-previous-phase trigger must not populate timezone; Octopus ignores it and answers none, which the plan would hold as a change")
+		}
+		if trigger.Unit == "" {
+			return fmt.Errorf("a relative-to-previous-phase trigger must set unit to Hours or Days; Octopus answers one that omits it with Hours, which the plan would hold as a change")
+		}
+		if trigger.Value == nil {
+			return fmt.Errorf("a relative-to-previous-phase trigger must set value; Octopus refuses a trigger without a delay")
+		}
+		if *trigger.Value <= 0 {
+			return fmt.Errorf("a relative-to-previous-phase trigger must have a delay greater than zero")
+		}
+		if limit, ok := maxTriggerDelay(trigger.Unit); ok && *trigger.Value > limit {
+			return fmt.Errorf("a relative-to-previous-phase trigger of %d %s reaches past the year 9999, which is the last year a .NET date holds; Octopus refuses the delay", *trigger.Value, trigger.Unit)
+		}
+
+	case schemas.FeatureFlagTriggerAbsoluteDate:
+		if trigger.Unit != "" {
+			return fmt.Errorf("an absolute-date trigger must not populate unit; Octopus ignores it and answers none, which the plan would hold as a change")
+		}
+		if trigger.Value != nil {
+			return fmt.Errorf("an absolute-date trigger must not populate value; Octopus ignores it and answers none, which the plan would hold as a change")
+		}
+		if trigger.EnableAt == "" {
+			return fmt.Errorf("an absolute-date trigger must set enable_at; Octopus reads a missing date as the year 1, which activates the phase at once")
+		}
+		if trigger.Timezone == "" {
+			return fmt.Errorf("an absolute-date trigger requires a timezone")
+		}
+		if !phaseIsEnabled {
+			if instant, ok := wallClockInstant(trigger.EnableAt, trigger.Timezone); ok && instant.Before(time.Now()) {
+				return fmt.Errorf("the absolute-date trigger activated at %s %s, which has passed; Octopus enables a phase whose trigger has passed when it saves the flag, and the phase would come back enabled while the plan holds it disabled - set the phase's is_enabled to true, or move the date", trigger.EnableAt, trigger.Timezone)
+			}
+		}
+
+	default:
+		return fmt.Errorf("%q is not a supported trigger type", trigger.Type)
+	}
+
+	return nil
+}
+
+// maxTriggerDelay bounds a relative trigger's delay to the span that still
+// fits in a .NET DateTimeOffset: Octopus adds the delay to the previous
+// phase's activation time and refuses one that overflows the year 9999. The
+// bound is measured from now, so a delay near it is refused even where the
+// previous phase activated earlier and Octopus would have accepted it.
+//
+// The span is counted in whole years rather than measured as a duration: the
+// span to the year 9999 is far more than an int64 nanosecond count can hold,
+// and a duration that long is silently clamped. Counting 365 days to a year
+// keeps the bound an underestimate a delay can still pass.
+func maxTriggerDelay(unit string) (int64, bool) {
+	years := int64(9999 - time.Now().Year())
+
+	switch unit {
+	case "Days":
+		return years * 365, true
+	case "Hours":
+		return years * 365 * 24, true
+	}
+
+	return 0, false
+}
+
+// wallClockInstant reads an unzoned date and time in the zone it is written
+// in. It reports false for a zone Go cannot resolve - Octopus knows Windows
+// zone identifiers that the Go time package does not - in which case no claim
+// is made about the date having passed.
+func wallClockInstant(wallClock string, timezone string) (time.Time, bool) {
+	parsed, err := time.Parse(wallClockLayout, wallClock)
+	if err != nil {
+		return time.Time{}, false
+	}
+
+	location, err := time.LoadLocation(timezone)
+	if err != nil {
+		return time.Time{}, false
+	}
+
+	return time.Date(parsed.Year(), parsed.Month(), parsed.Day(), parsed.Hour(), parsed.Minute(), parsed.Second(), parsed.Nanosecond(), location), true
 }
 
 // validateFeatureFlagCondition checks that a condition populates exactly the
@@ -572,6 +701,9 @@ func assignFeatureFlagPhaseIDs(ctx context.Context, environments []featureFlagEn
 		return
 	}
 
+	// Environment identifiers are keyed ignoring case: the state holds the
+	// spelling the configuration last wrote and the update carries the one the
+	// configuration writes now, which Octopus reads as the same environment.
 	priorPhases := map[string][]schemas.FeatureFlagPhaseModel{}
 	for _, environment := range prior {
 		if environment.Phases.IsNull() || environment.Phases.IsUnknown() {
@@ -584,11 +716,11 @@ func assignFeatureFlagPhaseIDs(ctx context.Context, environments []featureFlagEn
 			return
 		}
 
-		priorPhases[environment.EnvironmentID.ValueString()] = phases
+		priorPhases[strings.ToLower(environment.EnvironmentID.ValueString())] = phases
 	}
 
 	for _, environment := range environments {
-		available, ok := priorPhases[environment.DeploymentEnvironmentID]
+		available, ok := priorPhases[strings.ToLower(environment.DeploymentEnvironmentID)]
 		if !ok {
 			continue
 		}
@@ -961,7 +1093,10 @@ func orderFlagEnvironments(ctx context.Context, flag *featureFlag, environments 
 
 // orderFeatureFlagEnvironments returns the environments in the order their
 // identifiers appear in environmentIDs, keeping any environment Octopus
-// returned that was not configured after those that were.
+// returned that was not configured after those that were. The comparison
+// ignores case: Octopus answers its own capitalisation of an environment
+// identifier, and a configured identifier written in another case still names
+// the same environment.
 func orderFeatureFlagEnvironments(environments []featureFlagEnvironment, environmentIDs []string) []featureFlagEnvironment {
 	unplaced := make([]featureFlagEnvironment, len(environments))
 	copy(unplaced, environments)
@@ -973,7 +1108,7 @@ func orderFeatureFlagEnvironments(environments []featureFlagEnvironment, environ
 	ordered := make([]featureFlagEnvironment, 0, len(environments))
 	for _, environmentID := range environmentIDs {
 		for index, environment := range unplaced {
-			if environment.DeploymentEnvironmentID == environmentID {
+			if strings.EqualFold(environment.DeploymentEnvironmentID, environmentID) {
 				ordered = append(ordered, environment)
 				unplaced = append(unplaced[:index], unplaced[index+1:]...)
 				break
@@ -1074,6 +1209,147 @@ func sameWallClockTime(configured string, stored string) bool {
 	}
 
 	return left.Equal(right)
+}
+
+// keepConfiguredIDCasing restates the spelling the configuration used for the
+// identifiers Octopus resolves case-insensitively: a project addressed as
+// "projects-5196" is answered as "Projects-5196", and an environment, tenant or
+// tag written in another case comes back in Octopus's own. The plan holds what
+// the author wrote, so storing the answer would end every apply with an
+// inconsistent result and leave the next plan holding a change that cannot be
+// made. A value that differs beyond its case is left alone, because the
+// configuration and the server then disagree about which entity is meant.
+//
+// The flag is ordered to match the configuration first, and phases, rules and
+// conditions come back in the order they were written, so configuration and
+// response line up positionally. Every set is only restated when it holds the
+// same values as the configuration ignoring case, which also keeps a
+// misaligned position from being read as a case difference.
+func keepConfiguredIDCasing(ctx context.Context, flag *featureFlag, configured *schemas.FeatureFlagResourceModel, diags *diag.Diagnostics) {
+	if !configured.ProjectID.IsNull() && !configured.ProjectID.IsUnknown() && strings.EqualFold(flag.ProjectID, configured.ProjectID.ValueString()) {
+		flag.ProjectID = configured.ProjectID.ValueString()
+	}
+
+	if !configured.SpaceID.IsNull() && !configured.SpaceID.IsUnknown() && strings.EqualFold(flag.SpaceID, configured.SpaceID.ValueString()) {
+		flag.SpaceID = configured.SpaceID.ValueString()
+	}
+
+	if configured.Environments.IsNull() || configured.Environments.IsUnknown() {
+		return
+	}
+
+	var configuredEnvironments []schemas.FeatureFlagEnvironmentModel
+	diags.Append(configured.Environments.ElementsAs(ctx, &configuredEnvironments, false)...)
+	if diags.HasError() {
+		return
+	}
+
+	for environmentIndex := range flag.Environments {
+		if environmentIndex >= len(configuredEnvironments) {
+			return
+		}
+
+		environment := &flag.Environments[environmentIndex]
+		configuredEnvironment := configuredEnvironments[environmentIndex]
+
+		if !configuredEnvironment.EnvironmentID.IsNull() && !configuredEnvironment.EnvironmentID.IsUnknown() &&
+			strings.EqualFold(environment.DeploymentEnvironmentID, configuredEnvironment.EnvironmentID.ValueString()) {
+			environment.DeploymentEnvironmentID = configuredEnvironment.EnvironmentID.ValueString()
+		}
+
+		if configuredEnvironment.Phases.IsNull() || configuredEnvironment.Phases.IsUnknown() {
+			continue
+		}
+
+		var configuredPhases []schemas.FeatureFlagPhaseModel
+		diags.Append(configuredEnvironment.Phases.ElementsAs(ctx, &configuredPhases, false)...)
+		if diags.HasError() {
+			return
+		}
+
+		for phaseIndex := range environment.Phases {
+			if phaseIndex >= len(configuredPhases) {
+				break
+			}
+
+			phase := &environment.Phases[phaseIndex]
+			configuredPhase := configuredPhases[phaseIndex]
+
+			if configuredPhase.Rules.IsNull() || configuredPhase.Rules.IsUnknown() {
+				continue
+			}
+
+			var configuredRules []schemas.FeatureFlagRuleModel
+			diags.Append(configuredPhase.Rules.ElementsAs(ctx, &configuredRules, false)...)
+			if diags.HasError() {
+				return
+			}
+
+			for ruleIndex := range phase.Rules {
+				if ruleIndex >= len(configuredRules) {
+					break
+				}
+
+				rule := &phase.Rules[ruleIndex]
+				configuredRule := configuredRules[ruleIndex]
+
+				if configuredRule.Conditions.IsNull() || configuredRule.Conditions.IsUnknown() {
+					continue
+				}
+
+				var configuredConditions []schemas.FeatureFlagConditionModel
+				diags.Append(configuredRule.Conditions.ElementsAs(ctx, &configuredConditions, false)...)
+				if diags.HasError() {
+					return
+				}
+
+				for conditionIndex := range rule.Conditions {
+					if conditionIndex >= len(configuredConditions) {
+						break
+					}
+
+					condition := &rule.Conditions[conditionIndex]
+					configuredCondition := configuredConditions[conditionIndex]
+					keepSetCasing(&condition.TenantIDs, configuredCondition.TenantIDs)
+					keepSetCasing(&condition.Tags, configuredCondition.Tags)
+				}
+			}
+		}
+	}
+
+	keepSetCasing(&flag.Tags, configured.Tags)
+}
+
+// keepSetCasing restates the values of target with the spellings the
+// configuration used, where the configuration holds the same values ignoring
+// case. Anything else - a different membership, a repeated value that differs
+// only in case, a set the configuration left out - leaves the server's answer
+// alone.
+func keepSetCasing(target *[]string, configured types.Set) {
+	configuredValues := util.ExpandStringSet(configured)
+	if len(configuredValues) != len(*target) {
+		return
+	}
+
+	byLower := make(map[string]string, len(configuredValues))
+	for _, value := range configuredValues {
+		lower := strings.ToLower(value)
+		if _, repeated := byLower[lower]; repeated {
+			return
+		}
+		byLower[lower] = value
+	}
+
+	kept := make([]string, 0, len(*target))
+	for _, value := range *target {
+		replacement, ok := byLower[strings.ToLower(value)]
+		if !ok {
+			return
+		}
+		kept = append(kept, replacement)
+	}
+
+	*target = kept
 }
 
 // featureFlagObjectTypes names the object type of each nested collection of a
