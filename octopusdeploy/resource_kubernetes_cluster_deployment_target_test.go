@@ -121,7 +121,7 @@ func TestAccKubernetesClusterDeploymentTargetGcp(t *testing.T) {
 func testAccKubernetesClusterDeploymentTargetBasic(accountLocalName string, accountName string, accountUsername string, environmentLocalName string, environmentName string, userRoleLocalName string, userRoleName string, localName string, name string, clusterURL string) string {
 	allowDynamicInfrastructure := false
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	sortOrder := acctest.RandIntRange(0, 10)
+	sortOrder := acctest.RandIntRange(1, 10)
 	useGuidedFailure := false
 
 	usernamePasswordAccountID := "${octopusdeploy_username_password_account." + accountLocalName + ".id}"
@@ -171,7 +171,7 @@ func testAccKubernetesClusterDeploymentTargetGcp(
 
 	allowDynamicInfrastructure := false
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	sortOrder := acctest.RandIntRange(0, 10)
+	sortOrder := acctest.RandIntRange(1, 10)
 	useGuidedFailure := false
 
 	return fmt.Sprintf(testGcpAccount(accountLocalName, accountName, accountJSONKey)+"\n"+
@@ -212,7 +212,7 @@ func testAccKubernetesClusterDeploymentTargetAws(
 
 	allowDynamicInfrastructure := false
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	sortOrder := acctest.RandIntRange(0, 10)
+	sortOrder := acctest.RandIntRange(1, 10)
 	useGuidedFailure := false
 
 	return fmt.Sprintf(testAwsAccount(accountLocalName, accountName, accountAccessKey, accountSecretKey)+"\n"+

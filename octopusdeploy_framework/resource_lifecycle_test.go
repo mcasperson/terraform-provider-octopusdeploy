@@ -301,7 +301,6 @@ func TestAccLifecycleComplex_usingNewRetention(t *testing.T) {
 	})
 }
 
-
 // Setup for testing
 func testAccLifecycleWithPhase(localName string, name string, description string, phaseName string) string {
 	return fmt.Sprintf(`resource "octopusdeploy_lifecycle" "%s" {
@@ -361,7 +360,7 @@ func testAccLifecycleComplex(localName string, name string) string {
 
 	allowDynamicInfrastructure := false
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	sortOrder := acctest.RandIntRange(0, 10)
+	sortOrder := acctest.RandIntRange(1, 10)
 	useGuidedFailure := false
 
 	return fmt.Sprintf(testAccEnvironment(environment1LocalName, environment1Name, description, allowDynamicInfrastructure, sortOrder, useGuidedFailure)+"\n"+

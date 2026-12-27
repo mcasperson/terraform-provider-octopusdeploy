@@ -59,7 +59,7 @@ func testAccCloudRegionDeploymentTargetBasic(localName string, name string) stri
 	environmentDescription := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	sortOrder := acctest.RandIntRange(0, 10)
+	sortOrder := acctest.RandIntRange(1, 10)
 	useGuidedFailure := false
 
 	return fmt.Sprintf(testAccEnvironment(environmentLocalName, environmentName, environmentDescription, allowDynamicInfrastructure, sortOrder, useGuidedFailure)+"\n"+`

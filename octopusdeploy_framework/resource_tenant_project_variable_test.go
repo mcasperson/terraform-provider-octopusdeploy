@@ -74,7 +74,7 @@ func testAccTenantProjectVariable(lifecycleLocalName string, lifecycleName strin
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	// Each environment must use a distinct sort_order; the server reassigns
 	// duplicate sort_order values, which would produce an inconsistent plan result.
-	primarySortOrder := acctest.RandIntRange(0, 10)
+	primarySortOrder := acctest.RandIntRange(1, 10)
 	secondarySortOrder := primarySortOrder + 1
 	useGuidedFailure := false
 
@@ -796,7 +796,7 @@ func testAccTenantProjectVariableImportV1(lifecycleLocalName string, lifecycleNa
 func testAccTenantProjectVariableImportV1Dependencies(lifecycleLocalName string, lifecycleName string, projectGroupLocalName string, projectGroupName string, projectLocalName string, projectName string, environmentLocalName string, environmentName string, tenantLocalName string, tenantName string) string {
 	return testAccLifecycle(lifecycleLocalName, lifecycleName) + "\n" +
 		testAccProjectGroup(projectGroupLocalName, projectGroupName) + "\n" +
-		testAccEnvironment(environmentLocalName, environmentName, acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), false, acctest.RandIntRange(0, 10), false) + "\n" +
+		testAccEnvironment(environmentLocalName, environmentName, acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), false, acctest.RandIntRange(1, 10), false) + "\n" +
 		fmt.Sprintf(`resource "octopusdeploy_project" "%s" {
 		lifecycle_id     = octopusdeploy_lifecycle.%s.id
 		name             = "%s"
