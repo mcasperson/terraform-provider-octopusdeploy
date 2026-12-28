@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
+	"sync"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/resources"
@@ -45,25 +47,37 @@ func (r *insightsReportResource) ImportState(ctx context.Context, req resource.I
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// ModifyPlan plans the lists that the configuration leaves out. Terraform takes left-out environment groups for removed
-// ones, because their attributes are required, and would plan an update every time.
+// ModifyPlan refuses the configurations Octopus stores but answers with different values, or refuses with a message a
+// client cannot act on, and plans the lists that the configuration leaves out. Terraform takes left-out environment
+// groups for removed ones, because their attributes are required, and would plan an update every time.
 func (r *insightsReportResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+	if req.Plan.Raw.IsNull() {
 		return
 	}
 
-	var plan, prior schemas.InsightsReportResourceModel
+	var plan, config schemas.InsightsReportResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	validateInsightsReportPlan(ctx, r.Client, &plan, &config, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// On create there is no prior state to plan from; the schema validators and the checks above cover the plan.
+	if req.State.Raw.IsNull() {
+		return
+	}
+
+	var prior schemas.InsightsReportResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() || plan.TenantMode.IsUnknown() {
 		return
 	}
 
-	var config schemas.InsightsReportResourceModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
 	for _, list := range []struct{ planned, configured *types.List }{
 		{&plan.ProjectGroupIDs, &config.ProjectGroupIDs},
 		{&plan.ProjectIDs, &config.ProjectIDs},
@@ -81,10 +95,137 @@ func (r *insightsReportResource) ModifyPlan(ctx context.Context, req resource.Mo
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &plan)...)
 }
 
+// validateInsightsReportPlan refuses the configurations that end an apply with 'Provider produced inconsistent result
+// after apply' or with an opaque Octopus refusal, because every one of them was measured on a running instance:
+//
+//   - an untenanted report that names tenants or tenant tags is refused by Octopus with a 500 carrying a clear
+//     message, which the provider now says while planning;
+//   - all_tenants makes Octopus discard tenant_ids and tenant_tags without a word, so the planned values would never
+//     reach the state;
+//   - a repeated environment within a group is silently collapsed by Octopus, and one repeated across groups is
+//     refused with 'Environments can not be added to multiple groups.';
+//   - a repeated group name is refused by Octopus with a bare 'There was a problem with your request.';
+//   - a time zone Octopus does not report from GET /api/serverstatus/timezones is stored in a normalised form
+//     ('utc' becomes 'UTC', an IANA name becomes its Windows equivalent), which never matches the configuration.
+func validateInsightsReportPlan(ctx context.Context, client newclient.Client, plan, config *schemas.InsightsReportResourceModel, diags *diag.Diagnostics) {
+	if !plan.TenantMode.IsUnknown() && plan.TenantMode.ValueString() == "Untenanted" {
+		if tenantIDs := knownListElements(config.TenantIDs); len(tenantIDs) > 0 {
+			diags.AddAttributeError(path.Root("tenant_ids"), "Invalid tenant scope",
+				fmt.Sprintf("Octopus refuses tenants on an untenanted report ('Tenants can not be included in untenanted mode.'), which is what tenant_mode = \"Untenanted\" asks for. Set tenant_mode to \"Tenanted\" or \"TenantedAndUntenanted\", or remove the tenants."))
+		}
+		if tenantTags := knownListElements(config.TenantTags); len(tenantTags) > 0 {
+			diags.AddAttributeError(path.Root("tenant_tags"), "Invalid tenant scope",
+				fmt.Sprintf("Octopus refuses tenant tags on an untenanted report ('Tenant tags can not be included in untenanted mode.'), which is what tenant_mode = \"Untenanted\" asks for. Set tenant_mode to \"Tenanted\" or \"TenantedAndUntenanted\", or remove the tags."))
+		}
+	}
+
+	if !plan.AllTenants.IsUnknown() && plan.AllTenants.ValueBool() {
+		if tenantIDs := knownListElements(config.TenantIDs); len(tenantIDs) > 0 {
+			diags.AddAttributeError(path.Root("tenant_ids"), "Invalid tenant scope",
+				"Octopus discards tenant_ids when all_tenants is on, without a word, so the apply ends with 'Provider produced inconsistent result after apply'. Remove all_tenants to limit the report to these tenants, or remove the tenants.")
+		}
+		if tenantTags := knownListElements(config.TenantTags); len(tenantTags) > 0 {
+			diags.AddAttributeError(path.Root("tenant_tags"), "Invalid tenant scope",
+				"Octopus discards tenant_tags when all_tenants is on, without a word, so the apply ends with 'Provider produced inconsistent result after apply'. Remove all_tenants to limit the report to these tags, or remove the tags.")
+		}
+	}
+
+	if !config.EnvironmentGroups.IsNull() && !config.EnvironmentGroups.IsUnknown() {
+		var groups []schemas.InsightsReportEnvironmentGroupModel
+		// Unknown is allowed: an environment or a group the configuration derives from another resource of the same
+		// apply is unknown while planning, and the checks below simply skip what they cannot read.
+		diags.Append(config.EnvironmentGroups.ElementsAs(ctx, &groups, true)...)
+		if !diags.HasError() {
+			seenEnvironments := map[string]string{}
+			seenNames := map[string]bool{}
+			for index, group := range groups {
+				name := group.Name.ValueString()
+				if seenNames[strings.ToLower(name)] {
+					diags.AddAttributeError(path.Root("environment_groups").AtListIndex(index).AtName("name"), "Duplicate environment group",
+						fmt.Sprintf("The report names the environment group %q more than once, ignoring case, and Octopus refuses that with a bare 'There was a problem with your request.'", name))
+				}
+				seenNames[strings.ToLower(name)] = true
+
+				for _, environmentID := range knownListElements(group.EnvironmentIDs) {
+					if previous, repeated := seenEnvironments[strings.ToLower(environmentID)]; repeated {
+						if previous == name {
+							diags.AddAttributeError(path.Root("environment_groups").AtListIndex(index).AtName("environment_ids"), "Duplicate environment",
+								fmt.Sprintf("The environment %q is repeated in the group %q. Octopus silently collapses the repeat as it stores it, so the apply ends with 'Provider produced inconsistent result after apply'.", environmentID, name))
+						} else {
+							diags.AddAttributeError(path.Root("environment_groups").AtListIndex(index).AtName("environment_ids"), "Environment in multiple groups",
+								fmt.Sprintf("The environment %q appears in both the group %q and the group %q. Octopus refuses that with 'Environments can not be added to multiple groups.'", environmentID, previous, name))
+						}
+						continue
+					}
+					seenEnvironments[strings.ToLower(environmentID)] = name
+				}
+			}
+		}
+	}
+
+	validateInsightsReportTimeZone(ctx, client, plan, diags)
+}
+
+// knownListElements returns the elements of a list of strings that are neither null nor unknown. An unknown element
+// reads as an empty string through util.ExpandStringList, and two of those would look like a duplicate.
+func knownListElements(list types.List) []string {
+	var result []string
+	for _, element := range list.Elements() {
+		if str, ok := element.(types.String); ok && !str.IsNull() && !str.IsUnknown() {
+			result = append(result, str.ValueString())
+		}
+	}
+	return result
+}
+
+// insightsReportTimeZones caches the time zone IDs the server reports, because they do not change while it runs and
+// every plan of every report would otherwise fetch them.
+var (
+	insightsReportTimeZonesMutex sync.Mutex
+	insightsReportTimeZones      []string
+)
+
+func validateInsightsReportTimeZone(ctx context.Context, client newclient.Client, plan *schemas.InsightsReportResourceModel, diags *diag.Diagnostics) {
+	if plan.TimeZone.IsNull() || plan.TimeZone.IsUnknown() {
+		return
+	}
+
+	insightsReportTimeZonesMutex.Lock()
+	defer insightsReportTimeZonesMutex.Unlock()
+	if insightsReportTimeZones == nil {
+		type timeZoneResource struct {
+			ID string `json:"Id"`
+		}
+		response, err := newclient.Get[[]timeZoneResource](client.HttpSession(), "/api/serverstatus/timezones")
+		if err != nil {
+			// A plan must not fail because the server could not be asked; the apply still refuses a bad value.
+			return
+		}
+		if response == nil {
+			return
+		}
+		insightsReportTimeZones = make([]string, 0, len(*response))
+		for _, timeZone := range *response {
+			insightsReportTimeZones = append(insightsReportTimeZones, timeZone.ID)
+		}
+	}
+
+	written := plan.TimeZone.ValueString()
+	for _, known := range insightsReportTimeZones {
+		if known == written {
+			return
+		}
+	}
+
+	diags.AddAttributeError(path.Root("time_zone"), "Unknown time zone",
+		fmt.Sprintf("%q is not a time zone ID reported by GET /api/serverstatus/timezones. Octopus normalises the value it stores - an alias such as \"utc\" becomes \"UTC\", and an IANA name such as \"Australia/Sydney\" becomes its Windows equivalent \"AUS Eastern Standard Time\" - so an apply carrying this value ends with 'Provider produced inconsistent result after apply'. Write the ID exactly as the endpoint reports it.", written))
+}
+
 // keepUnmanagedInsightsReportLists fills in the lists that the configuration does not name, because an update replaces the
-// whole report. An untenanted report cannot name tenants, so changing the mode removes the ones it had.
+// whole report. An untenanted report cannot name tenants, and an all-tenants report discards them, so changing either
+// removes the ones it had.
 func keepUnmanagedInsightsReportLists(plan *schemas.InsightsReportResourceModel, prior schemas.InsightsReportResourceModel) {
-	if plan.TenantMode.ValueString() == "Untenanted" {
+	if plan.TenantMode.ValueString() == "Untenanted" || plan.AllTenants.ValueBool() {
 		none := types.ListValueMust(types.StringType, []attr.Value{})
 		prior.TenantIDs, prior.TenantTags = none, none
 	}
@@ -95,6 +236,62 @@ func keepUnmanagedInsightsReportLists(plan *schemas.InsightsReportResourceModel,
 	keepUnmanagedList(&plan.TenantIDs, prior.TenantIDs)
 	keepUnmanagedList(&plan.TenantTags, prior.TenantTags)
 	keepUnmanagedList(&plan.EnvironmentGroups, prior.EnvironmentGroups)
+}
+
+// keepInsightsReportIDCasing restates the spelling the configuration used for the identifiers Octopus resolves and
+// answers in its own capitalisation: every ID list, the canonical tenant tags, and the environment IDs of each group.
+// Octopus keeps the order these lists were written in, so the plan and the answer line up positionally, and a value
+// that differs beyond its case is left alone because the configuration and the server then disagree about which
+// entity is meant. Storing the answer would end every apply with 'Provider produced inconsistent result after apply'
+// and leave the next plan holding a change that cannot be made.
+func keepInsightsReportIDCasing(ctx context.Context, report *insightsReport, configured *schemas.InsightsReportResourceModel, diags *diag.Diagnostics) {
+	if !configured.SpaceID.IsNull() && !configured.SpaceID.IsUnknown() && strings.EqualFold(report.SpaceID, configured.SpaceID.ValueString()) {
+		report.SpaceID = configured.SpaceID.ValueString()
+	}
+
+	keepInsightsReportListCasing(&report.ProjectGroupIDs, configured.ProjectGroupIDs)
+	keepInsightsReportListCasing(&report.ProjectIDs, configured.ProjectIDs)
+	keepInsightsReportListCasing(&report.ChannelIDs, configured.ChannelIDs)
+	keepInsightsReportListCasing(&report.TenantIDs, configured.TenantIDs)
+	keepInsightsReportListCasing(&report.TenantTags, configured.TenantTags)
+
+	if configured.EnvironmentGroups.IsNull() || configured.EnvironmentGroups.IsUnknown() {
+		return
+	}
+
+	var groups []schemas.InsightsReportEnvironmentGroupModel
+	diags.Append(configured.EnvironmentGroups.ElementsAs(ctx, &groups, true)...)
+	if diags.HasError() {
+		return
+	}
+
+	for index := range report.EnvironmentGroups {
+		for _, group := range groups {
+			if strings.EqualFold(report.EnvironmentGroups[index].Name, group.Name.ValueString()) {
+				keepInsightsReportListCasing(&report.EnvironmentGroups[index].Environments, group.EnvironmentIDs)
+				break
+			}
+		}
+	}
+}
+
+// keepInsightsReportListCasing restates the values of target with the spellings the configuration used, where both
+// lists hold the same values ignoring case in the same order. Anything else leaves the server's answer alone.
+func keepInsightsReportListCasing(target *[]string, configured types.List) {
+	configuredValues := util.ExpandStringList(configured)
+	if len(configuredValues) != len(*target) {
+		return
+	}
+
+	kept := make([]string, 0, len(*target))
+	for index, value := range *target {
+		if !strings.EqualFold(value, configuredValues[index]) {
+			return
+		}
+		kept = append(kept, configuredValues[index])
+	}
+
+	*target = kept
 }
 
 func (r *insightsReportResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -118,6 +315,11 @@ func (r *insightsReportResource) Create(ctx context.Context, req resource.Create
 		return
 	}
 
+	keepInsightsReportIDCasing(ctx, report, &plan, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	var state schemas.InsightsReportResourceModel
 	flattenInsightsReport(report, &state)
 
@@ -136,6 +338,13 @@ func (r *insightsReportResource) Read(ctx context.Context, req resource.ReadRequ
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, schemas.InsightsReportResourceDescription); err != nil {
 			resp.Diagnostics.AddError("unable to load insights report", err.Error())
 		}
+		return
+	}
+
+	// The state holds the configured spelling of the identifiers Octopus answers in its own, so a refresh does not
+	// invent a difference against the configuration.
+	keepInsightsReportIDCasing(ctx, report, &state, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -166,6 +375,11 @@ func (r *insightsReportResource) Update(ctx context.Context, req resource.Update
 	report, err := updateInsightsReport(r.Client, resolveInsightsReportSpaceID(r.Client, plan.SpaceID), plan.GetID(), payload)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update insights report", err.Error())
+		return
+	}
+
+	keepInsightsReportIDCasing(ctx, report, &plan, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 

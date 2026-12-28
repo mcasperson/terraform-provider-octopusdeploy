@@ -94,7 +94,7 @@ func TestAccInsightsReportRejectsTenantTagsInUntenantedMode(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config:      testAccInsightsReportWithTenantTagsInUntenantedModeConfig(reportName),
-				ExpectError: regexp.MustCompile("Tenant tags can not be included in untenanted mode"),
+				ExpectError: refusalPattern("Tenant tags can not be included in untenanted mode"),
 			},
 		},
 	})

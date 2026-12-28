@@ -7,6 +7,7 @@ import (
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -60,40 +61,67 @@ type InsightsReportSchema struct{}
 
 var _ EntitySchema = InsightsReportSchema{}
 
+// GetInsightsReportNameResourceSchema is the report name: required, and refused
+// while planning for the shapes Octopus trims or refuses with a message a
+// client cannot act on.
+func GetInsightsReportNameResourceSchema() resourceSchema.Attribute {
+	return resourceSchema.StringAttribute{
+		Description: "The name of the report. Octopus trims the surrounding white space as it stores it, refuses a blank name, one longer than 200 characters and the name `all` in any case, and treats names as unique per space ignoring case, so the provider refuses all of those while planning.",
+		Required:    true,
+		Validators: []validator.String{
+			insightsReportNameValidator{},
+		},
+	}
+}
+
+// GetInsightsReportDescriptionResourceSchema is the report description: optional,
+// and refused while planning for the shapes Octopus trims or cannot store.
+func GetInsightsReportDescriptionResourceSchema() resourceSchema.Attribute {
+	return resourceSchema.StringAttribute{
+		Description: "The description of the report. Octopus trims the surrounding white space as it stores it, so the provider refuses a padded description while planning. Octopus validates the length against 10240 characters but its database column holds 1000, so longer descriptions fail with a SQL truncation error and are refused while planning.",
+		Optional:    true,
+		Computed:    true,
+		Default:     stringdefault.StaticString(""),
+		Validators: []validator.String{
+			insightsReportDescriptionValidator{},
+		},
+	}
+}
+
 func (i InsightsReportSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: util.GetResourceSchemaDescription(InsightsReportResourceDescription),
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":          GetIdResourceSchema(),
-			"description": GetDescriptionResourceSchema(InsightsReportResourceDescription),
-			"name":        GetNameResourceSchema(true),
+			"description": GetInsightsReportDescriptionResourceSchema(),
+			"name":        GetInsightsReportNameResourceSchema(),
 			"all_tenants": resourceSchema.BoolAttribute{
-				Description: "Whether the report includes every tenant in the space. Only applies when `tenant_mode` is not `Untenanted`.",
+				Description: "Whether the report includes every tenant in the space. Octopus ignores `tenant_ids` and `tenant_tags` when this is on, and the provider refuses that combination while planning, so the two are alternatives. Only applies when `tenant_mode` is not `Untenanted`.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
 			},
 			"channel_ids": resourceSchema.ListAttribute{
-				Description: "The channels the report is limited to. An empty list includes every channel in the space.",
+				Description: "The channels the report is limited to. An empty list includes every channel in the space. Octopus normalises each ID to the capitalisation it stores, and the provider keeps the configured one so a plan stays empty. Deleting a channel removes its ID from every report that holds it.",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
 			},
 			"environment_groups": resourceSchema.ListNestedAttribute{
-				Description: "The environment groups the report aggregates deployments over. Environments may only appear in one group.",
+				Description: "The environment groups the report aggregates deployments over. Octopus refuses an environment that appears in more than one group (with 'Environments can not be added to multiple groups.') and silently collapses a repeated environment within a group, so the provider refuses both while planning. Group names must be unique within the report, ignoring case. Octopus keeps the surrounding white space of a group name as written.",
 				Optional:    true,
 				Computed:    true,
 				NestedObject: resourceSchema.NestedAttributeObject{
 					Attributes: map[string]resourceSchema.Attribute{
 						"name": resourceSchema.StringAttribute{
-							Description: "The name of the environment group. Must be unique within the report.",
+							Description: "The name of the environment group. Must be unique within the report, ignoring case. Unlike the report name, Octopus keeps the surrounding white space of this name as written, so padding is allowed.",
 							Required:    true,
 							Validators: []validator.String{
-								stringvalidator.LengthAtLeast(1),
+								insightsReportEnvironmentGroupNameValidator{},
 							},
 						},
 						"environment_ids": resourceSchema.ListAttribute{
-							Description: "The environments that belong to this environment group.",
+							Description: "The environments that belong to this environment group. An environment may only appear in one group of the report, and repeating it here is refused while planning because Octopus silently collapses it.",
 							Required:    true,
 							ElementType: types.StringType,
 						},
@@ -101,20 +129,25 @@ func (i InsightsReportSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"project_group_ids": resourceSchema.ListAttribute{
-				Description: "The project groups the report is limited to. An empty list includes every project group in the space.",
+				Description: "The project groups the report is limited to. An empty list includes every project group in the space. Octopus normalises each ID to the capitalisation it stores, and the provider keeps the configured one so a plan stays empty. Deleting a project group removes its ID from every report that holds it.",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
 			},
 			"project_ids": resourceSchema.ListAttribute{
-				Description: "The projects the report is limited to. An empty list includes every project in the space.",
+				Description: "The projects the report is limited to. An empty list includes every project in the space. Octopus normalises each ID to the capitalisation it stores, and the provider keeps the configured one so a plan stays empty. Deleting a project removes its ID from every report that holds it.",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
 			},
-			"space_id": GetSpaceIdResourceSchema(InsightsReportResourceDescription),
+			"space_id": resourceSchema.StringAttribute{
+				Description:   "The ID of the space that holds the report, such as `Spaces-1`. Defaults to the space of the provider. Octopus cannot move a report between spaces, so changing it replaces the report.",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{spaceIDPlanModifier{}},
+			},
 			"tenant_ids": resourceSchema.ListAttribute{
-				Description: "The tenants the report is limited to. Not permitted when `tenant_mode` is `Untenanted`.",
+				Description: "The tenants the report is limited to. Not permitted when `tenant_mode` is `Untenanted`, and ignored (refused while planning) when `all_tenants` is on. Octopus normalises each ID to the capitalisation it stores, and the provider keeps the configured one so a plan stays empty. Deleting a tenant removes its ID from every report that holds it.",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
@@ -129,13 +162,13 @@ func (i InsightsReportSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"tenant_tags": resourceSchema.ListAttribute{
-				Description: "The tenant tags the report is limited to. Not permitted when `tenant_mode` is `Untenanted`.",
+				Description: "The tenant tags the report is limited to, as `<tag set name>/<tag name>`. Not permitted when `tenant_mode` is `Untenanted`, and ignored (refused while planning) when `all_tenants` is on. Octopus resolves each tag to its canonical name and answers the tag set's own spelling; the provider keeps the configured one so a plan stays empty. A tag a report holds cannot be deleted from its tag set until the report no longer names it.",
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
 			},
 			"time_zone": resourceSchema.StringAttribute{
-				Description: "The time zone report dates are grouped by. Must be a time zone ID reported by `GET /api/serverstatus/timezones`; Octopus normalises the value it stores, so use the reported ID to avoid a permanent difference.",
+				Description: "The time zone report dates are grouped by. Octopus stores the Windows time zone ID and answers a normalised form of it: an alias such as `utc` becomes `UTC` and an IANA name such as `Australia/Sydney` becomes its Windows equivalent (`AUS Eastern Standard Time`), so either ends with 'Provider produced inconsistent result after apply'. The provider refuses a value the server does not report from `GET /api/serverstatus/timezones` while planning. `UTC` is always a valid value.",
 				Optional:    true,
 				Computed:    true,
 				Default:     stringdefault.StaticString("UTC"),
