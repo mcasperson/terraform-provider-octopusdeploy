@@ -172,7 +172,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_tenant_common_variable` | | | | |
 | `octopusdeploy_tenant_project` | | | | |
 | `octopusdeploy_tenant_project_variable` | | | | |
-| `octopusdeploy_tentacle_certificate` | | | | |
+| `octopusdeploy_tentacle_certificate` | ✓ | 2026-12-28.<br>**Local-only resource:** no Octopus API calls at all — Create generates a self-signed X.509/PFX in-process, Read/Update/Delete were no-ops. Tested by decoding generated PFXs (`openssl`/`cryptography`), decompiling the running server (`Octopus.Core.dll` `CreateSelfSignedCertificateCommandHandler` / `CertificateRequest.CreateSelfSigned(now, now+100y)`), and Terraform acceptance tests.<br>**Fixed:** (1) `GenerateRandomSerialNumber` used `rand.Int(..., 2^63-1)` which can return 0 — an invalid (non-positive) RFC 5280 serial — and `log.Fatal`ed on entropy failure; now returns `[1, 2^63-1]` as an error. (2) EKU was ServerAuth only, but a polling Tentacle presents the cert as a client certificate; ClientAuth added. (3) `x509.ParseCertificate` error was discarded. (4) Read never wrote state and Update returned without setting state (inconsistent-result on any future update path); Read now writes state back, Update preserves the generated values, Delete's dead state mutation removed.<br>**Verified, no defect:** thumbprint is SHA1 of the DER cert in the PFX (checked against decoded certs); 2048-bit RSA, SHA256-RSA, `IsCA=false`, 100-year validity mirrors Octopus's own generator; dependency change replaces and refresh keeps the resource (acceptance test).<br>**Not fixed (inherent):** PFX is passwordless/unencrypted (MAC absent) — the private key is recoverable from the state file, as with Octopus's own passwordless exports; `base64` is `Sensitive` but state is plaintext. No SAN (CN only) — Octopus pins by thumbprint, not hostname, and its own certs have no SAN either; adding one would need a configurable name. No import (nothing server-side to import).<br>Tests: `TestGenerateCertificate`, `TestAccOctopusDeployTentacleCertificate` in `octopusdeploy_framework/resource_tentacle_certificate_test.go` (pass). | ✓ | |
 | `octopusdeploy_token_account` | ✓ | 2026-12-28.<br>**Fixed:** (1) Update expanded from the planned values, so an update leaving `environments`/`tenants`/`tenant_tags` out sent `nil` and Octopus cleared them — an account limited in Octopus was opened to every environment by an unrelated update; update now re-reads the account and keeps unnamed scope, and a `space_id` replacement that would lose unnamed limits is refused at plan (`planAccountScope`). (2) Octopus accepts a blank or white-space-only `token` (201, `HasValue: true`) and a `Tenanted` mode with no tenants on create (silently stored as `Untenanted`, while update 400s) — both refused at plan; blank members in the scope lists now refused too (server 400s `[""]`). (3) Destroy of an already-deleted account failed on the 404 — now idempotent. (4) Import could not reach another space — now `Spaces-x:Accounts-y`.<br>**Verified, no defect:** token omitted/`HasValue: false` on update keeps the stored token (probe); duplicate environment IDs are de-duplicated server-side and order is preserved; padded names are trimmed server-side (scoped schema suppresses the diff); `environments = []` opens the account (documented in the schema).<br>**Not fixed:** `TestAccOctopusDeployTokenAccountTenanted` still fails on the unlicensed server (tenant creation refused by license, pre-existing); a token changed in Octopus cannot be seen (never returned).<br>Tests: `TestTokenAccountUpdateKeepsUnnamedEnvironments`, `TestTokenAccountRejectsBlankToken`, `TestTokenAccountRejectsTenantedWithoutTenants` in `octopusdeploy/resource_token_account_test.go` (all pass; framework Basic/Update/Import pass). | ✓ | |
 | `octopusdeploy_upgrade_configuration` | ✓ | **Tested 2026-12-28** on the local server (`2027.0.13664`, unlicensed): direct API probes plus decompilation of the running server (`Octopus.Core.dll`: `SetUpgradeConfigurationCommandHandler`, `UpgradeConfiguration`, `UpgradeNotificationMode`) and Terraform acceptance tests.<br>**Fixed:** (1) Any import ID was silently accepted — Read ignores the ID and fetches the singleton, so importing `bogus` adopted the instance's configuration and rewrote the ID in state; import now refuses anything but `upgrades`. (2) Two resources for the one singleton undid each other in every apply (Octopus replaces the whole configuration, no error) — `ModifyPlan` now claims each explicitly-configured setting in the run and refuses a conflicting second resource; identical resources are allowed. (3) Octopus parses `notification_mode` case-insensitively, trims it, and accepts numeric spellings (`0`/`1`/`2`), answering the canonical spelling — a non-canonical spelling cannot be planned into the canonical one (Terraform core rejects a plan differing from a known config value), so the exact-spelling `OneOf` validator is kept deliberately and the write canonicalises defensively.<br>**Verified, no defect:** missing/null fields are a 400; extra fields and a bogus `Id` are ignored; POST/DELETE are 405; out-of-band changes show in the next plan; omitted settings keep the instance's values (pre-existing behaviour); destroy leaves the configuration in place (no DELETE exists).<br>**Not fixed:** concurrent runs can still overwrite each other (no version check); a low-privilege user may or may not be able to write it (settings provider requires `AdministerSystem`, not probed with a non-admin key).<br>Tests: `resource_upgrade_configuration_adversarial_test.go` — all `TestAccUpgradeConfiguration*` pass. | ✓ | |
 | `octopusdeploy_user` | ✓ | **Tested 2026-12-28** on the local server (`2027.0.13664`, unlicensed): ~40 direct API probes (incl. sign-in via `POST /api/users/login`) plus Terraform acceptance tests, and decompilation of the running server (`Octopus.Core.dll`: `ModifyUserCommandHandler`, `User.Change*`, `PasswordValidator.IsPasswordStrongEnough`).<br>**Fixed:** (1) `is_service` is ignored by Octopus on modify (both directions, 200) — it is now `RequiresReplace`, instead of an inconsistent-result error after a silent no-op. (2) Any password on a service account is a 400 on create *and* update — the provider no longer sends one when `is_service` is true. (3) `updateUser` kept the previous `email_address` when Octopus answered `""`, so a cleared address never showed; it now always copies the stored value, and a plan modifier plans an omitted address as `""` so removal clears it. (4) Weak passwords, reserved/blank/padded `username`/`display_name` (`all`, `Guest`), and malformed emails only failed at apply — now refused at plan, mirroring `PasswordValidator` (≥7 chars, score ≥4). (5) Delete of an already-deleted user is now idempotent.<br>**Verified, no defect:** omitting or blanking the password on update keeps the stored one (sign-in still works); create with `is_active = false` is accepted directly; renaming the username works; duplicate usernames (case-variant) and emails are allowed server-side; `is_requestor` is server-derived (only set by sign-in); omitting `Identities` clears them server-side.<br>**Not fixed:** `identity` blocks are unusable on this server — no login identity provider is enabled, so every identity write is a 400 (only `LDAP` appears in identity-metadata, and it is not enabled); no password for a service account stays in state if configured (it is dropped, not sent).<br>**Tests:** `resource_user_adversarial_test.go` (service+password, `is_service` replacement, email removal, plan refusals) and `schemas/user_validators_test.go`; all `TestAccUser*` pass. | ✓ | |
@@ -203,6 +203,7 @@ Strategies that proved productive for `octopusdeploy_variable` (2026-12-28) and 
 - **For a configuration section that sends a secret to an address the configuration also controls, run a mock destination and watch the credential move** (`octopusdeploy_jira_integration_configuration`): a logging HTTP server behind `base_url` proved that Octopus posts the stored `release_note_options` username:password to a new host after the address moved while the configuration left the password out - the same "secret follows the address" defect the OIDC sections guard with `SecretAddress`, which only resolved top-level secrets; the guard now resolves dotted paths, so a nested secret is covered too. Also: drive the runtime path that consumes the settings (here `POST`/`GET /api/{space}/build-information?includeWorkItems=true` with a commit comment naming a fake issue) to turn each unchecked setting into a measured 400/500 instead of a guess; check whether the section's JSON rewrites date-like strings (the controller binds a `JObject`, as the accounts did - here it does not); validate text fields that Octopus compiles rather than stores as themselves (a release note prefix is a .NET regex start) against the compiler you have, excluding syntax that compiler does not have; and probe the secret's clear/keep semantics (`{"HasValue": false}`, `NewValue: ""`, property omitted) before trusting the engine's write.
 - **For a whole-document singleton with no per-field endpoint, probe import with a wrong ID and two resources in one configuration.** Read usually ignores the ID and fetches the singleton, so any import ID silently adopts it and rewrites the ID in state — refuse anything but the fixed ID. And because every write replaces the whole document, two resources in one run undo each other without an error — claim each explicitly-configured setting in `ModifyPlan` (per-run `sync.Map` on `Config`) and refuse a conflicting second resource, while allowing identical ones. Also probe enum spellings the JSON converter accepts beyond the canonical names (case-insensitive, trimmed, numeric `0`/`1`/`2`): Terraform core rejects a plan differing from a known config value, so canonicalisation in `ModifyPlan` is impossible — keep the exact-spelling validator and canonicalise defensively at write time. (`octopusdeploy_upgrade_configuration`)
 - **For a configuration section whose list pairs each secret with an address in the same element, pair them in the guard too** (`octopusdeploy_jira_service_management_integration_configuration`): Octopus matches list elements by key, keeps a stored secret when a write names none, and sends it to the element's address, so a moved address moves the secret. The single-path `SecretAddress` guard cannot express this; `ListSecretAddresses` refuses a cross-server move unless the secret is named or cleared. Also: probe the runtime consumer to confirm whether it mutates stored settings, and remember Go's `url.Parse` accepts ports .NET refuses.
+- **For locally-generated resources (no Octopus API), decode the artefact and decompile Octopus's own generator** (`octopusdeploy_tentacle_certificate`): a no-op Read/Update passes casual review but fails refresh/update consistency, `rand.Int` upper bounds include 0 (invalid X.509 serial), and EKU/SAN gaps only show when the cert is decoded and compared with Octopus's `CertificateRequest.CreateSelfSigned` (100-year, no EKU/SAN — so mirror, don't "fix", the validity). Passwordless PFX means the key lives in state; flag it, don't try to add a password the consumer cannot supply.
 - **For SDK account resources still on the old per-resource schemas, check whether they share the scoped-account guards at all** (`octopusdeploy_token_account`): the token account used `getTokenSchema`/`getEnvironmentsSchema` with no `CustomizeDiff`, so an update expanded from planned values and cleared every scope attribute the configuration left out, a blank/white-space-only token was accepted by Octopus, and `Tenanted` without tenants was silently stored as `Untenanted` on create while update refused it. Migrating to `getScopedAccountSchema` + `planAccountScope` + `keepUnnamedAccountScope` (and a `SpaceId:Id` importer) fixed all three at once. Probe create-vs-update asymmetry for mode derivation and for write-only secrets (`Token` omitted / `HasValue: false` keeps the stored value) before assuming the two paths agree.
 
 ## Data sources
@@ -664,9 +665,9 @@ splits each table row on unescaped pipes (notes contain escaped `\|`), skips the
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
 is the number of unverified entries and `workid` is the entry the current task instruction selects.
-The current task instruction requires selecting from the start of the list, so `workid` is the
-first entry in file order that is unverified or has a failed or rejected judge result
-(`PICK = 'first'`; set `PICK` to `'last'` to select from the end instead).
+The current task instruction requires selecting from the end of the list, so `workid` is the
+last entry in file order that is unverified or has a failed or rejected judge result
+(`PICK = 'last'`; set `PICK` to `'first'` to select from the start instead).
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -722,7 +723,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'first'  # select from the start of the list; 'last' selects from the end
+PICK = 'last'  # select from the end of the list; 'first' selects from the start
 workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
 
 print(json.dumps({
@@ -739,16 +740,16 @@ Expected shape of the answer, and nothing else should be printed:
 {
   "proceed": true,
   "remaining": 207,
-  "workid": "octopusdeploy_kubernetes_cluster_deployment_target"
+  "workid": "octopusdeploy_tentacle_certificate"
 }
 ```
 
-State as of 2026-12-28 (re-counted with the all-entries parser above, `PICK = 'first'`, on
+State as of 2026-12-28 (re-counted with the all-entries parser above, `PICK = 'last'`, on
 the merged tables): 284 entries (170 resources, 114 data sources), 77 verified (75 `✓`, 1
 `✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 207 unverified.
-Printed by the all-entries parser: `{"proceed": true, "remaining": 207, "workid": "octopusdeploy_kubernetes_cluster_deployment_target"}`.
-`workid` is the first unverified entry in file order (the Resources table); selecting from
-the start means `todo` is sorted back into file order first, so a judge failure anywhere in
+Printed by the all-entries parser: `{"proceed": true, "remaining": 207, "workid": "octopusdeploy_tentacle_certificate"}`.
+`workid` is the last unverified entry in file order; selecting from
+the end means `todo` is sorted back into file order first, so a judge failure anywhere in
 the file cannot shift the pick. The data-source
 twins of both Jira integration configurations are still unverified: only the
 resource rows were ticked, on 2026-12-28.
@@ -797,7 +798,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[0]['name'] if todo else ''                     # select from the start of the list
+workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
 PY
@@ -851,17 +852,17 @@ PY
 ```
 
 Resources-table state as of 2026-12-28 (re-counted with the resources-only snippet above,
-selecting from the start, on the merged tables): 170 entries, 75 verified (73 `✓`, 1 `✅`,
+selecting from the end, on the merged tables): 170 entries, 75 verified (73 `✓`, 1 `✅`,
 1 `x`), 0 verified resources with a failed or rejected judge result (43 are judged `✓`,
 32 are judged nothing yet - which is not a failure),
 95 unverified. The first unverified
-resource, in file order, is `octopusdeploy_kubernetes_cluster_deployment_target`,
-which is what the start-of-list selection picks;
-the last unverified resource is `octopusdeploy_tentacle_certificate`. The sample programs
+resource, in file order, is `octopusdeploy_kubernetes_cluster_deployment_target`;
+the last unverified resource is `octopusdeploy_tentacle_certificate`, which is what the
+end-of-list selection picks. The sample programs
 above already parse this table (unescaped-pipe splitting, header/separator skipping), so no
 new parser is needed; re-run the resources-only snippet to refresh these counts.
 
-Printed by the resources-only snippet: `{"proceed": true, "remaining": 95, "workid": "octopusdeploy_kubernetes_cluster_deployment_target"}`.
+Printed by the resources-only snippet: `{"proceed": true, "remaining": 95, "workid": "octopusdeploy_tentacle_certificate"}`.
 Both selecting scripts in this section select
-from the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the
+from the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the
 resources-only snippet); do not change them again unless a future task instruction says so.

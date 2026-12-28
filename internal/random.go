@@ -37,11 +37,19 @@ func GenerateRandomCryptoString(length int) string {
 	return string(result)
 }
 
-func GenerateRandomSerialNumber() big.Int {
+// GenerateRandomSerialNumber returns a positive serial number in [1, 2^63-1].
+// RFC 5280 requires serial numbers to be positive and non-zero; rand.Int
+// returns [0, limit), so 0 must be rejected explicitly.
+func GenerateRandomSerialNumber() (big.Int, error) {
 	random := rand.Reader
-	randomSerialNumber, err := rand.Int(random, big.NewInt(9223372036854775807))
-	if err != nil {
-		log.Fatal("Unable to generate random serial number")
+	limit := new(big.Int).Lsh(big.NewInt(1), 63)
+	for {
+		serial, err := rand.Int(random, limit)
+		if err != nil {
+			return big.Int{}, err
+		}
+		if serial.Sign() > 0 {
+			return *serial, nil
+		}
 	}
-	return *randomSerialNumber
 }

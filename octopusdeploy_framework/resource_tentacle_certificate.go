@@ -62,24 +62,42 @@ func (t *tentacleCertificateResource) Create(ctx context.Context, req resource.C
 
 }
 
+// Read preserves the state as-is: the certificate is generated locally and
+// stored only in state, so there is nothing to re-fetch from Octopus. The
+// state must still be written back, otherwise refresh drops the resource.
 func (t *tentacleCertificateResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	return
-}
-
-func (t *tentacleCertificateResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var data schemas.TentacleCertificateResourceModel
-
 	resp.Diagnostics.Append(req.State.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	data.ID = types.StringValue("")
-	return
+	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+// Delete has nothing to remove server-side: the certificate only exists in
+// Terraform state. Terraform removes it from state once Delete returns.
+func (t *tentacleCertificateResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+}
+
+// Update is unreachable in practice (the only configurable attribute,
+// dependencies, requires replacement), but must still write state if called:
+// returning without setting state fails the apply as inconsistent.
 func (r *tentacleCertificateResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	return
+	var plan schemas.TentacleCertificateResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	var state schemas.TentacleCertificateResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// Keep the generated values from state; only dependencies can change.
+	plan.ID = state.ID
+	plan.Base64 = state.Base64
+	plan.Thumbprint = state.Thumbprint
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func generateCertificate(fullName string) (string, string, error) {
@@ -90,7 +108,10 @@ func generateCertificate(fullName string) (string, string, error) {
 		return "", "", err
 	}
 
-	serialNumber := internal.GenerateRandomSerialNumber()
+	serialNumber, err := internal.GenerateRandomSerialNumber()
+	if err != nil {
+		return "", "", err
+	}
 	template := x509.Certificate{
 		SerialNumber: &serialNumber,
 		Subject: pkix.Name{
@@ -102,8 +123,12 @@ func generateCertificate(fullName string) (string, string, error) {
 		NotBefore: time.Now().AddDate(0, 0, -1),
 		NotAfter:  time.Now().AddDate(100, 0, 0),
 		KeyUsage:  x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		// The certificate is presented both ways: a listening Tentacle serves
+		// it, and a polling Tentacle presents it as a client certificate.
+		// ServerAuth alone leaves the client use unusable in strict TLS stacks.
 		ExtKeyUsage: []x509.ExtKeyUsage{
 			x509.ExtKeyUsageServerAuth,
+			x509.ExtKeyUsageClientAuth,
 		},
 		IsCA:                  false,
 		BasicConstraintsValid: true,
@@ -114,7 +139,10 @@ func generateCertificate(fullName string) (string, string, error) {
 		return "", "", err
 	}
 
-	parsedCert, _ := x509.ParseCertificate(certBytes)
+	parsedCert, err := x509.ParseCertificate(certBytes)
+	if err != nil {
+		return "", "", err
+	}
 	pkcs12Bytes, err := pkcs12.Passwordless.Encode(privateKey, parsedCert, nil, "")
 	if err != nil {
 		return "", "", err
