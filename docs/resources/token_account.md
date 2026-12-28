@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_token_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages token accounts in Octopus Deploy. Octopus never returns the token, so an imported account needs one apply to write the token back before its plan is empty.
+  This resource manages token accounts in Octopus Deploy. environments, tenants, tenant_tags and tenanted_deployment_participation stay as they are in Octopus when the configuration leaves them out. Octopus never returns the token, so an imported account needs one apply to write the token back before its plan is empty.
 ---
 
 # octopusdeploy_token_account (Resource)
 
-This resource manages token accounts in Octopus Deploy. Octopus never returns the token, so an imported account needs one apply to write the token back before its plan is empty.
+This resource manages token accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Octopus never returns the token, so an imported account needs one apply to write the token back before its plan is empty.
 
 ## Example Usage
 
@@ -37,18 +37,21 @@ resource "octopusdeploy_token_account" "example" {
 
 ### Required
 
-- `name` (String) The name of this token account. Account names are unique within a space, and Octopus trims surrounding white space as it saves them, so a name written with leading or trailing spaces keeps showing a change in every plan.
-- `token` (String, Sensitive) The token of this token account. Octopus never returns it, and an empty value is refused while planning.
+- `name` (String) The name of this token account. Octopus requires it to be unique within the space, and refuses a second account of the same name with `This account name has already been used. Please choose a different name.` It can't be blank or `all`.
+- `token` (String, Sensitive) The token of this token account. Octopus never returns it, so an imported account needs one apply to write the token back before its plan is empty. Octopus accepts a blank or white-space-only token, which can never authenticate, so one is refused while planning. The apply warns about white space at the start or the end, which Octopus keeps.
 
 ### Optional
 
-- `description` (String) The description of this token account.
-- `environments` (List of String) A list of environment IDs associated with this resource.
-- `id` (String) The unique ID for this resource.
-- `space_id` (String) The space ID associated with this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `description` (String) A user-friendly description of this token account.
+- `environments` (List of String) The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so `[]` opens the account instead of closing it, and the apply warns when that happens. When this is left out, the environments that Octopus holds stay. The order is not significant.
+- `space_id` (String) The ID of the space that holds this account. Defaults to the space the provider is configured for. Changing it replaces the account. This is refused when Octopus holds `environments`, `tenants` or `tenant_tags` that the configuration does not name, because the new account would not have these limits.
+- `tenant_tags` (List of String) The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this account. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.
+- `tenants` (List of String) The IDs of the tenants whose deployments can use this account. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. An account without tenants and `tenant_tags` cannot be used for any tenant. The order is not significant.
+
+### Read-Only
+
+- `id` (String) The ID of this resource.
 
 ## Import
 
