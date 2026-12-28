@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"net"
 	"net/url"
 	"sort"
 	"strings"
@@ -26,6 +25,7 @@ type gitLabConnectionResource struct {
 
 var _ resource.Resource = &gitLabConnectionResource{}
 var _ resource.ResourceWithImportState = &gitLabConnectionResource{}
+var _ resource.ResourceWithModifyPlan = &gitLabConnectionResource{}
 
 func NewGitLabConnectionResource() resource.Resource {
 	return &gitLabConnectionResource{}
@@ -41,6 +41,49 @@ func (r *gitLabConnectionResource) Schema(_ context.Context, _ resource.SchemaRe
 
 func (r *gitLabConnectionResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.Config = ResourceConfiguration(req, resp)
+}
+
+// ModifyPlan refuses a scope Octopus refuses as well. Both attributes are known while planning, so a
+// configuration that can only fail the apply is refused here instead: Octopus rejects a connection that
+// applies to all spaces and to specific spaces, and one that lists the same space more than once,
+// comparing the IDs without regard to case.
+func (r *gitLabConnectionResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+
+	var plan schemas.GitLabConnectionResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if problem := gitLabScopeProblem(plan.AvailableToAllSpaces.ValueBool(), expandStringSetOrEmpty(plan.AvailableToSpaceIDs)); problem != "" {
+		attribute := path.Root("available_to_all_spaces")
+		if !plan.AvailableToAllSpaces.ValueBool() {
+			attribute = path.Root("available_to_space_ids")
+		}
+		resp.Diagnostics.AddAttributeError(attribute, "Invalid scope", problem)
+	}
+}
+
+// gitLabScopeProblem answers the reason Octopus refuses the scope, or an empty string when it accepts
+// it. Unknown space IDs never reach it: expandStringSetOrEmpty leaves them out, and a scope naming a
+// space created in the same apply is legal.
+func gitLabScopeProblem(allSpaces bool, spaceIDs []string) string {
+	if allSpaces && len(spaceIDs) > 0 {
+		return "A GitLab connection can apply to all spaces or to specific spaces, not both. Leave available_to_space_ids out when available_to_all_spaces is true."
+	}
+
+	seen := map[string]bool{}
+	for _, spaceID := range spaceIDs {
+		key := strings.ToLower(spaceID)
+		if seen[key] {
+			return fmt.Sprintf("Space %q is listed more than once, in a different case. Octopus lists a space once and refuses a write that names it twice.", spaceID)
+		}
+		seen[key] = true
+	}
+	return ""
 }
 
 func (r *gitLabConnectionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -70,6 +113,10 @@ func (r *gitLabConnectionResource) Create(ctx context.Context, req resource.Crea
 		resp.Diagnostics.AddError("unable to create GitLab connection", "Octopus answered without the created connection")
 		return
 	}
+
+	// The connection exists in Octopus now. Record it before the read below, so a failed read leaves the
+	// ID in the state instead of an entity nobody can reach.
+	recordCreatedEntity(ctx, resp, created.Resource.ID, "")
 
 	connection, err := getGitLabConnection(r.Client, created.Resource.ID)
 	if err != nil {
@@ -238,17 +285,22 @@ func newGitLabConnectionRequest(id string, model *schemas.GitLabConnectionResour
 // flattenGitLabConnection copies what Octopus returns into the model. The
 // secrets are never returned, so they keep whatever the model holds: the
 // configured values after an apply, nothing after an import.
+//
+// Octopus normalises three values as it stores them: it trims the name and the
+// application ID, and it rewrites a space ID into its canonical form. The
+// configured spelling is kept whenever it means the same stored value, because
+// a value the plan held and the apply answered differently fails the apply.
 func flattenGitLabConnection(ctx context.Context, connection *gitLabConnection, model *schemas.GitLabConnectionResourceModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 
 	model.ID = types.StringValue(connection.ID)
-	model.DisplayName = types.StringValue(connection.DisplayName)
-	model.ApplicationID = types.StringValue(connection.ApplicationID)
+	model.DisplayName = keepOctopusTrimmedValue(model.DisplayName, connection.DisplayName)
+	model.ApplicationID = keepOctopusTrimmedValue(model.ApplicationID, connection.ApplicationID)
 	model.IsEnabled = types.BoolValue(connection.IsEnabled)
 
 	// Keep the configured spelling of a URL Octopus only normalised.
 	configured := model.BaseURL.ValueString()
-	if model.BaseURL.IsNull() || model.BaseURL.IsUnknown() || normalizeGitLabBaseURL(configured) != normalizeGitLabBaseURL(connection.BaseURL) {
+	if model.BaseURL.IsNull() || model.BaseURL.IsUnknown() || schemas.NormalizeGitLabBaseURL(configured) != schemas.NormalizeGitLabBaseURL(connection.BaseURL) {
 		model.BaseURL = types.StringValue(connection.BaseURL)
 	}
 
@@ -259,7 +311,7 @@ func flattenGitLabConnection(ctx context.Context, connection *gitLabConnection, 
 	model.AvailableToAllSpaces = types.BoolValue(scope.AvailableToAllSpaces)
 	model.AvailableToPlatformHub = types.BoolValue(scope.AvailableToPlatformHub)
 
-	spaces, spaceDiags := types.SetValueFrom(ctx, types.StringType, nonNilStrings(scope.AvailableToSpaceIDs))
+	spaces, spaceDiags := types.SetValueFrom(ctx, types.StringType, keepConfiguredSpaceIDs(model.AvailableToSpaceIDs, scope.AvailableToSpaceIDs))
 	diags.Append(spaceDiags...)
 	model.AvailableToSpaceIDs = spaces
 
@@ -300,32 +352,45 @@ func flattenGitLabConnectionForDataSource(connection *gitLabConnection) (attr.Va
 	return value, diags
 }
 
-// normalizeGitLabBaseURL mirrors GitLabUrls.NormalizeBaseUrl, which stores
-// `Uri.GetLeftPart(UriPartial.Path).TrimEnd('/') + "/"`: the scheme and host in
-// lower case, the default port dropped, no query or fragment, and exactly one
-// trailing slash. An unparseable value is returned trimmed, so it only ever
-// compares equal to itself.
-func normalizeGitLabBaseURL(value string) string {
-	value = strings.TrimSpace(value)
-	parsed, err := url.Parse(value)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return value
+// keepOctopusTrimmedValue keeps the configured value of a field Octopus trims
+// as it stores it, when the two mean the same thing. Octopus answers the trimmed
+// value, and a plan that held the configured one would fail the apply with an
+// inconsistent result, while a state holding the trimmed one would differ from
+// the configuration on every later plan.
+func keepOctopusTrimmedValue(configured types.String, stored string) types.String {
+	if configured.IsNull() || configured.IsUnknown() {
+		return types.StringValue(stored)
 	}
-
-	scheme := strings.ToLower(parsed.Scheme)
-	host := strings.ToLower(parsed.Hostname())
-	if port := parsed.Port(); port != "" && !(scheme == "https" && port == "443") && !(scheme == "http" && port == "80") {
-		host = net.JoinHostPort(host, port)
-	} else if strings.Contains(host, ":") {
-		host = "[" + host + "]"
+	if strings.TrimSpace(configured.ValueString()) == stored {
+		return configured
 	}
+	return types.StringValue(stored)
+}
 
-	userInfo := ""
-	if parsed.User != nil {
-		userInfo = parsed.User.String() + "@"
+// keepConfiguredSpaceIDs answers the space IDs Octopus holds, each in the
+// spelling the configuration gives it. Octopus rewrites a space ID into its
+// canonical form, and a configuration that spells the ID differently would
+// otherwise differ from the state on every plan. An ID the configuration does
+// not hold keeps Octopus's spelling.
+func keepConfiguredSpaceIDs(configured types.Set, stored []string) []string {
+	configuredIDs := expandStringSetOrEmpty(configured)
+	result := make([]string, 0, len(stored))
+	answered := map[string]bool{}
+	for _, id := range stored {
+		spelling := id
+		for _, candidate := range configuredIDs {
+			if strings.EqualFold(candidate, id) {
+				spelling = candidate
+				break
+			}
+		}
+		if answered[strings.ToLower(spelling)] {
+			continue
+		}
+		answered[strings.ToLower(spelling)] = true
+		result = append(result, spelling)
 	}
-
-	return scheme + "://" + userInfo + host + strings.TrimRight(parsed.EscapedPath(), "/") + "/"
+	return result
 }
 
 func expandStringSetOrEmpty(set types.Set) []string {

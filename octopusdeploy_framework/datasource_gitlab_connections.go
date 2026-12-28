@@ -127,7 +127,13 @@ func (f gitLabConnectionFilter) apply(found []*gitLabConnection) []*gitLabConnec
 	return filtered
 }
 
+// gitLabConnectionAvailableToSpace mirrors GitLabConnection.IsAvailableToSpace, which a
+// disabled connection fails: Octopus makes a disabled connection available to nothing, so the
+// data source's space filter must not report one as usable by the given space.
 func gitLabConnectionAvailableToSpace(connection *gitLabConnection, spaceID string) bool {
+	if !connection.IsEnabled {
+		return false
+	}
 	if connection.Scope == nil {
 		return false
 	}

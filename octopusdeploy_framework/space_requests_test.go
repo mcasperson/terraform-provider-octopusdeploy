@@ -39,10 +39,12 @@ var spaceRequestValues = map[string]map[string]any{
 	"octopusdeploy_feature_flag":     {"environments": nil},
 	"octopusdeploy_gcs_storage_feed": {"use_service_account_key": true, "service_account_json_key": "key"},
 	// Only optional for a project with a project template
-	"octopusdeploy_project":               {"lifecycle_id": "Lifecycles-1"},
-	"octopusdeploy_script_module":         {"script": []any{map[string]any{"body": "echo", "syntax": "Bash"}}},
-	"octopusdeploy_step_template":         {"parameters": []any{}, "packages": []any{}, "properties": map[string]any{}},
-	"octopusdeploy_variable":              {"owner_id": "Projects-1"},
+	"octopusdeploy_project":       {"lifecycle_id": "Lifecycles-1"},
+	"octopusdeploy_script_module": {"script": []any{map[string]any{"body": "echo", "syntax": "Bash"}}},
+	"octopusdeploy_step_template": {"parameters": []any{}, "packages": []any{}, "properties": map[string]any{}},
+	"octopusdeploy_variable":      {"owner_id": "Projects-1"},
+	// The webhook trigger refuses to send a request until it authenticates incoming requests one way or the other.
+	"octopusdeploy_webhook_trigger":       {"require_api_key": true},
 	"octopusdeploy_step_template(data)":   {"id": "Things-1"},
 	"octopusdeploy_tenant_projects(data)": {"tenant_ids": []any{"Tenants-1"}},
 }

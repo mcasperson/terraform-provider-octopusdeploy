@@ -45,9 +45,9 @@ output "gitlab_connection_names" {
 
 - `ids` (List of String) A filter to search by a list of IDs.
 - `partial_name` (String) A filter to search by part of the display name, compared without regard to case.
-- `skip` (Number) A filter to specify the number of items to skip in the response.
-- `space_id` (String) A filter that keeps only the connections the given space can use, either because the connection is available to all spaces or because it lists the space.
-- `take` (Number) A filter to specify the number of items to take (or return) in the response.
+- `skip` (Number) A filter to specify the number of connections to skip in the response. Leave it out, together with take, to receive every connection that matches the filters.
+- `space_id` (String) A filter that keeps only the connections the given space can use, either because the connection is available to all spaces or because it lists the space. A disabled connection is available to nothing, so it is never kept.
+- `take` (Number) A filter to specify the number of connections to take (or return) in the response. Leave it out, together with skip, to receive every connection that matches the filters.
 
 ### Read-Only
 

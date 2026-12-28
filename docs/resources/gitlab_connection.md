@@ -73,17 +73,17 @@ resource "octopusdeploy_gitlab_connection" "gitlab" {
 
 ### Required
 
-- `application_id` (String) The application ID of the GitLab OAuth application users authorize Octopus through.
+- `application_id` (String) The application ID of the GitLab OAuth application users authorize Octopus through. Octopus trims it and stores at most 200 characters; a value that differs from the stored one only that way is not reported as a change.
 - `application_secret` (String, Sensitive) The secret of the GitLab OAuth application. Octopus never returns it, so a secret changed outside Terraform is not detected.
-- `base_url` (String) The URL of the GitLab instance, such as `https://gitlab.com/` or `https://gitlab.example.com/`. Octopus stores it without a query string and with a trailing slash; a value that differs from the stored one only that way is not reported as a change.
-- `display_name` (String) The name Octopus shows for this connection.
+- `base_url` (String) The URL of the GitLab instance, such as `https://gitlab.com/` or `https://gitlab.example.com/`. Octopus stores it without a query string and with a trailing slash; a value that differs from the stored one only that way is not reported as a change. A user name or password in the URL is refused, because Octopus would store and show it in plain text.
+- `display_name` (String) The name Octopus shows for this connection. Octopus trims it and stores at most 200 characters; a name that differs from the stored one only that way is not reported as a change.
 - `read_token` (String, Sensitive) A GitLab access token with at least the `read_api` scope, which Octopus uses to read repository details without a user's authorization. Octopus never returns it, so a token changed outside Terraform is not detected.
 
 ### Optional
 
 - `available_to_all_spaces` (Boolean) Whether every space, including spaces created later, can use this connection. Defaults to `false`.
 - `available_to_platform_hub` (Boolean) Whether Platform Hub can use this connection. Defaults to `false`.
-- `available_to_space_ids` (Set of String) The IDs of the spaces that can use this connection, when it is not available to all spaces. Every space must exist.
+- `available_to_space_ids` (Set of String) The IDs of the spaces that can use this connection, when it is not available to all spaces. Every space must exist. Octopus stores each ID in its canonical form and lists a space once, so a configuration that spells an ID differently is not reported as a change, and one that names the same space twice in different cases is refused.
 - `is_enabled` (Boolean) Whether the connection can be used. Defaults to `true`.
 
 ### Read-Only
