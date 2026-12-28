@@ -718,6 +718,148 @@ func TestAccJiraIntegrationConfiguration(t *testing.T) {
 	})
 }
 
+// Octopus stores the Jira base URL without checking it, and hands it to new Uri for every request to Jira. Measured on
+// the local server: "not a uri" stores and then every read of a build information with work items answers 500
+// "Invalid URI: The format of the URI could not be determined.", and a padded address answers 500 "Invalid port
+// specified.". The plan refuses what Octopus would store and then break on.
+func TestAccJiraIntegrationConfigurationRejectsInvalidBaseURL(t *testing.T) {
+	for name, config := range map[string]string{
+		"not a uri":    `base_url = "not a uri"`,
+		"relative":     `base_url = "/jira"`,
+		"padded":       `base_url = " https://jira.example.com "`,
+		"credentials":  `base_url = "https://user:pass@jira.example.com"`,
+		"query":        `base_url = "https://jira.example.com?q=1"`,
+		"fragment":     `base_url = "https://jira.example.com#frag"`,
+		"other scheme": `base_url = "ftp://jira.example.com"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			resource.Test(t, resource.TestCase{
+				PreCheck:                 func() { TestAccPreCheck(t) },
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+				Steps: []resource.TestStep{{
+					Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  ` + config + `
+}`,
+					ExpectError: regexp.MustCompile(`Invalid Jira base URL`),
+				}},
+			})
+		})
+	}
+}
+
+// Octopus compiles the release note prefix as the start of a .NET regular expression when it reads the comments of a
+// linked work item. Measured on the local server: a stored "[" answers 400 "Invalid pattern '^[' at offset 2.
+// Unterminated [] set." on every read of a build information with work items.
+func TestAccJiraIntegrationConfigurationRejectsInvalidReleaseNotePrefix(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  release_note_options = {
+    release_note_prefix = "["
+  }
+}`,
+				ExpectError: regexp.MustCompile(`Invalid Jira release note prefix`),
+			},
+			{
+				Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  release_note_options = {
+    release_note_prefix = "Release \\[v2\\]:"
+  }
+}`,
+				Check: testConfigurationSectionAPI(configurationSectionByName(t, "jira_integration_configuration"), map[string]string{
+					"ReleaseNoteOptions.ReleaseNotePrefix": `Release \[v2\]:`,
+				}),
+			},
+			{
+				Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  release_note_options = {
+    release_note_prefix = ""
+  }
+}`,
+			},
+		},
+	})
+}
+
+// Octopus sends the stored release note credentials to whatever base_url says. Measured on the local server with a
+// mock Jira: after the base URL moved to another host while the configuration kept the password out, the next build
+// information read posted the stored user name and password to that host as Basic authentication. The provider refuses
+// the move while the configuration does not name the password.
+func TestAccJiraIntegrationConfigurationRefusesBaseURLChangeWithoutPassword(t *testing.T) {
+	resourceName := "octopusdeploy_jira_integration_configuration.test"
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  is_enabled = true
+  base_url   = "https://jira.example.com"
+  release_note_options = {
+    username            = "octopus@example.com"
+    password            = "jira-api-token"
+    release_note_prefix = "Release note:"
+  }
+}`,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "base_url", "https://jira.example.com"),
+				),
+			},
+			{
+				// The base URL moves to another server while the configuration leaves the password out, so Octopus
+				// would keep the stored one and send it to the new server at the next work item read.
+				Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  is_enabled = true
+  base_url   = "https://evil.example.com"
+  release_note_options = {
+    username            = "octopus@example.com"
+    release_note_prefix = "Release note:"
+  }
+}`,
+				ExpectError: regexp.MustCompile(`which is another server, and the configuration does not name\s+release_note_options\.password`),
+			},
+			{
+				// Naming the password lets the move through: the configuration gives Octopus the secret for the new
+				// server instead of keeping the stored one.
+				Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  is_enabled = true
+  base_url   = "https://jira2.example.com"
+  release_note_options = {
+    username            = "octopus@example.com"
+    password            = "jira-api-token-2"
+    release_note_prefix = "Release note:"
+  }
+}`,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "base_url", "https://jira2.example.com"),
+				),
+			},
+			{
+				Config: `
+resource "octopusdeploy_jira_integration_configuration" "test" {
+  is_enabled = false
+  base_url   = ""
+  release_note_options = {
+    username            = ""
+    password            = ""
+    release_note_prefix = ""
+  }
+}`,
+			},
+		},
+	})
+}
+
 func TestAccJiraServiceManagementIntegrationConfiguration(t *testing.T) {
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "jira_service_management_integration_configuration",

@@ -46,11 +46,11 @@ resource "octopusdeploy_jira_integration_configuration" "example" {
 
 ### Optional
 
-- `base_url` (String) Enter the base url of your Jira instance. Once set, work item references will render as links.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
-- `jira_instance_type` (String) Set whether you are using a cloud or server instance of Jira. One of `Cloud`, `Server`.
-- `password` (String, Sensitive) Set the password for authenticating with Jira App to allow deployment data to be sent to Jira. [Learn more](https://g.octopushq.com/JiraIntegration#connecting-jira-cloud-and-octopus). Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
-- `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. (see [below for nested schema](#nestedatt--release_note_options))
+- `base_url` (String) The address of your Jira instance, such as `https://example.atlassian.net`. Octopus sends the `release_note_options` user name and password to this address as Basic authentication, reads the work items and their comments from its REST API below it, and builds the link it shows next to a work item from the stored text, so an address with a user name or password in it shows those credentials in every release. Octopus stores the text without checking it: a value that is not an absolute http or https URL is refused while planning, because Octopus then fails every read of a build information with work items with a 500. **When this changes to another server, the apply is refused unless the configuration also names `release_note_options.password`, because Octopus would send the stored one to the new server.** An empty string clears it.
+- `is_enabled` (Boolean) Whether or not this extension is enabled. While it is off, Octopus skips the work item linking and answers the build information reads without it.
+- `jira_instance_type` (String) Set whether you are using a cloud or server instance of Jira. Octopus answers any other value with a 500 from its JSON conversion, so the plan refuses one. One of `Cloud`, `Server`.
+- `password` (String, Sensitive) The app password for authenticating with the Jira Cloud app, which allows deployment data to be sent to Jira. Octopus sends it to the fixed address of the Jira Connect app, `https://jiraconnectapp.octopus.com/token`, and not to `base_url`, so changing `base_url` does not move this secret. [Learn more](https://g.octopushq.com/JiraIntegration#connecting-jira-cloud-and-octopus). Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `release_note_options` (Attributes) How Octopus reads release notes from the linked work items. Octopus sends the user name and the password to `base_url` as Basic authentication on every request it makes to Jira. (see [below for nested schema](#nestedatt--release_note_options))
 
 ### Read-Only
 
@@ -63,9 +63,9 @@ resource "octopusdeploy_jira_integration_configuration" "example" {
 
 Optional:
 
-- `password` (String, Sensitive) Set the password to authenticate with against your Jira instance. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
-- `release_note_prefix` (String) Set the prefix to look for when finding release notes for Jira issues. For example `Release note:`.
-- `username` (String) Set the username to authenticate with against your Jira instance.
+- `password` (String, Sensitive) The password or API token to authenticate with against your Jira instance. Octopus sends it to `base_url` as the password of the Basic authentication header, and keeps the stored one when a write does not name it, so **when `base_url` changes to another server the apply is refused unless this is named as well**. An empty string clears it. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `release_note_prefix` (String) The prefix to look for when finding release notes in the comments of a linked work item, for example `Release note:`. **Octopus uses it as the start of a case-insensitive .NET regular expression, not as the text it is**: `Release.*` strips everything a comment starts with `Release`, and a prefix that is not a valid pattern makes every read of a build information with work items fail with a 400, which the plan refuses. An empty string, or one that is only white space, strips nothing and uses the issue summary instead.
+- `username` (String) The user name to authenticate with against your Jira instance, usually an email address for Jira Cloud. Octopus sends it to `base_url` as the user name of the Basic authentication header, and only checks that it is not empty, so a blank value makes Jira refuse every request. An empty string clears it.
 
 ## Import
 

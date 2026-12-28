@@ -297,7 +297,8 @@ func configurationExclusionProblem(exclusion schemas.ConfigurationExclusion, con
 }
 
 // checkConfigurationSecretAddress refuses to move a secret to another server when the configuration does not name it. Octopus
-// keeps the stored one, and would send it to the new address.
+// keeps the stored one, and would send it to the new address. The secret and the address are settings by their dotted
+// path, so a secret of a nested object works as well.
 func (r *configurationSectionResource) checkConfigurationSecretAddress(configured map[string]tftypes.Value, server map[string]any, address string) error {
 	secretAddress := r.section.SecretAddress
 	if secretAddress == nil {
@@ -309,13 +310,51 @@ func (r *configurationSectionResource) checkConfigurationSecretAddress(configure
 	if _, claimed := r.Config.claimedConfigurationSetting(r.section, secretAddress.Secret); claimed {
 		return nil
 	}
-	before, _ := server[r.section.Field(secretAddress.Address).JSON].(string)
-	hasSecret, _ := configurationHasSecret(server[r.section.Field(secretAddress.Secret).JSON])
+	addressValue, _ := configurationMapValue(r.section, server, secretAddress.Address)
+	before, _ := addressValue.(string)
+	stored, _ := configurationMapValue(r.section, server, secretAddress.Secret)
+	hasSecret, _ := configurationHasSecret(stored)
 	if !hasSecret || strings.TrimSpace(before) == "" || address == "" || secretAddress.SameServer(before, address) {
 		return nil
 	}
 	return fmt.Errorf("%s changes from %s to %s, which is another server, and the configuration does not name %s. Octopus would send the stored one to the new server. Set %s to the secret for the new server, or to \"\" to remove it",
 		secretAddress.Address, before, address, secretAddress.Secret, secretAddress.Secret)
+}
+
+// configurationMapValue answers the value a setting names in a map keyed by the JSON names of the section, like what
+// Octopus holds or what a write sends. The name is the dotted path of the setting, so "release_note_options.password"
+// finds the password of the nested object, and false when the path names nothing.
+func configurationMapValue(section schemas.ConfigurationSection, node map[string]any, name string) (any, bool) {
+	fields := section.Fields
+	parts := strings.Split(name, ".")
+	for i, part := range parts {
+		if node == nil {
+			return nil, false
+		}
+		var field schemas.ConfigurationField
+		var found bool
+		for _, candidate := range fields {
+			if candidate.Name == part {
+				field, found = candidate, true
+				break
+			}
+		}
+		if !found {
+			return nil, false
+		}
+		value, ok := node[field.JSON]
+		if !ok {
+			return nil, false
+		}
+		if i == len(parts)-1 {
+			return value, true
+		}
+		if node, ok = value.(map[string]any); !ok {
+			return nil, false
+		}
+		fields = field.Fields
+	}
+	return nil, false
 }
 
 // reviewConfigurationSettings warns about what the settings do together, including the ones that the configuration leaves out.

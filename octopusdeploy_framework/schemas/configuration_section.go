@@ -136,8 +136,9 @@ type ConfigurationExclusion struct {
 	First, Second string
 }
 
-// ConfigurationSecretAddress names a top-level ConfigurationSecret and the ConfigurationString with the server it is sent
-// to. SameServer compares two values of that one.
+// ConfigurationSecretAddress names a ConfigurationSecret and the ConfigurationString with the server it is sent to.
+// Both are settings by their dotted path, so a secret of a nested object works as well, as the Jira integration's
+// release_note_options.password does. SameServer compares two values of the address.
 type ConfigurationSecretAddress struct {
 	Secret, Address string
 	SameServer      func(a, b string) bool
