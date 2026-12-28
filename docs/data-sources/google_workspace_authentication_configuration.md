@@ -40,10 +40,10 @@ output "google_workspace_authentication_configuration" {
 
 ### Read-Only
 
-- `allow_auto_user_creation` (Boolean) Tell Octopus to automatically create a user account when a person signs in for the first time with this identity provider.
-- `client_id` (String) Octopus instances unique authentication id, as provided by your Octopus account.
-- `hosted_domain` (String) Tell Octopus which Google Apps domain to trust.
+- `allow_auto_user_creation` (Boolean) Tell Octopus to automatically create a user account when a person signs in for the first time with this identity provider. On by default.
+- `client_id` (String) The OAuth client ID of the Google Cloud application, such as `000000000000-example.apps.googleusercontent.com`. Octopus compares it with the audience of a token character by character, and adds it to the address of the sign-in page without escaping it, so white space or an `&` or `#` in it breaks the sign-in or sends people somewhere else after they sign in. An empty string clears it.
+- `hosted_domain` (String) The Google Workspace domain to trust, such as `example.com`, in lower case. Octopus adds it to the address of the sign-in page without escaping it as the `hd` parameter, and compares the `hd` claim of the token with it case-sensitively; Google reports the domain in lower case, so a value with an upper-case letter never matches and no sign-in succeeds. Octopus does not offer the sign-in at all without one, and an empty string clears it.
 - `id` (String) The ID of the settings, which is always `authentication-googleapps`.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
-- `issuer` (String) Follow our documentation to find the Issuer for your identity provider.
-- `require_email_verified_claim` (Boolean) Reject a sign-in unless the security token has an email address and an email_verified claim. Only turn this off if your identity provider doesn't send both.
+- `is_enabled` (Boolean) Whether people can sign in with Google Workspace. Off by default. Octopus only offers the sign-in when `issuer`, `client_id` and `hosted_domain` are set too.
+- `issuer` (String) The URL of the identity provider; for Google Workspace, `https://accounts.google.com`. Octopus reads the sign-in addresses and the signing keys from `/.well-known/openid-configuration` below it, adding that path to the stored text, and compares the issuer of a token with the one the document names rather than with this text. A value with white space, a query or a fragment is stored without an error and then nobody can sign in, so it is refused while planning; the plan warns about an http address. An empty string clears it.
+- `require_email_verified_claim` (Boolean) Reject a sign-in unless the security token has an email address and an email_verified claim. **While it is off, a sign-in with an email address but no email_verified claim matches the Octopus user with that email address**, so somebody who can get a token with the email address of another person can sign in as them. On by default, and an upgrade of Octopus turns it on for a server that already used this provider. Only turn this off if your identity provider doesn't send both.

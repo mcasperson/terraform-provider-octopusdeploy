@@ -349,16 +349,130 @@ func TestAccGoogleWorkspaceAuthenticationConfiguration(t *testing.T) {
 			"ClientSecret.HasValue": "true",
 			"HostedDomain":          "example.com",
 		},
+		// The client ID changes and the secret is left out, so Octopus keeps it.
+		update: `
+  client_id                  = "111111111111-example.apps.googleusercontent.com"
+  hosted_domain              = "example.com"
+  require_email_verified_claim = false`,
+		updateAPI: map[string]string{
+			"ClientId":                  "111111111111-example.apps.googleusercontent.com",
+			"ClientSecret.HasValue":     "true",
+			"RequireEmailVerifiedClaim": "false",
+		},
 		restore: `
-  client_id     = ""
-  client_secret = ""
-  hosted_domain = ""`,
+  client_id                    = ""
+  client_secret                = ""
+  hosted_domain                = ""
+  require_email_verified_claim = true`,
 		restoreAPI: map[string]string{
-			"ClientId":              "",
-			"ClientSecret.HasValue": "false",
-			"HostedDomain":          "",
+			"ClientId":                  "",
+			"ClientSecret.HasValue":     "false",
+			"HostedDomain":              "",
+			"RequireEmailVerifiedClaim": "true",
 		},
 		secrets: []string{"client_secret"},
+	})
+}
+
+// Octopus stores the hosted domain without checking it and adds it to the address of the sign-in page unescaped as the
+// hd parameter, so an & in it adds parameters of its own to the sign-in request. The provider refuses one while
+// planning instead. Measured on the local server with a mock identity provider: hosted_domain
+// "example.com&prompt=consent&redirect_uri=https://evil.example.com" built a sign-in address carrying the injected
+// redirect_uri and prompt parameters.
+func TestAccGoogleWorkspaceAuthenticationConfigurationRejectsInjectedHostedDomain(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
+  hosted_domain = "example.com&redirect_uri=https://evil.example.com"
+}`,
+				ExpectError: regexp.MustCompile(`Invalid Google Workspace hosted domain`),
+			},
+		},
+	})
+}
+
+// The token's hd claim is compared with the stored hosted domain case-sensitively, and Google reports the domain in
+// lower case, so an upper-case value never matches and no sign-in succeeds. Octopus stores it without an error.
+func TestAccGoogleWorkspaceAuthenticationConfigurationRejectsUppercaseHostedDomain(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
+  hosted_domain = "Example.COM"
+}`,
+				ExpectError: regexp.MustCompile(`Invalid Google Workspace hosted domain`),
+			},
+		},
+	})
+}
+
+// Octopus reads the sign-in addresses and the signing keys from /.well-known/openid-configuration below the issuer,
+// adding that path to the stored text, and stores a value with a query without an error, so nobody can then sign in.
+func TestAccGoogleWorkspaceAuthenticationConfigurationRejectsIssuerWithQuery(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
+  issuer = "https://accounts.google.com?x=1"
+}`,
+				ExpectError: regexp.MustCompile(`Invalid OpenID Connect issuer`),
+			},
+		},
+	})
+}
+
+// Octopus sends the stored client secret to the token endpoint of the issuer's well-known document. Measured on the
+// local server with a mock identity provider: after the issuer moved to another server while the configuration kept
+// the secret out, the next sign-in posted the stored secret to that server's token endpoint. The provider refuses the
+// issuer move while the configuration does not name the secret.
+func TestAccGoogleWorkspaceAuthenticationConfigurationRefusesIssuerChangeWithoutSecret(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
+  issuer        = "https://accounts.google.com"
+  client_id     = "000000000000-example.apps.googleusercontent.com"
+  client_secret = "google-secret"
+  hosted_domain = "example.com"
+}`,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("octopusdeploy_google_workspace_authentication_configuration.test", "issuer", "https://accounts.google.com"),
+				),
+			},
+			{
+				// The issuer moves to another server while the configuration leaves the secret out, so Octopus would
+				// keep the stored one and send it to the new server's token endpoint at the next sign-in.
+				Config: `
+resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
+  issuer        = "https://evil.example.com"
+  client_id     = "000000000000-example.apps.googleusercontent.com"
+  hosted_domain = "example.com"
+}`,
+				ExpectError: regexp.MustCompile(`which is another server, and the configuration does not name client_secret`),
+			},
+			{
+				Config: `
+resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
+  issuer        = "https://accounts.google.com"
+  client_id     = ""
+  client_secret = ""
+  hosted_domain = ""
+}`,
+			},
+		},
 	})
 }
 
