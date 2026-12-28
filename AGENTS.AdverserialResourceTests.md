@@ -77,7 +77,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_jira_service_management_integration_configuration` | ✓ | **Tested 2026-12-28** (~30 API probes and Terraform cases; server source: the configuration mapper, `JsmHttpClientFactory`, the connectivity-check action).<br>**Security, fixed:** each connection's `token` **followed its `base_url`** - measured: moving `base_url` to another host kept the stored token against the new address, and Octopus sends `username:token` as Basic auth there. The single-path `SecretAddress` guard cannot pair a secret with an address inside a list; the new `ListSecretAddresses` refuses a cross-server move unless the configuration names or clears `token`; elements without a stored token, new elements and same-origin moves pass.<br>**Fixed:** connection values stored unchecked - a `base_url` that is not a URL, credentials, a query or fragment in it, a port Go parses but .NET refuses, a blank or control-character username, a token with white space or non-ASCII - refused while planning; http warns. Duplicate connection names were already refused by the engine.<br>**No defect found:** date-like strings round-trip; a `PUT` without `WorkNotesIsEnabled` is a 500 the engine avoids; the connectivity check does not mutate settings; an omitted `Token` property clears it, `HasValue` without `NewValue` keeps it.<br>**Octopus defects worth reporting:** the portal's connectivity check validates the connection values the API stores unchecked; duplicate names accepted.<br>**Tests:** `schemas/jsm_integration_validators_test.go` (new, 3), `resource_configuration_section_list_secrets_test.go` (new guard unit test), 8 subtests and a 6-step acceptance test in `resource_configuration_section_test.go`; all green, as are the neighbouring configuration-section suites. Docs hand-synced. | ✓ | |
 | `octopusdeploy_kubernetes_agent_deployment_target` | ✓ | **Tested 2026-12-28**: ~40 cases with Terraform against builds of the old and new code, plus API probes and the server source (`KubernetesTentacleEndpointValidator`, `PollingTentacleEndpointValidator`).<br>**Fixed:** (1) permanent diffs from values Octopus normalises - a padded name, roles (answered sorted ignoring case, repeats collapsed), environment ids (numeric order) and the URI (host lower-cased, trailing slash appended, trimmed): family guards, a URI suppressor that normalises the way Octopus stores, and lists keeping the configured spelling. (2) `Untenanted` with tenants was silently rewritten to `Tenanted` (a permanent loop) and `Tenanted` without members was a 400; both refused while planning. (3) the PUT clears what the configuration leaves out: `is_disabled` re-enabled a target disabled out of band, `upgrade_locked` and `default_namespace` were cleared on every update; all three keep what Octopus holds now. (4) plan-time refusals: a blank or non-hex thumbprint, a URI that does not start with `poll` (case-sensitively, as the server) or does not parse. (5) destroying an already-gone target failed on the 404. (6) `<space-id>:<machine-id>` import. (7) create writes the normalised values.<br>**No defect found:** a lower-case thumbprint round-trips; two targets may share one URI (documented); health is not exposed.<br>**Not fixed:** the worker and polling tentacle targets keep their EqualFold-only URI suppressor; role tags are space-wide and outlive targets, so a case variant can be refused (Octopus defect).<br>**Tests:** `octopusdeploy/kubernetes_agent_target_test.go` (7 unit tests) and `octopusdeploy_framework/resource_kubernetes_agent_deployment_target_adversarial_test.go` (5 acceptance tests: empty-plan convergence, plan-time refusals, unnamed values kept on update, already-deleted destroy, cross-space import and refused move). All pass, as do the 4 existing tests. | ✓ | |
 | `octopusdeploy_kubernetes_agent_worker` | ✓ | **Tested 2026-12-28** (Terraform against `0.0.0-local`, API probes, concurrent deletes, Octopus source: `CreateWorkerCommandHandler`, `WorkerValidator`, the endpoint validators, `KubernetesTentacleEndpointMapper`).<br>**Fixed:** (1) a URI without the trailing slash - the server appends it, the EqualFold suppressor missed it, a permanent `~ uri` - the family's `suppressPollingURIDifference`. (2) A padded name - the server trims it, a permanent `~ name` loop - `suppressSurroundingWhiteSpace`. (3) A non-hex or padded thumbprint was only refused at apply; plan-time `validateThumbprint`. (4) A blank `worker_pool_ids` member failed with an internal `Tiny types` error; `refuseBlankText` on the Elem. (5) URI credentials were stored and answered verbatim (a secret into the state), and an empty host stored as `poll:///` that never equals the configuration again; the shared `validatePollingURI` refuses both. (6) A name of `all`, blank or over 200 was only refused at apply; a plan-time validator. (7) `machine_policy_id`: an out-of-band change was invisible and a stale state value reverted it on update - Update keeps the server policy when the configuration leaves it out. (8) Delete was not idempotent - a 404 failed the destroy; `IsNotFound` is success. (9) Create and Update wrote no server values - one shared state writer in create, read and update. (10) Import was a passthrough; it now takes `<space-id>:<worker-id>`. (11) The flatten dropped the agent keys when the agent never connected, keeping stale state; always written. (12) Case suppressors on `space_id`/`machine_policy_id`.<br>**No defect found:** concurrent deletes clean (10/10); duplicate names refused clearly; drift of `is_disabled`/thumbprint/`upgrade_locked`/pools visible and config wins; unknown IDs give clear 400s; an empty pool list is blocked at plan; `DefaultNamespace` never set server-side; agent details preserved across updates.<br>**Not fixed:** an out-of-band `machine_policy_id` change is invisible to the plan while the attribute is left out (SDK v2 Optional+Computed); documented.<br>**Tests:** 5 new acceptance tests (no-slash URI and padded name converge, five plan-time refusals, create writes the server values, space-qualified import) and 3 unit tests; the existing 5 pass - Import now verifies `machine_policy_id` and `space_id`; the package and sibling target suites are green. Docs regenerated.<br>**Unrelated failure:** `TestAccConfigurationsThatCrashedTheProvider/Kubernetes_agent_target,_empty_role` expects the server message `'Roles' must not be empty`, but the plan-time roles guard added at HEAD (untouched by this run) refuses with "The value must not be blank"; pre-existing. | ✓ | |
-| `octopusdeploy_kubernetes_cluster_deployment_target` | | | | |
+| `octopusdeploy_kubernetes_cluster_deployment_target` | ✓ | **Tested 2026-12-28** (Terraform against the source-built local server, API probes, Octopus source: `KubernetesEndpoint`, `KubernetesEndpointResource`, the shared deployment-target guards).<br>**Security, fixed:** (1) `cluster_url` accepted `https://user:pass@host` - Octopus stores the credentials verbatim and answers them back, putting the secret into the state - and non-absolute URIs; both refused while planning. (2) Create logged the endpoint with `%#v`, printing `ClusterCertificate`/`ClientCertificate` secrets; it now logs the name only.<br>**Fixed:** (3) permanent diffs from values Octopus normalises: padded `cluster_url`, `namespace` and the two cluster certificates are stored trimmed (trimmed on send, differences suppressed), and roles (answered sorted ignoring case) and environment ids (numeric order) differ from the configuration - the family guards plus lists keeping the configured order. (4) `running_in_container` is a no-op: the client's endpoint has the field but the server's `KubernetesEndpointResource` does not, so Octopus never answers it and a configured value diffs forever - deprecated and suppressed. (5) the PUT cleared what the configuration leaves out (an update re-enabled a disabled target, dropped the worker pool, machine policy, namespace and tenanted scope) - Update reads the target first and keeps unnamed values. (6) explicit `Tenanted` without tenants/tags is refused by Octopus (400) and `Untenanted` with members is silently rewritten - both refused while planning. (7) `namespace` was only checked at apply (`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`, no length limit) - checked while planning. (8) destroying an already-deleted target failed on the 404. (9) import was a passthrough - it now takes `<space-id>:<machine-id>`, and importing another kind of endpoint is refused (family guard). (10) `default_worker_pool_id` accepted any text (steps fail at runtime with `Unable to find a pool with ID`) - validated while planning, case-insensitively; removing the pool warns. Role-tag lookup races are retried by `writeDeploymentTarget`.<br>**No defect found:** health fields are computed (k8s targets are health-checked, and `has_latest_calamari` differs between the create response and a later GET, so the import test ignores them); a padded name and ID casing converge.<br>**Not fixed:** a `-replace` or taint loses what only Octopus holds (shared-guard limitation); an out-of-band change to an attribute the configuration leaves out is invisible while it is left out (SDK v2); documented.<br>**Tests:** `octopusdeploy/kubernetes_cluster_target_test.go` (7 new unit tests), 4 new SDK acceptance tests (import, padded-values convergence, refused URL credentials, refused namespace) and the framework `TestAccKubernetesClusterAuthenticationKinds` / `TestAccImportRefusesAnotherKindOfEndpoint` suites; all green, as are the 4 existing framework and the other SDK k8s tests. Docs regenerated (only this page changed). | ✓ | |
 | `octopusdeploy_kubernetes_monitor` | | | | |
 | `octopusdeploy_ldap_authentication_configuration` | | | | |
 | `octopusdeploy_library_variable_set` | | | | |
@@ -657,6 +657,9 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Probe every polling-URI attribute with a missing slash, no host and credentials,** comparing Go's `url.Parse` with .NET's `Uri`: `poll://` stores as `poll:///` that never equals the configuration again, and `poll://user:pass@host/` stores verbatim, putting a secret into the state. (`octopusdeploy_kubernetes_agent_worker`)
 * **Put an empty string in every required ID list of an SDK v2 resource.** The member reaches Octopus and fails with an internal `Tiny types` error, not a message a client can act on; `refuseBlankText` on the Elem refuses it while planning. (`octopusdeploy_kubernetes_agent_worker`)
 * **Check what create writes to the state, not only what it stores.** A Create that only calls `SetId` leaves computed attributes empty until the next refresh and an update can resend a stale value; write the entity Octopus answered into the state from create, read and update. (`octopusdeploy_kubernetes_agent_worker`)
+* **Compare every schema field with the endpoint resource class the server deserialises.** A field the client sends but `KubernetesEndpointResource` does not have is stored nowhere and never answered, so a configured value diffs forever; deprecate it and suppress the difference rather than documenting it. (`octopusdeploy_kubernetes_cluster_deployment_target`)
+* **Probe with the client library's wire tags, not guessed JSON keys.** A probe that sent `TenantedDeploymentMode` was answered as an `Untenanted` default and looked like Octopus silently rewriting the mode; the wire tag is `TenantedDeploymentParticipation`, and with it Octopus refuses `Tenanted` without members. A wrong-key probe silently proves the opposite of what it meant to. (`octopusdeploy_kubernetes_cluster_deployment_target`)
+* **Check whether an ID the server stores unchecked fails only at runtime.** `default_worker_pool_id` accepts any text and every step of the target then fails with `Unable to find a pool with ID`; validate it while planning, as the machine policy is, and warn when the configuration removes it. (`octopusdeploy_kubernetes_cluster_deployment_target`)
 
 ## Automation
 
@@ -665,9 +668,9 @@ splits each table row on unescaped pipes (notes contain escaped `\|`), skips the
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
 is the number of unverified entries and `workid` is the entry the current task instruction selects.
-The current task instruction requires selecting from the end of the list, so `workid` is the
-last entry in file order that is unverified or has a failed or rejected judge result
-(`PICK = 'last'`; set `PICK` to `'first'` to select from the start instead).
+The current task instruction requires selecting from the start of the list, so `workid` is the
+first entry in file order that is unverified or has a failed or rejected judge result
+(`PICK = 'first'`; set `PICK` to `'last'` to select from the end instead).
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -723,7 +726,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'last'  # select from the end of the list; 'first' selects from the start
+PICK = 'first'  # select from the start of the list; 'last' selects from the end
 workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
 
 print(json.dumps({
@@ -739,15 +742,19 @@ Expected shape of the answer, and nothing else should be printed:
 ```json
 {
   "proceed": true,
-  "remaining": 207,
-  "workid": "octopusdeploy_tentacle_certificate"
+  "remaining": 204,
+  "workid": "octopusdeploy_web_portal_configuration"
 }
 ```
 
 State as of 2026-12-28 (re-counted with the all-entries parser above, `PICK = 'last'`, on
-the merged tables): 284 entries (170 resources, 114 data sources), 77 verified (75 `✓`, 1
-`✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 207 unverified.
-Printed by the all-entries parser: `{"proceed": true, "remaining": 207, "workid": "octopusdeploy_tentacle_certificate"}`.
+the merged tables, after recording `octopusdeploy_kubernetes_cluster_deployment_target`): 284
+entries (170 resources, 114 data sources), 80 verified (78 `✓`, 1 `✅`, 1 `x`), 0 verified
+entries with a failed or rejected judge result (47 are judged `✓`, 33 are judged nothing yet),
+204 unverified. Printed by the all-entries parser:
+`{"proceed": true, "remaining": 204, "workid": "octopusdeploy_web_portal_configuration"}`.
+(The previous paragraph's counts of 77 verified / 207 unverified predated the
+`octopusdeploy_tentacle_certificate` recording, which ticked the resource and its data source.)
 `workid` is the last unverified entry in file order; selecting from
 the end means `todo` is sorted back into file order first, so a judge failure anywhere in
 the file cannot shift the pick. The data-source
@@ -798,7 +805,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
+workid = todo[0]['name'] if todo else ''                     # select from the start of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
 PY
@@ -852,17 +859,23 @@ PY
 ```
 
 Resources-table state as of 2026-12-28 (re-counted with the resources-only snippet above,
-selecting from the end, on the merged tables): 170 entries, 75 verified (73 `✓`, 1 `✅`,
-1 `x`), 0 verified resources with a failed or rejected judge result (43 are judged `✓`,
-32 are judged nothing yet - which is not a failure),
-95 unverified. The first unverified
-resource, in file order, is `octopusdeploy_kubernetes_cluster_deployment_target`;
-the last unverified resource is `octopusdeploy_tentacle_certificate`, which is what the
-end-of-list selection picks. The sample programs
+selecting from the start, on the merged tables, after recording
+`octopusdeploy_kubernetes_cluster_deployment_target`): 170 entries, 77 verified (75 `✓`,
+1 `✅`, 1 `x`), 0 verified resources with a failed or rejected judge result (44 are judged `✓`,
+33 are judged nothing yet - which is not a failure),
+93 unverified. The first unverified
+resource, in file order, is `octopusdeploy_kubernetes_monitor`, which is what the
+start-of-list selection picks. (An earlier session had recorded
+`octopusdeploy_kubernetes_cluster_deployment_target`, but the note did not survive the merge and
+its Verified cell was empty; it was re-tested and re-recorded on 2026-12-28.) The sample programs
 above already parse this table (unescaped-pipe splitting, header/separator skipping), so no
-new parser is needed; re-run the resources-only snippet to refresh these counts.
+new parser is needed; re-run the resources-only snippet to refresh these counts. When the task
+JSON also asks for `total`, it is the resources-table row count (170 here); a variant that also
+prints it changes only the final `print(json.dumps({...}))` line to include
+`'total': len(resources)`.
 
-Printed by the resources-only snippet: `{"proceed": true, "remaining": 95, "workid": "octopusdeploy_tentacle_certificate"}`.
+Printed by the resources-only snippet: `{"proceed": true, "remaining": 93, "total": 170, "workid": "octopusdeploy_kubernetes_monitor"}`.
 Both selecting scripts in this section select
-from the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the
-resources-only snippet); do not change them again unless a future task instruction says so.
+from the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the
+resources-only snippet), as the current task instruction requires; do not change them again
+unless a future task instruction says so.

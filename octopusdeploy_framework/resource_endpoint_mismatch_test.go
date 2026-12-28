@@ -173,7 +173,7 @@ resource "octopusdeploy_kubernetes_cluster_deployment_target" "test" {
 			},
 			{
 				Config:      config(pod, "namespace = \"refused\"\n  tenanted_deployment_participation = \"Tenanted\""),
-				ExpectError: regexp.MustCompile(`associate\s+this\s+item\s+with\s+tenants`),
+				ExpectError: regexp.MustCompile(`refuses without tenants and tenant tags`),
 			},
 			{
 				Config:           config(pod, `namespace = "refused"`),

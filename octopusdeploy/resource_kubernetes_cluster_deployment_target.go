@@ -14,11 +14,20 @@ import (
 func resourceKubernetesClusterDeploymentTarget() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceKubernetesClusterDeploymentTargetCreate,
+		CustomizeDiff: planTenantScope,
 		DeleteContext: resourceKubernetesClusterDeploymentTargetDelete,
-		Description:   "This resource manages Kubernetes cluster deployment targets in Octopus Deploy.",
-		Importer:      getImporter(),
+		Description: "This resource manages Kubernetes cluster deployment targets in Octopus Deploy. A Kubernetes cluster deployment target stands for a cluster rather than a machine, so nothing is installed on it.\n" +
+			"\n" +
+			"The cluster is reached with the account or certificate the endpoint names, so `cluster_url` must not carry credentials, which Octopus would store and answer back verbatim.\n" +
+			"\n" +
+			"Steps for the target run on a worker of `default_worker_pool_id`, unless the step names a worker pool other than the default one. When it is left out, a new target has no pool and its steps run on the default worker pool of the space, which is the Octopus Server itself when that pool has no workers.\n" +
+			"\n" +
+			"What the configuration leaves out stays as it is in Octopus, except `default_worker_pool_id`, which a new target leaves empty.\n" +
+			"\n" +
+			"Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.",
+		Importer:      &schema.ResourceImporter{StateContext: importKubernetesClusterDeploymentTarget},
 		ReadContext:   resourceKubernetesClusterDeploymentTargetRead,
-		Schema:        getKubernetesClusterDeploymentTargetSchema(),
+		Schema:        getKubernetesClusterDeploymentTargetSchemaForResource(),
 		UpdateContext: resourceKubernetesClusterDeploymentTargetUpdate,
 	}
 }
@@ -26,10 +35,19 @@ func resourceKubernetesClusterDeploymentTarget() *schema.Resource {
 func resourceKubernetesClusterDeploymentTargetCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	deploymentTarget := expandKubernetesClusterDeploymentTarget(d)
 
-	log.Printf("[INFO] creating Kubernetes cluster deployment target: %#v", deploymentTarget)
+	// Never log the endpoint: it holds the cluster certificate and the client certificate
+	// as plain text.
+	log.Printf("[INFO] creating Kubernetes cluster deployment target: %s", deploymentTarget.Name)
 
 	client := m.(*client.Client)
-	createdDeploymentTarget, err := machines.Add(client, deploymentTarget)
+	warnings, err := checkKubernetesClusterDeploymentTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	createdDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Add(client, target)
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -42,7 +60,7 @@ func resourceKubernetesClusterDeploymentTargetCreate(ctx context.Context, d *sch
 	}
 
 	log.Printf("[INFO] Kubernetes cluster deployment target created (%s)", d.Id())
-	return nil
+	return warnings
 }
 
 func resourceKubernetesClusterDeploymentTargetDelete(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
@@ -50,7 +68,8 @@ func resourceKubernetesClusterDeploymentTargetDelete(ctx context.Context, d *sch
 
 	client := m.(*client.Client)
 	if err := machines.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
-		return diag.FromErr(err)
+		// A target that is already gone is deleted.
+		return errors.ProcessApiError(ctx, d, err, "Kubernetes cluster deployment target")
 	}
 
 	d.SetId("")
@@ -84,10 +103,28 @@ func resourceKubernetesClusterDeploymentTargetUpdate(ctx context.Context, d *sch
 
 	deploymentTarget := expandKubernetesClusterDeploymentTarget(d)
 	client := m.(*client.Client)
-	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
+
+	current, err := machines.GetByID(client, d.Get("space_id").(string), d.Id())
 	if err != nil {
 		return diag.FromErr(err)
 	}
+	if err := keepUnnamedKubernetesClusterValues(d, deploymentTarget, current); err != nil {
+		return diag.FromErr(err)
+	}
+
+	warnings, err := checkKubernetesClusterDeploymentTarget(client, d, deploymentTarget)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	updatedDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Update(client, target)
+	})
+	if err != nil {
+		return diag.FromErr(err)
+	}
+
+	warnings = append(warnings, warnAboutRemovedKubernetesWorkerPool(deploymentTarget, current)...)
 
 	d.Partial(false)
 	if err := setKubernetesClusterDeploymentTarget(ctx, d, updatedDeploymentTarget); err != nil {
@@ -95,5 +132,5 @@ func resourceKubernetesClusterDeploymentTargetUpdate(ctx context.Context, d *sch
 	}
 
 	log.Printf("[INFO] Kubernetes cluster deployment target updated (%s)", d.Id())
-	return nil
+	return warnings
 }

@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 // validateParsableURL refuses a URL that can't be parsed, which can't be sent to
@@ -20,7 +20,10 @@ func validateParsableURL(value interface{}, key string) ([]string, []error) {
 }
 
 func expandKubernetesClusterDeploymentTarget(d *schema.ResourceData) *machines.DeploymentTarget {
-	clusterURL, _ := url.Parse(d.Get("cluster_url").(string))
+	// Octopus trims the cluster URL as it stores it, so a configuration that writes white
+	// space around it has to send the trimmed text or the stored value never equals the
+	// configured one again.
+	clusterURL, _ := url.Parse(strings.TrimSpace(d.Get("cluster_url").(string)))
 
 	endpoint := machines.NewKubernetesEndpoint(clusterURL)
 
@@ -220,10 +223,9 @@ func getKubernetesClusterDeploymentTargetSchema() map[string]*schema.Schema {
 	}
 
 	kubernetesClusterDeploymentTargetSchema["cluster_url"] = &schema.Schema{
-		Description:      "The URL of the Kubernetes API, such as `https://cluster.example.com`.",
-		Required:         true,
-		Type:             schema.TypeString,
-		ValidateDiagFunc: validation.ToDiagFunc(validateParsableURL),
+		Description: "The URL of the Kubernetes API, such as `https://cluster.example.com`.",
+		Required:    true,
+		Type:        schema.TypeString,
 	}
 
 	kubernetesClusterDeploymentTargetSchema["container"] = &schema.Schema{
@@ -273,6 +275,43 @@ func getKubernetesClusterDeploymentTargetSchema() map[string]*schema.Schema {
 	}
 
 	return kubernetesClusterDeploymentTargetSchema
+}
+
+// getKubernetesClusterDeploymentTargetSchemaForResource adds what only makes sense for a
+// configuration to the schema that the data source uses as well.
+func getKubernetesClusterDeploymentTargetSchemaForResource() map[string]*schema.Schema {
+	attributes := getKubernetesClusterDeploymentTargetSchema()
+	guardDeploymentTargetSchema(attributes)
+
+	// Octopus stores the cluster URL trimmed and requires an absolute URI, and the
+	// namespace trimmed and matched against a lowercase label pattern, so the plan has to
+	// see the same value the configuration wrote or every apply leaves a permanent
+	// difference behind.
+	attributes["cluster_url"].ValidateDiagFunc = validateClusterURL
+	attributes["cluster_url"].DiffSuppressFunc = suppressClusterURLDifference
+	attributes["cluster_url"].Description = "The URL of the Kubernetes API, such as `https://cluster.example.com`. It has to be an absolute URI and must not carry credentials, which Octopus would store and answer back verbatim, putting the secret into the state. Octopus stores it trimmed, so surrounding white space is not significant."
+
+	attributes["namespace"].ValidateDiagFunc = validateKubernetesNamespace
+	attributes["namespace"].DiffSuppressFunc = suppressKubernetesNamespaceDifference
+	attributes["namespace"].Description = "The default namespace that Kubernetes steps use when they do not name one. It has to be a lowercase RFC 1123 label, such as `production`, and Octopus stores it trimmed, so surrounding white space is not significant."
+
+	// Octopus stores any text as the worker pool and only fails when a step runs, and it
+	// answers the ID in its own casing.
+	attributes["default_worker_pool_id"].ValidateDiagFunc = validateTargetWorkerPoolID
+	attributes["default_worker_pool_id"].DiffSuppressFunc = suppressCaseDifference
+	attributes["default_worker_pool_id"].Description = "The ID of the worker pool that steps for this target run on, such as `WorkerPools-1`. When this is left out, the pool that Octopus holds stays, and a new target has no pool, so its steps run on the default worker pool of the space. A step that names a worker pool other than the default one ignores this value."
+
+	// Octopus trims these as it stores them, so a padded value would plan again on every
+	// apply.
+	attributes["cluster_certificate"].DiffSuppressFunc = suppressSurroundingWhiteSpace
+	attributes["cluster_certificate_path"].DiffSuppressFunc = suppressSurroundingWhiteSpace
+
+	// Octopus ignores running_in_container and never answers it, so a configured value is
+	// dropped and would plan again on every apply.
+	attributes["running_in_container"].Deprecated = "Octopus ignores this value and does not answer it, so it has no effect. Remove it from the configuration."
+	attributes["running_in_container"].DiffSuppressFunc = func(_, _, _ string, _ *schema.ResourceData) bool { return true }
+
+	return attributes
 }
 
 func setKubernetesClusterDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
@@ -339,5 +378,5 @@ func setKubernetesClusterDeploymentTarget(ctx context.Context, d *schema.Resourc
 		}
 	}
 
-	return setDeploymentTarget(ctx, d, deploymentTarget)
+	return setDeploymentTargetKeepingOrder(ctx, d, deploymentTarget)
 }
