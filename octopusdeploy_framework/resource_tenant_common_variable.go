@@ -21,6 +21,7 @@ import (
 
 var _ resource.Resource = &tenantCommonVariableResource{}
 var _ resource.ResourceWithImportState = &tenantCommonVariableResource{}
+var _ resource.ResourceWithConfigValidators = &tenantCommonVariableResource{}
 
 type tenantCommonVariableResource struct {
 	*Config
@@ -55,6 +56,10 @@ func (t *tenantCommonVariableResource) Schema(_ context.Context, _ resource.Sche
 
 func (t *tenantCommonVariableResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	t.Config = ResourceConfiguration(req, resp)
+}
+
+func (t *tenantCommonVariableResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{TenantCommonVariableValidator()}
 }
 
 // Scoped tenant variables (the V2 API) were behind this toggle until Octopus
@@ -185,6 +190,22 @@ func (t *tenantCommonVariableResource) Create(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
+func commonVariableScopeEquals(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	set := make(map[string]bool, len(a))
+	for _, v := range a {
+		set[v] = true
+	}
+	for _, v := range b {
+		if !set[v] {
+			return false
+		}
+	}
+	return true
+}
+
 func (t *tenantCommonVariableResource) createV1(ctx context.Context, plan *tenantCommonVariableResourceModel, tenant *tenants.Tenant, resp *resource.CreateResponse) {
 	id := fmt.Sprintf("%s:%s:%s", plan.TenantID.ValueString(), plan.LibraryVariableSetID.ValueString(), plan.TemplateID.ValueString())
 
@@ -210,6 +231,13 @@ func (t *tenantCommonVariableResource) createV1(ctx context.Context, plan *tenan
 	if err != nil {
 		resp.Diagnostics.AddError("Error checking if variable is sensitive", err.Error())
 		return
+	}
+
+	if lv, ok := tenantVariables.LibraryVariables[plan.LibraryVariableSetID.ValueString()]; ok {
+		if _, exists := lv.Variables[plan.TemplateID.ValueString()]; exists {
+			resp.Diagnostics.AddError("Common variable already exists", "A value for this template is already set for the tenant; a second resource would overwrite it.")
+			return
+		}
 	}
 
 	if err := updateTenantCommonVariable(tenantVariables, *plan, isSensitive); err != nil {
@@ -266,6 +294,16 @@ func (t *tenantCommonVariableResource) createV2(ctx context.Context, plan *tenan
 			return
 		}
 		scope.EnvironmentIds = envIDs
+	}
+
+	// Appending a payload for a template+scope that already exists is a
+	// duplicate Octopus refuses (duplicate unscoped/scope) or, via the
+	// synchronizer, pairs with a deletion of the existing value.
+	for _, v := range getResp.Variables {
+		if v.LibraryVariableSetId == plan.LibraryVariableSetID.ValueString() && v.TemplateID == plan.TemplateID.ValueString() && commonVariableScopeEquals(v.Scope.EnvironmentIds, scope.EnvironmentIds) {
+			resp.Diagnostics.AddError("Common variable already exists", "A value for this template and scope is already set for the tenant; a second resource would overwrite it.")
+			return
+		}
 	}
 
 	payloads := []variables.TenantCommonVariablePayload{}
@@ -384,11 +422,10 @@ func (t *tenantCommonVariableResource) readV1(ctx context.Context, state *tenant
 			if !isSensitive {
 				state.Value = types.StringValue(value.Value)
 			}
-		} else {
-			resp.State.RemoveResource(ctx)
 			return
 		}
 	}
+	resp.State.RemoveResource(ctx)
 }
 
 func (t *tenantCommonVariableResource) readV2(ctx context.Context, state *tenantCommonVariableResourceModel, spaceID string, resp *resource.ReadResponse) {
@@ -554,11 +591,17 @@ func (t *tenantCommonVariableResource) updateV2(ctx context.Context, plan *tenan
 
 	for _, v := range getResp.Variables {
 		if v.GetID() == plan.ID.ValueString() {
+			// An omitted value must echo the stored one; posting an
+			// empty value deletes the variable (DeletionAnalysis).
+			value := core.NewPropertyValue(plan.Value.ValueString(), isSensitive)
+			if plan.Value.IsNull() || plan.Value.IsUnknown() {
+				value = v.Value
+			}
 			payloads = append(payloads, variables.TenantCommonVariablePayload{
 				ID:                   plan.ID.ValueString(),
 				LibraryVariableSetId: plan.LibraryVariableSetID.ValueString(),
 				TemplateID:           plan.TemplateID.ValueString(),
-				Value:                core.NewPropertyValue(plan.Value.ValueString(), isSensitive),
+				Value:                value,
 				Scope:                scope,
 			})
 		} else {
@@ -598,9 +641,13 @@ func (t *tenantCommonVariableResource) updateV1(ctx context.Context, plan *tenan
 		return
 	}
 
-	if err := updateTenantCommonVariable(tenantVariables, *plan, isSensitive); err != nil {
-		resp.Diagnostics.AddError("Error updating tenant common variable", err.Error())
-		return
+	// An omitted value must keep the stored one; writing an empty
+	// value deletes it.
+	if !plan.Value.IsNull() && !plan.Value.IsUnknown() {
+		if err := updateTenantCommonVariable(tenantVariables, *plan, isSensitive); err != nil {
+			resp.Diagnostics.AddError("Error updating tenant common variable", err.Error())
+			return
+		}
 	}
 
 	_, err = t.Client.Tenants.UpdateVariables(tenant, tenantVariables)
@@ -651,11 +698,15 @@ func (t *tenantCommonVariableResource) migrateV1ToV2OnUpdate(ctx context.Context
 
 	for _, v := range getResp.Variables {
 		if v.LibraryVariableSetId == plan.LibraryVariableSetID.ValueString() && v.TemplateID == plan.TemplateID.ValueString() {
+			value := core.NewPropertyValue(plan.Value.ValueString(), isSensitive)
+			if plan.Value.IsNull() || plan.Value.IsUnknown() {
+				value = v.Value
+			}
 			payloads = append(payloads, variables.TenantCommonVariablePayload{
 				ID:                   existingID,
 				LibraryVariableSetId: plan.LibraryVariableSetID.ValueString(),
 				TemplateID:           plan.TemplateID.ValueString(),
-				Value:                core.NewPropertyValue(plan.Value.ValueString(), isSensitive),
+				Value:                value,
 				Scope:                scope,
 			})
 		} else {
@@ -712,6 +763,9 @@ func (t *tenantCommonVariableResource) Delete(ctx context.Context, req resource.
 
 	tenant, err := tenants.GetByID(t.Client, state.SpaceID.ValueString(), state.TenantID.ValueString())
 	if err != nil {
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Error retrieving tenant", err.Error())
 		return
 	}
@@ -740,7 +794,7 @@ func (t *tenantCommonVariableResource) deleteV1(ctx context.Context, state *tena
 
 	isSensitive, err := checkIfCommonVariableIsSensitive(tenantVariables, *state)
 	if err != nil {
-		resp.Diagnostics.AddError("Error checking if variable is sensitive", err.Error())
+		// Template already gone: nothing left to delete.
 		return
 	}
 

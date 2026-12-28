@@ -170,7 +170,7 @@ Rows tested 2026-12-27/28 ran on a local server (`2027.0.13664` unlicensed; `0.0
 | `octopusdeploy_team` | | | | |
 | `octopusdeploy_telemetry_configuration` | | | | |
 | `octopusdeploy_tenant` | | | | |
-| `octopusdeploy_tenant_common_variable` | | | | |
+| `octopusdeploy_tenant_common_variable` | ✓ | 2026-12-28. **Tested on local server `2027.0.13664` (unlicensed) + decompilation of running server (`Octopus.Core.dll`: `ModifyCommonVariablesByTenantIdCommandHandler`, `TenantCommonVariableSynchronizer`, `SyncMap`/`DeletionAnalysis`/`CreationAnalysis`, `TenantVariableValidator`). No tenant/project can be created on this license (400), so apply tests are license-blocked; plan-only and unit tests pass, pre-existing apply test fails only on license limits.**<br>**Fixed:** (1) Empty/missing `value` reached apply, where Octopus treats an empty posted value as a deletion (`DeletionAnalysis`) — creates nothing on create, deletes on update; now refused at plan, and V1/V2/migrate updates echo the stored value when omitted. (2) `tenant_id`/`library_variable_set_id`/`template_id`/`space_id` had no `RequiresReplace`, so an in-place change posted the existing ID with a new owner/template (server `ConflictingProperties` 400); all four now replace. (3) `createV2` appended a duplicate payload for an existing template+scope (server duplicate-scope/unscoped refusal, synchronizer pairing) and `createV1` overwrote an existing value — both now refused. (4) `readV1` left stale state when the library variable set vanished entirely; now removes the resource. (5) Delete failed when the tenant/template was already gone; now idempotent. (6) Validator: >1 `scope` block silently ignored extras (only `scope[0]` sent) and blank scope members are refused by Octopus — both refused at plan (unknown/reference values skipped).<br>**Not fixed / not observable here:** whole-set PUT still loses concurrent edits by another client (concurrency token is never sent by the client library); V1 import sets no `space_id` until first refresh.<br>**Tests:** `resource_tenant_common_variable_adversarial_test.go` — `TestAccTenantCommonVariableAdversarialValidatesPlan` (4 plan refusals) and `TestTenantCommonVariableIdentityRequiresReplace` (both pass). | ✓ | |
 | `octopusdeploy_tenant_project` | ✓ | 2026-12-28. **Tested on local server `2027.0.13664` (unlicensed) + decompilation of running server (`Octopus.Core.dll`: `ModifyTenantCommandHandler`, `Tenant.ChangeProjectEnvironments`, `TenantVariableRemover.RemoveTenantVariablesForTenant`). No tenant/project can be created on this license (400), so apply tests are license-blocked; plan-only and unit tests pass, pre-existing apply test fails only on license limits.**<br>**Fixed:** (1) Create/Update discarded the `tenants.Update` response and flattened state from the pre-PUT request, so server normalisation was invisible — both now flatten from the returned tenant. (2) `space_id` had no `RequiresReplace`, so an in-place space change loaded the tenant from the new space and overwrote it — now replaces. (3) Delete resolved the space from the client's default space, not the composite ID — now parses the ID as Read does. (4) Blank/whitespace `environment_ids` only failed at apply ("referenced environments do not exist") — refused at plan. (5) Create on an already-connected tenant/project silently overwrote the existing connection's environments (destroying either resource disconnected both) — now refused. (6) Removing an environment or disconnecting silently deletes tenant variables scoped to it (`RemoveTenantVariablesForTenant` runs before the write) — plan now warns on environment removal and destroy warns on disconnect.<br>**Not fixed / not observable here:** whole-tenant PUT still loses concurrent edits to other projects by another client (no concurrency token on `ModifyTenant`); `environment_ids` omitted clears (now documented in schema).<br>**Tests:** `resource_tenant_project_adversarial_test.go` — `TestAccTenantProjectAdversarialValidatesPlan` (blank/whitespace members) and `TestTenantProjectSpaceIDRequiresReplace` (both pass). | ✓ | |
 | `octopusdeploy_tenant_project_variable` | ✓ | 2026-12-28. **Tested on local server `2027.0.13664` (unlicensed) + decompilation of running server (`Octopus.Core.dll`: `ModifyProjectVariablesByTenantIdCommandHandler`, `TenantVariableValidator`, `TenantProjectVariableSynchronizer`, `DeletionAnalysis`/`CreationAnalysis`). No tenant/project can be created on this license (400), so apply tests are license-blocked; plan-only and unit tests pass, pre-existing apply tests fail only on license limits.**<br>**Fixed:** (1) Empty/missing `value` reached apply, where Octopus treats an empty posted value as a deletion (`DeletionAnalysis`) — creates nothing on create, deletes the variable on update; now refused at plan, and V1/V2 updates echo the stored value when omitted. (2) `tenant_id`/`project_id`/`template_id`/`space_id` had no `RequiresReplace`, so an in-place change posted the existing ID with a new owner/template (server `ConflictingProperties` 400) or looked it up in the wrong tenant; all four now replace. (3) `createV2` appended a duplicate payload for an already-existing variable, which Octopus pairs with a deletion of the existing one — now refused. (4) `readV1` left stale state when the project/environment entry vanished; now removes the resource. (5) Delete failed when the tenant was already gone; now idempotent. (6) Validator: >1 `scope` block silently ignored extras (only `scope[0]` sent) and blank scope members are refused by Octopus — both refused at plan (unknown/reference values skipped).<br>**Not fixed / not observable here:** V2 import of an unscoped variable sets neither `scope` nor `environment_id`, so the next plan needs a scope; `tenant_common_variable` shares the empty-value update defect (same `NewPropertyValue(plan.Value...)` pattern, untested).<br>**Tests:** `resource_tenant_project_variable_adversarial_test.go` — `TestAccTenantProjectVariableAdversarialValidatesPlan` (5 plan refusals) and `TestTenantProjectVariableIdentityRequiresReplace` (both pass). | ✓ | |
 | `octopusdeploy_tentacle_certificate` | ✓ | 2026-12-28.<br>**Local-only resource:** no Octopus API calls at all — Create generates a self-signed X.509/PFX in-process, Read/Update/Delete were no-ops. Tested by decoding generated PFXs (`openssl`/`cryptography`), decompiling the running server (`Octopus.Core.dll` `CreateSelfSignedCertificateCommandHandler` / `CertificateRequest.CreateSelfSigned(now, now+100y)`), and Terraform acceptance tests.<br>**Fixed:** (1) `GenerateRandomSerialNumber` used `rand.Int(..., 2^63-1)` which can return 0 — an invalid (non-positive) RFC 5280 serial — and `log.Fatal`ed on entropy failure; now returns `[1, 2^63-1]` as an error. (2) EKU was ServerAuth only, but a polling Tentacle presents the cert as a client certificate; ClientAuth added. (3) `x509.ParseCertificate` error was discarded. (4) Read never wrote state and Update returned without setting state (inconsistent-result on any future update path); Read now writes state back, Update preserves the generated values, Delete's dead state mutation removed.<br>**Verified, no defect:** thumbprint is SHA1 of the DER cert in the PFX (checked against decoded certs); 2048-bit RSA, SHA256-RSA, `IsCA=false`, 100-year validity mirrors Octopus's own generator; dependency change replaces and refresh keeps the resource (acceptance test).<br>**Not fixed (inherent):** PFX is passwordless/unencrypted (MAC absent) — the private key is recoverable from the state file, as with Octopus's own passwordless exports; `base64` is `Sensitive` but state is plaintext. No SAN (CN only) — Octopus pins by thumbprint, not hostname, and its own certs have no SAN either; adding one would need a configurable name. No import (nothing server-side to import).<br>Tests: `TestGenerateCertificate`, `TestAccOctopusDeployTentacleCertificate` in `octopusdeploy_framework/resource_tentacle_certificate_test.go` (pass). | ✓ | |
@@ -206,7 +206,7 @@ Strategies that proved productive and should be reused, notably for the untested
 - **For a configuration section whose list pairs each secret with an address in the same element, pair them in the guard too** (`octopusdeploy_jira_service_management_integration_configuration`): Octopus matches list elements by key, keeps a stored secret when a write names none, and sends it to the element's address, so a moved address moves the secret. The single-path `SecretAddress` guard cannot express this; `ListSecretAddresses` refuses a cross-server move unless the secret is named or cleared. Also: probe the runtime consumer to confirm whether it mutates stored settings, and remember Go's `url.Parse` accepts ports.NET refuses.
 - **For locally-generated resources (no Octopus API), decode the artefact and decompile Octopus's own generator** (`octopusdeploy_tentacle_certificate`): a no-op Read/Update passes casual review but fails refresh/update consistency, `rand.Int` upper bounds include 0 (invalid X.509 serial), and EKU/SAN gaps only show when the cert is decoded and compared with Octopus's `CertificateRequest.CreateSelfSigned` (100-year, no EKU/SAN — so mirror, don't "fix", the validity). Passwordless PFX means the key lives in state; flag it, don't try to add a password the consumer cannot supply.
 - **For a resource stored inside another document, decompile the parent's modify handler and check what else the write does** (`octopusdeploy_tenant_project`): the connection is one entry in the tenant's `ProjectEnvironments` map, written by a whole-tenant PUT — `ModifyTenantCommandHandler` runs `RemoveTenantVariablesForTenant` *before* applying the write, so narrowing the environment list or disconnecting deletes tenant variables, and there is no concurrency token, so concurrent edits to other projects are lost. Flatten state from the `Update` response, not the request; refuse creating a connection that already exists (a second resource overwrites and both destroys disconnect); resolve the space from the composite ID in Delete as well as Read; and warn at plan/destroy when a write will delete tenant variables. Blank members of an ID set only fail server-side ("referenced environments do not exist") — refuse them at plan, skipping unknown/reference values.
-- **For tenant variable resources, decompile the synchronizer and the value analyses, not just the validator** (`octopusdeploy_tenant_project_variable`): the whole-set PUT is a sync — a posted payload with no matching ID pairs with a deletion of the existing variable, `DeletionAnalysis` treats an empty posted value as a delete (so an omitted `value` on update destroys the variable), `CreationAnalysis` creates nothing for an empty value, and `TenantVariableValidator` refuses scope environments not connected to the tenant-project and duplicate scopes. Mirror these at plan (non-empty `value`, one `scope` block, no blank scope members) and refuse creating a duplicate of an existing variable. Note `ValidateConfig` sees reference values as unknown, which decode as `""` — skip unknowns in blank checks or valid configs are refused. (`tenant_common_variable` shares the empty-value defect.)
+- **For tenant variable resources, decompile the synchronizer and the value analyses, not just the validator** (`octopusdeploy_tenant_project_variable`): the whole-set PUT is a sync — a posted payload with no matching ID pairs with a deletion of the existing variable, `DeletionAnalysis` treats an empty posted value as a delete (so an omitted `value` on update destroys the variable), `CreationAnalysis` creates nothing for an empty value, and `TenantVariableValidator` refuses scope environments not connected to the tenant-project and duplicate scopes. Mirror these at plan (non-empty `value`, one `scope` block, no blank scope members) and refuse creating a duplicate of an existing variable. Note `ValidateConfig` sees reference values as unknown, which decode as `""` — skip unknowns in blank checks or valid configs are refused. The same synchronizer/analyses govern `octopusdeploy_tenant_common_variable` (`TenantCommonVariableSynchronizer`, `ModifyCommonVariablesByTenantIdCommandHandler`): its `createV2` had the same duplicate-append defect, its `readV1` kept stale state when the whole library set vanished, and its identity attributes needed the same `RequiresReplace` — all fixed the same way in 2026-12-28.
 - **For SDK account resources still on the old per-resource schemas, check whether they share the scoped-account guards at all** (`octopusdeploy_token_account`): the token account used `getTokenSchema`/`getEnvironmentsSchema` with no `CustomizeDiff`, so an update expanded from planned values and cleared every scope attribute the configuration left out, a blank/white-space-only token was accepted by Octopus, and `Tenanted` without tenants was silently stored as `Untenanted` on create while update refused it. Migrating to `getScopedAccountSchema` + `planAccountScope` + `keepUnnamedAccountScope` (and a `SpaceId:Id` importer) fixed all three at once. Probe create-vs-update asymmetry for mode derivation and for write-only secrets (`Token` omitted / `HasValue: false` keeps the stored value) before assuming the two paths agree.
 
 ## Data sources
@@ -667,10 +667,13 @@ To know that a test covers a defect, run it against an export of the old code as
 ## Automation
 
 To count the entries that still need adversarial testing, run this parser against this file. It
-splits each row on unescaped pipes, skips header and separator rows, treats `✓`, `✅` and `x` in
-the Verified column as a test mark, and flags a Judge Results cell containing a failure mark.
-`remaining` counts unverified entries; `workid` is what the current task instruction selects -
-from the start of the list (`PICK = 'first'`; set `PICK` to `'last'` for the end).
+splits each table row on unescaped pipes (notes contain escaped `\|`), skips the header rows
+(`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
+as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
+is the number of unverified entries and `workid` is the entry the current task instruction selects.
+The current task instruction requires selecting from the end of the list, so `workid` is the
+last entry in file order that is unverified or has a failed or rejected judge result
+(`PICK = 'last'`; set `PICK` to `'first'` to select from the start instead).
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -726,7 +729,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'first'  # select from the start of the list; 'last' selects from the end
+PICK = 'last'  # select from the end of the list; 'first' selects from the start
 workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
 
 print(json.dumps({
@@ -739,11 +742,12 @@ PY
 
 Printed shape of the answer, and nothing else: `{"proceed": <bool>, "remaining": <unverified count>, "workid": "<name or empty>"}`.
 
-State as of 2026-12-28 (all-entries parser above, `PICK = 'first'`, after
-recording `octopusdeploy_kubernetes_monitor` and merging the `octopusdeploy_tenant_project`
-and `octopusdeploy_tenant_project_variable` recordings): 284 entries (170 resources, 114 data sources),
-83 verified (81 `✓`, 1 `✅`, 1 `x`), none failed or rejected by the judge
-(51 judged `✓`, 32 judged nothing), 201 unverified. Printed: `{"proceed": true, "remaining": 201, "workid": "octopusdeploy_ldap_authentication_configuration"}`.
+State as of 2026-12-28 (all-entries parser above, `PICK = 'last'`, after
+recording `octopusdeploy_kubernetes_monitor` and merging the `octopusdeploy_tenant_project`,
+`octopusdeploy_tenant_project_variable` and `octopusdeploy_tenant_common_variable` recordings):
+284 entries (170 resources, 114 data sources),
+84 verified (82 `✓`, 1 `✅`, 1 `x`), none failed or rejected by the judge
+(52 judged `✓`, 32 judged nothing), 200 unverified. Printed: `{"proceed": true, "remaining": 200, "workid": "octopusdeploy_web_portal_configuration"}`.
 The data-source twins of both Jira integration configurations are still unverified (only the
 resource rows were ticked).
 
@@ -790,20 +794,28 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[0]['name'] if todo else ''                     # select from the start of the list
+workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'total': len(resources), 'workid': workid}))
 PY
 ```
 
-Resources-table state as of 2026-12-28 (resources-only snippet above,
-after recording `octopusdeploy_kubernetes_monitor` and merging the `octopusdeploy_tenant_project`
-and `octopusdeploy_tenant_project_variable` recordings): 170 entries,
-80 verified (78 `✓`, 1 `✅`, 1 `x`), none failed or rejected by the judge
-(48 judged `✓`, 32 judged nothing - which is not a failure), 90 unverified. The
-first unverified resource, in file order, is `octopusdeploy_ldap_authentication_configuration`.
-When the task JSON also asks for `total`, it is the resources-table row count (170 here).
+Resources-table state as of 2026-12-28 (re-counted with the resources-only snippet above,
+selecting from the end, on the merged tables - after the `octopusdeploy_kubernetes_monitor`
+recording and the merged `octopusdeploy_tenant_project`, `octopusdeploy_tenant_project_variable`
+and `octopusdeploy_tenant_common_variable` recordings): 170 entries, 81 verified (79 `✓`,
+1 `✅`, 1 `x`), 0 verified resources with a failed or rejected judge result (49 are judged `✓`,
+32 are judged nothing yet - which is not a failure),
+89 unverified. The last unverified
+resource, in file order, is `octopusdeploy_tenant`, which is what the
+end-of-list selection picks; the first unverified resource is
+`octopusdeploy_ldap_authentication_configuration`. Re-run the resources-only snippet to refresh these counts; it already parses this table. When the task
+JSON also asks for `total`, it is the resources-table row count (170 here); a variant that also
+prints it changes only the final `print(json.dumps({...}))` line to include
+`'total': len(resources)`.
 
-Printed by the resources-only snippet: `{"proceed": true, "remaining": 90, "total": 170, "workid": "octopusdeploy_ldap_authentication_configuration"}`.
-Re-run the resources-only snippet to refresh these counts; it already parses this table. A variant that also prints `total` changes only the final `print(json.dumps({...}))` line to include `'total': len(resources)`.
-Both selecting scripts in this section select from the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the resources-only snippet), as the current task instruction requires; do not change them again unless a future task instruction says so.
+Printed by the resources-only snippet: `{"proceed": true, "remaining": 89, "total": 170, "workid": "octopusdeploy_tenant"}`.
+Both selecting scripts in this section select
+from the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the
+resources-only snippet), as the current task instruction requires; do not change them again
+unless a future task instruction says so.
