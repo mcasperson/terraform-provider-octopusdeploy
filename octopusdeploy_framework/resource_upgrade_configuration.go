@@ -20,6 +20,7 @@ type upgradeConfigurationResource struct {
 
 var _ resource.Resource = &upgradeConfigurationResource{}
 var _ resource.ResourceWithImportState = &upgradeConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &upgradeConfigurationResource{}
 
 func NewUpgradeConfigurationResource() resource.Resource {
 	return &upgradeConfigurationResource{}
@@ -38,7 +39,45 @@ func (r *upgradeConfigurationResource) Configure(_ context.Context, req resource
 }
 
 func (r *upgradeConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.UpgradeConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for upgrade configuration",
+			fmt.Sprintf("There is only one upgrade configuration per Octopus Server, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.UpgradeConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan refuses two resources that give the one upgrade configuration
+// different settings. The two resources would otherwise undo each other in
+// every apply, without an error: Octopus replaces the whole configuration
+// with every write.
+func (r *upgradeConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var configured schemas.UpgradeConfigurationResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	claim := func(name string, value string) {
+		claimed, found := r.Config.upgradeConfigurationClaims.LoadOrStore(name, value)
+		if found && claimed.(string) != value {
+			resp.Diagnostics.AddError("conflicting upgrade configuration settings",
+				fmt.Sprintf("another resource gives %s a different value. There is only one upgrade configuration per Octopus Server, so let one resource manage it", name))
+		}
+	}
+	if !configured.AllowChecking.IsNull() && !configured.AllowChecking.IsUnknown() {
+		claim("allow_checking", fmt.Sprintf("%t", configured.AllowChecking.ValueBool()))
+	}
+	if !configured.IncludeStatistics.IsNull() && !configured.IncludeStatistics.IsUnknown() {
+		claim("include_statistics", fmt.Sprintf("%t", configured.IncludeStatistics.ValueBool()))
+	}
+	if !configured.NotificationMode.IsNull() && !configured.NotificationMode.IsUnknown() {
+		claim("notification_mode", configured.NotificationMode.ValueString())
+	}
 }
 
 func (r *upgradeConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -169,10 +208,14 @@ func modifyUpgradeConfiguration(client newclient.Client, configuration *upgradeC
 // the resource holds, which is everything Octopus reports of the singleton apart
 // from the ID it carries, so a write always names the settings Octopus requires.
 func upgradeConfigurationRequest(plan *schemas.UpgradeConfigurationResourceModel) *upgradeConfiguration {
+	mode := plan.NotificationMode.ValueString()
+	if canonical := schemas.CanonicalUpgradeNotificationMode(mode); canonical != "" {
+		mode = canonical
+	}
 	return &upgradeConfiguration{
 		AllowChecking:     plan.AllowChecking.ValueBool(),
 		IncludeStatistics: plan.IncludeStatistics.ValueBool(),
-		NotificationMode:  plan.NotificationMode.ValueString(),
+		NotificationMode:  mode,
 	}
 }
 

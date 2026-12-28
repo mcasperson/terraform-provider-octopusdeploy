@@ -1,6 +1,8 @@
 package schemas
 
 import (
+	"strings"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -29,6 +31,26 @@ const UpgradeConfigurationID = "upgrades"
 // accepts, which it refuses any spelling of outside these, and answers in the
 // casing written here.
 var UpgradeConfigurationNotificationModes = []string{"AlwaysShow", "ShowOnlyMajorMinor", "NeverShow"}
+
+// CanonicalUpgradeNotificationMode returns the spelling Octopus answers for a
+// mode it accepts. Octopus parses the enum case-insensitively and trims the
+// value, so "alwaysShow" and " AlwaysShow " are stored and answered as
+// "AlwaysShow"; anything else, including the numeric spellings its JSON
+// converter also accepts, has no canonical name here and returns "".
+func CanonicalUpgradeNotificationMode(value string) string {
+	for _, mode := range UpgradeConfigurationNotificationModes {
+		if strings.EqualFold(strings.TrimSpace(value), mode) {
+			return mode
+		}
+	}
+	return ""
+}
+
+// The validator below requires the exact canonical spelling even though
+// Octopus parses the mode case-insensitively and trims it: Terraform core
+// rejects a plan whose value differs from a known config value, so a
+// non-canonical spelling could never be planned into the canonical one
+// Octopus answers, and would fail the apply as an inconsistent result.
 
 type UpgradeConfigurationResourceModel struct {
 	AllowChecking     types.Bool   `tfsdk:"allow_checking"`

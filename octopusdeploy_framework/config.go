@@ -51,6 +51,9 @@ type Config struct {
 	// The settings the resources of this run give to the dashboards, by space ID in lower case.
 	dashboardConfigurationClaims sync.Map
 
+	// The settings the resources of this run give to the one upgrade configuration, by attribute name.
+	upgradeConfigurationClaims sync.Map
+
 	// The spaces whose dashboard configuration this run has written, by space ID in lower case.
 	dashboardConfigurationWrites sync.Map
 
