@@ -27,6 +27,36 @@ type tenantProjectResource struct {
 var _ resource.Resource = &tenantProjectResource{}
 var _ resource.ResourceWithImportState = &tenantProjectResource{}
 var _ resource.ResourceWithConfigure = &tenantProjectResource{}
+var _ resource.ResourceWithConfigValidators = &tenantProjectResource{}
+var _ resource.ResourceWithModifyPlan = &tenantProjectResource{}
+
+func (t *tenantProjectResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{TenantProjectValidator()}
+}
+
+func (t *tenantProjectResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
+		return
+	}
+	var plan, state schemas.TenantProjectResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || plan.EnvironmentIDs.IsNull() || plan.EnvironmentIDs.IsUnknown() || state.EnvironmentIDs.IsNull() || state.EnvironmentIDs.IsUnknown() {
+		return
+	}
+	planned := map[string]bool{}
+	for _, e := range util.ExpandStringSet(plan.EnvironmentIDs) {
+		planned[e] = true
+	}
+	for _, e := range util.ExpandStringSet(state.EnvironmentIDs) {
+		if !planned[e] {
+			// Octopus removes tenant variables scoped to an environment
+			// when the environment is taken off the connection.
+			resp.Diagnostics.AddWarning("Removing an environment deletes tenant variables", "Octopus deletes tenant variables scoped to an environment when it is removed from a tenant's connection to a project.")
+			return
+		}
+	}
+}
 
 func NewTenantProjectResource() resource.Resource {
 	return &tenantProjectResource{}
@@ -64,21 +94,31 @@ func (t *tenantProjectResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	projectKey, _ := connectedProjectID(tenant, plan.ProjectID.ValueString())
+	projectKey, connected := connectedProjectID(tenant, plan.ProjectID.ValueString())
+	if connected {
+		// A second resource for the same tenant and project would overwrite
+		// the first one's environments, and destroying either would
+		// disconnect both.
+		resp.Diagnostics.AddError("Tenant already connected to project", fmt.Sprintf("Tenant %s is already connected to project %s; another resource manages this connection", plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
+		return
+	}
 	if tenant.ProjectEnvironments == nil {
 		tenant.ProjectEnvironments = map[string][]string{}
 	}
 	tenant.ProjectEnvironments[projectKey] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
 
-	_, err = tenants.Update(t.Client, tenant)
+	updated, err := tenants.Update(t.Client, tenant)
 	if err != nil {
 		resp.Diagnostics.AddError("cannot update tenant environment", err.Error())
 		return
 	}
 
+	// Flatten from what Octopus stored, not from the request: it may
+	// normalise the spelling or drop entries.
+	updatedKey, _ := connectedProjectID(updated, plan.ProjectID.ValueString())
 	plan.ID = types.StringValue(util.BuildCompositeId(spaceId, plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
 	plan.SpaceID = types.StringValue(spaceId)
-	plan.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(tenant.ProjectEnvironments[projectKey], plan.EnvironmentIDs)
+	plan.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(updated.ProjectEnvironments[updatedKey], plan.EnvironmentIDs)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	tflog.Info(ctx, fmt.Sprintf("tenant (%s) connected to project (%#v)", plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
@@ -157,14 +197,16 @@ func (t *tenantProjectResource) Update(ctx context.Context, req resource.UpdateR
 	}
 	tenant.ProjectEnvironments[projectKey] = expandTenantProjectEnvironmentIDs(plan.EnvironmentIDs)
 
-	_, err = tenants.Update(t.Client, tenant)
+	updated, err := tenants.Update(t.Client, tenant)
 	if err != nil {
 		resp.Diagnostics.AddError("cannot update tenant environment", err.Error())
 		return
 	}
 
+	updatedKey, _ := connectedProjectID(updated, plan.ProjectID.ValueString())
 	plan.ID = types.StringValue(util.BuildCompositeId(spaceId, plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
 	plan.SpaceID = types.StringValue(spaceId)
+	plan.EnvironmentIDs = flattenTenantProjectEnvironmentIDs(updated.ProjectEnvironments[updatedKey], plan.EnvironmentIDs)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 	tflog.Info(ctx, fmt.Sprintf("updated tenant (%s) connection to project (%#v)", plan.TenantID.ValueString(), plan.ProjectID.ValueString()))
@@ -234,7 +276,13 @@ func (t *tenantProjectResource) Delete(ctx context.Context, req resource.DeleteR
 
 	tflog.Info(ctx, fmt.Sprintf("removing tenant (%s) from project (%s)", data.TenantID.ValueString(), data.ProjectID.ValueString()))
 
+	// Take the space from the composite ID, as Read does; falling back to
+	// the client's default space would load the wrong tenant when the
+	// connection lives in another space.
 	spaceId := t.getSpaceId(data)
+	if bits, err := util.SplitCompositeId(data.ID.ValueString(), tenantProjectIDParts...); err == nil {
+		spaceId = bits[0]
+	}
 
 	tenant, err := tenants.GetByID(t.Client, spaceId, data.TenantID.ValueString())
 	if err != nil {
@@ -251,6 +299,9 @@ func (t *tenantProjectResource) Delete(ctx context.Context, req resource.DeleteR
 	if !connected {
 		return
 	}
+	// Octopus deletes the tenant's variables for this project when the
+	// connection is removed.
+	resp.Diagnostics.AddWarning("Disconnecting tenant from project deletes its variables", fmt.Sprintf("Removing the connection between tenant %s and project %s also deletes the tenant variables for that project in Octopus.", data.TenantID.ValueString(), data.ProjectID.ValueString()))
 	delete(tenant.ProjectEnvironments, projectKey)
 	_, err = tenants.Update(t.Client, tenant)
 	if err != nil {

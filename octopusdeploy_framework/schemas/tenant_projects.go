@@ -86,10 +86,18 @@ func (t TenantProjectsSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 			},
 			"environment_ids": util.ResourceSet(types.StringType).
-				Description("The IDs of the environments this tenant is connected to for this project. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant.").
+				Description("The IDs of the environments this tenant is connected to for this project. Octopus keeps these in a set and answers them in an order of its own, so the order they are written in here is not significant. Leaving this out clears the environments. Removing an environment deletes tenant variables scoped to it.").
 				Optional().
 				Build(),
-			"space_id": GetSpaceIdResourceSchema("project tenant"),
+			"space_id": resourceSchema.StringAttribute{
+				Description: "The space ID associated with this project tenant.",
+				Computed:    true,
+				Optional:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
 		}}
 }
 
