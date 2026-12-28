@@ -83,10 +83,33 @@ func (r *webhookTriggerResource) ValidateConfig(ctx context.Context, req resourc
 	}
 }
 
+// webhookTriggerAuthProblem repeats the ValidateConfig check for the apply,
+// where values that were unknown while planning are known. A secret that was
+// unknown at plan time reaches Create or Update as any value, including the
+// empty one that ValidateConfig would have refused, and Octopus answers such a
+// write with a 400 that names neither attribute; the check here refuses it with
+// the same message the plan makes.
+func webhookTriggerAuthProblem(data *schemas.WebhookTriggerResourceModel) string {
+	if data.RequireApiKey.ValueBool() {
+		return ""
+	}
+
+	if data.Secret.IsNull() || data.Secret.ValueString() == "" {
+		return "A webhook trigger requires either a 'secret' or 'require_api_key' to be true."
+	}
+
+	return schemas.WebhookSecretProblem(data.Secret.ValueString())
+}
+
 func (r *webhookTriggerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var data *schemas.WebhookTriggerResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if problem := webhookTriggerAuthProblem(data); problem != "" {
+		resp.Diagnostics.AddError("invalid webhook trigger authentication", problem)
 		return
 	}
 
@@ -163,6 +186,11 @@ func (r *webhookTriggerResource) Update(ctx context.Context, req resource.Update
 
 	tflog.Debug(ctx, fmt.Sprintf("updating webhook trigger '%s'", data.ID.ValueString()))
 
+	if problem := webhookTriggerAuthProblem(data); problem != "" {
+		resp.Diagnostics.AddError("invalid webhook trigger authentication", problem)
+		return
+	}
+
 	client := r.Config.Client
 
 	project, err := projects.GetByID(client, data.SpaceId.ValueString(), data.ProjectId.ValueString())
@@ -223,6 +251,14 @@ func flattenWebhookTrigger(trigger *triggers.ProjectTrigger, data *schemas.Webho
 	action, ok := trigger.Action.(*actions.RunRunbookAction)
 	if !ok {
 		return fmt.Errorf("the webhook trigger %s in space %s does not run a runbook, which this resource cannot manage", trigger.GetID(), trigger.SpaceID)
+	}
+
+	// A runbook action can select its runbook by tags instead of by ID, and the
+	// client library does not carry the tags, so such a trigger reads as an empty
+	// runbook. Storing that would put a value in the state that the schema
+	// refuses and that no configuration could name, so the read stops here.
+	if action.Runbook == "" {
+		return fmt.Errorf("the webhook trigger %s in space %s selects its runbook by tags, which this resource cannot manage", trigger.GetID(), trigger.SpaceID)
 	}
 
 	data.ID = types.StringValue(trigger.GetID())

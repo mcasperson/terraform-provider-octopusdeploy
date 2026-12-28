@@ -40,8 +40,7 @@ func (w WebhookTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 			"space_id":    getTriggerSpaceIDResourceSchema(),
 			"project_id":  getTriggerProjectIDResourceSchema("The ID of the project to attach the trigger. Octopus cannot move a trigger to another project, so changing this replaces the trigger."),
 			"is_disabled": GetOptionalBooleanResourceAttribute("Disables the trigger from being run when set.", false),
-			"secret": GetSensitiveResourceSchema(
-				"The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set. Octopus never returns the secret, so an import cannot read it and the first apply after an import writes it back.", false),
+			"secret": webhookSecretResourceSchema(),
 			"require_api_key": GetOptionalBooleanResourceAttribute(
 				"Authenticate using an Octopus API key, sent in the 'X-Octopus-ApiKey' header.", false),
 			"webhook_id": resourceSchema.StringAttribute{
@@ -128,6 +127,24 @@ func (w WebhookTriggerSchema) GetDatasourceSchema() datasourceSchema.Schema {
 			},
 		},
 	}
+}
+
+// webhookSecretResourceSchema declares the secret of a webhook trigger with the
+// refusals of WebhookSecretProblem on top of the shared sensitive attribute:
+// Octopus stores and accepts any text, but the header that presents the secret
+// is trimmed and cannot carry control characters, so a secret with either is
+// stored and can never fire.
+func webhookSecretResourceSchema() resourceSchema.Attribute {
+	s := GetSensitiveResourceSchema(
+		"The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set. Octopus never returns the secret, so an import cannot read it and the first apply after an import writes it back. The secret must not begin or end with white space or hold a control character: the web server trims the header it compares against and a header cannot carry such characters, so a secret with either could never match and the trigger could never fire.", false)
+
+	stringSchema, ok := s.(resourceSchema.StringAttribute)
+	if !ok {
+		panic("the sensitive resource schema is a string attribute")
+	}
+	stringSchema.Validators = append(stringSchema.Validators, webhookSecretValidator{})
+
+	return stringSchema
 }
 
 // WebhookTriggerObjectType is the attribute type of a single element of the
