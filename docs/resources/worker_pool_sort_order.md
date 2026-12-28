@@ -8,7 +8,7 @@ description: |-
   The worker_pool_ids elements are compared without regard to case, as Octopus compares them, so no two elements may name the same worker pool.
   Destroying this resource leaves the worker pools in the order they are in.
   Octopus rejects a sort order that leaves out any worker pool in the space, so the API key must be able to see every worker pool in the space. If an item is created between the read and the write, Octopus refuses the order and the provider reads the collection again and retries.
-  Other resources manage a single worker pool's position with their own sort_order attribute, which writes the same setting as this resource. A configuration using both makes the two change the order back and forth on every apply, so manage a space's order with one or the other.
+  A worker pool's own sort_order attribute only takes effect when the worker pool is created: Octopus ignores a change to an existing worker pool, so it cannot move one this resource has ordered. A worker pool created with an explicit sort_order joins the order at that position, which can land it among the configured leading worker pools; applying this resource again places the configured worker pools first again and sends it back.
 ---
 
 # octopusdeploy_worker_pool_sort_order (Resource)
@@ -23,7 +23,7 @@ Destroying this resource leaves the worker pools in the order they are in.
 
 Octopus rejects a sort order that leaves out any worker pool in the space, so the API key must be able to see every worker pool in the space. If an item is created between the read and the write, Octopus refuses the order and the provider reads the collection again and retries.
 
-Other resources manage a single worker pool's position with their own `sort_order` attribute, which writes the same setting as this resource. A configuration using both makes the two change the order back and forth on every apply, so manage a space's order with one or the other.
+A worker pool's own `sort_order` attribute only takes effect when the worker pool is created: Octopus ignores a change to an existing worker pool, so it cannot move one this resource has ordered. A worker pool created with an explicit `sort_order` joins the order at that position, which can land it among the configured leading worker pools; applying this resource again places the configured worker pools first again and sends it back.
 
 ## Example Usage
 

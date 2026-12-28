@@ -30,34 +30,66 @@ type SortOrderKind struct {
 	Plural   string
 	// Example is a typical ID, used in descriptions.
 	Example string
+	// SortOrderMovesOnUpdate reports whether updating an item's own
+	// `sort_order` attribute moves it. Environments and tag sets move: Octopus
+	// stores the new value, so a resource that orders the space and one that
+	// moves a single item write the same setting and change the order back and
+	// forth. Worker pools do not: Octopus uses a pool's `sort_order` only when
+	// it creates the pool and ignores a change to an existing pool, measured
+	// on 2027.0.13664 by updating a static pool's SortOrder and reading it
+	// back unchanged.
+	SortOrderMovesOnUpdate bool
 }
 
 var (
 	EnvironmentSortOrderKind = SortOrderKind{
-		ResourceName: EnvironmentSortOrderResourceName,
-		Collection:   "environments",
-		Attribute:    "environment_ids",
-		Singular:     "environment",
-		Plural:       "environments",
-		Example:      "Environments-1",
+		ResourceName:            EnvironmentSortOrderResourceName,
+		Collection:              "environments",
+		Attribute:               "environment_ids",
+		Singular:                "environment",
+		Plural:                  "environments",
+		Example:                 "Environments-1",
+		SortOrderMovesOnUpdate:  true,
 	}
 	TagSetSortOrderKind = SortOrderKind{
-		ResourceName: TagSetSortOrderResourceName,
-		Collection:   "tagsets",
-		Attribute:    "tag_set_ids",
-		Singular:     "tag set",
-		Plural:       "tag sets",
-		Example:      "TagSets-1",
+		ResourceName:            TagSetSortOrderResourceName,
+		Collection:              "tagsets",
+		Attribute:               "tag_set_ids",
+		Singular:                "tag set",
+		Plural:                  "tag sets",
+		Example:                 "TagSets-1",
+		SortOrderMovesOnUpdate:  true,
 	}
 	WorkerPoolSortOrderKind = SortOrderKind{
-		ResourceName: WorkerPoolSortOrderResourceName,
-		Collection:   "workerpools",
-		Attribute:    "worker_pool_ids",
-		Singular:     "worker pool",
-		Plural:       "worker pools",
-		Example:      "WorkerPools-1",
+		ResourceName:           WorkerPoolSortOrderResourceName,
+		Collection:             "workerpools",
+		Attribute:              "worker_pool_ids",
+		Singular:               "worker pool",
+		Plural:                 "worker pools",
+		Example:                "WorkerPools-1",
+		SortOrderMovesOnUpdate: false,
 	}
 )
+
+// sortOrderAttributeInteraction is the description paragraph that tells the
+// reader how a single item's own `sort_order` attribute relates to this
+// resource. It differs per collection: Octopus stores an environment's or a
+// tag set's new sort order, so the two resources write the same setting back
+// and forth, but it uses a worker pool's sort order only at creation and
+// ignores a change to an existing pool, so the two cannot fight over a pool
+// that already exists.
+func (k SortOrderKind) sortOrderAttributeInteraction() string {
+	if k.SortOrderMovesOnUpdate {
+		return "Other resources manage a single " + k.Singular + "'s position with their own `sort_order` attribute, " +
+			"which writes the same setting as this resource. A configuration using both makes the two change " +
+			"the order back and forth on every apply, so manage a space's order with one or the other."
+	}
+	return "A " + k.Singular + "'s own `sort_order` attribute only takes effect when the " + k.Singular +
+		" is created: Octopus ignores a change to an existing " + k.Singular + ", so it cannot move one this " +
+		"resource has ordered. A " + k.Singular + " created with an explicit `sort_order` joins the order at " +
+		"that position, which can land it among the configured leading " + k.Plural + "; applying this resource " +
+		"again places the configured " + k.Plural + " first again and sends it back."
+}
 
 // SortOrderSchema is shared by the three sort order resources. Their state is
 // read and written by attribute path rather than through a tagged model,
@@ -82,9 +114,7 @@ func (s SortOrderSchema) GetResourceSchema() resourceSchema.Schema {
 			"Octopus rejects a sort order that leaves out any " + k.Singular + " in the space, so the API key must " +
 			"be able to see every " + k.Singular + " in the space. If an item is created between the read and " +
 			"the write, Octopus refuses the order and the provider reads the collection again and retries.\n\n" +
-			"Other resources manage a single " + k.Singular + "'s position with their own `sort_order` attribute, " +
-			"which writes the same setting as this resource. A configuration using both makes the two change " +
-			"the order back and forth on every apply, so manage a space's order with one or the other.",
+			k.sortOrderAttributeInteraction(),
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": util.ResourceString().
 				Computed().

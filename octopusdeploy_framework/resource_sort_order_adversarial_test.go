@@ -50,7 +50,7 @@ func TestAccEnvironmentSortOrderRefusesInvalidValues(t *testing.T) {
 // The import ID is written into request paths too, so it is held to the same
 // shape as a configured space_id.
 func TestSortOrderImportRefusesIDsThatDoNotAddressASpace(t *testing.T) {
-	server := sortOrderByServer(t, &[]string{}, func(int) string { return "" })
+	server := sortOrderByServer(t, schemas.EnvironmentSortOrderKind, &[]string{}, func(int) string { return "" })
 	config := &Config{Address: server.URL, ApiKey: "API-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", SpaceID: "Spaces-1"}
 	require.Empty(t, config.SetOctopus(t.Context()).Errors())
 	r := &sortOrderResource{Config: config, kind: schemas.EnvironmentSortOrderKind}
@@ -65,21 +65,22 @@ func TestSortOrderImportRefusesIDsThatDoNotAddressASpace(t *testing.T) {
 	}
 }
 
-// sortOrderByServer holds one space's environment order. intercept runs before
-// each PUT and can refuse it with a message, or change the held order. Any
-// other request answers the version document, which is all SetOctopus needs.
-func sortOrderByServer(t *testing.T, held *[]string, intercept func(write int) string) *httptest.Server {
+// sortOrderByServer holds one space's order of the kind's collection.
+// intercept runs before each PUT and can refuse it with a message, or change
+// the held order. Any other request answers the version document, which is all
+// SetOctopus needs.
+func sortOrderByServer(t *testing.T, kind schemas.SortOrderKind, held *[]string, intercept func(write int) string) *httptest.Server {
 	writes := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/environments/all"):
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/"+kind.Collection+"/all"):
 			items := make([]map[string]any, 0, len(*held))
 			for i, id := range *held {
 				items = append(items, map[string]any{"Id": id, "Name": id, "SortOrder": i})
 			}
 			_ = json.NewEncoder(w).Encode(items)
-		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/environments/sortorder"):
+		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/"+kind.Collection+"/sortorder"):
 			writes++
 			var order []string
 			_ = json.NewDecoder(r.Body).Decode(&order)
@@ -101,11 +102,11 @@ func sortOrderByServer(t *testing.T, held *[]string, intercept func(write int) s
 	return server
 }
 
-func sortOrderByResource(t *testing.T, server *httptest.Server) *sortOrderResource {
+func sortOrderByResource(t *testing.T, server *httptest.Server, kind schemas.SortOrderKind) *sortOrderResource {
 	t.Helper()
 	config := &Config{Address: server.URL, ApiKey: "API-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", SpaceID: "Spaces-1"}
 	require.Empty(t, config.SetOctopus(t.Context()).Errors())
-	return &sortOrderResource{Config: config, kind: schemas.EnvironmentSortOrderKind}
+	return &sortOrderResource{Config: config, kind: kind}
 }
 
 const sortOrderRaceRefusal = "The sort order for one or more environments was not specified; an item may have been added recently by another user. Please try again."
@@ -117,7 +118,7 @@ func TestSortOrderWriteOrderRetriesTheRaceRefusal(t *testing.T) {
 	t.Run("item created mid-flight", func(t *testing.T) {
 		held := []string{"Environments-1", "Environments-2"}
 		writes := 0
-		server := sortOrderByServer(t, &held, func(write int) string {
+		server := sortOrderByServer(t, schemas.EnvironmentSortOrderKind, &held, func(write int) string {
 			writes = write
 			if write > 1 {
 				return ""
@@ -127,7 +128,7 @@ func TestSortOrderWriteOrderRetriesTheRaceRefusal(t *testing.T) {
 			return sortOrderRaceRefusal
 		})
 
-		order, unknown, err := sortOrderByResource(t, server).writeOrder("Spaces-1", []string{"environments-2"})
+		order, unknown, err := sortOrderByResource(t, server, schemas.EnvironmentSortOrderKind).writeOrder("Spaces-1", []string{"environments-2"})
 		require.NoError(t, err)
 		require.Empty(t, unknown)
 		require.Equal(t, []string{"Environments-2", "Environments-1", "Environments-3"}, order)
@@ -138,12 +139,12 @@ func TestSortOrderWriteOrderRetriesTheRaceRefusal(t *testing.T) {
 	t.Run("gives up after the attempt limit", func(t *testing.T) {
 		held := []string{"Environments-1"}
 		writes := 0
-		server := sortOrderByServer(t, &held, func(write int) string {
+		server := sortOrderByServer(t, schemas.EnvironmentSortOrderKind, &held, func(write int) string {
 			writes = write
 			return sortOrderRaceRefusal
 		})
 
-		_, _, err := sortOrderByResource(t, server).writeOrder("Spaces-1", []string{"Environments-1"})
+		_, _, err := sortOrderByResource(t, server, schemas.EnvironmentSortOrderKind).writeOrder("Spaces-1", []string{"Environments-1"})
 		require.ErrorContains(t, err, "was not specified")
 		require.Equal(t, sortOrderRaceAttempts, writes)
 	})
@@ -151,12 +152,12 @@ func TestSortOrderWriteOrderRetriesTheRaceRefusal(t *testing.T) {
 	t.Run("another refusal is not retried", func(t *testing.T) {
 		held := []string{"Environments-1"}
 		writes := 0
-		server := sortOrderByServer(t, &held, func(write int) string {
+		server := sortOrderByServer(t, schemas.EnvironmentSortOrderKind, &held, func(write int) string {
 			writes = write
 			return "You do not have permission to perform this action."
 		})
 
-		_, _, err := sortOrderByResource(t, server).writeOrder("Spaces-1", []string{"Environments-1"})
+		_, _, err := sortOrderByResource(t, server, schemas.EnvironmentSortOrderKind).writeOrder("Spaces-1", []string{"Environments-1"})
 		require.ErrorContains(t, err, "permission")
 		require.Equal(t, 1, writes)
 	})
@@ -164,12 +165,12 @@ func TestSortOrderWriteOrderRetriesTheRaceRefusal(t *testing.T) {
 	t.Run("an unknown ID is refused before any write", func(t *testing.T) {
 		held := []string{"Environments-1"}
 		writes := 0
-		server := sortOrderByServer(t, &held, func(write int) string {
+		server := sortOrderByServer(t, schemas.EnvironmentSortOrderKind, &held, func(write int) string {
 			writes = write
 			return ""
 		})
 
-		order, unknown, err := sortOrderByResource(t, server).writeOrder("Spaces-1", []string{"Environments-999999"})
+		order, unknown, err := sortOrderByResource(t, server, schemas.EnvironmentSortOrderKind).writeOrder("Spaces-1", []string{"Environments-999999"})
 		require.NoError(t, err)
 		require.Equal(t, []string{"Environments-999999"}, unknown)
 		require.Equal(t, []string{"Environments-1"}, order, "the order it would have written, which the caller must not")

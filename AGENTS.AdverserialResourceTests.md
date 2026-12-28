@@ -183,7 +183,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_variable` | | | | |
 | `octopusdeploy_web_portal_configuration` | | | | |
 | `octopusdeploy_webhook_trigger` | | | | |
-| `octopusdeploy_worker_pool_sort_order` | | | | |
+| `octopusdeploy_worker_pool_sort_order` | ✓ | **Tested 2026-12-28** on the local server (`2027.0.13664`, unlicensed): about 35 cases with Terraform in a space of its own, direct API probes, and a mock server that refuses the first write. The Octopus server source was not on this machine, so every server behaviour was established by probing. The three sort order resources (`environment_sort_order`, `tag_set_sort_order`, `worker_pool_sort_order`) share one implementation, which `octopusdeploy_environment_sort_order` covers; this entry records what is specific to the worker pool collection.<br>**A worker pool's own `sort_order` is creation-only, unlike the other two collections, and the shared description said otherwise:** Octopus stores an environment's or a tag set's new `sort_order` on update, so those two write through and a configuration using both resources changes the order back and forth on every apply. A worker pool's `sort_order` is only read when the pool is created - measured by updating a static pool's SortOrder and reading it back unchanged - so it cannot move a pool this resource has ordered. The shared description claimed all three write through; it is now per collection (`SortOrderMovesOnUpdate`), and the worker pool sort order description says a pool's own `sort_order` only takes effect at creation.<br>**A pool created with an explicit `sort_order` joins the order at that position:** it ties with the pool already there and joins behind it, stably (measured: a pool created with SortOrder 1 joins behind the pool at position 1), which can land it among the configured leading pools. Naming the landed order converges with an empty plan - the write normalises every position - and removing the pool from the leading list plans an update that sends it back. The pool resource needs `ignore_changes = [sort_order]`: the write gives the pool the position number it holds and Octopus refuses a new one for an existing pool, which would otherwise leave a permanent diff and a refresh plan that is never empty.<br>**Verified, no defect:** the space's default worker pool cannot be deleted, so it is always in the order the resource writes and is left behind the configured pools; the read uses the whole-collection `/all` endpoint, and twelve pools in the configured order prove it is not truncated; IDs in lower case apply and converge with the state keeping the configured spelling; a read of a space that is gone removes the resource from the state instead of failing; and the race refusal, which names "worker pools" where the environment's names "environments", is still recognised and retried.<br>**Tests:** `octopusdeploy_framework/resource_worker_pool_sort_order_adversarial_test.go` (new): 12 plan-only refusals, 10 import IDs refused, four mock-server retry tests with the worker pool wording, the 404 read, the default pool with the lower-case convergence, the twelve-pool collection, and the sort_order interaction. All pass, and the environment and tag set sort order suites still pass. | ✓ | |
 
 ## Data sources
 
@@ -605,6 +605,9 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Filter on a boolean `false`, not only `true`.** A typed query struct whose expansion omits zero values drops `false`, `0` and `""`, and Octopus reads a missing filter parameter as "no filter", so `is_disabled = false` answered every worker in the space. Send the filter as the server spells it, and compare the answered set with the set the filter names. (`octopusdeploy_workers`)
 * **Put an empty or null element in every list filter.** Octopus drops empty elements, so `[""]` narrows to nothing, and a list of only empty elements removes the filter and answers everything; refuse such a list while planning. (`octopusdeploy_workers`)
 * **Send paging values past the server's own range.** A negative `skip` or `take`, or one past `Int32.MaxValue`, is a 400 at read time, after the plan has been made; refuse everything outside the range the server documents, while planning. (`octopusdeploy_workers`)
+* **Compare how each collection's single-item `sort_order` behaves on update, before assuming one set of semantics carries across.** Octopus stores an environment's or a tag set's new `sort_order`, so a resource that orders the space and one that moves a single item write the same setting and change the order back and forth on every apply. A worker pool's `sort_order` is only read at creation and a change to an existing pool is ignored, so the two cannot fight over a pool that already exists - but the ordering resource's write still renumbers the stored value, so a pool created with an explicit `sort_order` leaves a permanent diff unless the pool resource ignores it. (`octopusdeploy_worker_pool_sort_order`)
+* **Create an entity out of band with an explicit position, then name the landed order with the resource that orders the collection.** A worker pool created with a `sort_order` ties with the pool already at that position and joins behind it, so it can land among the configured leading pools; naming the landed order must converge with an empty plan, and removing it must send it back. The ordering write renumbers every position and Octopus refuses a new `sort_order` for an existing pool, so the pool resource has to `ignore_changes` its own `sort_order` or the refresh plan is never empty. (`octopusdeploy_worker_pool_sort_order`)
+* **Order a collection that holds a member Octopus will not let you delete.** The space's default worker pool is always in the collection, so the body the sort order resource writes has to carry it behind the configured pools; ordering only the configured pools and checking the whole order through the API catches a resource that drops it or puts it in the middle. (`octopusdeploy_worker_pool_sort_order`)
 
 ## Automation
 
@@ -697,3 +700,60 @@ State as of 2026-12-28: 284 entries (170 resources, 114 data sources), 56 verifi
 first unverified entry is `octopusdeploy_gitlab_connection`; the last is `octopusdeploy_webhook_triggers`
 (the data sources table, the row before `octopusdeploy_worker_pools`, which was verified on
 2026-12-28 and is no longer a candidate), which is what the end-of-list selection picks.
+
+When the task instruction asks about **resources** only, the parser above must be scoped to the
+`## Resources` table, or the data sources will be counted as well. This self-contained snippet
+prints the same JSON shape for that scope:
+
+```bash
+python3 - AGENTS.AdverserialResourceTests.md <<'PY'
+import json, re, sys
+
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+
+def split_cells(line):
+    # split on unescaped '|'; '\|' inside a note is a literal pipe
+    cells, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            cells.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    cells.append(cur.strip())
+    return cells
+
+TEST_MARKS = {'✓', '✅', 'x'}   # x is a verification record, not a failure
+FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
+
+resources = []
+for ln in lines:
+    if ln.startswith('## Data sources'):
+        break                                # the Resources table ends here
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
+        continue
+    cols = split_cells(ln)[1:6]              # first cell is empty; then Name, Verified, Notes, Judge, JudgeNotes
+    cols += [''] * (5 - len(cols))
+    name, verified, _notes, judge, _jnotes = cols
+    if name == 'Resource' or not name.strip('`').strip():
+        continue
+    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
+
+unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
+judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
+              and e['judge'].strip().lower() not in ('', '✓', '✅')
+              and any(m in e['judge'].lower() for m in FAIL_MARKS)]
+todo = unverified + judge_fail               # file order is already the list order
+workid = todo[-1]['name'] if todo else ''    # select from the end of the list
+
+print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
+PY
+```
+
+Resources-table state as of 2026-12-28 (resources-scoped task): 170 entries, 54 verified
+(52 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a failed or rejected judge result (49 are
+judged `✓`, 5 are judged nothing yet, which is not a failure), 116 unverified. The first
+unverified resource is `octopusdeploy_gitlab_connection`; the last is
+`octopusdeploy_worker_pool_sort_order`, the final row of the Resources table, which is what the
+end-of-list selection picks.
