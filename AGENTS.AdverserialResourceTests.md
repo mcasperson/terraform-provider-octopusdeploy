@@ -69,7 +69,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_github_repository_feed` | ✓ | **Tested 2026-12-27**: about 70 cases with Terraform and direct API probes, plus the server source (`GitHubFeedDetails`, `FeedDetailsWithCredentials.GetCredentials`, `HttpRequestHeadersExtensionMethods.AddAuthenticationHeader`, `GitHubEndpointProxy`, `CreateFeedCommand`, `SpaceFeed`).<br>**Passwords lost or not shown, fixed:** (1) A password that was removed in Octopus was invisible: the state kept the configured one, so the feed authenticated with a password Octopus no longer held and no plan showed it; the read now forgets it, and the next plan writes it again. (2) The first update of an imported feed - whose password Terraform cannot read - **removed the credentials in Octopus**, because the update sent `{HasValue: false}` for the empty configured password; it now keeps a password that neither the configuration nor the state names, as the Artifactory Generic and Docker registries do.<br>**Other defects fixed:** (3) `package_acquisition_location_options` ended in `Provider produced inconsistent result after apply`, with the feed left behind, whenever it was not exactly the pair Octopus answers whatever is sent - `Server` then `ExecutionTarget` (`GitHubFeedDetails`); anything else is refused while planning by the helper the container registries and the Artifactory feed use, and the order matters, because the answer is in that order. (4) `feed_uri` was stored unchecked: Octopus trims it and appends `repos/...` to it (`GitHubEndpointProxy`), so a query, a fragment, or an address that is not absolute, has no host, or cannot be parsed breaks the join; all are refused while planning, while a path suffix - a GitHub Enterprise Server address has one - is legitimate and kept. (5) A name over the 44 characters of `CreateFeedCommand.Name` was a 400 during the apply; refused while planning, and the cap and the per-space uniqueness are documented on the attribute.<br>**New warnings:** a username without a password - Octopus authenticates with Basic and an empty password, which GitHub refuses, so the feed never downloads - and a username or password carrying characters outside ASCII, which Octopus replaces with `?` when it encodes the credentials, so GitHub receives a different one than the configured. Neither credential warning carries an attribute path, because Terraform would print the configuration line holding the secret. The plan also warns about a `feed_uri` whose scheme Octopus cannot request - only HTTP and HTTPS - and about credentials carried in the address, which Octopus ignores.<br>**Not fixed:** a password that was changed in Octopus cannot be seen, because Octopus never returns it - only whether one is held. `octopusdeploy_feeds` still answers an empty list when one of the feeds cannot be converted (unchanged, as for the ECR and Azure registries).<br>**Tests:** `octopusdeploy_framework/resource_github_repository_feed_adversarial_test.go` (new: 5 acceptance tests - the kept and re-planned password, the plan-time refusals, the converging warning shapes, the URI round trip - and 2 unit tables over the credential diagnostics and the URI validator). All pass on the new code, as do the pre-existing `TestGitHubRepositoryFeed` and the shared feed suites. Three of the acceptance tests failed in a run against the unmodified code, and both unit tables test code the old build does not have; the two convergence tests guard what the old code already did. `TestGitHubFeed_UpgradeFromSDK_ToPluginFramework` fails as before - it cannot download the old provider, the registry being unreachable. The example went through apply, an empty re-plan and destroy; the schema descriptions and docs are regenerated. | ✓ | |
 | `octopusdeploy_gitlab_connection` | ✓ | **Tested 2026-12-28**: about 30 cases with Terraform and direct API probes against the source build (`0.0.0-local`), a mock GitLab API answering the one request Octopus makes to check a connection, and a read of the server source (`GitLabConnection`, `GitLabConnectionScopeReader`, `GitLabUrls`, `GitLabApiClient`, the create and modify command handlers, `SpaceId`). Every endpoint is gated by the `gitlab-integration` toggle (404 without it) and connections are system-scoped.<br>**Security relevant, fixed:** (1) a `base_url` carrying a user name or password was stored by Octopus and shown in plain text in the portal and in its error messages; it is refused while planning. (2) The companion data source's `space_id` filter reported a disabled connection as usable by every space it listed, while Octopus's `IsAvailableToSpace` requires `IsEnabled` first; the filter now mirrors the predicate, and a new acceptance test proves a disabled connection is never reported. Its row is left for a dedicated run.<br>**Values that never converged, fixed:** (3) a padded `display_name` and (4) a padded `application_id` - Octopus trims both as it stores them, so the plan held one spelling and the apply answered another; the state keeps the configured spelling when it means the same stored value. (5) A `base_url` that .NET's `Uri` normalises differently from the way Terraform holds it (trailing slash, query or fragment, case, a default port, `:0443`); the provider mirrors `GitLabUrls.NormalizeBaseUrl` and keeps the configured spelling when the two normalise equal, else answers the stored one. (6) A lower-case space ID never converged - Octopus rebuilds a `SpaceId` into its canonical form (`spaces-1` to `Spaces-1`) - and the state keeps the configured spelling.<br>**Apply-time failures now refused while planning:** (7) a URL with a dot path segment, a backslash, a control character or a non-ASCII host, which `Uri` rewrites so the stored URL never matches the configured one. (8) A `display_name` or `application_id` over Octopus's 200-character column, or a normalised URL over its 500-character column, which failed the save with a SQL Server truncation error rather than a validation message. (9) A white-space-only `display_name`, `application_secret` or `read_token`, which Octopus trims to empty and refuses with an error naming no attribute. (10) A scope applying to all spaces and listing spaces at once, and one listing the same space twice in different cases (Octopus compares canonical forms); `ModifyPlan` refuses both, skipping unknown elements so a space created in the same apply is legal. (11) A data source `skip` or `take` outside 0..2147483647, a 400 at read time.<br>**Orphaned create, fixed:** (12) a failure of the read after the create left the connection in Octopus with nothing in the state; the ID is recorded right after the POST (the issue #275 pattern), and a regression test injects a 500 into that read through a reverse proxy and checks the next apply replaces instead of orphaning.<br>**Verified, no defect:** the token check runs before the save - a create with a revoked token is refused and leaves nothing behind, and the same name then succeeds with a valid token (the mock keys its answer off the `PRIVATE-TOKEN` header, proving Octopus checked); modify re-validates the token only when the URL or the token changed (server source); both secrets are sent on every write and Octopus refuses an empty one; neither secret is ever returned, so an import reads the identity only, as the docs say; a duplicate display name (case-insensitive once trimmed) is refused by Octopus's unique constraint at apply time (server source); the collection endpoint requires `skip` and `take`, and the data source asks for the whole collection and applies its filters in memory - `ids` without regard to case, `partial_name` as a case-insensitive substring, and the answered lists sorted for stability.<br>**Not fixed:** none outstanding. The plan-time checks see configured values only; a scope that only fails at apply - two spellings of one space created in the same apply - is still refused by Octopus with its own message.<br>**Unrelated failure, fixed:** `TestEveryRequestGoesToTheSpaceOfTheResource` already failed for `octopusdeploy_webhook_trigger` on unmodified code (the trigger refuses a request until it authenticates incoming requests one way or the other); the shared suite's `spaceRequestValues` now names `require_api_key = true` for it.<br>**Tests:** `octopusdeploy_framework/resource_gitlab_connection_adversarial_test.go` (new, 5 acceptance tests - 13 plan-time refusals, configured spellings converging to an empty re-plan, the data source hiding a disabled connection, the create-read failure staying in the state, the refused token leaving nothing behind - all against a mock of the GitLab token check) and `octopusdeploy_framework/gitlab_connection_unit_test.go` (new, 11 tests over the URL normalisation, the flatten keepers, the data source filter, the request shape, the scope problem and the space-ID keepers), plus 4 validator tests in `schemas/gitlab_connection_validators_test.go`. All pass, as do the shared regressions (`TestEveryResourceReportsAFailedRead`, `TestNoCallIsBoundToTheSpaceOfTheProvider`, `TestEveryObjectIsBuiltWithoutPanicking`). The pre-existing `TestAccGitLabConnection` skips without a real GitLab token, by design. The published example was verified plan-only against the running instance (2 to add); applying it needs a reachable GitLab. Docs regenerated for the resource and the data source. Every probe fixture and the mock server were removed afterwards. | ✓ | |
 | `octopusdeploy_google_container_registry` | ✓ | **Tested 2026-12-28** (Terraform vs old and new builds, API probes, Octopus source). **Fixed:** (1) the client's typed conversion refused a feed whose credentials do not pair (password-only or username-only, which the server stores), blocking every plan, import and destroy, and orphaning a password+OIDC create that Octopus stores without the block - the resource now reads and writes the raw feed document, and the combination is refused. (2) username-without-password and password-without-username were cryptic apply failures; refused. (3) a date-like OIDC audience or subject key is stored in another form; refused. (4) an imported feed with `ignore_changes` on the password used the stored one for a new username, server or registry path; kept, and moving it is refused. (5) a password removed in Octopus was not planned again. (6) a padded username never converged; trimmed on send. (7) `registry_path` and audience drift were invisible; planned. (8) the example's `registry_path` pointed inside the registry, so deployments pulled another repository; corrected. **Warnings:** no credentials, OIDC without an audience, subject keys other than `space`/`feed`, a `feed_uri` path. **Not fixed:** names over 44 characters are only refused by the apply. **Tests:** 7 acceptance and 2 unit tests new; the shared feed-failure suite is green; the example applies, re-plans empty and destroys. | ✓ | |
-| `octopusdeploy_google_workspace_authentication_configuration` | | | | |
+| `octopusdeploy_google_workspace_authentication_configuration` | ✓ | **Tested 2026-12-28** (source build `2027.1.1061`; Terraform, API probes, a mock identity provider that records the sign-in and token requests, and the Octopus source - `GoogleApps*`, the shared `OpenIDConnect*`/`AuthTokenHandler`/`AuthorizationEndpointUrlBuilder` classes, `PrincipalToUserResourceMapper`). The section shares its whole runtime with the generic OpenID Connect provider, so the generic OIDC validators are reused for `issuer` (white space, query or fragment refused at plan time, http warns), `client_id` (Octopus appends it to the sign-in address unescaped) and `client_secret` (white space refused: Octopus sends it to the provider and uses it as an HMAC key).<br>**Security relevant, fixed:** (1) **hosted domain injection** - Octopus appends `hosted_domain` to the sign-in address unescaped as the `hd` parameter, so `example.com&redirect_uri=https://evil.example.com` adds parameters of its own to the IdP authorization request - proven end-to-end with the mock IdP, which recorded the injected `redirect_uri` - and `#` drops the rest of the address; `googleWorkspaceHostedDomainValidator` now refuses anything outside `[a-z0-9.-]` while planning. (2) **secret moves with the issuer** - Octopus POSTs the stored `client_secret` to the token endpoint the issuer's discovery document names, so changing `issuer` while the configuration omits the secret sent the stored one to the new server (proven: the mock token endpoint received `client_secret=leaked-secret`); the section now has a `SecretAddress` (secret `client_secret`, address `issuer`, same-server origin comparison), so a cross-origin issuer change is refused unless the configuration names the secret - the same guard as the generic OIDC and Entra ID sections, which closes the "Okta, Google, generic OIDC and Octopus ID probably have problem (2) as well" note on the Entra ID row for Google Workspace. (3) **an upper-case `hosted_domain` never matches** - Octopus compares the token's `hd` claim with the stored text case-sensitively and Google reports the domain in lower case, so the value stores without an error and no sign-in ever succeeds; refused with the lower-case suggestion.<br>**Warnings added (Review):** `is_enabled` with no `issuer`, `client_id` or `hosted_domain` (Octopus does not offer the sign-in without all three); `require_email_verified_claim` off in Octopus and not named by the configuration (a token with an email address but no verified claim then matches the Octopus user with that address, so somebody who can get such a token signs in as them - the same warning as generic OIDC).<br>**No defect found:** import and the left-out-keeps-value behaviour through the shared configuration-section harness; empty strings clear; destroy keeps the settings; the sign-in address is `POST /users/authenticate/GoogleApps` (no `/api` prefix, unlike the Entra ID route).<br>**Tests:** `TestAccGoogleWorkspaceAuthenticationConfiguration` extended with an update step proving the secret is kept when the configuration omits it; new acceptance tests `RejectsInjectedHostedDomain`, `RejectsUppercaseHostedDomain`, `RejectsIssuerWithQuery` and `RefusesIssuerChangeWithoutSecret`; new unit tests for the validator and the review (`schemas/google_workspace_authentication_validators_test.go`). The full configuration-section acceptance suite is green (224s). Docs regenerated; every field description now carries the measured server behaviour. | ✓ | |
 | `octopusdeploy_guest_authentication_configuration` | | | | |
 | `octopusdeploy_helm_feed` | | | | |
 | `octopusdeploy_insights_report` | | | | |
@@ -639,6 +639,8 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Mock the external check the server makes before it stores, and key the answer off the request.** Octopus validates a connection's read token against GitLab before saving it, so a local mock of that one request - selecting its answer from the `PRIVATE-TOKEN` header - exercises every branch of the server's client, proves the check ran, and makes an offline test of a refused create leaving nothing behind possible. (`octopusdeploy_gitlab_connection`)
 * **Mirror the server's availability predicate in a data source filter, not only the part the configuration resembles.** The space filter checked the connection's scope but not `IsEnabled`, reporting a disabled connection as usable by every space it listed; the server's `IsAvailableToSpace` is `IsEnabled` and the scope, and the filter now matches it. (`octopusdeploy_gitlab_connections`)
 * **Create the entity out of band in a credential shape the client library refuses to decode,** then plan, import, update and destroy: the typed conversion of a shared collection can block every read the server accepts, and a failed response conversion on create orphans the entity. (`octopusdeploy_google_container_registry`)
+* **Follow every stored value into the sign-in URL, and try injecting a parameter.** Octopus appends `hosted_domain` to the IdP authorization address unescaped as the `hd` parameter, so `&` adds parameters of its own - a `redirect_uri` naming another address after sign-in, for example - and `#` drops the rest; a mock IdP that records the authorization request proves the injection end-to-end, which no server-side check can. (`octopusdeploy_google_workspace_authentication_configuration`)
+* **Compare a stored value with the exact spelling the identity provider reports in its tokens.** Octopus compares the token's `hd` claim case-sensitively and Google reports the domain in lower case, so an upper-case value stores without an error and no sign-in ever succeeds. (`octopusdeploy_google_workspace_authentication_configuration`)
 
 ## Automation
 
@@ -647,9 +649,9 @@ splits each table row on unescaped pipes (notes contain escaped `\|`), skips the
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
 is the number of unverified entries and `workid` is the entry the current task instruction selects.
-The current task instruction requires selecting from the end of the list, so `workid` is the
-last entry in file order that is unverified or has a failed or rejected judge result; set `PICK`
-to `first` to select from the start instead.
+The current task instruction requires selecting from the start of the list, so `workid` is the
+first entry in file order that is unverified or has a failed or rejected judge result; set `PICK`
+to `last` to select from the end instead.
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -705,7 +707,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'last'   # select from the end of the list; 'first' selects from the start
+PICK = 'first'  # select from the start of the list; 'last' selects from the end
 workid = (todo[-1] if PICK == 'last' else todo[0])['name'] if todo else ''
 
 print(json.dumps({
@@ -721,25 +723,21 @@ Expected shape of the answer, and nothing else should be printed:
 ```json
 {
   "proceed": true,
-  "remaining": 221,
-  "workid": "octopusdeploy_web_portal_configuration"
+  "remaining": 220,
+  "workid": "octopusdeploy_guest_authentication_configuration"
 }
 ```
 
-State as of 2026-12-28 (refreshed after the merge, which carries both the
-`octopusdeploy_google_container_registry` verification from one side and the
-`octopusdeploy_variable` verification from the other, on top of the earlier
-`octopusdeploy_gitlab_connection` and `octopusdeploy_web_portal_configuration` resource
-verifications, so the snapshots naming 62 verified and 222 unverified or 61 verified and 223
-unverified are superseded): 284 entries (170 resources, 114 data sources), 63 verified
-(61 `✓`, 1 `✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 221
-unverified. The scripts above select from the end of the list, so `workid` is the last
-unverified entry in file order: `octopusdeploy_web_portal_configuration` (the data sources
-table, the row before `octopusdeploy_webhook_triggers`, which was verified on 2026-12-28 and
-is no longer a candidate; the web portal's resource row was verified on 2026-12-28 too, so
-only the data source row is a candidate). The first unverified entry, in file order, is
-`octopusdeploy_google_workspace_authentication_configuration`, which a `PICK = 'first'`
-selection would pick.
+State as of 2026-12-28 (refreshed after the `octopusdeploy_google_workspace_authentication_configuration`
+verification, on top of the earlier `octopusdeploy_google_container_registry` and
+`octopusdeploy_variable` verifications, so the snapshots naming 63 verified and 221 unverified
+are superseded): 284 entries (170 resources, 114 data sources), 64 verified
+(62 `✓`, 1 `✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 220
+unverified. Re-confirmed with the all-entries parser above on 2026-12-28 (`PICK = 'first'`): it
+printed `{"proceed": true, "remaining": 220, "workid": "octopusdeploy_guest_authentication_configuration"}`.
+`workid` is the first unverified entry in file order, `octopusdeploy_guest_authentication_configuration`
+(the resources table); the identically named data sources row is still unverified and counts
+separately.
 
 When the task instruction asks about **resources** only, the parser above must be scoped to the
 `## Resources` table, or the data sources will be counted as well. This self-contained snippet
@@ -785,7 +783,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
+workid = todo[0]['name'] if todo else ''                     # select from the start of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
 PY
@@ -838,23 +836,20 @@ for name, ver, judge in rows[-5:]:
 PY
 ```
 
-Resources-table state as of 2026-12-28 (refreshed after the merge, which carries both the
-`octopusdeploy_google_container_registry` verification from one side and the
-`octopusdeploy_variable` verification from the other, on top of the earlier
-`octopusdeploy_gitlab_connection` and `octopusdeploy_web_portal_configuration` verifications,
-superseding the snapshots naming `octopusdeploy_google_container_registry` as the first and
-`octopusdeploy_variable` as the last unverified resource): 170 entries, 60 verified
-(58 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a failed or rejected judge result (55 are
-judged `✓`, 5 are judged nothing yet, which is not a failure), 110 unverified. The first
-unverified resource, in file order, is `octopusdeploy_google_workspace_authentication_configuration`;
-the last is `octopusdeploy_username_password_authentication_configuration`, the row before the
-now-verified `octopusdeploy_variable`, which is what the end-of-list selection picks.
+Resources-table state as of 2026-12-28 (refreshed after the
+`octopusdeploy_google_workspace_authentication_configuration` verification, superseding the
+snapshots naming 60 verified and 110 unverified, or `octopusdeploy_google_container_registry`
+or `octopusdeploy_google_workspace_authentication_configuration` as the first unverified
+resource): 170 entries, 61 verified (59 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a failed
+or rejected judge result (55 are judged `✓`, 6 are judged nothing yet, which is not a failure),
+109 unverified. The first unverified resource, in file order, is
+`octopusdeploy_guest_authentication_configuration`, which is what the start-of-list selection
+picks; the last is `octopusdeploy_username_password_authentication_configuration`.
 
-Re-confirmed with the resources-only snippet above on 2026-12-28 (after the merge, selecting
-from the end of the list): it printed
-`{"proceed": true, "remaining": 110, "workid": "octopusdeploy_username_password_authentication_configuration"}`.
+Re-confirmed with the resources-only snippet above on 2026-12-28: it printed
+`{"proceed": true, "remaining": 109, "workid": "octopusdeploy_guest_authentication_configuration"}`.
 The snippet sorts `todo` back into file order before selecting, so the selection stays correct
 even when `judge_fail` is non-empty (previously a judge failure appended after the unverified
 entries could shift which entry is picked). Both selecting scripts in this section select from
-the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the resources-only
+the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the resources-only
 snippet); do not change them again unless a future task instruction says so.
