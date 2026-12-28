@@ -288,6 +288,17 @@ func (t *tenantProjectVariableResource) createV2(ctx context.Context, plan *tena
 		scope.EnvironmentIds = []string{plan.EnvironmentID.ValueString()}
 	}
 
+	// Appending a second payload for a variable that already exists makes
+	// Octopus pair it with a deletion of the existing one, so the create
+	// would silently take over (and a later destroy delete) a variable
+	// that was not created by this resource.
+	for _, v := range getResp.Variables {
+		if projectVariableMatchesPlan(v, plan.ProjectID.ValueString(), plan.TemplateID.ValueString(), plan.Scope, plan.EnvironmentID) {
+			resp.Diagnostics.AddError("Variable already exists", fmt.Sprintf("A variable for template %s in project %s already exists for this tenant and scope", plan.TemplateID.ValueString(), plan.ProjectID.ValueString()))
+			return
+		}
+	}
+
 	payloads := []variables.TenantProjectVariablePayload{}
 
 	for _, v := range getResp.Variables {
@@ -395,6 +406,7 @@ func (t *tenantProjectVariableResource) readV1(ctx context.Context, state *tenan
 
 	if !checkIfTemplateExists(tenantVariables, *state) {
 		// The template no longer exists, so the variable can no longer exist either
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
@@ -404,17 +416,20 @@ func (t *tenantProjectVariableResource) readV1(ctx context.Context, state *tenan
 		return
 	}
 
+	found := false
 	if projectVariable, ok := tenantVariables.ProjectVariables[state.ProjectID.ValueString()]; ok {
 		if environment, ok := projectVariable.Variables[state.EnvironmentID.ValueString()]; ok {
 			if value, ok := environment[state.TemplateID.ValueString()]; ok {
+				found = true
 				if !isSensitive {
 					state.Value = types.StringValue(value.Value)
 				}
-			} else {
-				resp.State.RemoveResource(ctx)
-				return
 			}
 		}
+	}
+	if !found {
+		resp.State.RemoveResource(ctx)
+		return
 	}
 }
 
@@ -572,9 +587,13 @@ func (t *tenantProjectVariableResource) updateV1(ctx context.Context, plan *tena
 		return
 	}
 
-	if err := updateTenantProjectVariable(tenantVariables, *plan, isSensitive); err != nil {
-		resp.Diagnostics.AddError("Error updating tenant project variable", err.Error())
-		return
+	// An omitted value must keep the stored one; writing an empty value
+	// would clear it.
+	if !plan.Value.IsNull() && !plan.Value.IsUnknown() {
+		if err := updateTenantProjectVariable(tenantVariables, *plan, isSensitive); err != nil {
+			resp.Diagnostics.AddError("Error updating tenant project variable", err.Error())
+			return
+		}
 	}
 
 	_, err = t.Client.Tenants.UpdateVariables(tenant, tenantVariables)
@@ -622,11 +641,19 @@ func (t *tenantProjectVariableResource) updateV2(ctx context.Context, plan *tena
 
 	for _, v := range getResp.Variables {
 		if v.GetID() == plan.ID.ValueString() {
+			// Octopus treats an empty posted value as a deletion, so an
+			// omitted value must echo the stored one (for a sensitive
+			// variable the read-back carries HasValue with no new value,
+			// which Octopus reads as "unchanged").
+			value := core.NewPropertyValue(plan.Value.ValueString(), isSensitive)
+			if plan.Value.IsNull() || plan.Value.IsUnknown() {
+				value = v.Value
+			}
 			payloads = append(payloads, variables.TenantProjectVariablePayload{
 				ID:         plan.ID.ValueString(),
 				ProjectID:  plan.ProjectID.ValueString(),
 				TemplateID: plan.TemplateID.ValueString(),
-				Value:      core.NewPropertyValue(plan.Value.ValueString(), isSensitive),
+				Value:      value,
 				Scope:      scope,
 			})
 		} else {
@@ -750,6 +777,11 @@ func (t *tenantProjectVariableResource) Delete(ctx context.Context, req resource
 
 	tenant, err := tenants.GetByID(t.Client, state.SpaceID.ValueString(), state.TenantID.ValueString())
 	if err != nil {
+		if errors.IsNotFound(err) {
+			// Octopus deletes a tenant's variables together with the tenant
+			tflog.Info(ctx, fmt.Sprintf("tenant (%s) not found, tenant project variable already deleted", state.TenantID.ValueString()))
+			return
+		}
 		resp.Diagnostics.AddError("Error retrieving tenant", err.Error())
 		return
 	}

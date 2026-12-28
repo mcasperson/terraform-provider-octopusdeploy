@@ -61,15 +61,17 @@ func (t TenantProjectVariableSchema) GetResourceSchema() schema.Schema {
 				Optional().
 				Computed().
 				Description("The space ID associated with this Tenant Project Variable.").
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
 			"tenant_id": util.ResourceString().
 				Required().
 				Description("The ID of the tenant.").
+				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 			"project_id": util.ResourceString().
 				Required().
 				Description("The ID of the project.").
+				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 			"environment_id": util.ResourceString().
 				Optional().
@@ -78,6 +80,7 @@ func (t TenantProjectVariableSchema) GetResourceSchema() schema.Schema {
 			"template_id": util.ResourceString().
 				Required().
 				Description("The ID of the variable template.").
+				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 			"value": util.ResourceString().
 				Optional().
