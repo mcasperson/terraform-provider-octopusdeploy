@@ -182,7 +182,8 @@ func (r *configurationSectionResource) writeWholeConfigurationSection(configured
 		return nil, err
 	}
 	if secretAddress := r.section.SecretAddress; secretAddress != nil {
-		address, _ := body[r.section.Field(secretAddress.Address).JSON].(string)
+		planned, _ := configurationMapValue(r.section, body, secretAddress.Address)
+		address, _ := planned.(string)
 		if err := r.checkConfigurationSecretAddress(configured, server, address); err != nil {
 			return nil, err
 		}
