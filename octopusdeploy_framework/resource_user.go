@@ -44,15 +44,7 @@ func (r *userTypeResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	newUser := users.NewUser(data.Username.ValueString(), data.DisplayName.ValueString())
-	newUser.Password = data.Password.ValueString()
-	newUser.EmailAddress = data.EmailAddress.ValueString()
-	newUser.IsActive = data.IsActive.ValueBool()
-	newUser.IsRequestor = data.IsRequestor.ValueBool()
-	newUser.IsService = data.IsService.ValueBool()
-	if len(data.Identity.Elements()) > 0 {
-		newUser.Identities = mapIdentities(data.Identity)
-	}
+	newUser := buildUser(data, "")
 
 	user, err := users.Add(r.Config.Client, newUser)
 	if err != nil {
@@ -122,16 +114,7 @@ func (r *userTypeResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	updatedUser := users.NewUser(data.Username.ValueString(), data.DisplayName.ValueString())
-	updatedUser.ID = user.ID
-	updatedUser.Password = data.Password.ValueString()
-	updatedUser.EmailAddress = data.EmailAddress.ValueString()
-	updatedUser.IsActive = data.IsActive.ValueBool()
-	updatedUser.IsRequestor = data.IsRequestor.ValueBool()
-	updatedUser.IsService = data.IsService.ValueBool()
-	if len(data.Identity.Elements()) > 0 {
-		updatedUser.Identities = mapIdentities(data.Identity)
-	}
+	updatedUser := buildUser(data, user.ID)
 
 	updatedUser, err = users.Update(r.Config.Client, updatedUser)
 	if err != nil {
@@ -174,10 +157,30 @@ func (r *userTypeResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	if err := users.DeleteByID(r.Config.Client, data.ID.ValueString()); err != nil {
+	if err := users.DeleteByID(r.Config.Client, data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete user", err.Error())
 		return
 	}
+}
+
+// buildUser assembles the API user for a create or update. Octopus refuses a
+// password for a service account, so it is only sent for ordinary users; an
+// omitted password is also left out, which keeps the stored one. Identities are
+// only sent when configured: omitting them clears them server-side.
+func buildUser(data schemas.UserTypeResourceModel, id string) *users.User {
+	u := users.NewUser(data.Username.ValueString(), data.DisplayName.ValueString())
+	u.ID = id
+	if !data.IsService.ValueBool() && !data.Password.IsNull() && !data.Password.IsUnknown() {
+		u.Password = data.Password.ValueString()
+	}
+	u.EmailAddress = data.EmailAddress.ValueString()
+	u.IsActive = data.IsActive.ValueBool()
+	u.IsRequestor = data.IsRequestor.ValueBool()
+	u.IsService = data.IsService.ValueBool()
+	if len(data.Identity.Elements()) > 0 {
+		u.Identities = mapIdentities(data.Identity)
+	}
+	return u
 }
 
 func updateUser(data *schemas.UserTypeResourceModel, user *users.User) {
@@ -185,9 +188,7 @@ func updateUser(data *schemas.UserTypeResourceModel, user *users.User) {
 	data.Username = types.StringValue(user.Username)
 	data.CanPasswordBeEdited = types.BoolValue(user.CanPasswordBeEdited)
 	data.DisplayName = types.StringValue(user.DisplayName)
-	if user.EmailAddress != "" {
-		data.EmailAddress = types.StringValue(user.EmailAddress)
-	}
+	data.EmailAddress = types.StringValue(user.EmailAddress)
 	data.IsRequestor = types.BoolValue(user.IsRequestor)
 	data.IsActive = types.BoolValue(user.IsActive)
 	data.IsService = types.BoolValue(user.IsService)

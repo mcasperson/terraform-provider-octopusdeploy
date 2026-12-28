@@ -1,12 +1,16 @@
 package schemas
 
 import (
+	"context"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/users"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -165,14 +169,23 @@ func (u UserSchema) GetResourceSchema() resourceSchema.Schema {
 		Description: util.GetResourceSchemaDescription(UserResourceDescription),
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":                     GetIdResourceSchema(),
-			"username":               GetUsernameResourceSchema(true),
-			"password":               GetPasswordResourceSchema(false),
+			"username":               GetUserUsernameResourceSchema(),
+			"password":               GetUserPasswordResourceSchema(),
 			"display_name":           GetDisplayNameResourceSchema(),
 			"can_password_be_edited": GetReadonlyBooleanResourceAttribute("Specifies whether or not the password can be edited."),
 			"email_address":          GetEmailAddressResourceSchema(),
 			"is_active":              GetOptionalBooleanResourceAttribute("Specifies whether or not the user is active.", true),
 			"is_requestor":           GetReadonlyBooleanResourceAttribute("Specifies whether or not the user is the requestor."),
-			"is_service":             GetOptionalBooleanResourceAttribute("Specifies whether or not the user is a service account.", false),
+			// Octopus ignores IsService on modify, so changing it must replace the user.
+			"is_service": resourceSchema.BoolAttribute{
+				Description: "Specifies whether or not the user is a service account.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.RequiresReplace(),
+				},
+			},
 			"external_id": resourceSchema.StringAttribute{
 				Description: "The external ID (GUID) for this service account, used for OIDC authentication.",
 				Computed:    true,
@@ -208,6 +221,7 @@ func GetDisplayNameResourceSchema() resourceSchema.Attribute {
 		Description: "The display name of this resource.",
 		Validators: []validator.String{
 			stringvalidator.LengthAtLeast(1),
+			userDisplayNameValidator{},
 		},
 		Required: true,
 	}
@@ -215,15 +229,49 @@ func GetDisplayNameResourceSchema() resourceSchema.Attribute {
 	return s
 }
 
-func GetEmailAddressResourceSchema() datasourceSchema.Attribute {
-	s := datasourceSchema.StringAttribute{
+// Octopus stores the email address trimmed, with a blank one as empty, and a modify
+// replaces it wholesale. Computed lets the provider record the stored (possibly
+// empty) value; the plan modifier keeps an omitted address as null so it clears
+// instead of carrying the previous value into the plan.
+func GetEmailAddressResourceSchema() resourceSchema.Attribute {
+	return resourceSchema.StringAttribute{
 		Description: "The email address of this resource.",
 		Validators: []validator.String{
-			stringvalidator.LengthAtLeast(1),
+			userEmailValidator{},
 		},
 		Optional: true,
+		Computed: true,
+		PlanModifiers: []planmodifier.String{
+			userEmailPlanModifier{},
+		},
 	}
+}
 
+type userEmailPlanModifier struct{}
+
+func (userEmailPlanModifier) Description(context.Context) string {
+	return "Omitting the email address clears the stored address."
+}
+
+func (userEmailPlanModifier) MarkdownDescription(ctx context.Context) string {
+	return userEmailPlanModifier{}.Description(ctx)
+}
+
+func (userEmailPlanModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.ConfigValue.IsNull() {
+		resp.PlanValue = types.StringValue("")
+	}
+}
+
+func GetUserPasswordResourceSchema() resourceSchema.Attribute {
+	s := GetPasswordResourceSchema(false).(resourceSchema.StringAttribute)
+	s.Validators = append(s.Validators, userPasswordValidator{})
+	return s
+}
+
+func GetUserUsernameResourceSchema() resourceSchema.Attribute {
+	s := GetUsernameResourceSchema(true).(resourceSchema.StringAttribute)
+	s.Validators = append(s.Validators, userUsernameValidator{})
 	return s
 }
 
