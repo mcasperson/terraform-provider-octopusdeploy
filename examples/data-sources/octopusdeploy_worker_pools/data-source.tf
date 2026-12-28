@@ -13,14 +13,12 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# An empty `partial_name` matches every pool, so this lists what the space
-# holds, paged with `skip` and `take`. Every space has a default pool, so the
-# read answers even before any pool has been created. Narrow the result with
-# `name`, `partial_name` or `ids`.
+# A read that names neither `skip` nor `take` asks for every worker pool in the
+# space; Octopus would otherwise answer only its first page of 10. Every space
+# has a default pool, so the read answers even before any pool has been created.
+# Narrow the result with `name` (an exact match, in any case), `partial_name` or
+# `ids`, or page with `skip` and `take`.
 data "octopusdeploy_worker_pools" "example" {
-  partial_name = ""
-  skip         = 0
-  take         = 10
 }
 
 output "worker_pools" {

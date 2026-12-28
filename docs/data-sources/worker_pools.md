@@ -28,14 +28,12 @@ provider "octopusdeploy" {
   space_id = "Spaces-1"
 }
 
-# An empty `partial_name` matches every pool, so this lists what the space
-# holds, paged with `skip` and `take`. Every space has a default pool, so the
-# read answers even before any pool has been created. Narrow the result with
-# `name`, `partial_name` or `ids`.
+# A read that names neither `skip` nor `take` asks for every worker pool in the
+# space; Octopus would otherwise answer only its first page of 10. Every space
+# has a default pool, so the read answers even before any pool has been created.
+# Narrow the result with `name` (an exact match, in any case), `partial_name` or
+# `ids`, or page with `skip` and `take`.
 data "octopusdeploy_worker_pools" "example" {
-  partial_name = ""
-  skip         = 0
-  take         = 10
 }
 
 output "worker_pools" {
@@ -56,17 +54,17 @@ output "worker_pools" {
 
 ### Optional
 
-- `ids` (List of String) A filter to search by a list of IDs.
-- `name` (String) A filter to search by name.
-- `partial_name` (String) A filter to search by the partial match of a name.
-- `skip` (Number) A filter to specify the number of items to skip in the response.
-- `space_id` (String) The space ID associated with this resource.
-- `take` (Number) A filter to specify the number of items to take (or return) in the response.
+- `ids` (List of String) A filter to search by a list of IDs. Octopus matches an ID without regard to case. An element that is blank is refused here: Octopus drops empty elements, and a filter of nothing but empty elements would answer every worker pool in the space.
+- `name` (String) A filter to search by name. The match is exact and without regard to case, as Octopus answers it. A configuration that also pages gets the matches within the page it asked for.
+- `partial_name` (String) A filter to search by a partial match of a name, without regard to case. An asterisk is an ordinary character, not a wildcard.
+- `skip` (Number) A filter to specify the number of items to skip in the response. With neither skip nor take the read asks for the whole collection; Octopus otherwise answers a first page of 10.
+- `space_id` (String) The space ID to read, in the shape Octopus gives it: Spaces-<number>, in any case. A value with a path, a query, a fragment or a dot segment is refused, because the server normalises it and would answer another space.
+- `take` (Number) A filter to specify the number of items to take (or return) in the response. 0 asks for no items; leaving the attribute out asks for the whole collection.
 
 ### Read-Only
 
 - `id` (String) The ID of this resource.
-- `worker_pools` (List of Object) A list of worker pools that match the filter(s). (see [below for nested schema](#nestedatt--worker_pools))
+- `worker_pools` (List of Object) A list of worker pools that match the filter(s), in the order the server answers them, which is the order the pools were created. (see [below for nested schema](#nestedatt--worker_pools))
 
 <a id="nestedatt--worker_pools"></a>
 ### Nested Schema for `worker_pools`
