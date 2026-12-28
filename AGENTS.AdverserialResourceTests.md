@@ -71,7 +71,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_google_container_registry` | ✓ | **Tested 2026-12-28** (Terraform vs old and new builds, API probes, Octopus source). **Fixed:** (1) the client's typed conversion refused a feed whose credentials do not pair (password-only or username-only, which the server stores), blocking every plan, import and destroy, and orphaning a password+OIDC create that Octopus stores without the block - the resource now reads and writes the raw feed document, and the combination is refused. (2) username-without-password and password-without-username were cryptic apply failures; refused. (3) a date-like OIDC audience or subject key is stored in another form; refused. (4) an imported feed with `ignore_changes` on the password used the stored one for a new username, server or registry path; kept, and moving it is refused. (5) a password removed in Octopus was not planned again. (6) a padded username never converged; trimmed on send. (7) `registry_path` and audience drift were invisible; planned. (8) the example's `registry_path` pointed inside the registry, so deployments pulled another repository; corrected. **Warnings:** no credentials, OIDC without an audience, subject keys other than `space`/`feed`, a `feed_uri` path. **Not fixed:** names over 44 characters are only refused by the apply. **Tests:** 7 acceptance and 2 unit tests new; the shared feed-failure suite is green; the example applies, re-plans empty and destroys. | ✓ | |
 | `octopusdeploy_google_workspace_authentication_configuration` | ✓ | **Tested 2026-12-28** (source build `2027.1.1061`; Terraform, API probes, a mock identity provider that records the sign-in and token requests, and the Octopus source - `GoogleApps*`, the shared `OpenIDConnect*`/`AuthTokenHandler`/`AuthorizationEndpointUrlBuilder` classes, `PrincipalToUserResourceMapper`). The section shares its whole runtime with the generic OpenID Connect provider, so the generic OIDC validators are reused for `issuer` (white space, query or fragment refused at plan time, http warns), `client_id` (Octopus appends it to the sign-in address unescaped) and `client_secret` (white space refused: Octopus sends it to the provider and uses it as an HMAC key).<br>**Security relevant, fixed:** (1) **hosted domain injection** - Octopus appends `hosted_domain` to the sign-in address unescaped as the `hd` parameter, so `example.com&redirect_uri=https://evil.example.com` adds parameters of its own to the IdP authorization request - proven end-to-end with the mock IdP, which recorded the injected `redirect_uri` - and `#` drops the rest of the address; `googleWorkspaceHostedDomainValidator` now refuses anything outside `[a-z0-9.-]` while planning. (2) **secret moves with the issuer** - Octopus POSTs the stored `client_secret` to the token endpoint the issuer's discovery document names, so changing `issuer` while the configuration omits the secret sent the stored one to the new server (proven: the mock token endpoint received `client_secret=leaked-secret`); the section now has a `SecretAddress` (secret `client_secret`, address `issuer`, same-server origin comparison), so a cross-origin issuer change is refused unless the configuration names the secret - the same guard as the generic OIDC and Entra ID sections, which closes the "Okta, Google, generic OIDC and Octopus ID probably have problem (2) as well" note on the Entra ID row for Google Workspace. (3) **an upper-case `hosted_domain` never matches** - Octopus compares the token's `hd` claim with the stored text case-sensitively and Google reports the domain in lower case, so the value stores without an error and no sign-in ever succeeds; refused with the lower-case suggestion.<br>**Warnings added (Review):** `is_enabled` with no `issuer`, `client_id` or `hosted_domain` (Octopus does not offer the sign-in without all three); `require_email_verified_claim` off in Octopus and not named by the configuration (a token with an email address but no verified claim then matches the Octopus user with that address, so somebody who can get such a token signs in as them - the same warning as generic OIDC).<br>**No defect found:** import and the left-out-keeps-value behaviour through the shared configuration-section harness; empty strings clear; destroy keeps the settings; the sign-in address is `POST /users/authenticate/GoogleApps` (no `/api` prefix, unlike the Entra ID route).<br>**Tests:** `TestAccGoogleWorkspaceAuthenticationConfiguration` extended with an update step proving the secret is kept when the configuration omits it; new acceptance tests `RejectsInjectedHostedDomain`, `RejectsUppercaseHostedDomain`, `RejectsIssuerWithQuery` and `RefusesIssuerChangeWithoutSecret`; new unit tests for the validator and the review (`schemas/google_workspace_authentication_validators_test.go`). The full configuration-section acceptance suite is green (224s). Docs regenerated; every field description now carries the measured server behaviour. | ✓ | |
 | `octopusdeploy_guest_authentication_configuration` | ✓ | **Tested 2026-12-28** on the source build: ~30 cases with Terraform, API probes and the server source (`GuestCredentialValidator`, `GuestUserStateChecker`, the guest read-only handler, the default policy in `Startup.cs`).<br>**Security relevant, documented:** the sign-in is passwordless by design - the validator accepts the username `guest`, in any case, with any password (measured: a wrong password signs in), and the portal signs in from `?autologin=guest`; enabling creates or enables the guest account, which carries the well-known API key `API-GUEST` (measured, `AccessLevel FullAccess`). The guest principal is restricted to `GET`/`HEAD` by the server's default policy, so it cannot change anything (measured: writes 403). A plan-time `Review` now warns while `is_enabled` is on, and the field and section descriptions carry the measured behaviour.<br>**Octopus defects, documented (not fixable in the provider):** renaming the guest account through the Users API - allowed, but never back to `guest`, which is reserved - orphans it: disabling guest login no longer disables the renamed account, which stays active with its `API-GUEST` key (measured), and re-enabling is then refused with a raw SQL error (`Violation of PRIMARY KEY constraint 'PK_User_Id'`, duplicate `users-guest`), because the new account takes the id the orphan holds; only deleting the orphan heals it. Deleting the guest user leaves the setting enabled while the sign-in is broken until the setting is written again, which recreates the account.<br>**Verified, no defect:** empty config and an omitted `is_enabled` keep the server value; an out-of-band flip plans an update; two resources disagreeing fail at plan; wrong import IDs are refused; lifecycle, import and destroy work; a `PUT` without `IsEnabled` is a 500 from Octopus, but the provider only sends a bool.<br>**Tests:** `resource_guest_authentication_configuration_adversarial_test.go` (new: 8 acceptance tests - lifecycle with import, empty config, omitted after enable, two resources disagreeing, wrong import IDs, out-of-band change, the renamed orphan, the deleted-user recreation) and `schemas/guest_authentication_validators_test.go`; all pass, as does the pre-existing `TestAccGuestAuthenticationConfiguration`. Docs regenerated. | ✓ | |
-| `octopusdeploy_helm_feed` | | | | |
+| `octopusdeploy_helm_feed` | ✓ | **Tested 2026-12-28** (~45 cases: API probes, a mock Helm registry observing Octopus's requests, source reads of `HelmFeedDetails`/`HelmEndpointProxy`/`HelmChartDownloader`, Terraform runs).<br>**Fixed:** (1) any update of an imported feed cleared the password Octopus held - the client sends `{"HasValue": false}` and the server clears it; `Update` now sends `{"HasValue": true}` when the configuration names no password (`feedPasswordUpdate`), and `Read` flags a password removed in Octopus out of band so the next plan rewrites it (`feedStoredPassword`). (2) `package_acquisition_location_options` accepted any value or order although Octopus ignores what is sent and always answers the fixed `[ExecutionTarget, Server, NotAcquired]`, ending the apply with an inconsistent result; `fixedAcquisitionLocationsValidator` refuses anything else while planning. (3) `feed_uri` was unchecked: a `.yaml` suffix, query, fragment or non-absolute address are now refused while planning (Octopus stores them; measured - the index fetch of a query URI answered 500 against the mock), and a non-http(s) scheme, `.yml` or userinfo are warned. (4) A name over 44 characters failed only at apply; now refused at plan. (5) `ValidateConfig` warns that a password-only feed authenticates with an `Authorization: Token` header Helm repositories do not understand, a username-only feed downloads the charts anonymously, and non-ASCII credentials arrive as `?` (source-read, confirmed by the mock); the warnings carry no diagnostic path, they are secrets.<br>**Not fixed (server-side):** chart downloads send no credential when the password is null even with a username (source-read); absolute URLs in the index.yaml receive the feed's credentials (source-read), so a hostile repository can harvest them; deleting a feed a deployment process uses breaks the process; no version check, so concurrent runs overwrite.<br>**Tests:** `resource_helm_feed_adversarial_test.go` (6 acceptance tests, three failing on the old code, plus 2 unit tests); the shared feed and guard suites pass; docs regenerated.<br>**Unrelated failure:** `TestHelmFeedResource_UpgradeFromSDK_ToPluginFramework` cannot download the published v0.21.1 provider - registry.terraform.io unreachable, pre-existing for every migration test. | ✓ | |
 | `octopusdeploy_insights_report` | | | | |
 | `octopusdeploy_jira_integration_configuration` | | | | |
 | `octopusdeploy_jira_service_management_integration_configuration` | | | | |
@@ -196,6 +196,7 @@ Strategies that proved productive for `octopusdeploy_variable` (2026-12-28) and 
 - **For single-bool authentication sections, probe disabling the sole provider.** The server accepts `is_enabled = false` for username/password (and, by the same code path, the other providers) even when it is the only enabled provider, with no guard in the decompiled provider/settings classes — so check whether the plan warns, rather than assuming Octopus refuses a lockout. A `Review` warning on the effective `false` is the provider-side mitigation; it cannot see other sections, so phrase it conditionally. Also probe the endpoint's loose typing (`"true"`, `1`, missing/null) to confirm the provider's strict bool is what keeps it safe.
 - **For a section that drives a built-in account, probe what the Users API does to that account** (`octopusdeploy_guest_authentication_configuration`): renaming it is allowed but never back to the reserved name, and the rename orphans it - disabling no longer disables the renamed account, and re-enabling collides with the deterministic user id, which Octopus answers with a raw SQL error. Probe the recovery path (delete the orphan, rewrite the setting) and lock the measured behaviour in with a test that cleans the orphan up itself.
 - **For permission/grant resources, decompile the command handler's implied-permission helper and mirror it in `CustomizeDiff`, not just in expand.** Octopus's `WithRequiredViewPermissions` adds a `View` grant for every `Edit`/`Delete` (and `ViewUnscoped` for `EditUnscoped`), so a config naming only the `Delete` grant diffs forever unless the *plan* already contains the implied grant; make the attribute a set, `Optional+Computed`, and canonicalise case in the plan. Also split the server's permission enum by scope (system-only vs mixed-scope) and validate membership at plan, and check which fields the handler ignores on create/update (`CanBeDeleted`, `SupportedRestrictions`) or derives (`*_permission_descriptions`) — those must be Computed only, or every plan diffs. (`octopusdeploy_user_role`)
+- **For feeds, run a mock registry and watch what Octopus actually sends** (`octopusdeploy_helm_feed`): a logging HTTP server proves the credential shapes (Basic, `Token <password>` for password-only, anonymous for neither) and turns an unchecked `feed_uri` (query, fragment, `.yml`) into a measured failure. Pair it with import → update → remove-secret steps for write-only secrets: the shared `feedStoredPassword`/`feedPasswordUpdate` guards catch the "update clears the secret" defect common to password feeds, so check every feed type that stores one.
 
 ## Data sources
 
@@ -652,9 +653,9 @@ splits each table row on unescaped pipes (notes contain escaped `\|`), skips the
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
 is the number of unverified entries and `workid` is the entry the current task instruction selects.
-The current task instruction requires selecting from the end of the list, so `workid` is the
-last entry in file order that is unverified or has a failed or rejected judge result
-(`PICK = 'last'`; set `PICK` to `'first'` to select from the start instead).
+The current task instruction requires selecting from the start of the list, so `workid` is the
+first entry in file order that is unverified or has a failed or rejected judge result
+(`PICK = 'first'`; set `PICK` to `'last'` to select from the end instead).
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -710,7 +711,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'last'  # select from the end of the list; 'first' selects from the start
+PICK = 'first'  # select from the start of the list; 'last' selects from the end
 workid = (todo[-1] if PICK == 'last' else todo[0])['name'] if todo else ''
 
 print(json.dumps({
@@ -726,20 +727,22 @@ Expected shape of the answer, and nothing else should be printed:
 ```json
 {
   "proceed": true,
-  "remaining": 217,
-  "workid": "octopusdeploy_web_portal_configuration"
+  "remaining": 216,
+  "workid": "octopusdeploy_insights_report"
 }
 ```
 
 State as of 2026-12-28 (merged state, superseding both pre-merge snapshots of 65 and 66
 verified, which were taken before the `octopusdeploy_guest_authentication_configuration`
 verification and the `main` merge `fd6eba60` that brought in further verified rows from the
-parallel `2027.0.13664` session): 284 entries (170 resources, 114 data sources), 67 verified
-(65 `✓`, 1 `✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 217
-unverified. Re-confirmed with the all-entries parser above (`PICK = 'last'`): it printed
-`{"proceed": true, "remaining": 217, "workid": "octopusdeploy_web_portal_configuration"}`.
-`workid` is the last unverified entry in file order, `octopusdeploy_web_portal_configuration`
-(the data sources table; the identically named resource row is verified).
+parallel `2027.0.13664` session), refreshed after the `octopusdeploy_helm_feed` verification: 284
+entries (170 resources, 114 data sources), 68 verified (66 `✓`, 1 `✅`, 1 `x`), 0 verified entries
+with a failed or rejected judge result, 216 unverified. Re-confirmed with the all-entries parser
+above (`PICK = 'first'`): it printed
+`{"proceed": true, "remaining": 216, "workid": "octopusdeploy_insights_report"}`.
+`workid` is the first unverified entry in file order, `octopusdeploy_insights_report`
+(the resources table; selecting from the start means a judge failure appended after the
+unverified entries cannot shift the pick, because `todo` is sorted back into file order first).
 
 When the task instruction asks about **resources** only, the parser above must be scoped to the
 `## Resources` table, or the data sources will be counted as well. This self-contained snippet
@@ -785,7 +788,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
+workid = todo[0]['name'] if todo else ''                     # select from the start of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
 PY
@@ -840,16 +843,16 @@ PY
 
 Resources-table state as of 2026-12-28 (merged state, superseding both pre-merge snapshots of
 62 and 63 verified, which were taken before the `octopusdeploy_guest_authentication_configuration`
-verification): 170 entries, 64 verified (62 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a
-failed or rejected judge result (59 are judged `✓`, 5 are judged nothing yet, which is not a
-failure), 106 unverified. The first unverified resource, in file order, is
-`octopusdeploy_helm_feed`; the last is `octopusdeploy_user_role`, which is what the end-of-list
-selection picks.
+verification), refreshed after the `octopusdeploy_helm_feed` verification: 170 entries, 65
+verified (63 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a failed or rejected judge result
+(59 are judged `✓`, 6 are judged nothing yet, which is not a failure), 105 unverified. The first
+unverified resource, in file order, is `octopusdeploy_insights_report`, which is what the
+start-of-list selection picks; the last is `octopusdeploy_user_role`.
 
 Re-confirmed with the resources-only snippet above: it printed
-`{"proceed": true, "remaining": 106, "workid": "octopusdeploy_user_role"}`.
+`{"proceed": true, "remaining": 105, "workid": "octopusdeploy_insights_report"}`.
 The snippet sorts `todo` back into file order before selecting, so the selection stays correct
 even when `judge_fail` is non-empty (previously a judge failure appended after the unverified
 entries could shift which entry is picked). Both selecting scripts in this section select from
-the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the resources-only
-snippet); do not change them again unless a future task instruction says so.
+the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the
+resources-only snippet); do not change them again unless a future task instruction says so.
