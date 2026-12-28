@@ -48,22 +48,15 @@ func expandTokenAccount(d *schema.ResourceData) (*accounts.TokenAccount, error) 
 }
 
 func getTokenAccountSchema() map[string]*schema.Schema {
-	resourceSchema := map[string]*schema.Schema{
-		"description":                       getDescriptionSchema("token account"),
-		"environments":                      getEnvironmentsSchema(),
-		"id":                                getIDSchema(),
-		"name":                              getNameSchema(true),
-		"space_id":                          getSpaceIDSchema(),
-		"tenanted_deployment_participation": getTenantedDeploymentSchema(),
-		"tenants":                           getTenantsSchema(),
-		"tenant_tags":                       getTenantTagsSchema(),
-		"token":                             getTokenSchema(true),
+	attributes := getScopedAccountSchema("token")
+	attributes["token"] = &schema.Schema{
+		Description:      "The token of this token account. Octopus never returns it, so an imported account needs one apply to write the token back before its plan is empty. Octopus accepts a blank or white-space-only token, which can never authenticate, so one is refused while planning. The apply warns about white space at the start or the end, which Octopus keeps.",
+		Required:         true,
+		Sensitive:        true,
+		Type:             schema.TypeString,
+		ValidateDiagFunc: refuseBlankText,
 	}
-
-	resourceSchema["name"].Description = "The name of this token account. Account names are unique within a space, and Octopus trims surrounding white space as it saves them, so a name written with leading or trailing spaces keeps showing a change in every plan."
-	resourceSchema["token"].Description = "The token of this token account. Octopus never returns it, and an empty value is refused while planning."
-
-	return resourceSchema
+	return attributes
 }
 
 func setTokenAccount(ctx context.Context, d *schema.ResourceData, account *accounts.TokenAccount) error {
@@ -71,7 +64,7 @@ func setTokenAccount(ctx context.Context, d *schema.ResourceData, account *accou
 		return err
 	}
 
-	if err := d.Set("environments", account.GetEnvironmentIDs()); err != nil {
+	if err := d.Set("environments", keepOrderOfEqualSet(d.Get("environments"), account.GetEnvironmentIDs())); err != nil {
 		return fmt.Errorf("error setting environments: %s", err)
 	}
 
@@ -83,11 +76,11 @@ func setTokenAccount(ctx context.Context, d *schema.ResourceData, account *accou
 		return err
 	}
 
-	if err := d.Set("tenants", account.GetTenantIDs()); err != nil {
+	if err := d.Set("tenants", keepOrderOfEqualSet(d.Get("tenants"), account.GetTenantIDs())); err != nil {
 		return fmt.Errorf("error setting tenants: %s", err)
 	}
 
-	if err := d.Set("tenant_tags", account.TenantTags); err != nil {
+	if err := d.Set("tenant_tags", keepOrderOfEqualSet(d.Get("tenant_tags"), account.TenantTags)); err != nil {
 		return fmt.Errorf("error setting tenant_tags: %s", err)
 	}
 
