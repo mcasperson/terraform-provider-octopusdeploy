@@ -84,7 +84,9 @@ data "octopusdeploy_webhook_triggers" "example" {
 
 # `webhook_id` is the server generated value that appears in the URL which
 # invokes the trigger. The secret is never reported: it is write-only, so the
-# data source has no attribute for it.
+# data source has no attribute for it. A trigger that runs the runbooks of a
+# tag instead of naming a runbook reports the tags in `runbook_tags` and an
+# empty `runbook_id`; Octopus keeps the two mutually exclusive.
 output "webhook_triggers" {
   value = [
     for trigger in data.octopusdeploy_webhook_triggers.example.webhook_triggers : {
@@ -94,6 +96,7 @@ output "webhook_triggers" {
       require_api_key = trigger.require_api_key
       is_disabled     = trigger.is_disabled
       runbook_id      = trigger.run_runbook_action.runbook_id
+      runbook_tags    = trigger.run_runbook_action.runbook_tags
       environment_ids = trigger.run_runbook_action.target_environment_ids
     }
   ]
