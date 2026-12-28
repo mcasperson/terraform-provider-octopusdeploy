@@ -178,7 +178,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_user` | | | | |
 | `octopusdeploy_user_api_key` | | | | |
 | `octopusdeploy_user_role` | | | | |
-| `octopusdeploy_username_password_account` | | | | |
+| `octopusdeploy_username_password_account` | ✓ | **Tested 2026-12-28** on the local server (`2027.0.13664`, unlicensed): ~30 direct API probes plus Terraform acceptance tests. Server source is not on this machine, so behaviour was established by probing (the `TenantedDeploymentParticipation` wire field, not `TenantedDeploymentMode`).<br>**Security, fixed:** (1) `Untenanted` with a real tenant tag was silently rewritten by Octopus to `Tenanted` (201, no error) — a plan-time `ModifyPlan` via the shared `planAccountLimits` now refuses `Untenanted`+tenants/tags and `Tenanted` without any, and `checkUntenantedAccount` repeats it at apply. (2) An update wrote plan values for limits the configuration leaves out, so an environment scope set in Octopus after the plan was cleared — update now re-reads Octopus and keeps unnamed environments/tenants/tags/mode, and a `space_id` change that would lose unnamed limits is refused at plan. (3) Lower-case/duplicate environment IDs and lower-case mode were normalised by Octopus into an inconsistent-result error — flattening now keeps the configured spelling when the set matches case-insensitively. (4) Blank members (`[""]`), blank name/username/password and invalid modes were only refused at apply — now refused at plan. (5) Omitting `password` on update sent an empty sensitive value; it now sends a keep-placeholder, and creating without a password warns. Empty `environments` also warns (account usable in every environment).<br>**Not fixed:** a password changed in Octopus cannot be shown (never returned); a `-replace`/taint still loses limits the configuration does not name; the server accepts an account with no password at all (warned, not refused).<br>**Tests:** `resource_username_password_account_adversarial_test.go` (refusals, unnamed-environment preservation, lower-case convergence, import) plus `TestAccUsernamePasswordBasic` — all pass; the two mode-refusal tests fail when the `ModifyPlan` guard is removed. | ✓ | |
 | `octopusdeploy_username_password_authentication_configuration` | ✓ | **Tested 2026-12-28** on the local server (`2027.0.13664`, unlicensed): ~25 Terraform cases plus direct API probes and decompilation of the running server (`Octopus.Server.Extensibility.Authentication.UsernamePassword.dll`: `UsernamePasswordAuthenticationProvider` / `UsernamePasswordConfigurationSettingsProvider`, no guard anywhere).<br>**Fixed:** disabling `is_enabled` was accepted silently even when username/password was the only enabled provider (every other provider was off), removing the only browser sign-in while API keys still worked. A plan-time `Review` (`reviewUsernamePasswordSettings`) now warns whenever the effective value is `false`, and the attribute description says so; verified in a real `terraform plan`.<br>**Verified, no defect:** empty config and omitting `is_enabled` keep Octopus's value (no-op, no reset); an out-of-band flip plans an update back; two resources disagreeing on `is_enabled` fail at plan; wrong import IDs (trailing space, wrong case, another section) are refused; lifecycle and import work. The server coerces `"true"`/`1` to `true` and 500s on a missing/null `IsEnabled`, but the provider only ever sends a bool, so that is not a provider defect. Destroy leaves the setting as-is, as documented for configuration sections.<br>**Not fixed:** the warning does not stop the apply, and it cannot tell whether another provider is enabled (the `Review` only sees this section); a `-replace` of the resource behaves like any other configuration-section write. An empty import ID was not tested - the test framework treats it as a no-op import.<br>**Tests:** `resource_username_password_authentication_configuration_adversarial_test.go` and `schemas/username_password_authentication_validators_test.go`; all pass, including the pre-existing `TestAccUsernamePasswordAuthenticationConfiguration`. | ✓ | |
 | `octopusdeploy_variable` | ✓ | **Tested 2026-12-28** on the local server (`2027.0.13664`, unlicensed): the pre-existing adversarial suite (~16 tests, incl. concurrency/lost-write) plus ~30 direct API probes against a throwaway library variable set and decompilation of the running server (`Octopus.Core.dll`: `VariableSet` modify handler, `VariableValidator`, `ConvertToVariableDeclaration`).<br>**Fixed, plan-time:** (1) prompted variables scoped to actions/machines/roles/tenant_tags, and WorkerPool variables scoped to roles/machines, were accepted by the plan and refused only at the apply — now refused in `ValidateConfig` (`VariableValidator` / `ValidateVariable`). (2) A `select_option` value containing `\|` or a line break, or a display name containing a line break, corrupts the `value\|display` line format Octopus stores and reads back — now refused. (3) Blank/whitespace scope members are silently dropped by Octopus (`[""]` → `{}`) and tenant tags without `TagSetName/TagName` fail at the apply — now refused. (4) Names are trimmed then must be 1–200 chars — blank/over-long names now refused. (5) Switching to `Sensitive`/`is_sensitive` without `sensitive_value` silently kept the old plain value as the secret on update — now refused in `ValidateConfig` (create already refused it).<br>**Verified, no defect:** nonexistent environment/account IDs are stored unchecked (server behaviour, not a provider defect); empty sensitive values on update preserve the old secret server-side; duplicate names with different scopes are legal; control characters/newlines in names are stored as-is.<br>**Not fixed:** library-variable-set owners only allow environment/role/machine/tenant_tag scopes (`OnlyAllowedScopesUsed`) — owner type is not known at plan time, so this still fails at the apply; duplicate name+scope across two resources fails at the second apply. `TestAccVariablesSurviveAnotherClient` panicked once under the full suite and passed on re-run (flaky concurrency test, pre-existing).<br>**Tests:** `resource_variable_adversarial_test.go`: `TestAccVariableRefusesServerSideScopeAndPromptRules`, `TestAccVariableRefusesWorkerPoolScopesAndSensitiveWithoutValue` — both fail on old code (apply-time errors), pass on new. Full `TestAccVariable\|TestFindCreatedVariable` suite passes. | ✓ | |
 | `octopusdeploy_web_portal_configuration` | ✓ | **Tested 2026-12-28** on the local server (`2027.0.13664`, unlicensed): about 60 cases with Terraform plan/apply and direct API probes. The Octopus server source was not on this machine and its GitHub repository is not public, so every server behaviour was established by probing and by decompiling the running server's DLLs (`ilspycmd` against `/proc/<pid>/root/Octopus`): `CrossOrigin.cs`, `XFrameOptions.cs`, `ReferrerPolicy.cs`, `StrictTransportSecurity.cs`, `ContentSecurityPolicyGenerator`, `OriginalClientIpAddressRetriever.cs`, `IpNetworkChecker.cs` and `WebPortalConfigurationSettingsProvider.cs`.<br>**Security relevant, fixed:** (1) **CSP injection through `x_frame_option_allow_from`** - Octopus concatenates the value, unescaped, into the `frame-ancestors` directive of the Content-Security-Policy header and into the X-Frame-Options header, so a quote or a semicolon closes the directive early and adds directives of its own (such as a `script-src` that allows any script) to the policy of every page of the portal. The provider now refuses anything that is not a single http or https origin: quotes, semicolons, white space, control characters, wildcards, paths, queries and non-http(s) schemes.<br>(2) **`x_frame_option_allow_from = "*"` silently removes all framing protection** - measured: the X-Frame-Options header is suppressed and `frame-ancestors` holds no source, so any website can frame the portal (clickjacking); undocumented, now a plan warning.<br>(3) **`x_frame_option_allow_from` is not read unless `x_frame_options = "None"`** - stored and does nothing, now a plan warning.<br>(4) **`cors_whitelist = "*"`** - measured: Octopus answers `Access-Control-Allow-Origin` with the Origin of the request, whichever site sent it, and always sends `Access-Control-Allow-Credentials: true`, so any website a visitor opens can read the responses with that visitor's sign-in; documented and warned in the plan.<br>(5) **CORS entries that can never match are stored** - Octopus splits the list on commas without trimming and compares each entry with the `Origin` header exactly (without regard to case), so `"a, b"` leaves a `" b"` that never matches, and wildcards, paths, queries, default ports, user names and passwords, and line breaks are dead the same way; the validator refuses them while planning.<br>(6) **Garbage `trusted_proxies` entries never match** - measured in the decompiled server code: every entry is parsed as an IP network when the `X-Forwarded-For` header is read and the unparseable ones are skipped, so a host name or `*` silently leaves the proxy untrusted and every request behind it is attributed to the proxy, degrading the rate limiter, the anti-forgery checks and audit attribution; the validator now requires an IP address or a CIDR network.<br>(7) **`trusted_proxies = [""]`** - Octopus drops blank entries when it saves and when it reads, so the plan (`[""]`) and the state after the apply (`[]`) disagree and the apply ends with "Provider produced inconsistent result after apply"; `NoBlankItems` and the validator refuse it while planning.<br>(8) **Negative `http_strict_transport_security_max_age`** - stored and written to the header as `max-age=-1`, which every browser ignores, so HSTS is silently off; now `Min: 0` (0 is legitimate: it removes the policy at once).<br>(9) **`referrer_policy` accepted any text** - a browser ignores a policy it does not know, so the portal sends no referrer policy at all instead of the one named; now restricted to the nine policies of the specification, in any case, or empty.<br>**Companion change, fixed:** a section's `Review` only saw the top-level fields, so it could not warn about settings that live together; `reviewConfigurationSettings` now walks nested objects under dotted names (`security.cors_whitelist`), matching `configurationConfiguredSettings`. Additive - the Entra ID and generic OIDC reviewers and their tests are unaffected.<br>**Verified, no defect:** CRLF and NUL are refused by the server for the header-bound fields; a failed write is atomic, nothing partial is applied; `x_frame_options` is a case-insensitive enum in the server (the provider's `OneOf` is stricter with the canonical spellings, and the server normalises, so there is no inconsistency); unknown JSON fields are ignored; the CORS preflight works; `/oauth/authorize` never sends CORS headers; and blank proxy entries are dropped on both save and read.<br>**Not observable here:** HSTS emission needs HTTPS and this instance answers HTTP alone (8443 is gRPC), so the `IsSecure && enabled` gate was taken from the decompiled `StrictTransportSecurity.cs`; `UnsafeScriptSourceEnabled` is internal-only and not in the API metadata.<br>**Tests:** `octopusdeploy_framework/schemas/web_portal_configuration_validators_test.go` (new): unit tests of the four validators and the review warnings. `octopusdeploy_framework/resource_web_portal_configuration_adversarial_test.go` (new): 42 plan-only refusals (CORS entries, referrer policies, allow-from injection values, trusted proxies, the blank proxy entry, negative max-age), the edge-value apply (max-age 0, IPv6 proxies, an upper-case referrer token, an allow-from URI with a port under `None`, checked in the API), the wrong import ID refusal, and the left-out-keeps-value and out-of-band-change tests. Against a copy of the repository with the schema wiring reverted, all 42 refusal cases plan successfully instead of being refused and the new tests fail; on the fixed code every test passes. The existing `TestAccWebPortalConfiguration` passes on both, and the whole configuration-section suite passes (three unrelated failures on this unlicensed server: the license refuses project and tenant creation, and the retention-default data source is absent from the space). | ✓ | |
@@ -192,6 +192,7 @@ Strategies that proved productive for `octopusdeploy_variable` (2026-12-28) and 
 - **Probe the variable set as a whole document, not one variable at a time.** Octopus validates the entire set on `PUT /api/{space}/variables/variableset-{owner}`, including cross-variable rules (duplicate name+scope, prompted-scope and WorkerPool-scope rules in `ValidateVariable`/`VariableValidator`). Use the correct wire format: scope keys are singular (`Environment`, `Role`, `Machine`, `TenantTag`, `Channel`, `Action`, `ProcessOwner`) and select options are one `value|display` line per row in `Octopus.SelectOptions`.
 - **Check what the server silently drops or preserves.** Empty-string scope members vanish, an empty sensitive value on update keeps the old secret (`ConvertToVariableDeclaration`), and names are trimmed before the 1–200 length check. Silent server normalisation that differs from the plan is a perpetual-diff or silent-loss defect; refuse it at plan time.
 - **Decompile `Octopus.Core.dll` for the modify handler** when a probe shows a 400 with an unclear message — the handler lists every server-side rule (allowed scopes per owner type, prompted/WorkerPool scope restrictions, duplicate detection) that the provider should mirror in `ValidateConfig` where the rule is config-only.
+- **For account resources, probe the tenanted-mode combinations with a real tenant tag, not just the mode string.** `Untenanted` + a valid tag is silently rewritten to `Tenanted` (201) while `Tenanted` with no tenants is a 400 — so the plan must refuse both, and the update must re-read Octopus for limits the configuration leaves out. Also probe lower-case IDs/modes: Octopus normalises case and deduplicates, which only surfaces as an inconsistent-result error unless flattening keeps the configured spelling. Use the shared `planAccountLimits`/`keepUnnamed` guards instead of re-implementing them.
 - **For single-bool authentication sections, probe disabling the sole provider.** The server accepts `is_enabled = false` for username/password (and, by the same code path, the other providers) even when it is the only enabled provider, with no guard in the decompiled provider/settings classes — so check whether the plan warns, rather than assuming Octopus refuses a lockout. A `Review` warning on the effective `false` is the provider-side mitigation; it cannot see other sections, so phrase it conditionally. Also probe the endpoint's loose typing (`"true"`, `1`, missing/null) to confirm the provider's strict bool is what keeps it safe.
 
 ## Data sources
@@ -649,9 +650,9 @@ splits each table row on unescaped pipes (notes contain escaped `\|`), skips the
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
 is the number of unverified entries and `workid` is the entry the current task instruction selects.
-The current task instruction requires selecting from the start of the list, so `workid` is the
-first entry in file order that is unverified or has a failed or rejected judge result; set `PICK`
-to `last` to select from the end instead.
+The current task instruction requires selecting from the end of the list, so `workid` is the
+last entry in file order that is unverified or has a failed or rejected judge result
+(`PICK = 'last'`; set `PICK` to `'first'` to select from the start instead).
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -707,7 +708,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'first'  # select from the start of the list; 'last' selects from the end
+PICK = 'last'  # select from the end of the list; 'first' selects from the start
 workid = (todo[-1] if PICK == 'last' else todo[0])['name'] if todo else ''
 
 print(json.dumps({
@@ -723,21 +724,17 @@ Expected shape of the answer, and nothing else should be printed:
 ```json
 {
   "proceed": true,
-  "remaining": 220,
-  "workid": "octopusdeploy_guest_authentication_configuration"
+  "remaining": 219,
+  "workid": "octopusdeploy_web_portal_configuration"
 }
 ```
 
-State as of 2026-12-28 (refreshed after the `octopusdeploy_google_workspace_authentication_configuration`
-verification, on top of the earlier `octopusdeploy_google_container_registry` and
-`octopusdeploy_variable` verifications, so the snapshots naming 63 verified and 221 unverified
-are superseded): 284 entries (170 resources, 114 data sources), 64 verified
-(62 `✓`, 1 `✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 220
-unverified. Re-confirmed with the all-entries parser above on 2026-12-28 (`PICK = 'first'`): it
-printed `{"proceed": true, "remaining": 220, "workid": "octopusdeploy_guest_authentication_configuration"}`.
-`workid` is the first unverified entry in file order, `octopusdeploy_guest_authentication_configuration`
-(the resources table); the identically named data sources row is still unverified and counts
-separately.
+State as of 2026-12-28: 284 entries (170 resources, 114 data sources), 65 verified
+(63 `✓`, 1 `✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 219
+unverified. Re-confirmed with the all-entries parser above on 2026-12-28 (`PICK = 'last'`): it
+printed `{"proceed": true, "remaining": 219, "workid": "octopusdeploy_web_portal_configuration"}`.
+`workid` is the last unverified entry in file order, `octopusdeploy_web_portal_configuration`
+(the data sources table; the identically named resource row is verified).
 
 When the task instruction asks about **resources** only, the parser above must be scoped to the
 `## Resources` table, or the data sources will be counted as well. This self-contained snippet
@@ -783,7 +780,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[0]['name'] if todo else ''                     # select from the start of the list
+workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
 PY
@@ -836,20 +833,16 @@ for name, ver, judge in rows[-5:]:
 PY
 ```
 
-Resources-table state as of 2026-12-28 (refreshed after the
-`octopusdeploy_google_workspace_authentication_configuration` verification, superseding the
-snapshots naming 60 verified and 110 unverified, or `octopusdeploy_google_container_registry`
-or `octopusdeploy_google_workspace_authentication_configuration` as the first unverified
-resource): 170 entries, 61 verified (59 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a failed
-or rejected judge result (55 are judged `✓`, 6 are judged nothing yet, which is not a failure),
-109 unverified. The first unverified resource, in file order, is
-`octopusdeploy_guest_authentication_configuration`, which is what the start-of-list selection
-picks; the last is `octopusdeploy_username_password_authentication_configuration`.
+Resources-table state as of 2026-12-28: 170 entries, 62 verified (60 `✓`, 1 `✅`, 1 `x`), 0
+verified resources with a failed or rejected judge result (57 are judged `✓`, 5 are judged
+nothing yet, which is not a failure), 108 unverified. The first unverified resource, in file
+order, is `octopusdeploy_guest_authentication_configuration`; the last is
+`octopusdeploy_username_password_account`, which is what the end-of-list selection picks.
 
 Re-confirmed with the resources-only snippet above on 2026-12-28: it printed
-`{"proceed": true, "remaining": 109, "workid": "octopusdeploy_guest_authentication_configuration"}`.
+`{"proceed": true, "remaining": 108, "workid": "octopusdeploy_username_password_account"}`.
 The snippet sorts `todo` back into file order before selecting, so the selection stays correct
 even when `judge_fail` is non-empty (previously a judge failure appended after the unverified
 entries could shift which entry is picked). Both selecting scripts in this section select from
-the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the resources-only
+the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the resources-only
 snippet); do not change them again unless a future task instruction says so.

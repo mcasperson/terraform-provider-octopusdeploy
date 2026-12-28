@@ -38,18 +38,18 @@ resource "octopusdeploy_username_password_account" "example" {
 
 ### Required
 
-- `name` (String) The name of the username-password account.
-- `username` (String, Sensitive) The username associated with this resource.
+- `name` (String) The name of the username-password account. It must not be blank, have at most 200 characters, and not be `all`. Octopus removes surrounding white space.
+- `username` (String, Sensitive) The username associated with this resource. It must not be blank. Octopus removes surrounding white space.
 
 ### Optional
 
 - `description` (String) The description of this username/password account.
-- `environments` (List of String) A list of environment IDs associated with this resource.
-- `password` (String, Sensitive) The password associated with this resource.
-- `space_id` (String) The space ID associated with this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `environments` (List of String) The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so leaving this out or setting it to `[]` opens the account instead of closing it, and the plan warns when that happens. When this is left out, the environments that Octopus holds stay. Octopus ignores the order, the case and repeated IDs.
+- `password` (String, Sensitive) The password associated with this resource. Octopus never returns it, so a password changed in Octopus is not shown in a plan, and the first plan after an import writes this value. When this is left out on an update, the password Octopus holds stays. It must not be blank when set.
+- `space_id` (String) The space ID associated with this resource. Defaults to the space of the provider. Changing this replaces the account.
+- `tenant_tags` (List of String) The tenant tags of this account, in the form `TagSetName/TagName`. Leaving this out keeps the tags Octopus holds; use `[]` to remove them. Octopus ignores the order, the case and repeated tags.
+- `tenanted_deployment_participation` (String) The kind of deployments that can use this account. `Untenanted` allows only deployments without a tenant, and cannot be combined with `tenants` or `tenant_tags` (Octopus silently rewrites it to `Tenanted`). `Tenanted` allows only deployments for the tenants in `tenants` and `tenant_tags`, and needs at least one of them. `TenantedOrUntenanted` allows both. When this is left out, a new account is `Tenanted` if it names tenants or tenant tags and `Untenanted` if not, and an existing `TenantedOrUntenanted` account stays that way.
+- `tenants` (List of String) The IDs of the tenants whose deployments can use this account. Every ID must name a tenant in the account's space. Leaving this out keeps the tenants Octopus holds; use `[]` to remove them. Octopus ignores the order, the case and repeated IDs.
 
 ### Read-Only
 
