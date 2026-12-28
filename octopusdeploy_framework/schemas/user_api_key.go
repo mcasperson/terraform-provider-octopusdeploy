@@ -1,7 +1,10 @@
 package schemas
 
 import (
+	"context"
+	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -36,6 +39,30 @@ const (
 // this form; an attribute written any other way would then disagree with the
 // state it round trips into, which would replace the key it names.
 var userApiKeyExpiresPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
+
+// userApiKeyExpiresValidator rejects timestamps that match the shape of an
+// expiry but are not dates Octopus can parse, such as 2026-02-30 or an hour
+// of 99, which the shape check alone would let through to the apply.
+type userApiKeyExpiresValidator struct{}
+
+func (v userApiKeyExpiresValidator) Description(_ context.Context) string {
+	return "must be a valid calendar date and time in UTC to whole seconds"
+}
+
+func (v userApiKeyExpiresValidator) MarkdownDescription(_ context.Context) string {
+	return v.Description(context.Background())
+}
+
+func (v userApiKeyExpiresValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	if _, err := time.Parse(time.RFC3339, req.ConfigValue.ValueString()); err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid user API key expiry",
+			fmt.Sprintf("Attribute expires must be a valid calendar date and time in UTC to whole seconds, such as `2026-06-01T00:00:00Z`, got: %s", req.ConfigValue.ValueString()))
+	}
+}
 
 type UserApiKeyResourceModel struct {
 	UserID          types.String `tfsdk:"user_id"`
@@ -111,6 +138,7 @@ func (s UserApiKeySchema) GetResourceSchema() resourceSchema.Schema {
 						userApiKeyExpiresPattern,
 						"must be an RFC 3339 timestamp in UTC to whole seconds, such as `2026-06-01T00:00:00Z`",
 					),
+					userApiKeyExpiresValidator{},
 				},
 			},
 			"hint": resourceSchema.StringAttribute{
@@ -142,6 +170,7 @@ func (s UserApiKeySchema) GetResourceSchema() resourceSchema.Schema {
 				},
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					stringvalidator.RegexMatches(regexp.MustCompile(`^\S+$`), "must not contain whitespace"),
 				},
 			},
 		},

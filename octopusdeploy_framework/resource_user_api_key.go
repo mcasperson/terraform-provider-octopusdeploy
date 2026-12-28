@@ -118,6 +118,16 @@ func (r *userApiKeyResource) Read(ctx context.Context, req resource.ReadRequest,
 			return
 		}
 
+		if userApiKeyBelongsToOtherUser(err) {
+			// Octopus answers a key addressed under the wrong user with a
+			// 400, not a 404, and the key still exists under its own user.
+			// Removing it from state here would recreate it and orphan the
+			// original, so the mismatch is reported instead.
+			resp.Diagnostics.AddError("user API key belongs to a different user",
+				fmt.Sprintf("the key %q does not belong to user %q; check the user_id in the state, for example after an import with the wrong user", state.GetID(), state.UserID.ValueString()))
+			return
+		}
+
 		resp.Diagnostics.AddError("unable to load user API key", err.Error())
 		return
 	}
@@ -159,6 +169,12 @@ func (r *userApiKeyResource) Delete(ctx context.Context, req resource.DeleteRequ
 
 	if err := deleteUserApiKey(r.Client, state.UserID.ValueString(), state.GetID()); err != nil {
 		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+			return
+		}
+
+		if userApiKeyBelongsToOtherUser(err) {
+			resp.Diagnostics.AddError("user API key belongs to a different user",
+				fmt.Sprintf("the key %q does not belong to user %q and was not deleted; check the user_id in the state, for example after an import with the wrong user", state.GetID(), state.UserID.ValueString()))
 			return
 		}
 
@@ -239,11 +255,28 @@ func generateUserApiKey(client newclient.Client, userID string, request *userApi
 	return newclient.Post[userApiKeyCreated](client.HttpSession(), userApiKeysPath(userID), request)
 }
 
-// getUserApiKey reads one key of one user. Octopus reports a key that belongs to
-// another user as one it does not have at all, so a key addressed under the
-// wrong user arrives as a not found rather than as something to compare.
+// getUserApiKey reads one key of one user. Octopus answers a key addressed
+// under the wrong user with a 400 saying it does not belong to that user,
+// rather than with the 404 it answers for a key that does not exist at all.
 func getUserApiKey(client newclient.Client, userID string, id string) (*userApiKey, error) {
 	return newclient.Get[userApiKey](client.HttpSession(), userApiKeyPath(userID, id))
+}
+
+// userApiKeyBelongsToOtherUser reports whether an error is Octopus refusing
+// to address a key under a user it does not belong to.
+func userApiKeyBelongsToOtherUser(err error) bool {
+	apiError, ok := err.(*core.APIError)
+	if !ok || apiError.StatusCode != http.StatusBadRequest {
+		return false
+	}
+
+	for _, message := range apiError.Errors {
+		if strings.Contains(message, "does not belong to the specified user") {
+			return true
+		}
+	}
+
+	return false
 }
 
 func deleteUserApiKey(client newclient.Client, userID string, id string) error {
