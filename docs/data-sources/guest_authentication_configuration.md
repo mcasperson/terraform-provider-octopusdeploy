@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_guest_authentication_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the Guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user.
+  Reads the Guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user. The sign-in needs no password: Octopus accepts the username guest with any password, so turning it on opens the server to anybody who can reach it. The plan warns when it is on.
 ---
 
 # octopusdeploy_guest_authentication_configuration (Data Source)
 
-Reads the Guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user.
+Reads the Guest authentication settings of the Octopus Server. Manages whether the Octopus Server offers a guest login, which signs people in as the built-in guest user. The sign-in needs no password: Octopus accepts the username `guest` with any password, so turning it on opens the server to anybody who can reach it. The plan warns when it is on.
 
 ## Example Usage
 
@@ -41,4 +41,4 @@ output "guest_authentication_configuration" {
 ### Read-Only
 
 - `id` (String) The ID of the settings, which is always `authentication-guest`.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
+- `is_enabled` (Boolean) Whether or not this extension is enabled. Turning it on lets anybody who can reach the server sign in as the built-in guest user: the guest credential validator accepts the username `guest`, in any case, with any password, because Octopus never checks one, and the portal signs people in from an address ending `?autologin=guest`. The setting also drives the guest user account: enabling creates the account if it is missing and enables it, and disabling disables it. Octopus gives the account the well-known API key `API-GUEST` when it creates it, and the account holds no roles - Octopus restricts the guest principal to reading, so a guest cannot change anything. The Users API can rename the account, but never back to `guest`, which is reserved. A renamed account is orphaned: the sign-in is broken while the setting stays on, and disabling guest login no longer disables the account, which stays active with its `API-GUEST` key. Re-enabling is then refused with a database error - the new account takes the id `users-guest` the orphaned one holds - and the orphaned account must be deleted through the Users API first. Deleting the account leaves the setting enabled while the sign-in is broken until the setting is written again, which recreates it. The plan warns while this is on.
