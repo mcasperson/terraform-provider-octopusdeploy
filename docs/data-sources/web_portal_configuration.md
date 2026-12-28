@@ -49,7 +49,7 @@ output "web_portal_configuration" {
 
 Read-Only:
 
-- `trusted_proxies` (List of String) A list of IP network addresses of trusted proxies.
+- `trusted_proxies` (List of String) The proxies whose `X-Forwarded-For` header Octopus believes when it works out the address of the client behind them, which the audit log, the rate limiter and the anti-forgery checks use. Octopus stores every entry as it is, drops the blank ones when it saves, and parses each of the rest as an IP network when it reads the header, skipping the ones it cannot parse: an entry that is not an IPv4 or IPv6 address or a network in CIDR notation, such as a host name or `*`, never matches, and every request behind that proxy is then attributed to the address of the proxy instead of the client. An address without a prefix length is a single proxy address.
 
 
 <a id="nestedatt--security"></a>
@@ -57,11 +57,11 @@ Read-Only:
 
 Read-Only:
 
-- `content_security_policy_enabled` (Boolean) Enables or disables sending the Content-Security-Policy header. Defaults to true.
-- `cors_whitelist` (String) Comma-separated whitelist of domains that are allowed to retrieve data (empty turns CORS off, * allows all).
-- `http_strict_transport_security_enabled` (Boolean) Enables or disables sending the Strict-Transport-Security (HSTS) header. Defaults to false.
-- `http_strict_transport_security_max_age` (Number) Sets the max-age value (in seconds) of the Strict-Transport-Security (HSTS) header. Defaults to 1 year (31556926 seconds).
-- `referrer_policy` (String) Sets the 'Referrer-Policy' response header. Defaults to 'no-referrer'.
+- `content_security_policy_enabled` (Boolean) Enables or disables sending the Content-Security-Policy header. Defaults to true. The `frame-ancestors` directive of that header is built from x_frame_options and x_frame_option_allow_from, so with this off those two settings no longer restrict framing in browsers that read the Content Security Policy.
+- `cors_whitelist` (String) The comma-separated origins that may read the API from a browser. An empty value turns CORS off, and `*` allows every origin: Octopus answers `Access-Control-Allow-Origin` with the `Origin` of the request, whichever site sent it, and always sends `Access-Control-Allow-Credentials: true`, so any website a visitor opens can read the responses with that visitor's sign-in, and the plan warns about `*`. Octopus compares each entry with the `Origin` header exactly, without regard to case, and does not trim white space, so write the origins separated by commas without spaces, as in `https://a.example.com,https://b.example.com`; an entry that holds white space, a path, a query, a fragment, a wildcard or the default port of its scheme can never match and is refused. The `/oauth/authorize` addresses never send CORS headers whatever this is.
+- `http_strict_transport_security_enabled` (Boolean) Enables or disables sending the Strict-Transport-Security (HSTS) header, which tells browsers to refuse plain HTTP for this server for the max-age below. Octopus sends the header only over HTTPS, so it is not seen on a server that answers HTTP alone. Defaults to false.
+- `http_strict_transport_security_max_age` (Number) Sets the max-age value (in seconds) of the Strict-Transport-Security (HSTS) header. Octopus stores any number and writes it to the header as it is: a negative value makes the header invalid, every browser then ignores it, and HSTS is silently off, so only 0 and above are accepted. 0 removes the policy at once, which is how a server steps out of HSTS. Defaults to 1 year (31556926 seconds).
+- `referrer_policy` (String) Sets the value of the 'Referrer-Policy' response header, which tells browsers how much of the address of a page to send in the `Referrer` header when they follow a link. Octopus writes the text to the header as it is and refuses a line break or a NUL with it, and a browser ignores a policy it does not know, so the portal then sends no policy at all. Only the policies a browser knows are accepted: `none`, `no-referrer`, `no-referrer-when-downgrade`, `origin`, `origin-when-cross-origin`, `unsafe-url`, `same-origin`, `strict-origin` and `strict-origin-when-cross-origin`, in any case. Defaults to `no-referrer`, and an empty string sends no header.
 - `x_options` (Attributes) The X-Frame-Options header. (see [below for nested schema](#nestedatt--security--x_options))
 
 <a id="nestedatt--security--x_options"></a>
@@ -69,5 +69,5 @@ Read-Only:
 
 Read-Only:
 
-- `x_frame_option_allow_from` (String) (DEPRECATED) A URI to provide in the X-Frame-Options HTTP header in conjunction with the ALLOW-FROM value. The directive allow-from URI for X-Frame-Options has been deprecated and no longer works in modern browsers. Settings entered here will also be applied to the 'frame-ancestors' directive in the Content Security Policy (CSP) for improved security and browser compatibility.
-- `x_frame_options` (String) A directive to provide in the X-Frame-Options header. This setting also configures the 'frame-ancestors' directive in the Content Security Policy (CSP) to ensure consistent framing policies.
+- `x_frame_option_allow_from` (String) (DEPRECATED) The URI that may frame the portal, for the deprecated `ALLOW-FROM` value of the X-Frame-Options header, which modern browsers ignore. Octopus reads it only while x_frame_options is `None`, and the plan warns when it is not; `*` is read as removing the framing protection altogether, and the plan warns. Octopus writes the text to the X-Frame-Options header and to the 'frame-ancestors' directive of the Content Security Policy (CSP) without escaping it, so a quote or a semicolon in it would add directives of its own, such as a `script-src` that allows any script, to the policy of every page, and only a single http or https origin is accepted. Settings entered here will also be applied to the 'frame-ancestors' directive in the Content Security Policy (CSP) for improved security and browser compatibility.
+- `x_frame_options` (String) A directive to provide in the X-Frame-Options header: `None` also reads x_frame_option_allow_from, `SameOrigin` lets the portal frame only itself, and `Deny` blocks framing. Octopus compares the value without regard to case and writes the header in lower case. This setting also configures the 'frame-ancestors' directive in the Content Security Policy (CSP) to ensure consistent framing policies.
