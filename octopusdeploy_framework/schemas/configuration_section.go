@@ -127,6 +127,9 @@ type ConfigurationSection struct {
 	Exclusive []ConfigurationExclusion
 	// SecretAddress describes where Octopus sends a secret, when that is a setting as well.
 	SecretAddress *ConfigurationSecretAddress
+	// ListSecretAddresses describes secrets of list elements that Octopus sends to an address of the same element,
+	// such as the Jira Service Management connection's token going to its base_url.
+	ListSecretAddresses []ConfigurationListSecretAddress
 	// Review answers warnings about settings that only cause a problem together.
 	Review func(ConfigurationSettings) []ConfigurationWarning
 }
@@ -142,6 +145,33 @@ type ConfigurationExclusion struct {
 type ConfigurationSecretAddress struct {
 	Secret, Address string
 	SameServer      func(a, b string) bool
+}
+
+// ConfigurationListSecretAddress names a ConfigurationSecret and the ConfigurationString of the same element of a
+// ConfigurationObjectList that the secret is sent to, such as the Jira Service Management connection's token going
+// to its base_url as the password of the Basic authentication header. Octopus matches elements by their key, keeps
+// the stored secret when a write does not name one, and sends the secret to the address of the element, so moving
+// an element to another server without naming its secret moves the stored secret with it. SameServer compares two
+// values of the address.
+type ConfigurationListSecretAddress struct {
+	// List is the Terraform attribute of the ConfigurationObjectList.
+	List string
+	// Secret is the Terraform attribute of the secret inside each element.
+	Secret string
+	// Address is the Terraform attribute of the address inside each element.
+	Address string
+	SameServer func(a, b string) bool
+}
+
+// Field answers the field of a ConfigurationObject or of the elements of a ConfigurationObjectList with a Terraform
+// attribute name.
+func (f ConfigurationField) Field(name string) (ConfigurationField, bool) {
+	for _, field := range f.Fields {
+		if field.Name == name {
+			return field, true
+		}
+	}
+	return ConfigurationField{}, false
 }
 
 // ConfigurationSettings holds the top-level strings and booleans that are in effect after an apply, by Terraform attribute,

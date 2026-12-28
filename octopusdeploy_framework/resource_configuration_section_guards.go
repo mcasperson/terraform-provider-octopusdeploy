@@ -84,6 +84,7 @@ func (r *configurationSectionResource) ModifyPlan(ctx context.Context, req resou
 	r.warnAboutSwitchedOffSettings(configured, req.Plan.Raw, &resp.Diagnostics)
 	r.warnAboutRemovedElements(req.Config.Raw, req.State.Raw, &resp.Diagnostics)
 	r.reviewConfigurationSettings(configured, req.Plan.Raw, req.State.Raw, &resp.Diagnostics)
+	r.warnAboutListSecretAddressMoves(req.Config.Raw, &resp.Diagnostics)
 
 	planned, err := planConfigurationElementsByKey(r.section.Fields, req.Config.Raw, req.Plan.Raw, req.State.Raw)
 	if err != nil {
@@ -319,6 +320,101 @@ func (r *configurationSectionResource) checkConfigurationSecretAddress(configure
 	}
 	return fmt.Errorf("%s changes from %s to %s, which is another server, and the configuration does not name %s. Octopus would send the stored one to the new server. Set %s to the secret for the new server, or to \"\" to remove it",
 		secretAddress.Address, before, address, secretAddress.Secret, secretAddress.Secret)
+}
+
+// configurationListSecretAddressMoves answers one message per element of a configured list whose address moves to
+// another server while the configuration leaves the secret of that element out. Octopus matches the element by its
+// key, keeps the stored secret for the write the provider sends when the configuration does not name the secret, and
+// sends the secret to the address of the element, so the stored secret would follow the address to the new server.
+func (r *configurationSectionResource) configurationListSecretAddressMoves(configured map[string]tftypes.Value, server map[string]any) []string {
+	var problems []string
+	for _, listSecret := range r.section.ListSecretAddresses {
+		field := r.section.Field(listSecret.List)
+		keyField, hasKey := configurationKeyField(field.Fields)
+		secretField, hasSecretField := field.Field(listSecret.Secret)
+		addressField, hasAddressField := field.Field(listSecret.Address)
+		if field.Kind != schemas.ConfigurationObjectList || !hasKey || !hasSecretField || !hasAddressField || listSecret.SameServer == nil {
+			continue
+		}
+		items, ok := configurationList(configured, listSecret.List)
+		if !ok {
+			// The configuration leaves the list out, so the elements Octopus holds are sent back unchanged.
+			continue
+		}
+		storedItems, _ := server[field.JSON].([]any)
+		for _, item := range items {
+			attributes, err := configurationAttributes(item)
+			if err != nil {
+				continue
+			}
+			key, okKey := configurationItemKey(item, keyField)
+			if !okKey {
+				continue
+			}
+			stored := findConfigurationItem(storedItems, keyField, key)
+			if stored == nil {
+				continue // a new element holds nothing Octopus keeps
+			}
+			hasStoredSecret, reported := configurationHasSecret(stored[secretField.JSON])
+			if !reported || !hasStoredSecret {
+				continue // nothing is stored to move
+			}
+			before, _ := stored[addressField.JSON].(string)
+			address, named := configurationNamedString(attributes[addressField.Name])
+			if !named || address == "" || listSecret.SameServer(before, address) {
+				continue // the address stays what Octopus holds, or names the same server
+			}
+			if _, named := configurationNamedString(attributes[secretField.Name]); named {
+				continue // the configuration gives Octopus the secret for the new server, or "" to clear it
+			}
+			problems = append(problems, fmt.Sprintf("%s changes from %s to %s for the element %q, which is another server, and the configuration does not name %s. Octopus would send the stored one to the new server. Set %s to the secret for the new server, or to \"\" to remove it",
+				listSecret.List+"."+listSecret.Address, before, address, key,
+				listSecret.List+"."+listSecret.Secret, listSecret.List+"."+listSecret.Secret))
+		}
+	}
+	return problems
+}
+
+// configurationNamedString answers a value the configuration names with a known string, and false for null and unknown.
+func configurationNamedString(value tftypes.Value) (string, bool) {
+	if value.Type() == nil || !value.IsKnown() || value.IsNull() {
+		return "", false
+	}
+	var s string
+	if err := value.As(&s); err != nil {
+		return "", false
+	}
+	return s, true
+}
+
+// warnAboutListSecretAddressMoves says in the plan that an apply would be refused: an element of a list whose
+// address moves to another server while the configuration leaves the secret of that element out.
+func (r *configurationSectionResource) warnAboutListSecretAddressMoves(config tftypes.Value, diags *diag.Diagnostics) {
+	if r.Config == nil || len(r.section.ListSecretAddresses) == 0 {
+		return
+	}
+	configured, err := configurationConfiguredSettings(r.section.Fields, config)
+	if err != nil {
+		return
+	}
+	named := false
+	for _, listSecret := range r.section.ListSecretAddresses {
+		if items, ok := configurationList(configured, listSecret.List); ok && len(items) > 0 {
+			named = true
+		}
+	}
+	if !named {
+		return
+	}
+	// Which elements hold a secret is only known from Octopus, so the section is read when an element could move.
+	server, err := readConfigurationSection(r.Client, r.section)
+	if err != nil {
+		return
+	}
+	for _, problem := range r.configurationListSecretAddressMoves(configured, server) {
+		// Without an attribute path, which makes Terraform print the line of the configuration. That can hold a secret.
+		diags.AddWarning("The apply will be refused", problem+".")
+	}
 }
 
 // configurationMapValue answers the value a setting names in a map keyed by the JSON names of the section, like what

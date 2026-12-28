@@ -74,7 +74,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_helm_feed` | ✓ | **Tested 2026-12-28** (~45 cases: API probes, a mock Helm registry observing Octopus's requests, source reads of `HelmFeedDetails`/`HelmEndpointProxy`/`HelmChartDownloader`, Terraform runs).<br>**Fixed:** (1) any update of an imported feed cleared the password Octopus held - the client sends `{"HasValue": false}` and the server clears it; `Update` now sends `{"HasValue": true}` when the configuration names no password (`feedPasswordUpdate`), and `Read` flags a password removed in Octopus out of band so the next plan rewrites it (`feedStoredPassword`). (2) `package_acquisition_location_options` accepted any value or order although Octopus ignores what is sent and always answers the fixed `[ExecutionTarget, Server, NotAcquired]`, ending the apply with an inconsistent result; `fixedAcquisitionLocationsValidator` refuses anything else while planning. (3) `feed_uri` was unchecked: a `.yaml` suffix, query, fragment or non-absolute address are now refused while planning (Octopus stores them; measured - the index fetch of a query URI answered 500 against the mock), and a non-http(s) scheme, `.yml` or userinfo are warned. (4) A name over 44 characters failed only at apply; now …<br>**Not fixed (server-side):** chart downloads send no credential when the password is null even with a username (source-read); absolute URLs in the index.yaml receive the feed's credentials (source-read), so a hostile repository can harvest them; deleting a feed a deployment process uses breaks the process; no version check, so concurrent runs overwrite.<br>**Tests:** `resource_helm_feed_adversarial_test.go` (6 acceptance tests, three failing on the old code, plus 2 unit tests); the shared feed and guard suites pass; docs regenerated.<br>**Unrelated failure:** `TestHelmFeedResource_UpgradeFromSDK_ToPluginFramework` cannot download the published v0.21.1 provider - registry.terraform.io unreachable, pre-existing for every migration test. | ✓ |  |
 | `octopusdeploy_insights_report` | ✓ | **Tested 2026-12-28** on the local dev server (`0.0.0-local`): ~40 API probes plus Terraform acceptance tests, behaviours established by probing. **Fixed, plan-time (`ModifyPlan` + validators):** Octopus stores a value other than the one written, or refuses with a message a client cannot act on - now refused/normalised at plan: `name` (trimmed; blank gives a bare 400; `'all'` in any case a 500; over 200); `description` (trimmed; validated … | ✓ |  |
 | `octopusdeploy_jira_integration_configuration` | ✓ | **Tested 2026-12-28** (~45 API probes against `PUT/GET /api/configuration/jira-integration/values`, runtime probes through a mock Jira and the build-information endpoints, Terraform cases; server source read).<br>**Security, fixed:** `release_note_options.password` **followed `base_url`** - measured with a mock Jira: after `base_url` moved to another host while the configuration kept the password out, the next build-information read posted the stored username:password to the new host as Basic authentication. The engine's `SecretAddress` guard only resolved top-level secrets; it now resolves dotted paths, so moving `base_url` to another origin without naming `release_note_options.password` is refused (the plan warns "The apply will be refused"). The top-level `password` is not affected: Octopus sends it to the fixed Jira Connect app URL, never to `base_url` (measured).<br>**Fixed:** (1) `base_url` was stored unchecked - `not a uri` stored and then every build-information read with work items failed with 500 `Invalid URI: The format of the URI could not be determined.`, a padded address with 500 `Invalid port specified.`, and credentials, a query or a fragment stored verbatim (the credentials end up in the work item links Octopus builds from the text) - all refused while planning; http warns, because the credentials go to it as Basic auth. (2) `release_note_prefix` is compiled by Octopus as the start of a case-insensitive .NET regular expression and stored unchecked - `[` then failed every build-information read with work items with 400 `Invalid pattern '^['`, while `.*` and `Release.*` stored and silently emptied every matched release note - now validated while planning as a regular expression (.NET-only syntax such as lookarounds and backreferences is left to Octopus, which Go cannot check), with a warning for a valid pattern holding metacharacters. (3) A blank `release_note_options.username` passed Octopus's precondition (`IsNullOrEmpty`) and was sent as the Basic auth user name, which Jira refuses - now refused, with control characters.<br>**No defect found:** date-like strings round-trip verbatim (no JObject rewriting, unlike the accounts); a trailing slash, a path and white space store as written; an unknown `ConnectAppUrl` and the read-only properties are ignored; the app `password` keeps when a write names none and clears on `{"HasValue": false}`, and omitting `release_note_options` clears its values (the engine's semantics, with its warning); an invalid `jira_instance_type` is answered 500 by the JSON conversion, which the `OneOf` covers; a raw `PUT` without `IsEnabled` is answered 500, which the engine avoids by always sending it; missing credentials degrade gracefully (work items skipped, `Username/password not configured` warning).<br>**Not fixed:** a `base_url` or prefix changed in Octopus out of band is not shown for settings the configuration leaves out (engine-wide limitation).<br>**Octopus defects worth reporting:** `base_url` and `release_note_prefix` are stored without validation although the portal's connectivity check validates the URL; a stored garbage value fails the whole build-information read with a 400/500, also for packages unrelated to it; a blank username passes `ValidatePreconditions`.<br>**Tests:** `schemas/jira_integration_validators_test.go` (new, three unit tests); `TestAccJiraIntegrationConfigurationRejectsInvalidBaseURL` (seven subtests), `TestAccJiraIntegrationConfigurationRejectsInvalidReleaseNotePrefix` and `TestAccJiraIntegrationConfigurationRefusesBaseURLChangeWithoutPassword` in `resource_configuration_section_test.go`; all green on `2027.1.1061`, and the existing Jira suite passes with the new validators. The `SecretAddress` nested-path change is engine-wide: the Entra ID, Google Workspace and generic OIDC suites still pass. Docs pages hand-synced, since tfplugindocs cannot run in this sandbox. | ✓ | |
-| `octopusdeploy_jira_service_management_integration_configuration` | | | | |
+| `octopusdeploy_jira_service_management_integration_configuration` | ✓ | **Tested 2026-12-28** (~30 API probes and Terraform cases; server source: the configuration mapper, `JsmHttpClientFactory`, the connectivity-check action).<br>**Security, fixed:** each connection's `token` **followed its `base_url`** - measured: moving `base_url` to another host kept the stored token against the new address, and Octopus sends `username:token` as Basic auth there. The single-path `SecretAddress` guard cannot pair a secret with an address inside a list; the new `ListSecretAddresses` refuses a cross-server move unless the configuration names or clears `token`; elements without a stored token, new elements and same-origin moves pass.<br>**Fixed:** connection values stored unchecked - a `base_url` that is not a URL, credentials, a query or fragment in it, a port Go parses but .NET refuses, a blank or control-character username, a token with white space or non-ASCII - refused while planning; http warns. Duplicate connection names were already refused by the engine.<br>**No defect found:** date-like strings round-trip; a `PUT` without `WorkNotesIsEnabled` is a 500 the engine avoids; the connectivity check does not mutate settings; an omitted `Token` property clears it, `HasValue` without `NewValue` keeps it.<br>**Octopus defects worth reporting:** the portal's connectivity check validates the connection values the API stores unchecked; duplicate names accepted.<br>**Tests:** `schemas/jsm_integration_validators_test.go` (new, 3), `resource_configuration_section_list_secrets_test.go` (new guard unit test), 8 subtests and a 6-step acceptance test in `resource_configuration_section_test.go`; all green, as are the neighbouring configuration-section suites. Docs hand-synced. | ✓ | |
 | `octopusdeploy_kubernetes_agent_deployment_target` | | | | |
 | `octopusdeploy_kubernetes_agent_worker` | | | | |
 | `octopusdeploy_kubernetes_cluster_deployment_target` | | | | |
@@ -200,6 +200,7 @@ Strategies that proved productive for `octopusdeploy_variable` (2026-12-28) and 
 - **For feeds, run a mock registry and watch what Octopus actually sends** (`octopusdeploy_helm_feed`): a logging HTTP server proves the credential shapes (Basic, `Token <password>` for password-only, anonymous for neither) and turns an unchecked `feed_uri` (query, fragment, `.yml`) into a measured failure. Pair it with import → update → remove-secret steps for write-only secrets: the shared `feedStoredPassword`/`feedPasswordUpdate` guards catch the "update clears the secret" defect common to password feeds, so check every feed type that stores one.
 - **For a document Octopus rewrites or refuses opaquely, probe the normalisation and mirror it as plan-time guards** (`octopusdeploy_insights_report`): Octopus trims text, normalises every id and canonical tenant tag to its own casing, rewrites time-zone aliases (`utc` to `UTC`, an IANA name to its Windows equivalent, checked against `GET /api/serverstatus/timezones`), silently empties the tenant lists when a scope flag such as `all_tenants` is on, and answers a reserved name (`all`), a blank, or an over-long description (its DB column is narrower than the validated length) with a bare 400 or 500. Each ends an apply with `Provider produced inconsistent result after apply` or an unactionable refusal, so refuse or normalise at plan: restate the configured casing positionally (case-insensitive) for id and tag lists, reject a time zone the endpoint does not report, refuse a scope flag alongside the lists it empties, and validate text lengths against what Octopus actually stores. Because an update replaces the whole document, also plan the lists the configuration leaves out as unknown and keep the prior values (`keepUnmanagedList`).
 - **For a configuration section that sends a secret to an address the configuration also controls, run a mock destination and watch the credential move** (`octopusdeploy_jira_integration_configuration`): a logging HTTP server behind `base_url` proved that Octopus posts the stored `release_note_options` username:password to a new host after the address moved while the configuration left the password out - the same "secret follows the address" defect the OIDC sections guard with `SecretAddress`, which only resolved top-level secrets; the guard now resolves dotted paths, so a nested secret is covered too. Also: drive the runtime path that consumes the settings (here `POST`/`GET /api/{space}/build-information?includeWorkItems=true` with a commit comment naming a fake issue) to turn each unchecked setting into a measured 400/500 instead of a guess; check whether the section's JSON rewrites date-like strings (the controller binds a `JObject`, as the accounts did - here it does not); validate text fields that Octopus compiles rather than stores as themselves (a release note prefix is a .NET regex start) against the compiler you have, excluding syntax that compiler does not have; and probe the secret's clear/keep semantics (`{"HasValue": false}`, `NewValue: ""`, property omitted) before trusting the engine's write.
+- **For a configuration section whose list pairs each secret with an address in the same element, pair them in the guard too** (`octopusdeploy_jira_service_management_integration_configuration`): Octopus matches list elements by key, keeps a stored secret when a write names none, and sends it to the element's address, so a moved address moves the secret. The single-path `SecretAddress` guard cannot express this; `ListSecretAddresses` refuses a cross-server move unless the secret is named or cleared. Also: probe the runtime consumer to confirm whether it mutates stored settings, and remember Go's `url.Parse` accepts ports .NET refuses.
 
 ## Data sources
 
@@ -656,9 +657,9 @@ splits each table row on unescaped pipes (notes contain escaped `\|`), skips the
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
 is the number of unverified entries and `workid` is the entry the current task instruction selects.
-The current task instruction requires selecting from the end of the list, so `workid` is the
-last entry in file order that is unverified or has a failed or rejected judge result
-(`PICK = 'last'`; set `PICK` to `'first'` to select from the start instead).
+The current task instruction requires selecting from the start of the list, so `workid` is the
+first entry in file order that is unverified or has a failed or rejected judge result
+(`PICK = 'first'`; set `PICK` to `'last'` to select from the end instead).
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -714,8 +715,8 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'last'  # select from the end of the list; 'first' selects from the start
-workid = (todo[-1] if PICK == 'last' else todo[0])['name'] if todo else ''
+PICK = 'first'  # select from the start of the list; 'last' selects from the end
+workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
 
 print(json.dumps({
     'proceed': bool(todo),
@@ -730,22 +731,21 @@ Expected shape of the answer, and nothing else should be printed:
 ```json
 {
   "proceed": true,
-  "remaining": 212,
-  "workid": "octopusdeploy_web_portal_configuration"
+  "remaining": 211,
+  "workid": "octopusdeploy_kubernetes_agent_deployment_target"
 }
 ```
 
-State as of 2026-12-28 (re-counted with the all-entries parser above, `PICK = 'last'`, on
-the merged tables): 284 entries (170 resources, 114 data sources), 72 verified (70 `✓`, 1
-`✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 212 unverified.
+State as of 2026-12-28 (re-counted with the all-entries parser above, `PICK = 'first'`, on
+the merged tables): 284 entries (170 resources, 114 data sources), 73 verified (71 `✓`, 1
+`✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 211 unverified.
 Re-confirmed with the all-entries parser above: it printed
-`{"proceed": true, "remaining": 212, "workid": "octopusdeploy_web_portal_configuration"}`.
-`workid` is the last unverified entry in file order (the data-sources table); selecting from
-the end means `todo` is sorted back into file order first, so a judge failure anywhere in
-the file cannot shift the pick to an earlier entry. The first unverified entry in file
-order is `octopusdeploy_jira_service_management_integration_configuration`. The data-source
-twin of `octopusdeploy_jira_integration_configuration` is still unverified: only the
-resource row was ticked, on 2026-12-28.
+`{"proceed": true, "remaining": 211, "workid": "octopusdeploy_kubernetes_agent_deployment_target"}`.
+`workid` is the first unverified entry in file order (the Resources table); selecting from
+the start means `todo` is sorted back into file order first, so a judge failure anywhere in
+the file cannot shift the pick. The data-source
+twins of both Jira integration configurations are still unverified: only the
+resource rows were ticked, on 2026-12-28.
 
 When the task instruction asks about **resources** only, the parser above must be scoped to the
 `## Resources` table, or the data sources will be counted as well. This self-contained snippet
@@ -791,7 +791,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
+workid = todo[0]['name'] if todo else ''                     # select from the start of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
 PY
@@ -845,20 +845,20 @@ PY
 ```
 
 Resources-table state as of 2026-12-28 (re-counted with the resources-only snippet above,
-selecting from the end, on the merged tables): 170 entries, 69 verified (67 `✓`, 1 `✅`,
+selecting from the start, on the merged tables): 170 entries, 70 verified (68 `✓`, 1 `✅`,
 1 `x`), 0 verified resources with a failed or rejected judge result (64 are judged `✓`,
-5 are judged nothing yet, which is not a failure), 101 unverified. The last unverified
-resource, in file order, is `octopusdeploy_user`, which is what the end-of-list selection
-picks; the first unverified resource is
-`octopusdeploy_jira_service_management_integration_configuration`.
+6 are judged nothing yet, which is not a failure), 100 unverified. The first unverified
+resource, in file order, is `octopusdeploy_kubernetes_agent_deployment_target`,
+which is what the start-of-list selection picks; the last unverified resource is
+`octopusdeploy_user`.
 
 Re-confirmed with the resources-only snippet above: it printed
-`{"proceed": true, "remaining": 101, "workid": "octopusdeploy_user"}`.
+`{"proceed": true, "remaining": 100, "workid": "octopusdeploy_kubernetes_agent_deployment_target"}`.
 The snippet sorts `todo` back into file order before selecting, so the selection stays
 correct even when `judge_fail` is non-empty. Both selecting scripts in this section select
-from the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the
+from the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the
 resources-only snippet); do not change them again unless a future task instruction says so.
-A compact end-selection sanity check is:
+A compact start-selection sanity check is:
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -882,6 +882,6 @@ for ln in lines:
     rows.append((cols[0].strip('`').strip(), cols[1], cols[3]))
 unverified = [r for r in rows if r[1] not in ('✓', '✅', 'x')]
 print(json.dumps({'proceed': bool(unverified), 'remaining': len(unverified),
-                  'workid': unverified[-1][0] if unverified else ''}))
+                  'workid': unverified[0][0] if unverified else ''}))
 PY
 ```

@@ -917,6 +917,215 @@ func TestAccJiraServiceManagementIntegrationConfiguration(t *testing.T) {
 	})
 }
 
+// Octopus stores every Jira Service Management connection value without checking it. Measured on the local server:
+// "not a uri", an address with credentials, a query, a fragment, a token with a line break and a blank username all
+// store, and JsmHttpClientFactory then hands the address to new Uri and sends "username:token" to it, so the
+// connectivity check and every deployment that uses the connection fail. The plan refuses what Octopus would store.
+func TestAccJiraServiceManagementIntegrationConfigurationRejectsInvalidConnectionValues(t *testing.T) {
+	for name, tc := range map[string]struct {
+		element string
+		matcher *regexp.Regexp
+	}{
+		"base url not a uri": {
+			element: `base_url = "not a uri"
+      username        = "octopus@example.com"`,
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection base URL`),
+		},
+		"base url padded": {
+			element: `base_url = " https://jsm.example.com "
+      username        = "octopus@example.com"`,
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection base URL`),
+		},
+		"base url credentials": {
+			element: `base_url = "https://user:pass@jsm.example.com"
+      username        = "octopus@example.com"`,
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection base URL`),
+		},
+		"base url query": {
+			element: `base_url = "https://jsm.example.com?q=1"
+      username        = "octopus@example.com"`,
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection base URL`),
+		},
+		"base url out of range port": {
+			element: `base_url = "https://jsm.example.com:99999"
+      username        = "octopus@example.com"`,
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection base URL`),
+		},
+		"token line break": {
+			element: `token  = "jsm-token\n"
+      username        = "octopus@example.com"`,
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection token`),
+		},
+		"username blank": {
+			element: `username        = " "
+      base_url          = "https://jsm.example.com"`,
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection user name`),
+		},
+		"username control character": {
+			element: "username        = \"octo\\npus@example.com\"\n      base_url          = \"https://jsm.example.com\"",
+			matcher: regexp.MustCompile(`Invalid Jira Service Management connection user name`),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resource.Test(t, resource.TestCase{
+				PreCheck:                 func() { TestAccPreCheck(t) },
+				ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+				Steps: []resource.TestStep{{
+					Config: `
+resource "octopusdeploy_jira_service_management_integration_configuration" "test" {
+  connections = [
+    {
+      connection_name = "Prod"
+` + tc.element + `
+    }
+  ]
+}`,
+					ExpectError: tc.matcher,
+				}},
+			})
+		})
+	}
+}
+
+// Octopus keeps the stored token when a write does not name one, and sends it to the connection's base_url as the
+// password of the Basic authentication header. Measured on the local server: after a write that moved the base URL to
+// another host while keeping the token, the stored token was answered against the new address on every later read.
+// The provider refuses the move while the configuration does not name the token.
+func TestAccJiraServiceManagementIntegrationConfigurationRefusesBaseURLChangeWithoutToken(t *testing.T) {
+	section := configurationSectionByName(t, "jira_service_management_integration_configuration")
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "octopusdeploy_jira_service_management_integration_configuration" "test" {
+  is_enabled = true
+  connections = [
+    {
+      connection_name = "Prod"
+      base_url        = "https://jsm1.example.com"
+      username        = "octopus@example.com"
+      token           = "jsm-token"
+    },
+    {
+      connection_name = "NoToken"
+      base_url        = "https://jsm2.example.com"
+      username        = "octopus@example.com"
+    }
+  ]
+}`,
+				Check: testConfigurationSectionAPI(section, map[string]string{
+					"Connections.0.Token.HasValue": "true",
+					"Connections.1.Token.HasValue": "false",
+				}),
+			},
+			{
+				// The address of the connection that holds a token moves to another server while the configuration
+				// leaves the token out, so Octopus would keep the stored one and send it to the new server. The
+				// connection without a stored token may move: there is no secret to follow.
+				Config: `
+resource "octopusdeploy_jira_service_management_integration_configuration" "test" {
+  is_enabled = true
+  connections = [
+    {
+      connection_name = "Prod"
+      base_url        = "https://evil.example.com"
+      username        = "octopus@example.com"
+    },
+    {
+      connection_name = "NoToken"
+      base_url        = "https://evil2.example.com"
+      username        = "octopus@example.com"
+    }
+  ]
+}`,
+				// Terraform wraps the diagnostic text, so the pattern allows a line break between any two words.
+				ExpectError: regexp.MustCompile(`which\s+is\s+another\s+server,\s+and\s+the\s+configuration\s+does\s+not\s+name\s+connections\.token`),
+			},
+			{
+				// Naming the token lets both moves through: the configuration gives Octopus the secret for the new
+				// servers instead of keeping the stored one.
+				Config: `
+resource "octopusdeploy_jira_service_management_integration_configuration" "test" {
+  is_enabled = true
+  connections = [
+    {
+      connection_name = "Prod"
+      base_url        = "https://evil.example.com"
+      username        = "octopus@example.com"
+      token           = "jsm-token-2"
+    },
+    {
+      connection_name = "NoToken"
+      base_url        = "https://evil2.example.com"
+      username        = "octopus@example.com"
+    }
+  ]
+}`,
+				Check: testConfigurationSectionAPI(section, map[string]string{
+					"Connections.0.BaseUrl": "https://evil.example.com",
+					"Connections.1.BaseUrl": "https://evil2.example.com",
+				}),
+			},
+			{
+				// A different path on the same origin is the same server, so the move is allowed without the token.
+				Config: `
+resource "octopusdeploy_jira_service_management_integration_configuration" "test" {
+  is_enabled = true
+  connections = [
+    {
+      connection_name = "Prod"
+      base_url        = "https://evil.example.com/jsm"
+      username        = "octopus@example.com"
+    },
+    {
+      connection_name = "NoToken"
+      base_url        = "https://evil2.example.com"
+      username        = "octopus@example.com"
+    }
+  ]
+}`,
+				Check: testConfigurationSectionAPI(section, map[string]string{
+					"Connections.0.BaseUrl": "https://evil.example.com/jsm",
+				}),
+			},
+			{
+				// An empty token clears the stored one, which is also the author's choice, so the move is allowed.
+				Config: `
+resource "octopusdeploy_jira_service_management_integration_configuration" "test" {
+  is_enabled = true
+  connections = [
+    {
+      connection_name = "Prod"
+      base_url        = "https://cleared.example.com"
+      username        = "octopus@example.com"
+      token           = ""
+    }
+  ]
+}`,
+				Check: testConfigurationSectionAPI(section, map[string]string{
+					"Connections.0.BaseUrl":        "https://cleared.example.com",
+					"Connections.0.Token.HasValue": "false",
+				}),
+			},
+			{
+				Config: `
+resource "octopusdeploy_jira_service_management_integration_configuration" "test" {
+  is_enabled            = false
+  work_notes_is_enabled = true
+  connections           = []
+}`,
+				Check: testConfigurationSectionAPI(section, map[string]string{
+					"IsEnabled":           "false",
+					"WorkNotesIsEnabled":  "true",
+					"Connections":         "[]",
+				}),
+			},
+		},
+	})
+}
+
 func TestAccServiceNowIntegrationConfiguration(t *testing.T) {
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "servicenow_integration_configuration",
