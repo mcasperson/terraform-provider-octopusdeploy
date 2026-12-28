@@ -48,6 +48,9 @@ type Config struct {
 	// The name of the channel that the resources of this run make the default of each project, by project ID in lower case.
 	defaultChannelClaims sync.Map
 
+	// The machines that the resources of this run manage a Kubernetes monitor for, in lower case.
+	kubernetesMonitorClaims sync.Map
+
 	// The settings the resources of this run give to the dashboards, by space ID in lower case.
 	dashboardConfigurationClaims sync.Map
 

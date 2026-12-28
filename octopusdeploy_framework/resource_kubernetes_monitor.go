@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/kubernetesmonitors"
@@ -43,6 +44,54 @@ func (r *kubernetesMonitorResource) Configure(
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// kubernetesMonitorClaim records what one resource plan gave a machine: the installation ID it
+// registers, in lower case, and whether the plan carried the state of an existing instance.
+type kubernetesMonitorClaim struct {
+	installation string
+	hadState     bool
+}
+
+// ModifyPlan claims the machine of this resource for the run. Octopus holds at most one monitor
+// per machine and a registration removes any monitor already registered for it, so two resources
+// that name the same machine would delete each other's monitor on every apply, without an error,
+// and never converge. A resource that is being destroyed claims nothing: moving a monitor from one
+// address to another in a single apply is legitimate, because the registration of the new address
+// replaces the monitor of the old one.
+func (r *kubernetesMonitorResource) ModifyPlan(
+	ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
+) {
+	if r.Config == nil || req.Plan.Raw.IsNull() {
+		return
+	}
+	var config schemas.KubernetesMonitorResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() || config.MachineID.IsNull() || config.MachineID.IsUnknown() {
+		return
+	}
+	// Machine IDs are unique across spaces and compared without case, so the key is the lower-cased
+	// machine ID. A replacement is planned twice - once for the instance being replaced, which
+	// carries its state, and once as a fresh create, which does not - and both plans carry the same
+	// configuration, so those two claims are one resource: they name the same installation ID and at
+	// least one of them carries the state. Two resources that are each planned fresh, or that name
+	// different installation IDs for one machine, are two monitors that would remove each other.
+	key := strings.ToLower(config.MachineID.ValueString())
+	value := strings.ToLower(config.InstallationID.ValueString())
+	hadState := !req.State.Raw.IsNull()
+	if claimedAny, found := r.Config.kubernetesMonitorClaims.LoadOrStore(key, kubernetesMonitorClaim{installation: value, hadState: hadState}); found {
+		claimed := claimedAny.(kubernetesMonitorClaim)
+		if claimed.installation != value || (!claimed.hadState && !hadState) {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("machine_id"),
+				"Duplicate Kubernetes monitor",
+				fmt.Sprintf("Another resource in this configuration already manages the Kubernetes monitor for machine %s. "+
+					"Octopus holds at most one monitor per Kubernetes Agent deployment target, and registering a monitor removes any "+
+					"monitor already registered for the machine, so the two resources would replace each other on every apply. "+
+					"Let one resource manage the monitor for this machine.", config.MachineID.ValueString()),
+			)
+		}
+	}
+}
+
 func (r *kubernetesMonitorResource) Create(
 	ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse,
 ) {
@@ -79,6 +128,30 @@ func (r *kubernetesMonitorResource) Create(
 			"The machine_id must reference a Kubernetes Agent deployment target. The provided machine is not a Kubernetes Agent.",
 		)
 		return
+	}
+
+	// The plan claims the machine when the configuration names its ID, but a target created in
+	// the same run leaves it unknown while planning. Claim it here as well, before the first
+	// registration removes any monitor already registered for it: a second resource that reaches
+	// this point for a machine another resource of the run already claimed would replace its
+	// monitor on every apply, without an error. The claim this resource's own plan stored names
+	// the same installation ID, so it is not a duplicate.
+	key := strings.ToLower(data.MachineID.ValueString())
+	value := strings.ToLower(data.InstallationID.ValueString())
+	if claimedAny, found := r.Config.kubernetesMonitorClaims.Load(key); found {
+		if claimed := claimedAny.(kubernetesMonitorClaim); claimed.installation != value {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("machine_id"),
+				"Duplicate Kubernetes monitor",
+				fmt.Sprintf("Another resource in this configuration already manages the Kubernetes monitor for machine %s. "+
+					"Octopus holds at most one monitor per Kubernetes Agent deployment target, and registering a monitor removes any "+
+					"monitor already registered for the machine, so the two resources would replace each other on every apply. "+
+					"Let one resource manage the monitor for this machine.", data.MachineID.ValueString()),
+			)
+			return
+		}
+	} else {
+		r.Config.kubernetesMonitorClaims.Store(key, kubernetesMonitorClaim{installation: value})
 	}
 
 	// Parse installation ID
@@ -163,11 +236,21 @@ func (r *kubernetesMonitorResource) Read(ctx context.Context, req resource.ReadR
 func (r *kubernetesMonitorResource) Update(
 	ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse,
 ) {
-	// Kubernetes monitors cannot be updated - all attributes require replacement
-	resp.Diagnostics.AddError(
-		"Update not supported",
-		"Kubernetes monitors cannot be updated. All changes require replacement.",
-	)
+	// Every attribute that changes what Octopus holds replaces the resource, so the only update
+	// that reaches here changes preserve_authentication_token, which Octopus only reads when a
+	// monitor is registered. There is no request to send: write the state back with the planned
+	// preserve flag, so the change converges, and the next registration - after the monitor was
+	// deleted outside Terraform, say - uses the value the configuration now holds. The computed
+	// attributes stay as the state holds them: a planned unknown for one belongs to a registration
+	// this update does not perform, and an unknown may not reach the state.
+	var plan, state *schemas.KubernetesMonitorResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state.PreserveAuthenticationToken = plan.PreserveAuthenticationToken
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 func (r *kubernetesMonitorResource) Delete(
@@ -200,5 +283,7 @@ func (r *kubernetesMonitorResource) Delete(
 func (r *kubernetesMonitorResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// The monitor can live in a space other than the one the provider is configured for, so the
+	// import ID is the monitor ID, or <space-id>:<monitor ID>.
+	importFromTriggerSpace(ctx, req, resp, "id", "Kubernetes monitor ID", "KubernetesMonitors-1")
 }

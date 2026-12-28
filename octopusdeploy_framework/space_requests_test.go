@@ -56,7 +56,7 @@ var operationsWithoutRequest = map[string]string{
 	"octopusdeploy_dashboard_configuration/delete":                           "the settings stay when the same run has written them",
 	"octopusdeploy_deployment_target_tag/update":                             "every change replaces it",
 	"octopusdeploy_environment_sort_order/delete":                            "the order stays",
-	"octopusdeploy_kubernetes_monitor/update":                                "every change replaces it",
+	"octopusdeploy_kubernetes_monitor/update":                                "the preserve flag is absorbed in place",
 	"octopusdeploy_space_default_lifecycle_release_retention_policy/delete":  "the settings stay",
 	"octopusdeploy_space_default_lifecycle_tentacle_retention_policy/delete": "the settings stay",
 	"octopusdeploy_space_default_runbook_retention_policy/delete":            "the settings stay",
