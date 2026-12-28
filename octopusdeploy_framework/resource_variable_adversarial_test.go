@@ -261,6 +261,69 @@ func TestAccVariableRefusesValuesThatNeverReachOctopus(t *testing.T) {
 	})
 }
 
+// Octopus refuses these at the apply, with no plan-time warning: a prompted variable scoped to
+// anything but environment, process or channel; a WorkerPool variable scoped to a role or a
+// machine; a select option whose value or display name breaks the "value|display" line format;
+// a blank scope member (silently dropped by Octopus); a tenant tag without a tag set; a name
+// that is blank or over 200 characters once trimmed; and switching to Sensitive without a value.
+func TestAccVariableRefusesServerSideScopeAndPromptRules(t *testing.T) {
+	space := NewTestSpace(t)
+	config := func(body string) string {
+		return variableTestOwner(space, "first") + variableTestConfig(space, "test", "first", "Example", body)
+	}
+	steps := []resource.TestStep{
+		{Config: config("value = \"x\"\nprompt { label = \"l\" }\nscope { roles = [\"web\"] }"), ExpectError: regexp.MustCompile("Prompted variables cannot be scoped")},
+		{Config: config("value = \"x\"\nprompt { label = \"l\" }\nscope { tenant_tags = [\"Region/APAC\"] }"), ExpectError: regexp.MustCompile("Prompted variables cannot be scoped")},
+		{Config: config("value = \"x\"\nscope { environments = [\"\"] }"), ExpectError: regexp.MustCompile("must not be blank")},
+		{Config: config("value = \"x\"\nscope { environments = [\"  \"] }"), ExpectError: regexp.MustCompile("must not be blank")},
+		{Config: config("value = \"x\"\nscope { tenant_tags = [\"notatag\"] }"), ExpectError: regexp.MustCompile("TagSetName/TagName")},
+		{Config: config("value = \"x\"\nprompt {\n  display_settings {\n    control_type = \"Select\"\n    select_option {\n      value = \"a|b\"\n      display_name = \"A\"\n    }\n  }\n}"), ExpectError: regexp.MustCompile("select_option value")},
+		{Config: config("value = \"x\"\nprompt {\n  display_settings {\n    control_type = \"Select\"\n    select_option {\n      value = \"a\"\n      display_name = \"A\\nB\"\n    }\n  }\n}"), ExpectError: regexp.MustCompile("select_option display_name")},
+		{Config: strings.Replace(config("value = \"x\""), `"Example"`, fmt.Sprintf("%q", strings.Repeat("X", 201)), 1), ExpectError: regexp.MustCompile("200 characters")},
+		{Config: strings.Replace(config("value = \"x\""), `"Example"`, `"   "`, 1), ExpectError: regexp.MustCompile("must not be blank")},
+	}
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps:                    steps,
+	})
+}
+
+func TestAccVariableRefusesWorkerPoolScopesAndSensitiveWithoutValue(t *testing.T) {
+	space := NewTestSpace(t)
+	workerPool := variableTestOwner(space, "first") + fmt.Sprintf(`
+resource "octopusdeploy_variable" "test" {
+  owner_id = octopusdeploy_library_variable_set.first.id
+  space_id = %q
+  name     = "Example"
+  type     = "WorkerPool"
+  value    = "WorkerPools-1"
+  scope { roles = ["web"] }
+}
+`, space.ID)
+	plain := variableTestOwner(space, "first") + variableTestConfig(space, "test", "first", "Example", `value = "x"`)
+	sensitive := variableTestOwner(space, "first") + fmt.Sprintf(`
+resource "octopusdeploy_variable" "test" {
+  owner_id     = octopusdeploy_library_variable_set.first.id
+  space_id     = %q
+  name         = "Example"
+  type         = "Sensitive"
+  is_sensitive = true
+}
+`, space.ID)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: workerPool, ExpectError: regexp.MustCompile("WorkerPool")},
+			{Config: plain},
+			{Config: sensitive, ExpectError: regexp.MustCompile("sensitive_value")},
+			{Config: plain},
+		},
+	})
+}
+
 // Octopus finds a tenant tag in any case and answers its own spelling, which gave a change on every plan.
 func TestAccVariableTenantTagInAnotherCase(t *testing.T) {
 	space := NewTestSpace(t)
