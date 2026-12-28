@@ -107,7 +107,7 @@ resource "octopusdeploy_webhook_trigger" "my_api_key_trigger" {
 - `description` (String) The description of this webhook trigger.
 - `is_disabled` (Boolean) Disables the trigger from being run when set.
 - `require_api_key` (Boolean) Authenticate using an Octopus API key, sent in the 'X-Octopus-ApiKey' header.
-- `secret` (String, Sensitive) The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set. Octopus never returns the secret, so an import cannot read it and the first apply after an import writes it back.
+- `secret` (String, Sensitive) The secret used to authenticate incoming webhook requests, sent in the 'X-Octopus-Webhook-Secret' header. Required unless 'require_api_key' is set. Octopus never returns the secret, so an import cannot read it and the first apply after an import writes it back. The secret must not begin or end with white space or hold a control character: the web server trims the header it compares against and a header cannot carry such characters, so a secret with either could never match and the trigger could never fire.
 - `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing this replaces the trigger.
 - `tenant_ids` (List of String) The IDs of the tenants trigger should apply to. The order is not significant.
 

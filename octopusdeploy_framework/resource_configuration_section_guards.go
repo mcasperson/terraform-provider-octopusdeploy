@@ -337,34 +337,48 @@ func (r *configurationSectionResource) reviewConfigurationSettings(configured ma
 	}
 
 	settings := schemas.ConfigurationSettings{Values: map[string]any{}, Named: map[string]bool{}}
-	for _, field := range r.section.Fields {
-		if field.Kind != schemas.ConfigurationString && field.Kind != schemas.ConfigurationBool {
-			continue
-		}
-		value, named := configured[field.Name]
-		settings.Named[field.Name] = named
-		if !named {
-			value = planned[field.Name]
-			if claimed, found := r.Config.claimedConfigurationSetting(r.section, field.Name); found {
-				value, settings.Named[field.Name] = claimed, true
+	// A section with nested objects gives its Review the settings of those objects too, under the dotted path, because
+	// a warning about what the settings do together can span the two, as the web portal's framing settings do.
+	var fill func(fields []schemas.ConfigurationField, prefix string, plannedObject map[string]tftypes.Value, serverObject map[string]any)
+	fill = func(fields []schemas.ConfigurationField, prefix string, plannedObject map[string]tftypes.Value, serverObject map[string]any) {
+		for _, field := range fields {
+			name := field.Name
+			if prefix != "" {
+				name = prefix + "." + field.Name
+			}
+			switch field.Kind {
+			case schemas.ConfigurationString, schemas.ConfigurationBool:
+				value, named := configured[name]
+				settings.Named[name] = named
+				if !named {
+					value = plannedObject[field.Name]
+					if claimed, found := r.Config.claimedConfigurationSetting(r.section, name); found {
+						value, settings.Named[name] = claimed, true
+					}
+				}
+				var effective any
+				switch {
+				case value.Type() != nil && value.IsKnown() && !value.IsNull():
+					if effective, err = configurationJSONValue(value); err != nil {
+						continue
+					}
+				case settings.Named[name]:
+					continue
+				case serverObject != nil:
+					effective = serverObject[field.JSON]
+				}
+				if effective == nil && field.Kind == schemas.ConfigurationString {
+					effective = ""
+				}
+				settings.Values[name] = effective
+			case schemas.ConfigurationObject:
+				serverChild, _ := serverObject[field.JSON].(map[string]any)
+				plannedChild, _ := configurationAttributes(plannedObject[field.Name])
+				fill(field.Fields, name, plannedChild, serverChild)
 			}
 		}
-		var effective any
-		switch {
-		case value.Type() != nil && value.IsKnown() && !value.IsNull():
-			if effective, err = configurationJSONValue(value); err != nil {
-				continue
-			}
-		case settings.Named[field.Name]:
-			continue
-		case server != nil:
-			effective = server[field.JSON]
-		}
-		if effective == nil && field.Kind == schemas.ConfigurationString {
-			effective = ""
-		}
-		settings.Values[field.Name] = effective
 	}
+	fill(r.section.Fields, "", planned, server)
 
 	// None of these has an attribute path, which makes Terraform print the line of the configuration. That can hold a secret.
 	for _, exclusion := range r.section.Exclusive {
