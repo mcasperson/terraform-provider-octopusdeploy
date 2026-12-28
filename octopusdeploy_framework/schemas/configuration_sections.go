@@ -54,8 +54,9 @@ var ConfigurationSections = []ConfigurationSection{
 		ID:           "authentication-usernamepassword",
 		Path:         ConfigurationValuesPath("authentication-usernamepassword"),
 		Example:      "  is_enabled = true",
+		Review:       reviewUsernamePasswordSettings,
 		Fields: []ConfigurationField{
-			{Name: "is_enabled", JSON: "IsEnabled", Kind: ConfigurationBool, Description: "Whether or not this extension is enabled."},
+			{Name: "is_enabled", JSON: "IsEnabled", Kind: ConfigurationBool, Description: "Whether or not this extension is enabled. Turning it off removes username and password sign-in; Octopus accepts that even when it is the only provider enabled, so nobody can then sign in to the portal with a browser (API keys still work). The plan warns when it is off."},
 		},
 	},
 	{

@@ -41,4 +41,4 @@ output "username_password_authentication_configuration" {
 ### Read-Only
 
 - `id` (String) The ID of the settings, which is always `authentication-usernamepassword`.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
+- `is_enabled` (Boolean) Whether or not this extension is enabled. Turning it off removes username and password sign-in; Octopus accepts that even when it is the only provider enabled, so nobody can then sign in to the portal with a browser (API keys still work). The plan warns when it is off.
