@@ -31,19 +31,28 @@ func (d GoogleContainerRegistryFeedSchema) GetResourceSchema() resourceSchema.Sc
 			"space_id":                       GetFeedSpaceIdResourceSchema("Google container registry feed"),
 			"username":                       GetUsernameResourceSchema(false),
 			"registry_path": resourceSchema.StringAttribute{
+				Description: "The registry that deployments pull the images from, when that is not the host of `feed_uri`. It is " +
+					"**not a path inside the registry**: Octopus pulls `<registry_path>/<package>:<version>` and sends the " +
+					"credentials there, such as `gcr.io/example-project` for the image `gcr.io/example-project/hello-world`. " +
+					"It has to start with a host name, without `https://` and without a slash at the end. Docker takes a value " +
+					"without a host, such as `example-project/example-image`, as a repository on Docker Hub, so the deployment " +
+					"would pull somebody else's image. Octopus stores it exactly as it is written.",
 				Optional: true,
 			},
 			"oidc_authentication": resourceSchema.SingleNestedAttribute{
 				Description: "Authenticate with an OpenID Connect token instead of a `username` and `password`. The two " +
-					"cannot be combined, because Octopus drops this block from a feed that has a username.",
+					"cannot be combined, because Octopus authenticates with the password whenever the feed has one, and " +
+					"drops this block from such a feed.",
 				Optional:   true,
 				Validators: []validator.Object{objectvalidator.ConflictsWith(path.MatchRoot("username"))},
 				Attributes: map[string]resourceSchema.Attribute{
 					"audience": resourceSchema.StringAttribute{
-						Description: "Audience representing the intended recipient of the OIDC token",
-						Optional:    true,
-						Computed:    true,
-						Default:     stringdefault.StaticString(""),
+						Description: "Audience representing the intended recipient of the OIDC token. Octopus exchanges the " +
+							"token for a Google access token at deployment time, and that exchange needs an audience, so a " +
+							"feed without one can never download an image.",
+						Optional: true,
+						Computed: true,
+						Default:  stringdefault.StaticString(""),
 					},
 					"subject_keys": getFeedOidcSubjectKeysSchema("Keys to include in a deployment or runbook. Valid options are `space`, `feed`."),
 				},

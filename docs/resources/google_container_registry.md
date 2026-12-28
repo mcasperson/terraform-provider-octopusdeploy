@@ -32,10 +32,15 @@ provider "octopusdeploy" {
 # of the credential are needed: Octopus refuses a key with no user name, and the
 # user name that reads that key is `_json_key`. Octopus limits a feed name to 44
 # characters.
+#
+# A deployment pulls `<registry_path>/<package>:<version>`, so the registry_path
+# is the host and the project of the image, and the package of a step is the name
+# of the image, such as `hello-world`. Octopus never contacts the registry while
+# the feed is saved, so a wrong address only fails when the feed is used.
 resource "octopusdeploy_google_container_registry" "service_account_key" {
   name                           = "Google Container Registry with key"
   feed_uri                       = "https://gcr.io"
-  registry_path                  = "example-project/example-image"
+  registry_path                  = "gcr.io/example-project"
   username                       = "_json_key"
   password                       = "contents of the service account key file"
   download_attempts              = 4
@@ -45,14 +50,15 @@ resource "octopusdeploy_google_container_registry" "service_account_key" {
 # The same registry reached with the OpenID Connect token Octopus mints, which
 # needs no stored key. The audience is the one the workload identity pool accepts
 # from this Octopus instance, and the subject keys are limited to `space` and
-# `feed`.
+# `feed`. A feed without an audience can never download an image, because the
+# exchange of the token needs one.
 resource "octopusdeploy_google_container_registry" "oidc" {
   name          = "Google Container Registry with OIDC"
   feed_uri      = "https://gcr.io"
-  registry_path = "example-project/example-image"
+  registry_path = "gcr.io/example-project"
 
   oidc_authentication = {
-    audience     = "octopus-deploy"
+    audience     = "//iam.googleapis.com/projects/example-project/locations/global/workloadIdentityPools/octopus/providers/octopus"
     subject_keys = ["feed", "space"]
   }
 }
@@ -71,9 +77,9 @@ resource "octopusdeploy_google_container_registry" "oidc" {
 - `api_version` (String) The registry API version, such as `v2`. Leave this out to let Octopus detect it when it first uses the registry.
 - `download_attempts` (Number) The number of times a deployment should attempt to download a package from this feed before failing.
 - `download_retry_backoff_seconds` (Number) The number of seconds to apply as a linear back off between download attempts.
-- `oidc_authentication` (Attributes) Authenticate with an OpenID Connect token instead of a `username` and `password`. The two cannot be combined, because Octopus drops this block from a feed that has a username. (see [below for nested schema](#nestedatt--oidc_authentication))
+- `oidc_authentication` (Attributes) Authenticate with an OpenID Connect token instead of a `username` and `password`. The two cannot be combined, because Octopus authenticates with the password whenever the feed has one, and drops this block from such a feed. (see [below for nested schema](#nestedatt--oidc_authentication))
 - `password` (String, Sensitive) The password associated with this resource.
-- `registry_path` (String)
+- `registry_path` (String) The registry that deployments pull the images from, when that is not the host of `feed_uri`. It is **not a path inside the registry**: Octopus pulls `<registry_path>/<package>:<version>` and sends the credentials there, such as `gcr.io/example-project` for the image `gcr.io/example-project/hello-world`. It has to start with a host name, without `https://` and without a slash at the end. Docker takes a value without a host, such as `example-project/example-image`, as a repository on Docker Hub, so the deployment would pull somebody else's image. Octopus stores it exactly as it is written.
 - `space_id` (String) The space ID associated with this Google container registry feed. Changing this replaces the feed.
 - `username` (String, Sensitive) The username associated with this resource.
 
@@ -86,7 +92,7 @@ resource "octopusdeploy_google_container_registry" "oidc" {
 
 Optional:
 
-- `audience` (String) Audience representing the intended recipient of the OIDC token
+- `audience` (String) Audience representing the intended recipient of the OIDC token. Octopus exchanges the token for a Google access token at deployment time, and that exchange needs an audience, so a feed without one can never download an image.
 - `subject_keys` (List of String) Keys to include in a deployment or runbook. Valid options are `space`, `feed`.
 
 ## Import
