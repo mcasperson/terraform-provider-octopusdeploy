@@ -47,7 +47,7 @@ resource "octopusdeploy_jira_service_management_integration_configuration" "exam
 
 ### Optional
 
-- `connections` (Attributes List) Connect your Octopus instance to one or more Jira Service Management instances. (see [below for nested schema](#nestedatt--connections))
+- `connections` (Attributes List) Connect your Octopus instance to one or more Jira Service Management instances. The list is written whole, so a connection left out of it is removed together with its token and `[]` removes them all; omitting the list leaves the connections Octopus holds. Octopus gives every connection an Id of its own and the provider matches each configured connection to it by `connection_name`, so a connection whose name changes is a new one and its token must be given again. (see [below for nested schema](#nestedatt--connections))
 - `is_enabled` (Boolean) If enabled, you can turn on change control on your projects and environments so that certain deployments require an approved Jira Service Management Change Request.
 - `work_notes_is_enabled` (Boolean) If enabled, customer visible comments will be added to the linked issue at start/end of deployment.
 
@@ -60,13 +60,13 @@ resource "octopusdeploy_jira_service_management_integration_configuration" "exam
 
 Required:
 
-- `connection_name` (String) The name of this connection, which must be unique. Octopus matches the connections it holds to the configured ones by this name, so renaming a connection replaces it and its secrets must be given again.
+- `connection_name` (String) The name of this connection, which must be unique. Octopus matches the connections it holds to the configured ones by this name, so renaming a connection replaces it and its secrets must be given again. Octopus stores the name without checking it - an empty, padded or line-break-holding name stores as written - and accepts two connections with the same name, which the plan refuses, because the provider cannot match the stored connections back to the configured ones.
 
 Optional:
 
-- `base_url` (String) Enter the base url of your Jira Service Management instance.
-- `token` (String, Sensitive) Enter the API token for your Jira Service Management account. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
-- `username` (String) Enter the username (email address) used to authenticate with Jira Service Management.
+- `base_url` (String) The address of your Jira Service Management instance, such as `https://example.atlassian.net`. Octopus stores the text without checking it, then uses it as the address of every request it makes for this connection - the connectivity check, the change request of a deployment, and its work notes - with the `username` and the `token` as Basic authentication. A value it cannot parse as a URL fails the connectivity check and every deployment that uses the connection, so one that is not an absolute http or https URL without a user name, password, query or fragment is refused while planning; http warns, because the credentials go to it as Basic auth. **When the address of a connection that holds a token changes to another server, the apply is refused unless the configuration also names `token`, because Octopus would send the stored one to the new server.** An empty string clears it.
+- `token` (String, Sensitive) The API token for your Jira Service Management account. Octopus stores it and sends it to `base_url` as the password of the Basic authentication header, and never answers it, only whether it holds one. A token with white space, control characters or characters outside ASCII can never be accepted by Jira Service Management and fails every deployment that uses the connection, so it is refused while planning; use `trimspace()` around `file()` to remove the line break at the end of a file. Leaving it out keeps the stored token, and `""` clears it. **When `base_url` changes to another server, the apply is refused unless the token is named, because Octopus would send the stored one there.**
+- `username` (String) The email address used to authenticate with Jira Service Management. Octopus sends it to `base_url` as the user name of the Basic authentication header, and only checks that it is not empty when a connectivity check runs, so a blank value stores and then Jira Service Management refuses every request the connection makes. A value that is only white space or holds control characters is refused while planning. An empty string clears it.
 
 ## Import
 

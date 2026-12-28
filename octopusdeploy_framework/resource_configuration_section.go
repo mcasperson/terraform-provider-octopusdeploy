@@ -188,6 +188,9 @@ func (r *configurationSectionResource) writeWholeConfigurationSection(configured
 			return nil, err
 		}
 	}
+	if problems := r.configurationListSecretAddressMoves(configured, server); len(problems) > 0 {
+		return nil, errors.New(problems[0])
+	}
 	if err := writeConfigurationSection(r.Client, r.section, body); err != nil {
 		return nil, r.restoreConfigurationSection(server, body, err)
 	}
