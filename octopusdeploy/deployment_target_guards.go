@@ -39,8 +39,11 @@ func guardDeploymentTargetSchema(attributes map[string]*schema.Schema) {
 	attributes["space_id"].DiffSuppressFunc = suppressCaseDifference
 	attributes["machine_policy_id"].DiffSuppressFunc = suppressCaseDifference
 
-	attributes["endpoint"].Deprecated = "This block is ignored. Use the attributes of the resource instead, and remove the block from the configuration."
-	attributes["endpoint"].DiffSuppressFunc = func(_, _, _ string, d *schema.ResourceData) bool { return d.Id() != "" }
+	// Not every schema of the family carries the ignored endpoint block.
+	if endpoint, ok := attributes["endpoint"]; ok {
+		endpoint.Deprecated = "This block is ignored. Use the attributes of the resource instead, and remove the block from the configuration."
+		endpoint.DiffSuppressFunc = func(_, _, _ string, d *schema.ResourceData) bool { return d.Id() != "" }
+	}
 
 	attributes["environments"].Description = "The IDs of the environments the target belongs to. At least one is required. The order is not significant."
 	attributes["is_disabled"].Description = "Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that."

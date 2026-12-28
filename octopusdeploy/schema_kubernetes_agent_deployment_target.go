@@ -76,14 +76,25 @@ func flattenKubernetesAgentDeploymentTarget(deploymentTarget *machines.Deploymen
 }
 
 func getKubernetesAgentDeploymentTargetSchemaForDataSource() map[string]*schema.Schema {
-	return getKubernetesAgentDeploymentTargetSchema(nil)
+	return getKubernetesAgentDeploymentTargetSchema()
 }
 
+// getKubernetesAgentDeploymentTargetSchemaForResource adds what only makes sense for a
+// configuration to the schema that the data source uses as well.
 func getKubernetesAgentDeploymentTargetSchemaForResource() map[string]*schema.Schema {
-	return getKubernetesAgentDeploymentTargetSchema(getPollingURIDiffSuppressFunc())
+	attributes := getKubernetesAgentDeploymentTargetSchema()
+	guardDeploymentTargetSchema(attributes)
+
+	// Octopus stores the URI with a lower-case host, a trailing slash and no white
+	// space around it, so the spellings of a configuration and of the terminal are
+	// answered as the value the configuration wrote.
+	attributes["uri"].DiffSuppressFunc = suppressPollingURIDifference
+	attributes["uri"].DiffSuppressOnRefresh = true
+	attributes["thumbprint"].ValidateDiagFunc = validateThumbprint
+	return attributes
 }
 
-func getKubernetesAgentDeploymentTargetSchema(uriDiffSuppress schema.SchemaDiffSuppressFunc) map[string]*schema.Schema {
+func getKubernetesAgentDeploymentTargetSchema() map[string]*schema.Schema {
 	return map[string]*schema.Schema{
 		"id":       getIDSchema(),
 		"space_id": getSpaceIDSchema(),
@@ -119,33 +130,32 @@ func getKubernetesAgentDeploymentTargetSchema(uriDiffSuppress schema.SchemaDiffS
 			Type:        schema.TypeString,
 		},
 		"thumbprint": {
-			Description: "The thumbprint of the Kubernetes agent's certificate used by server to verify the identity of the agent. This is the same thumbprint that was used when installing the agent.",
+			Description: "The thumbprint of the Kubernetes agent's certificate used by server to verify the identity of the agent. This is the same thumbprint that was used when installing the agent. Octopus only accepts the letters A to F, a to f and the numbers, and stores the casing as written.",
 			Required:    true,
 			Type:        schema.TypeString,
 		},
 		"uri": {
-			Description:           "The URI of the Kubernetes agent's used by the server to queue messages. This is the same subscription uri that was used when installing the agent. Casing is not significant; Octopus Server stores the URI with a lowercase host.",
-			Required:              true,
-			Type:                  schema.TypeString,
-			DiffSuppressFunc:      uriDiffSuppress,
-			DiffSuppressOnRefresh: uriDiffSuppress != nil,
-			ValidateDiagFunc:      validation.ToDiagFunc(validateParsableURL),
+			Description:      "The URI of the Kubernetes agent's used by the server to queue messages. This is the same subscription uri that was used when installing the agent. It has to be a polling URI that starts with \"poll\". Octopus Server stores the URI with a lower-case host, a trailing slash and no white space around it, so the order and the casing of the rest of the text are not significant.",
+			Required:         true,
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validatePollingURI,
 		},
 		"default_namespace": {
-			Description: "Optional default namespace that will be used when using Kubernetes deployment steps, can be overrides within step configurations.",
+			Description: "Optional default namespace that will be used when using Kubernetes deployment steps, can be overrides within step configurations. When this is left out, the namespace that Octopus holds stays.",
 			Computed:    true,
 			Optional:    true,
 			Type:        schema.TypeString,
 		},
 		"upgrade_locked": {
-			Description: "If enabled the Kubernetes agent will not automatically upgrade and will stay on the currently installed version, even if the associated machine policy is configured to automatically upgrade.",
+			Description: "If enabled the Kubernetes agent will not automatically upgrade and will stay on the currently installed version, even if the associated machine policy is configured to automatically upgrade. When this is left out, the value that Octopus holds stays.",
+			Computed:    true,
 			Optional:    true,
 			Type:        schema.TypeBool,
 		},
 		"is_disabled": {
-			Description: "Whether the Kubernetes agent is disabled. If the agent is disabled, it will not be included in any deployments.",
+			Description: "Whether the Kubernetes agent is disabled. If the agent is disabled, it will not be included in any deployments. When this is left out, a new agent is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the agent. Set it to `false` for that.",
 			Optional:    true,
-			Default:     false,
+			Computed:    true,
 			Type:        schema.TypeBool,
 		},
 
