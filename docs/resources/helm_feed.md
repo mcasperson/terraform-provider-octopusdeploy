@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_helm_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages a Helm Feed in Octopus Deploy.
+  This resource manages a Helm Feed in Octopus Deploy, which serves charts out of a Helm repository. Octopus fetches the repository's index.yaml and downloads the chart packages it lists, authenticating with the username and password of the feed. Octopus fixes the package acquisition locations of this feed type to ExecutionTarget, Server and NotAcquired, so package_acquisition_location_options should be left out.
 ---
 
 # octopusdeploy_helm_feed (Resource)
 
-This resource manages a Helm Feed in Octopus Deploy.
+This resource manages a Helm Feed in Octopus Deploy, which serves charts out of a Helm repository. Octopus fetches the repository's `index.yaml` and downloads the chart packages it lists, authenticating with the username and password of the feed. Octopus fixes the package acquisition locations of this feed type to `ExecutionTarget`, `Server` and `NotAcquired`, so `package_acquisition_location_options` should be left out.
 
 ## Example Usage
 
@@ -39,15 +39,15 @@ resource "octopusdeploy_helm_feed" "example" {
 
 ### Required
 
-- `feed_uri` (String)
-- `name` (String) The name of this resource.
+- `feed_uri` (String) The URL of the root of the Helm repository, such as `https://charts.example.org/stable`. Octopus trims it and appends `index.yaml` to it when it reads the repository, so it must not name a YAML file, and must not carry a query, a fragment or credentials. The plan warns about an address with another scheme, which Octopus can never request.
+- `name` (String) The name of this resource. Octopus caps it at 44 characters and requires it to be unique in the space (`A feed with this name already exists. Please choose a different name.`). Names can only contain letters, numbers, periods, commas, dashes, underscores or hashes.
 
 ### Optional
 
-- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this for each type of feed and ignores what is sent, so any other value ends with an error. Leave this out.
-- `password` (String, Sensitive) The password associated with this resource.
+- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this to `ExecutionTarget`, `Server` and `NotAcquired`, and ignores what is sent, so any other value is refused. Leave this out.
+- `password` (String, Sensitive) The password Octopus authenticates with. Octopus sends it as Basic authentication when the feed also has a username, and as an `Authorization: Token` header when it does not, which Helm repositories do not understand. It is write-only: Octopus never answers it, so an imported feed cannot show it, and an update that names none keeps the one Octopus holds.
 - `space_id` (String) The space ID associated with this helm feed. Changing this replaces the feed.
-- `username` (String, Sensitive) The username associated with this resource.
+- `username` (String, Sensitive) The username Octopus authenticates with. Octopus sends it, with an empty password when the feed has none, as Basic authentication for the index request, and downloads the charts it lists without any credential, so a repository that requires authentication refuses the feed.
 
 ### Read-Only
 
