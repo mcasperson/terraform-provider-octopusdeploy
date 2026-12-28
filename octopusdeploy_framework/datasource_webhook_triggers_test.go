@@ -5,25 +5,28 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/filters"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/require"
 )
 
 func TestFlattenWebhookTriggerForDataSourceReportsTheInvocationIDAndAction(t *testing.T) {
-	action := actions.NewRunRunbookAction()
-	action.Runbook = "Runbooks-4"
-	action.Environments = []string{"Environments-2"}
-	action.Tenants = []string{"Tenants-3"}
-
-	trigger := newTestProjectTrigger("ProjectTriggers-1", "webhook",
-		action,
-		filters.NewWebhookTriggerFilter(false, core.NewSensitiveValue("s3cr3t")))
-	underlying := trigger.Filter.(*filters.WebhookTriggerFilter)
-	underlying.WebhookID = "297a512a-efb4-45f2-be87-e74a24398381"
+	trigger := webhookTriggerDocument{
+		Id:        "ProjectTriggers-1",
+		Name:      "webhook",
+		SpaceId:   "Spaces-1",
+		ProjectId: "Projects-1",
+		Filter: webhookTriggerFilterDoc{
+			FilterType: webhookFilterType,
+			WebhookId:  "297a512a-efb4-45f2-be87-e74a24398381",
+		},
+		Action: webhookTriggerActionDoc{
+			ActionType:     runRunbookActionType,
+			RunbookId:      "Runbooks-4",
+			EnvironmentIds: []string{"Environments-2"},
+			TenantIds:      []string{"Tenants-3"},
+		},
+	}
 
 	attributes := flattenWebhookTriggerForDataSource(trigger).Attributes()
 
@@ -34,19 +37,53 @@ func TestFlattenWebhookTriggerForDataSourceReportsTheInvocationIDAndAction(t *te
 	actionAttributes := requireTriggerObject(t, attributes, "run_runbook_action")
 	requireTriggerString(t, actionAttributes, "runbook_id", "Runbooks-4")
 	requireTriggerStrings(t, actionAttributes, "target_environment_ids", []string{"Environments-2"})
+	requireTriggerEmptyList(t, actionAttributes, "runbook_tags")
+}
+
+// A webhook trigger can select the runbook it runs by tags instead of by ID,
+// and Octopus keeps the two mutually exclusive. The client library models only
+// the ID, so the document read carries the tags too.
+func TestFlattenWebhookTriggerForDataSourceReportsRunbookTags(t *testing.T) {
+	trigger := webhookTriggerDocument{
+		Id:   "ProjectTriggers-3",
+		Name: "tag scoped webhook",
+		Filter: webhookTriggerFilterDoc{
+			FilterType: webhookFilterType,
+			WebhookId:  "297a512a-efb4-45f2-be87-e74a24398382",
+		},
+		Action: webhookTriggerActionDoc{
+			ActionType:     runRunbookActionType,
+			RunbookTags:    []string{"tagset/tag"},
+			EnvironmentIds: []string{"Environments-2"},
+		},
+	}
+
+	attributes := flattenWebhookTriggerForDataSource(trigger).Attributes()
+
+	actionAttributes := requireTriggerObject(t, attributes, "run_runbook_action")
+	requireTriggerString(t, actionAttributes, "runbook_id", "")
+	requireTriggerStrings(t, actionAttributes, "runbook_tags", []string{"tagset/tag"})
 }
 
 // The secret is the one thing a webhook trigger read cannot report: Octopus
 // answers a stored secret as a SensitiveValue whose new value is null and whose
 // hint is empty, and require_api_key already tells an author which of the two
-// authentication modes a trigger uses.
+// authentication modes a trigger uses. The wire document the read decodes holds
+// no secret field at all, so the mapping cannot reach for one by accident.
 func TestFlattenWebhookTriggerForDataSourceCarriesNoSecret(t *testing.T) {
-	action := actions.NewRunRunbookAction()
-	action.Runbook = "Runbooks-4"
-
-	trigger := newTestProjectTrigger("ProjectTriggers-2", "api key webhook",
-		action,
-		filters.NewWebhookTriggerFilter(true, nil))
+	trigger := webhookTriggerDocument{
+		Id:   "ProjectTriggers-2",
+		Name: "api key webhook",
+		Filter: webhookTriggerFilterDoc{
+			FilterType:    webhookFilterType,
+			WebhookId:     "297a512a-efb4-45f2-be87-e74a24398383",
+			RequireApiKey: true,
+		},
+		Action: webhookTriggerActionDoc{
+			ActionType: runRunbookActionType,
+			RunbookId:  "Runbooks-4",
+		},
+	}
 
 	attributes := flattenWebhookTriggerForDataSource(trigger).Attributes()
 

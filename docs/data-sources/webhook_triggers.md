@@ -99,7 +99,9 @@ data "octopusdeploy_webhook_triggers" "example" {
 
 # `webhook_id` is the server generated value that appears in the URL which
 # invokes the trigger. The secret is never reported: it is write-only, so the
-# data source has no attribute for it.
+# data source has no attribute for it. A trigger that runs the runbooks of a
+# tag instead of naming a runbook reports the tags in `runbook_tags` and an
+# empty `runbook_id`; Octopus keeps the two mutually exclusive.
 output "webhook_triggers" {
   value = [
     for trigger in data.octopusdeploy_webhook_triggers.example.webhook_triggers : {
@@ -109,6 +111,7 @@ output "webhook_triggers" {
       require_api_key = trigger.require_api_key
       is_disabled     = trigger.is_disabled
       runbook_id      = trigger.run_runbook_action.runbook_id
+      runbook_tags    = trigger.run_runbook_action.runbook_tags
       environment_ids = trigger.run_runbook_action.target_environment_ids
     }
   ]
@@ -120,16 +123,16 @@ output "webhook_triggers" {
 
 ### Required
 
-- `project_id` (String) The ID of the project whose webhook triggers are read. Webhook triggers are attached to a project, so this is required.
+- `project_id` (String) The ID of the project whose webhook triggers are read, in the shape Octopus gives it: Projects-<number>, in any case. Webhook triggers are attached to a project, so this is required. A value with a path, a query, a fragment or a dot segment is refused here, because the server normalises it into the request path and would answer another project.
 
 ### Optional
 
-- `ids` (List of String) A filter to search by a list of IDs.
+- `ids` (List of String) A filter to search by a list of IDs. Octopus resolves an ID without regard to case, and so does this filter.
 - `name` (String) A filter search by exact name
 - `partial_name` (String) A filter to search by a partial name.
-- `skip` (Number) A filter to specify the number of items to skip in the response.
-- `space_id` (String) The space ID associated with this webhook trigger.
-- `take` (Number) A filter to specify the number of items to take (or return) in the response.
+- `skip` (Number) A filter to specify the number of matching webhook triggers to skip in the response. With neither skip nor take the read reports every webhook trigger of the project; an explicit 0 skips nothing.
+- `space_id` (String) The space ID associated with this webhook trigger, in the shape Octopus gives it: Spaces-<number>, in any case. A value with a path, a query, a fragment or a dot segment is refused here, because the server normalises it into the request path and would answer another space. When left out, the read runs in the space the provider is configured with.
+- `take` (Number) A filter to specify the number of webhook triggers to take (or return) in the response. 0 asks for no items; leaving the attribute out asks for the whole collection.
 
 ### Read-Only
 
@@ -157,5 +160,6 @@ Read-Only:
 
 Read-Only:
 
-- `runbook_id` (String) The ID of the runbook to run.
+- `runbook_id` (String) The ID of the runbook to run. Empty when the trigger selects the runbook by tags instead.
+- `runbook_tags` (List of String) The canonical names of the tags whose runbooks the trigger runs, in the shape 'TagSetName/TagName'. Empty when the trigger names a runbook directly. Octopus keeps the two mutually exclusive.
 - `target_environment_ids` (List of String) The IDs of the environments the runbook runs in.

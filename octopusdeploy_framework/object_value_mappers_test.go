@@ -190,7 +190,6 @@ func TestObjectMappersSetEveryAttributeOfEachKind(t *testing.T) {
 
 	flattenTriggers := map[string]func(*triggers.ProjectTrigger) types.Object{
 		"git":               flattenGitTriggerForDataSource,
-		"webhook":           flattenWebhookTriggerForDataSource,
 		"deployment target": flattenProjectDeploymentTargetTriggerForDataSource,
 		"scheduled":         flattenProjectScheduledTriggerForDataSource,
 		"external feed":     flattenExternalFeedCreateReleaseTriggerForDataSource,
