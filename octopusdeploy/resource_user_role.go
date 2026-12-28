@@ -14,6 +14,9 @@ import (
 func resourceUserRole() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceUserRoleCreate,
+		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+			return planUserRolePermissions(d)
+		},
 		DeleteContext: resourceUserRoleDelete,
 		Description:   "This resource manages user roles in Octopus Deploy.",
 		Importer:      getImporter(),

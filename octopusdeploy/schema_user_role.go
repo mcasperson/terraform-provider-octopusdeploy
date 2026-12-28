@@ -3,49 +3,106 @@ package octopusdeploy
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/userroles"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
+// canonicalUserRolePermissions maps permission names case-insensitively to the
+// spelling Octopus stores, and adds the View permission Octopus implies for
+// every Edit/Delete grant (PermissionListExtensionMethods.WithRequiredViewPermissions).
+func canonicalUserRolePermissions(values []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(p string) {
+		if p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, v := range values {
+		if c, ok := userRolePermissionByLower[strings.ToLower(strings.TrimSpace(v))]; ok {
+			add(c)
+		}
+	}
+	for _, p := range append([]string{}, out...) {
+		switch {
+		case strings.HasSuffix(p, "EditUnscoped"):
+			if c, ok := userRolePermissionByLower[strings.ToLower(strings.TrimSuffix(p, "EditUnscoped")+"ViewUnscoped")]; ok {
+				add(c)
+			}
+		case strings.HasSuffix(p, "Edit"), strings.HasSuffix(p, "Delete"):
+			if c, ok := userRolePermissionByLower[strings.ToLower(strings.TrimSuffix(p, "Edit")+"View")]; ok {
+				add(c)
+			}
+			if c, ok := userRolePermissionByLower[strings.ToLower(strings.TrimSuffix(p, "Delete")+"View")]; ok {
+				add(c)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func validateUserRolePermission(system bool) schema.SchemaValidateFunc {
+	return func(v interface{}, k string) ([]string, []error) {
+		s, ok := v.(string)
+		if !ok {
+			return nil, []error{fmt.Errorf("%s: expected a permission name string", k)}
+		}
+		c, known := userRolePermissionByLower[strings.ToLower(strings.TrimSpace(s))]
+		if !known {
+			return nil, []error{fmt.Errorf("%s: %q is not a known Octopus permission", k, s)}
+		}
+		if system {
+			if !userRoleSystemOnlyPermissions[c] && !userRoleMixedScopePermissions[c] {
+				return nil, []error{fmt.Errorf("%s: %q is a space-only permission and cannot be granted at system level", k, c)}
+			}
+		} else if userRoleSystemOnlyPermissions[c] && !userRoleMixedScopePermissions[c] {
+			return nil, []error{fmt.Errorf("%s: %q is a system-only permission and cannot be granted at space level", k, c)}
+		}
+		return nil, nil
+	}
+}
+
+func planUserRolePermissions(d *schema.ResourceDiff) error {
+	for _, attr := range []string{"granted_space_permissions", "granted_system_permissions"} {
+		if v, ok := d.GetOk(attr); ok {
+			if err := d.SetNew(attr, canonicalUserRolePermissions(getSliceFromTerraformTypeList(v))); err != nil {
+				return fmt.Errorf("planning %s: %s", attr, err)
+			}
+		}
+	}
+	return nil
+}
+
 func expandUserRole(d *schema.ResourceData) *userroles.UserRole {
 	userRole := &userroles.UserRole{}
 	userRole.ID = d.Id()
 
-	if v, ok := d.GetOk("can_be_deleted"); ok {
-		userRole.CanBeDeleted = v.(bool)
-	}
-
+	// Octopus forces CanBeDeleted=true on create and ignores it on update, so
+	// it is never sent; the server-derived description lists are likewise
+	// never sent (they are Computed only).
 	if v, ok := d.GetOk("description"); ok {
-		userRole.Description = v.(string)
+		userRole.Description = strings.TrimSpace(v.(string))
 	}
 
 	if v, ok := d.GetOk("granted_space_permissions"); ok {
-		userRole.GrantedSpacePermissions = getSliceFromTerraformTypeList(v)
+		userRole.GrantedSpacePermissions = canonicalUserRolePermissions(getSliceFromTerraformTypeList(v))
 	} else {
 		userRole.GrantedSpacePermissions = []string{}
 	}
 
 	if v, ok := d.GetOk("granted_system_permissions"); ok {
-		userRole.GrantedSystemPermissions = getSliceFromTerraformTypeList(v)
+		userRole.GrantedSystemPermissions = canonicalUserRolePermissions(getSliceFromTerraformTypeList(v))
 	} else {
 		userRole.GrantedSystemPermissions = []string{}
 	}
 
 	if v, ok := d.GetOk("name"); ok {
 		userRole.Name = v.(string)
-	}
-
-	if v, ok := d.GetOk("space_permission_descriptions"); ok {
-		userRole.SpacePermissionDescriptions = getSliceFromTerraformTypeList(v)
-	}
-
-	if v, ok := d.GetOk("supported_restrictions"); ok {
-		userRole.SupportedRestrictions = getSliceFromTerraformTypeList(v)
-	}
-
-	if v, ok := d.GetOk("system_permission_descriptions"); ok {
-		userRole.SystemPermissionDescriptions = getSliceFromTerraformTypeList(v)
 	}
 
 	return userRole
@@ -72,6 +129,13 @@ func flattenUserRole(userRole *userroles.UserRole) map[string]interface{} {
 func getUserRoleDataSchema() map[string]*schema.Schema {
 	dataSchema := getUserRoleSchema()
 	setDataSchema(&dataSchema)
+	// Computed-only fields cannot carry validators.
+	for _, field := range dataSchema {
+		field.ValidateFunc = nil
+		if elem, ok := field.Elem.(*schema.Schema); ok {
+			elem.ValidateFunc = nil
+		}
+	}
 
 	return map[string]*schema.Schema{
 		"id":           getDataSchemaID(),
@@ -91,61 +155,85 @@ func getUserRoleDataSchema() map[string]*schema.Schema {
 }
 
 func getUserRoleSchema() map[string]*schema.Schema {
-	name := getNameSchema(true)
-	name.Description = "The name of this user role. Octopus stores it exactly as written, including any leading or trailing spaces, " +
-		"and refuses a name another user role already holds (`A user role with this name already exists. Please choose a different name.`). " +
-		"A name of 200 characters is accepted; a longer one is answered with a 500 error about truncating the database column, which is not a message a client can act on."
+	name := &schema.Schema{
+		Description: "The name of this user role, 1-200 characters. Octopus stores it exactly as written, including leading or trailing spaces, " +
+			"and refuses a name another user role already holds, case-insensitively (`A user role with this name already exists.`). " +
+			"The name `all` (any case) is reserved. A name over 200 characters is refused at plan instead of failing with a server 500.",
+		Required: true,
+		Type:     schema.TypeString,
+		ValidateFunc: func(v interface{}, k string) ([]string, []error) {
+			s, ok := v.(string)
+			if !ok || strings.TrimSpace(s) == "" {
+				return nil, []error{fmt.Errorf("%s: name must not be empty or only whitespace", k)}
+			}
+			if strings.EqualFold(s, "all") {
+				return nil, []error{fmt.Errorf("%s: %q is reserved", k, s)}
+			}
+			if len(s) > 200 {
+				return nil, []error{fmt.Errorf("%s: name must be at most 200 characters (got %d)", k, len(s))}
+			}
+			return nil, nil
+		},
+	}
+	description := getDescriptionSchema("user role")
+	description.ValidateFunc = func(v interface{}, k string) ([]string, []error) {
+		if s, ok := v.(string); ok && len(strings.TrimSpace(s)) > 10240 {
+			return nil, []error{fmt.Errorf("%s: description must be at most 10240 characters after trimming", k)}
+		}
+		return nil, nil
+	}
+	// Octopus trims the description on save; suppress the resulting diff.
+	description.DiffSuppressFunc = func(k, old, new string, d *schema.ResourceData) bool {
+		return strings.TrimSpace(old) == strings.TrimSpace(new)
+	}
 
 	return map[string]*schema.Schema{
 		"can_be_deleted": {
 			Computed: true,
-			Description: "Whether Octopus allows this user role to be deleted. Octopus stores `true` for every role this resource writes, " +
-				"whatever is sent, so `false` never converges and every plan shows `true -> false`. Leave the attribute out, or set it to `true`.",
-			Optional: true,
-			Type:     schema.TypeBool,
+			Description: "Whether Octopus allows this user role to be deleted. Octopus always stores `true` for roles created " +
+				"through this resource and ignores the value on update, so it is read-only.",
+			Type: schema.TypeBool,
 		},
-		"description": getDescriptionSchema("user role"),
+		"description": description,
 		"granted_space_permissions": {
 			Description: "The space permissions this user role grants, by Octopus permission name, for example `DeploymentView`. " +
-				"Octopus refuses an unknown name, and refuses a system-only permission such as `SpaceCreate` here " +
-				"(`The following are not valid Space permissions: SpaceCreate.`). The attribute is a set, so the order written is not significant.",
-			Elem:     &schema.Schema{Type: schema.TypeString},
+				"Names are case-insensitive and are stored in canonical form. Octopus adds the `View` permission implied by an " +
+				"`Edit`/`Delete` grant; the plan shows those implied permissions. System-only permissions such as `SpaceCreate` are refused.",
+			Elem:     &schema.Schema{Type: schema.TypeString, ValidateFunc: validateUserRolePermission(false)},
+			Computed: true,
 			Optional: true,
 			Type:     schema.TypeSet,
 		},
 		"granted_system_permissions": {
 			Description: "The system permissions this user role grants, by Octopus permission name, for example `SpaceCreate`. " +
-				"Octopus adds the permissions a grant depends on (granting `SpaceDelete` also grants `SpaceView`) and answers the list in " +
-				"alphabetical order, so write the list alphabetically and include the implied permissions. Otherwise every plan shows a diff.",
-			Elem:     &schema.Schema{Type: schema.TypeString},
+				"Names are case-insensitive and are stored in canonical form. Octopus adds the `View` permission implied by an " +
+				"`Edit`/`Delete` grant; the plan shows those implied permissions. Space-only permissions are refused.",
+			Elem:     &schema.Schema{Type: schema.TypeString, ValidateFunc: validateUserRolePermission(true)},
+			Computed: true,
 			Optional: true,
-			Type:     schema.TypeList,
+			Type:     schema.TypeSet,
 		},
 		"id":   getIDSchema(),
 		"name": name,
 		"space_permission_descriptions": {
 			Computed: true,
 			Description: "The descriptions Octopus gives the space permissions this user role grants. Octopus derives them from " +
-				"`granted_space_permissions`, so leave the attribute out. A list that does not match what Octopus derives, such as one " +
-				"that omits the description of a permission added later, plans a removal on every run.",
-			Elem:     &schema.Schema{Type: schema.TypeString},
-			Optional: true,
-			Type:     schema.TypeList,
+				"`granted_space_permissions`, so this attribute is read-only.",
+			Elem: &schema.Schema{Type: schema.TypeString},
+			Type: schema.TypeList,
 		},
 		"supported_restrictions": {
-			Description: "Octopus ignores this value on create and on update, and never returns one, so any value shows as an addition " +
-				"on every plan. Leave the attribute out.",
-			Elem:     &schema.Schema{Type: schema.TypeString},
-			Optional: true,
-			Type:     schema.TypeList,
+			Computed:    true,
+			Description: "Octopus never returns a value for this attribute for user roles, so it is read-only and always empty.",
+			Elem:        &schema.Schema{Type: schema.TypeString},
+			Type:        schema.TypeList,
 		},
 		"system_permission_descriptions": {
 			Computed: true,
 			Description: "The descriptions Octopus gives the system permissions this user role grants. Octopus derives them from " +
-				"`granted_system_permissions`, so leave the attribute out.",
-			Elem:     &schema.Schema{Type: schema.TypeString},
-			Optional: true,
-			Type:     schema.TypeList,
+				"`granted_system_permissions`, so this attribute is read-only.",
+			Elem: &schema.Schema{Type: schema.TypeString},
+			Type: schema.TypeList,
 		},
 	}
 }
@@ -171,14 +259,23 @@ func setUserRole(ctx context.Context, d *schema.ResourceData, userRole *userrole
 		return err
 	}
 
+	if userRole.SpacePermissionDescriptions == nil {
+		userRole.SpacePermissionDescriptions = []string{}
+	}
 	if err := d.Set("space_permission_descriptions", userRole.SpacePermissionDescriptions); err != nil {
 		return fmt.Errorf("error setting space_permission_descriptions: %s", err)
 	}
 
+	if userRole.SupportedRestrictions == nil {
+		userRole.SupportedRestrictions = []string{}
+	}
 	if err := d.Set("supported_restrictions", userRole.SupportedRestrictions); err != nil {
 		return fmt.Errorf("error setting supported_restrictions: %s", err)
 	}
 
+	if userRole.SystemPermissionDescriptions == nil {
+		userRole.SystemPermissionDescriptions = []string{}
+	}
 	if err := d.Set("system_permission_descriptions", userRole.SystemPermissionDescriptions); err != nil {
 		return fmt.Errorf("error setting system_permission_descriptions: %s", err)
 	}

@@ -43,18 +43,21 @@ resource "octopusdeploy_user_role" "example" {
 
 ### Required
 
-- `name` (String) The name of this user role. Octopus stores it exactly as written, including any leading or trailing spaces, and refuses a name another user role already holds (`A user role with this name already exists. Please choose a different name.`). A name of 200 characters is accepted; a longer one is answered with a 500 error about truncating the database column, which is not a message a client can act on.
+- `name` (String) The name of this user role, 1-200 characters. Octopus stores it exactly as written, including leading or trailing spaces, and refuses a name another user role already holds, case-insensitively (`A user role with this name already exists.`). The name `all` (any case) is reserved. A name over 200 characters is refused at plan instead of failing with a server 500.
 
 ### Optional
 
-- `can_be_deleted` (Boolean) Whether Octopus allows this user role to be deleted. Octopus stores `true` for every role this resource writes, whatever is sent, so `false` never converges and every plan shows `true -> false`. Leave the attribute out, or set it to `true`.
 - `description` (String) The description of this user role.
-- `granted_space_permissions` (Set of String) The space permissions this user role grants, by Octopus permission name, for example `DeploymentView`. Octopus refuses an unknown name, and refuses a system-only permission such as `SpaceCreate` here (`The following are not valid Space permissions: SpaceCreate.`). The attribute is a set, so the order written is not significant.
-- `granted_system_permissions` (List of String) The system permissions this user role grants, by Octopus permission name, for example `SpaceCreate`. Octopus adds the permissions a grant depends on (granting `SpaceDelete` also grants `SpaceView`) and answers the list in alphabetical order, so write the list alphabetically and include the implied permissions. Otherwise every plan shows a diff.
+- `granted_space_permissions` (Set of String) The space permissions this user role grants, by Octopus permission name, for example `DeploymentView`. Names are case-insensitive and are stored in canonical form. Octopus adds the `View` permission implied by an `Edit`/`Delete` grant; the plan shows those implied permissions. System-only permissions such as `SpaceCreate` are refused.
+- `granted_system_permissions` (Set of String) The system permissions this user role grants, by Octopus permission name, for example `SpaceCreate`. Names are case-insensitive and are stored in canonical form. Octopus adds the `View` permission implied by an `Edit`/`Delete` grant; the plan shows those implied permissions. Space-only permissions are refused.
 - `id` (String) The unique ID for this resource.
-- `space_permission_descriptions` (List of String) The descriptions Octopus gives the space permissions this user role grants. Octopus derives them from `granted_space_permissions`, so leave the attribute out. A list that does not match what Octopus derives, such as one that omits the description of a permission added later, plans a removal on every run.
-- `supported_restrictions` (List of String) Octopus ignores this value on create and on update, and never returns one, so any value shows as an addition on every plan. Leave the attribute out.
-- `system_permission_descriptions` (List of String) The descriptions Octopus gives the system permissions this user role grants. Octopus derives them from `granted_system_permissions`, so leave the attribute out.
+
+### Read-Only
+
+- `can_be_deleted` (Boolean) Whether Octopus allows this user role to be deleted. Octopus always stores `true` for roles created through this resource and ignores the value on update, so it is read-only.
+- `space_permission_descriptions` (List of String) The descriptions Octopus gives the space permissions this user role grants. Octopus derives them from `granted_space_permissions`, so this attribute is read-only.
+- `supported_restrictions` (List of String) Octopus never returns a value for this attribute for user roles, so it is read-only and always empty.
+- `system_permission_descriptions` (List of String) The descriptions Octopus gives the system permissions this user role grants. Octopus derives them from `granted_system_permissions`, so this attribute is read-only.
 
 ## Import
 
