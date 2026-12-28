@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/variables"
@@ -256,9 +257,18 @@ func (r *variableTypeResource) ValidateConfig(ctx context.Context, req resource.
 		resp.Diagnostics.AddAttributeError(path.Root(names.Prompt), "invalid resource configuration",
 			fmt.Sprintf("%s can only be used when %s is 'Select'", names.SelectOption, names.ControlType))
 	}
+	validateVariableName(data.Name, resp)
+	validateVariableScopeAndPrompt(data, resp)
+	validateVariableSelectOptions(data.Prompt, resp)
 
 	// Validation runs again during the apply, when these are known.
 	if data.IsSensitive.IsUnknown() || data.Type.IsUnknown() {
+		return
+	}
+
+	if data.IsSensitive.ValueBool() && (data.SensitiveValue.IsNull() || (!data.SensitiveValue.IsUnknown() && data.SensitiveValue.ValueString() == "")) {
+		resp.Diagnostics.AddAttributeError(path.Root(names.SensitiveValue), "invalid resource configuration",
+			fmt.Sprintf("a sensitive variable takes its value from %s, so %s must be set", names.SensitiveValue, names.SensitiveValue))
 		return
 	}
 
@@ -289,6 +299,110 @@ func (r *variableTypeResource) ValidateConfig(ctx context.Context, req resource.
 	if !isSensitive && !data.SensitiveValue.IsNull() {
 		resp.Diagnostics.AddAttributeWarning(path.Root(names.SensitiveValue), "value is ignored",
 			fmt.Sprintf("%s is only used when type is '%s', so it is not sent to Octopus", names.SensitiveValue, schemas.VariableTypeNames.Sensitive))
+	}
+}
+
+// Octopus trims the name before checking it, so a blank or over-long name fails at the apply.
+func validateVariableName(name types.String, resp *resource.ValidateConfigResponse) {
+	if name.IsNull() || name.IsUnknown() {
+		return
+	}
+	trimmed := strings.TrimSpace(name.ValueString())
+	if trimmed == "" {
+		resp.Diagnostics.AddAttributeError(path.Root(schemas.SchemaAttributeNames.Name), "invalid resource configuration",
+			"the name must not be blank")
+		return
+	}
+	if utf8.RuneCountInString(trimmed) > 200 {
+		resp.Diagnostics.AddAttributeError(path.Root(schemas.SchemaAttributeNames.Name), "invalid resource configuration",
+			"the name must be between 1 and 200 characters")
+	}
+}
+
+func validateVariableScopeAndPrompt(data schemas.VariableTypeResourceModel, resp *resource.ValidateConfigResponse) {
+	if data.Scope.IsNull() || data.Scope.IsUnknown() {
+		return
+	}
+	scope := schemas.MapToVariableScope(data.Scope)
+	fields := []struct {
+		name   string
+		values []string
+	}{
+		{"actions", scope.Actions}, {"channels", scope.Channels}, {"environments", scope.Environments},
+		{"machines", scope.Machines}, {"processes", scope.ProcessOwners}, {"roles", scope.Roles}, {"tenant_tags", scope.TenantTags},
+	}
+	for _, field := range fields {
+		for _, value := range field.values {
+			if strings.TrimSpace(value) == "" {
+				resp.Diagnostics.AddAttributeError(path.Root(schemas.VariableSchemaAttributeNames.Scope), "invalid resource configuration",
+					fmt.Sprintf("scope %s must not be blank; Octopus drops empty scope members", field.name))
+			}
+			if field.name == "tenant_tags" {
+				parts := strings.Split(value, "/")
+				if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+					resp.Diagnostics.AddAttributeError(path.Root(schemas.VariableSchemaAttributeNames.Scope), "invalid resource configuration",
+						fmt.Sprintf("tenant tag %q must be in the form 'TagSetName/TagName'", value))
+				}
+			}
+		}
+	}
+	if !data.Prompt.IsNull() && !data.Prompt.IsUnknown() && len(data.Prompt.Elements()) > 0 {
+		for _, field := range fields {
+			switch field.name {
+			case "actions", "machines", "roles", "tenant_tags":
+				if len(field.values) > 0 {
+					resp.Diagnostics.AddAttributeError(path.Root(schemas.VariableSchemaAttributeNames.Scope), "invalid resource configuration",
+						"Prompted variables cannot be scoped to anything except environment, processes and channels; remove the "+field.name+" scope")
+				}
+			}
+		}
+	}
+	if !data.Type.IsNull() && !data.Type.IsUnknown() && data.Type.ValueString() == schemas.VariableTypeNames.WorkerPool {
+		if len(scope.Roles) > 0 || len(scope.Machines) > 0 {
+			resp.Diagnostics.AddAttributeError(path.Root(schemas.VariableSchemaAttributeNames.Scope), "invalid resource configuration",
+				"WorkerPool variables cannot be scoped to roles or machines")
+		}
+	}
+}
+
+// Select options reach Octopus as one "value|display name" per line, so a delimiter or a line
+// break inside either part corrupts the option on the way back.
+func validateVariableSelectOptions(prompt types.List, resp *resource.ValidateConfigResponse) {
+	if prompt.IsNull() || prompt.IsUnknown() {
+		return
+	}
+	for _, element := range prompt.Elements() {
+		promptObject, ok := element.(types.Object)
+		if !ok {
+			continue
+		}
+		displaySettings, _ := promptObject.Attributes()[schemas.VariableSchemaAttributeNames.DisplaySettings].(types.List)
+		if displaySettings.IsNull() || displaySettings.IsUnknown() {
+			continue
+		}
+		for _, setting := range displaySettings.Elements() {
+			settingObject, ok := setting.(types.Object)
+			if !ok {
+				continue
+			}
+			options, _ := settingObject.Attributes()[schemas.VariableSchemaAttributeNames.SelectOption].(types.List)
+			if options.IsNull() || options.IsUnknown() {
+				continue
+			}
+			for _, option := range options.Elements() {
+				attrs := option.(types.Object).Attributes()
+				value, _ := attrs[schemas.VariableSchemaAttributeNames.Value].(types.String)
+				displayName, _ := attrs[schemas.VariableSchemaAttributeNames.DisplayName].(types.String)
+				if !value.IsNull() && !value.IsUnknown() && (strings.ContainsAny(value.ValueString(), "|\r\n")) {
+					resp.Diagnostics.AddAttributeError(path.Root(schemas.VariableSchemaAttributeNames.Prompt), "invalid resource configuration",
+						"select_option value must not contain '|' or a line break")
+				}
+				if !displayName.IsNull() && !displayName.IsUnknown() && strings.ContainsAny(displayName.ValueString(), "\r\n") {
+					resp.Diagnostics.AddAttributeError(path.Root(schemas.VariableSchemaAttributeNames.Prompt), "invalid resource configuration",
+						"select_option display_name must not contain a line break")
+				}
+			}
+		}
 	}
 }
 
