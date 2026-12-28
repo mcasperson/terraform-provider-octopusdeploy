@@ -69,6 +69,12 @@ func TestValidatePollingURI(t *testing.T) {
 	require.Equal(t, "error", severity(validatePollingURI("https://example.com", nil)))
 	require.Equal(t, "error", severity(validatePollingURI("tentacle://abcdef0123456789/", nil)))
 	require.Equal(t, "error", severity(validatePollingURI("poll://[::1", nil)))
+	// Octopus stores credentials and an empty host as written: the credentials would
+	// end up in the state verbatim, and "poll:///" never equals the configuration
+	// again, so both are refused while planning.
+	require.Equal(t, "error", severity(validatePollingURI("poll://user:pass@abcdef0123456789/", nil)))
+	require.Equal(t, "error", severity(validatePollingURI("poll://user@abcdef0123456789/", nil)))
+	require.Equal(t, "error", severity(validatePollingURI("poll://", nil)))
 	// A value that is not a string is left to the type system.
 	require.Equal(t, "", severity(validatePollingURI(nil, nil)))
 	require.Equal(t, "", severity(validatePollingURI(42, nil)))

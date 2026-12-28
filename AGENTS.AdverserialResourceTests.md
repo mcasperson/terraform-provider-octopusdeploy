@@ -76,7 +76,7 @@ A name that appears in both tables is a separate resource and data source, and e
 | `octopusdeploy_jira_integration_configuration` | ✓ | **Tested 2026-12-28** (~45 API probes against `PUT/GET /api/configuration/jira-integration/values`, runtime probes through a mock Jira and the build-information endpoints, Terraform cases; server source read).<br>**Security, fixed:** `release_note_options.password` **followed `base_url`** - measured with a mock Jira: after `base_url` moved to another host while the configuration kept the password out, the next build-information read posted the stored username:password to the new host as Basic authentication. The engine's `SecretAddress` guard only resolved top-level secrets; it now resolves dotted paths, so moving `base_url` to another origin without naming `release_note_options.password` is refused (the plan warns "The apply will be refused"). The top-level `password` is not affected: Octopus sends it to the fixed Jira Connect app URL, never to `base_url` (measured).<br>**Fixed:** (1) `base_url` was stored unchecked - `not a uri` stored and then every build-information read with work items failed with 500 `Invalid URI: The format of the URI could not be determined.`, a padded address with 500 `Invalid port specified.`, and credentials, a query or a fragment stored verbatim (the credentials end up in the work item links Octopus builds from the text) - all refused while planning; http warns, because the credentials go to it as Basic auth. (2) `release_note_prefix` is compiled by Octopus as the start of a case-insensitive .NET regular expression and stored unchecked - `[` then failed every build-information read with work items with 400 `Invalid pattern '^['`, while `.*` and `Release.*` stored and silently emptied every matched release note - now validated while planning as a regular expression (.NET-only syntax such as lookarounds and backreferences is left to Octopus, which Go cannot check), with a warning for a valid pattern holding metacharacters. (3) A blank `release_note_options.username` passed Octopus's precondition (`IsNullOrEmpty`) and was sent as the Basic auth user name, which Jira refuses - now refused, with control characters.<br>**No defect found:** date-like strings round-trip verbatim (no JObject rewriting, unlike the accounts); a trailing slash, a path and white space store as written; an unknown `ConnectAppUrl` and the read-only properties are ignored; the app `password` keeps when a write names none and clears on `{"HasValue": false}`, and omitting `release_note_options` clears its values (the engine's semantics, with its warning); an invalid `jira_instance_type` is answered 500 by the JSON conversion, which the `OneOf` covers; a raw `PUT` without `IsEnabled` is answered 500, which the engine avoids by always sending it; missing credentials degrade gracefully (work items skipped, `Username/password not configured` warning).<br>**Not fixed:** a `base_url` or prefix changed in Octopus out of band is not shown for settings the configuration leaves out (engine-wide limitation).<br>**Octopus defects worth reporting:** `base_url` and `release_note_prefix` are stored without validation although the portal's connectivity check validates the URL; a stored garbage value fails the whole build-information read with a 400/500, also for packages unrelated to it; a blank username passes `ValidatePreconditions`.<br>**Tests:** `schemas/jira_integration_validators_test.go` (new, three unit tests); `TestAccJiraIntegrationConfigurationRejectsInvalidBaseURL` (seven subtests), `TestAccJiraIntegrationConfigurationRejectsInvalidReleaseNotePrefix` and `TestAccJiraIntegrationConfigurationRefusesBaseURLChangeWithoutPassword` in `resource_configuration_section_test.go`; all green on `2027.1.1061`, and the existing Jira suite passes with the new validators. The `SecretAddress` nested-path change is engine-wide: the Entra ID, Google Workspace and generic OIDC suites still pass. Docs pages hand-synced, since tfplugindocs cannot run in this sandbox. | ✓ | |
 | `octopusdeploy_jira_service_management_integration_configuration` | ✓ | **Tested 2026-12-28** (~30 API probes and Terraform cases; server source: the configuration mapper, `JsmHttpClientFactory`, the connectivity-check action).<br>**Security, fixed:** each connection's `token` **followed its `base_url`** - measured: moving `base_url` to another host kept the stored token against the new address, and Octopus sends `username:token` as Basic auth there. The single-path `SecretAddress` guard cannot pair a secret with an address inside a list; the new `ListSecretAddresses` refuses a cross-server move unless the configuration names or clears `token`; elements without a stored token, new elements and same-origin moves pass.<br>**Fixed:** connection values stored unchecked - a `base_url` that is not a URL, credentials, a query or fragment in it, a port Go parses but .NET refuses, a blank or control-character username, a token with white space or non-ASCII - refused while planning; http warns. Duplicate connection names were already refused by the engine.<br>**No defect found:** date-like strings round-trip; a `PUT` without `WorkNotesIsEnabled` is a 500 the engine avoids; the connectivity check does not mutate settings; an omitted `Token` property clears it, `HasValue` without `NewValue` keeps it.<br>**Octopus defects worth reporting:** the portal's connectivity check validates the connection values the API stores unchecked; duplicate names accepted.<br>**Tests:** `schemas/jsm_integration_validators_test.go` (new, 3), `resource_configuration_section_list_secrets_test.go` (new guard unit test), 8 subtests and a 6-step acceptance test in `resource_configuration_section_test.go`; all green, as are the neighbouring configuration-section suites. Docs hand-synced. | ✓ | |
 | `octopusdeploy_kubernetes_agent_deployment_target` | ✓ | **Tested 2026-12-28**: ~40 cases with Terraform against builds of the old and new code, plus API probes and the server source (`KubernetesTentacleEndpointValidator`, `PollingTentacleEndpointValidator`).<br>**Fixed:** (1) permanent diffs from values Octopus normalises - a padded name, roles (answered sorted ignoring case, repeats collapsed), environment ids (numeric order) and the URI (host lower-cased, trailing slash appended, trimmed): family guards, a URI suppressor that normalises the way Octopus stores, and lists keeping the configured spelling. (2) `Untenanted` with tenants was silently rewritten to `Tenanted` (a permanent loop) and `Tenanted` without members was a 400; both refused while planning. (3) the PUT clears what the configuration leaves out: `is_disabled` re-enabled a target disabled out of band, `upgrade_locked` and `default_namespace` were cleared on every update; all three keep what Octopus holds now. (4) plan-time refusals: a blank or non-hex thumbprint, a URI that does not start with `poll` (case-sensitively, as the server) or does not parse. (5) destroying an already-gone target failed on the 404. (6) `<space-id>:<machine-id>` import. (7) create writes the normalised values.<br>**No defect found:** a lower-case thumbprint round-trips; two targets may share one URI (documented); health is not exposed.<br>**Not fixed:** the worker and polling tentacle targets keep their EqualFold-only URI suppressor; role tags are space-wide and outlive targets, so a case variant can be refused (Octopus defect).<br>**Tests:** `octopusdeploy/kubernetes_agent_target_test.go` (7 unit tests) and `octopusdeploy_framework/resource_kubernetes_agent_deployment_target_adversarial_test.go` (5 acceptance tests: empty-plan convergence, plan-time refusals, unnamed values kept on update, already-deleted destroy, cross-space import and refused move). All pass, as do the 4 existing tests. | ✓ | |
-| `octopusdeploy_kubernetes_agent_worker` | | | | |
+| `octopusdeploy_kubernetes_agent_worker` | ✓ | **Tested 2026-12-28** (Terraform against `0.0.0-local`, API probes, concurrent deletes, Octopus source: `CreateWorkerCommandHandler`, `WorkerValidator`, the endpoint validators, `KubernetesTentacleEndpointMapper`).<br>**Fixed:** (1) a URI without the trailing slash - the server appends it, the EqualFold suppressor missed it, a permanent `~ uri` - the family's `suppressPollingURIDifference`. (2) A padded name - the server trims it, a permanent `~ name` loop - `suppressSurroundingWhiteSpace`. (3) A non-hex or padded thumbprint was only refused at apply; plan-time `validateThumbprint`. (4) A blank `worker_pool_ids` member failed with an internal `Tiny types` error; `refuseBlankText` on the Elem. (5) URI credentials were stored and answered verbatim (a secret into the state), and an empty host stored as `poll:///` that never equals the configuration again; the shared `validatePollingURI` refuses both. (6) A name of `all`, blank or over 200 was only refused at apply; a plan-time validator. (7) `machine_policy_id`: an out-of-band change was invisible and a stale state value reverted it on update - Update keeps the server policy when the configuration leaves it out. (8) Delete was not idempotent - a 404 failed the destroy; `IsNotFound` is success. (9) Create and Update wrote no server values - one shared state writer in create, read and update. (10) Import was a passthrough; it now takes `<space-id>:<worker-id>`. (11) The flatten dropped the agent keys when the agent never connected, keeping stale state; always written. (12) Case suppressors on `space_id`/`machine_policy_id`.<br>**No defect found:** concurrent deletes clean (10/10); duplicate names refused clearly; drift of `is_disabled`/thumbprint/`upgrade_locked`/pools visible and config wins; unknown IDs give clear 400s; an empty pool list is blocked at plan; `DefaultNamespace` never set server-side; agent details preserved across updates.<br>**Not fixed:** an out-of-band `machine_policy_id` change is invisible to the plan while the attribute is left out (SDK v2 Optional+Computed); documented.<br>**Tests:** 5 new acceptance tests (no-slash URI and padded name converge, five plan-time refusals, create writes the server values, space-qualified import) and 3 unit tests; the existing 5 pass - Import now verifies `machine_policy_id` and `space_id`; the package and sibling target suites are green. Docs regenerated.<br>**Unrelated failure:** `TestAccConfigurationsThatCrashedTheProvider/Kubernetes_agent_target,_empty_role` expects the server message `'Roles' must not be empty`, but the plan-time roles guard added at HEAD (untouched by this run) refuses with "The value must not be blank"; pre-existing. | ✓ | |
 | `octopusdeploy_kubernetes_cluster_deployment_target` | | | | |
 | `octopusdeploy_kubernetes_monitor` | | | | |
 | `octopusdeploy_ldap_authentication_configuration` | | | | |
@@ -652,6 +652,9 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Follow every stored value into the sign-in URL, and try injecting a parameter.** Octopus appends `hosted_domain` to the IdP authorization address unescaped as the `hd` parameter, so `&` adds parameters of its own - a `redirect_uri` naming another address after sign-in, for example - and `#` drops the rest; a mock IdP that records the authorization request proves the injection end-to-end, which no server-side check can. (`octopusdeploy_google_workspace_authentication_configuration`)
 * **Compare a stored value with the exact spelling the identity provider reports in its tokens.** Octopus compares the token's `hd` claim case-sensitively and Google reports the domain in lower case, so an upper-case value stores without an error and no sign-in ever succeeds. (`octopusdeploy_google_workspace_authentication_configuration`)
 * **Normalise a URI the way the server stores it before comparing it.** Octopus lower-cases the host of a polling URI, appends the trailing slash an empty path is missing and trims white space, so a case-insensitive-only comparison leaves a permanent difference; the server's `poll` prefix check is case-sensitive. (`octopusdeploy_kubernetes_agent_deployment_target`)
+* **Probe every polling-URI attribute with a missing slash, no host and credentials,** comparing Go's `url.Parse` with .NET's `Uri`: `poll://` stores as `poll:///` that never equals the configuration again, and `poll://user:pass@host/` stores verbatim, putting a secret into the state. (`octopusdeploy_kubernetes_agent_worker`)
+* **Put an empty string in every required ID list of an SDK v2 resource.** The member reaches Octopus and fails with an internal `Tiny types` error, not a message a client can act on; `refuseBlankText` on the Elem refuses it while planning. (`octopusdeploy_kubernetes_agent_worker`)
+* **Check what create writes to the state, not only what it stores.** A Create that only calls `SetId` leaves computed attributes empty until the next refresh and an update can resend a stale value; write the entity Octopus answered into the state from create, read and update. (`octopusdeploy_kubernetes_agent_worker`)
 
 ## Automation
 
@@ -660,9 +663,9 @@ splits each table row on unescaped pipes (notes contain escaped `\|`), skips the
 (`Resource`, `Data source`) and the separator rows, treats `✓`, `✅` and `x` in the Verified column
 as a test mark, and flags a Judge Results cell that contains a failure or rejection mark. `remaining`
 is the number of unverified entries and `workid` is the entry the current task instruction selects.
-The current task instruction requires selecting from the end of the list, so `workid` is the
-last entry in file order that is unverified or has a failed or rejected judge result
-(`PICK = 'last'`; set `PICK` to `'first'` to select from the start instead).
+The current task instruction requires selecting from the start of the list, so `workid` is the
+first entry in file order that is unverified or has a failed or rejected judge result
+(`PICK = 'first'`; set `PICK` to `'last'` to select from the end instead).
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -718,7 +721,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'last'  # select from the end of the list; 'first' selects from the start
+PICK = 'first'  # select from the start of the list; 'last' selects from the end
 workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
 
 print(json.dumps({
@@ -734,19 +737,17 @@ Expected shape of the answer, and nothing else should be printed:
 ```json
 {
   "proceed": true,
-  "remaining": 208,
-  "workid": "octopusdeploy_web_portal_configuration"
+  "remaining": 207,
+  "workid": "octopusdeploy_kubernetes_cluster_deployment_target"
 }
 ```
 
-State as of 2026-12-28 (re-counted with the all-entries parser above, `PICK = 'last'`, on
-the merged tables): 284 entries (170 resources, 114 data sources), 76 verified (74 `✓`, 1
-`✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 208 unverified.
-Since the previous counts the `octopusdeploy_kubernetes_agent_deployment_target` resource
-row was verified and its Judge Results cell ticked.
-Printed by the all-entries parser: `{"proceed": true, "remaining": 208, "workid": "octopusdeploy_web_portal_configuration"}`.
-`workid` is the last unverified entry in file order (the Data sources table); selecting from
-the end means `todo` is sorted back into file order first, so a judge failure anywhere in
+State as of 2026-12-28 (re-counted with the all-entries parser above, `PICK = 'first'`, on
+the merged tables): 284 entries (170 resources, 114 data sources), 77 verified (75 `✓`, 1
+`✅`, 1 `x`), 0 verified entries with a failed or rejected judge result, 207 unverified.
+Printed by the all-entries parser: `{"proceed": true, "remaining": 207, "workid": "octopusdeploy_kubernetes_cluster_deployment_target"}`.
+`workid` is the first unverified entry in file order (the Resources table); selecting from
+the start means `todo` is sorted back into file order first, so a judge failure anywhere in
 the file cannot shift the pick. The data-source
 twins of both Jira integration configurations are still unverified: only the
 resource rows were ticked, on 2026-12-28.
@@ -795,7 +796,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
+workid = todo[0]['name'] if todo else ''                     # select from the start of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'workid': workid}))
 PY
@@ -849,19 +850,15 @@ PY
 ```
 
 Resources-table state as of 2026-12-28 (re-counted with the resources-only snippet above,
-selecting from the end, on the merged tables): 170 entries, 73 verified (71 `✓`, 1 `✅`,
-1 `x`), 0 verified resources with a failed or rejected judge result (68 are judged `✓`,
-5 are judged nothing yet - `octopusdeploy_approval_rule`,
-`octopusdeploy_archive_limit_configuration`, `octopusdeploy_argocd_gateway`,
-`octopusdeploy_artifactory_generic_feed` and `octopusdeploy_tag` - which is not a failure),
-97 unverified. The first unverified
-resource, in file order, is `octopusdeploy_kubernetes_agent_worker`;
-the last unverified resource is `octopusdeploy_token_account`,
-which is what the end-of-list selection picks. Since the previous count the
-`octopusdeploy_kubernetes_agent_deployment_target` resource row was verified and its
-Judge Results cell ticked.
+selecting from the start, on the merged tables): 170 entries, 74 verified (72 `✓`, 1 `✅`,
+1 `x`), 0 verified resources with a failed or rejected judge result (41 are judged `✓`,
+33 are judged nothing yet - which is not a failure),
+96 unverified. The first unverified
+resource, in file order, is `octopusdeploy_kubernetes_cluster_deployment_target`,
+which is what the start-of-list selection picks;
+the last unverified resource is `octopusdeploy_token_account`.
 
-Printed by the resources-only snippet: `{"proceed": true, "remaining": 97, "workid": "octopusdeploy_token_account"}`.
+Printed by the resources-only snippet: `{"proceed": true, "remaining": 96, "workid": "octopusdeploy_kubernetes_cluster_deployment_target"}`.
 Both selecting scripts in this section select
-from the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the
+from the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the
 resources-only snippet); do not change them again unless a future task instruction says so.

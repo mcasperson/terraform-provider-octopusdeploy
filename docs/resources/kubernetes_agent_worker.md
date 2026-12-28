@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_kubernetes_agent_worker Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages Kubernetes agent workers in Octopus Deploy.
+  This resource manages Kubernetes agent workers in Octopus Deploy. Import takes the ID of the worker (Workers-123), or <space-id>:<worker-id> for a worker outside the space of the provider.
 ---
 
 # octopusdeploy_kubernetes_agent_worker (Resource)
 
-This resource manages Kubernetes agent workers in Octopus Deploy.
+This resource manages Kubernetes agent workers in Octopus Deploy. Import takes the ID of the worker (`Workers-123`), or `<space-id>:<worker-id>` for a worker outside the space of the provider.
 
 ## Example Usage
 
@@ -72,9 +72,9 @@ resource "octopusdeploy_kubernetes_agent_worker" "optionals" {
 
 ### Required
 
-- `name` (String) The name of this resource.
-- `thumbprint` (String) The thumbprint of the Kubernetes agent's certificate used by server to verify the identity of the agent. This is the same thumbprint that was used when installing the agent.
-- `uri` (String) The URI of the Kubernetes agent's used by the server to queue messages. This is the same subscription uri that was used when installing the agent. Casing is not significant; Octopus Server stores the URI with a lowercase host.
+- `name` (String) The name of this resource. Octopus trims the surrounding white space, so a padded name is stored trimmed and plans empty against the configuration. A name must not be blank, must not be "all", and must be 200 characters or fewer.
+- `thumbprint` (String) The thumbprint of the Kubernetes agent's certificate used by server to verify the identity of the agent. This is the same thumbprint that was used when installing the agent. Octopus only accepts the letters A to F, a to f and the numbers, and stores the casing as written.
+- `uri` (String) The URI of the Kubernetes agent's used by the server to queue messages. This is the same subscription uri that was used when installing the agent. It has to be a polling URI that starts with "poll" and must not carry credentials. Octopus Server stores the URI with a lower-case host, a trailing slash and no white space around it, so the casing of the host and a missing trailing slash are not significant.
 - `worker_pool_ids` (Set of String) A set of worker pool Ids specifying the pools in which this worker belongs; Octopus does not guarantee their order.
 
 ### Optional
@@ -82,7 +82,7 @@ resource "octopusdeploy_kubernetes_agent_worker" "optionals" {
 - `communication_mode` (String) The communication mode used by the Kubernetes agent to communicate with Octopus Server. Currently, the only supported value is 'Polling'.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean) Whether the Kubernetes agent is disabled. If the agent is disabled, it will not be included in any deployments.
-- `machine_policy_id` (String) Optional ID of the machine policy that the Kubernetes agent will use. If not provided the default machine policy will be used.
+- `machine_policy_id` (String) The ID of the machine policy that the Kubernetes agent will use. For a new worker the default machine policy is used when this is left out or empty; for an existing one the policy that Octopus holds stays, so a change made in Octopus is kept but is not shown in a plan while the attribute is left out.
 - `space_id` (String) The space ID associated with this resource.
 - `upgrade_locked` (Boolean) If enabled the Kubernetes agent will not automatically upgrade and will stay on the currently installed version, even if the associated machine policy is configured to automatically upgrade.
 

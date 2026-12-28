@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -193,10 +194,227 @@ func TestAccOctopusDeployKubernetesAgentWorkerImport(t *testing.T) {
 					"agent_upgrade_status",
 					"agent_helm_release_name",
 					"agent_kubernetes_namespace",
-					"machine_policy_id",
-					"space_id",
 				},
 				ImportStateIdFunc: testAccKubernetesAgentWorkerImportStateIdFunc(resourceName),
+			},
+		},
+	})
+}
+
+// Octopus stores the URI with a trailing slash that a configuration may leave out, so
+// the two spellings have to plan as the same value (adversarial test of the resource:
+// the EqualFold suppressor the schema used to carry did not cover the missing slash,
+// and every plan carried a permanent `~ uri` that re-applying never fixed).
+func TestAccOctopusDeployKubernetesAgentWorkerUriWithoutTrailingSlash(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
+
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	uri := "poll://abcdef0123456789" // no trailing slash
+	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
+
+	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	config := testAccKubernetesAgentWorkerBasic(localName, workerPoolLocalName, workerPoolName, name, uri, thumbprint)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccKubernetesAgentWorkerCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Check: resource.ComposeTestCheckFunc(
+					testAccKubernetesAgentWorkerExists(prefix),
+					// Octopus answers the normalised spelling, and the create now writes it.
+					resource.TestCheckResourceAttr(prefix, "uri", uri+"/"),
+				),
+				Config: config,
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// Octopus trims the name as it stores it, so a padded name has to plan empty against
+// the trimmed value the state holds (adversarial test: without the suppressor every
+// plan carried a permanent `~ name` and re-applying never converged).
+func TestAccOctopusDeployKubernetesAgentWorkerPaddedName(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
+
+	name := "  " + acctest.RandStringFromCharSet(20, acctest.CharSetAlpha) + "  "
+	uri := "poll://abcdef0123456789/"
+	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
+
+	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	config := testAccKubernetesAgentWorkerBasic(localName, workerPoolLocalName, workerPoolName, name, uri, thumbprint)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccKubernetesAgentWorkerCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Check: resource.ComposeTestCheckFunc(
+					testAccKubernetesAgentWorkerExists(prefix),
+					resource.TestCheckResourceAttr(prefix, "name", strings.TrimSpace(name)),
+				),
+				Config: config,
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// The refusals of Octopus - a non-hex thumbprint, the name "all", credentials in the
+// polling URI and a blank worker pool ID - all used to surface during the apply with
+// an Octopus message (or, for the blank pool ID, an internal error about Tiny types).
+// The schema now refuses them while planning. The test ends on the valid configuration
+// so that the destroy does not run against an invalid one.
+func TestAccOctopusDeployKubernetesAgentWorkerRefusesInvalidValues(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	uri := "poll://abcdef0123456789/"
+	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
+
+	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	config := func(name, uri, thumbprint, pools string) string {
+		return fmt.Sprintf(`
+	resource "octopusdeploy_static_worker_pool" "%s" {
+		name = "%s"
+	}
+
+	resource "octopusdeploy_kubernetes_agent_worker" "%s" {
+		name            = "%s"
+		uri             = "%s"
+		thumbprint      = "%s"
+		worker_pool_ids = %s
+		communication_mode = "Polling"
+	}`, workerPoolLocalName, workerPoolName, localName, name, uri, thumbprint, pools)
+	}
+	valid := config(name, uri, thumbprint, fmt.Sprintf("[octopusdeploy_static_worker_pool.%s.id]", workerPoolLocalName))
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccKubernetesAgentWorkerCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: valid,
+			},
+			{
+				Config:      config(name, uri, "notahex", fmt.Sprintf("[octopusdeploy_static_worker_pool.%s.id]", workerPoolLocalName)),
+				ExpectError: regexp.MustCompile("Thumbprints must only contain letters A to F and numbers"),
+			},
+			{
+				Config:      config("all", uri, thumbprint, fmt.Sprintf("[octopusdeploy_static_worker_pool.%s.id]", workerPoolLocalName)),
+				ExpectError: regexp.MustCompile(`A worker must not be named "all"`),
+			},
+			{
+				Config:      config(name, "poll://user:pass@abcdef0123456789/", thumbprint, fmt.Sprintf("[octopusdeploy_static_worker_pool.%s.id]", workerPoolLocalName)),
+				ExpectError: regexp.MustCompile("A polling URI must not carry credentials"),
+			},
+			{
+				Config:      config(name, "poll://", thumbprint, fmt.Sprintf("[octopusdeploy_static_worker_pool.%s.id]", workerPoolLocalName)),
+				ExpectError: regexp.MustCompile("A polling URI has to name a host"),
+			},
+			{
+				Config:      config(name, uri, thumbprint, `[""]`),
+				ExpectError: regexp.MustCompile("must not be blank"),
+			},
+			{
+				Config: valid,
+			},
+		},
+	})
+}
+
+// The create, the read and the update all write the values only the server knows, so
+// machine_policy_id and space_id are in the state right after the apply, not only
+// after the next refresh.
+func TestAccOctopusDeployKubernetesAgentWorkerCreateWritesServerValues(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
+
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	uri := "poll://abcdef0123456789/"
+	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
+
+	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	config := testAccKubernetesAgentWorkerBasic(localName, workerPoolLocalName, workerPoolName, name, uri, thumbprint)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccKubernetesAgentWorkerCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Check: resource.ComposeTestCheckFunc(
+					testAccKubernetesAgentWorkerExists(prefix),
+					resource.TestCheckResourceAttrSet(prefix, "machine_policy_id"),
+					resource.TestCheckResourceAttrSet(prefix, "space_id"),
+				),
+				Config: config,
+			},
+		},
+	})
+}
+
+// The import takes the ID of the worker, or `<space-id>:<worker-id>` for a worker
+// outside the space of the provider.
+func TestAccOctopusDeployKubernetesAgentWorkerImportWithSpace(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	resourceName := "octopusdeploy_kubernetes_agent_worker." + localName
+
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	uri := "poll://abcdef0123456789/"
+	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
+
+	workerPoolLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	workerPoolName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccKubernetesAgentWorkerCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccKubernetesAgentWorkerBasic(localName, workerPoolLocalName, workerPoolName, name, uri, thumbprint),
+			},
+			{
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateVerifyIgnore: []string{
+					"agent_version",
+					"agent_tentacle_version",
+					"agent_upgrade_status",
+					"agent_helm_release_name",
+					"agent_kubernetes_namespace",
+				},
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					rs, ok := s.RootModule().Resources[resourceName]
+					if !ok {
+						return "", fmt.Errorf("Not found: %s", resourceName)
+					}
+					return octoClient.GetSpaceID() + ":" + rs.Primary.ID, nil
+				},
 			},
 		},
 	})

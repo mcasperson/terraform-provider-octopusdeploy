@@ -29,12 +29,19 @@ var thumbprintPattern = regexp.MustCompile(`^[A-Fa-f0-9]+$`)
 // has to parse, and its text has to start with "poll" once the white space around it
 // is removed. Anything else is refused during the apply with a message that only makes
 // sense at the terminal, so refuse it here instead.
+//
+// Two shapes Octopus accepts but the plan cannot live with are refused as well: a URI
+// with credentials, which Octopus stores and answers verbatim, putting the secret into
+// the state for no reason (a polling URI authenticates the agent with its thumbprint),
+// and a URI without a host, which Octopus stores with an empty path ("poll:///") that
+// never equals the configured value again.
 func validatePollingURI(value interface{}, path cty.Path) diag.Diagnostics {
 	text, ok := value.(string)
 	if !ok {
 		return nil
 	}
-	if _, err := url.Parse(text); err != nil {
+	parsed, err := url.Parse(text)
+	if err != nil {
 		return diag.Diagnostics{{
 			Severity:      diag.Error,
 			Summary:       fmt.Sprintf("expected %q to be a valid URL: %s", path, err),
@@ -46,6 +53,22 @@ func validatePollingURI(value interface{}, path cty.Path) diag.Diagnostics {
 			Severity:      diag.Error,
 			Summary:       "A Kubernetes agent URI has to be a polling URI that looks like 'poll://<subscription-id>/'",
 			Detail:        fmt.Sprintf("Octopus stores %q and refuses it, because a polling URI has to start with \"poll\".", text),
+			AttributePath: path,
+		}}
+	}
+	if parsed.User != nil {
+		return diag.Diagnostics{{
+			Severity:      diag.Error,
+			Summary:       "A polling URI must not carry credentials",
+			Detail:        fmt.Sprintf("Octopus stores %q as written and answers it back verbatim, so a username or password in the URI would end up in the Terraform state. A polling URI authenticates the agent with its thumbprint.", text),
+			AttributePath: path,
+		}}
+	}
+	if parsed.Host == "" {
+		return diag.Diagnostics{{
+			Severity:      diag.Error,
+			Summary:       "A polling URI has to name a host",
+			Detail:        fmt.Sprintf("Octopus stores %q as \"poll:///\", which no later plan will ever equal. A polling URI looks like 'poll://<subscription-id>/'.", text),
 			AttributePath: path,
 		}}
 	}
