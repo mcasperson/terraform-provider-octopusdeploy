@@ -93,7 +93,7 @@ Read-Only:
 - `can_be_deleted` (Boolean)
 - `description` (String)
 - `granted_space_permissions` (Set of String)
-- `granted_system_permissions` (List of String)
+- `granted_system_permissions` (Set of String)
 - `id` (String)
 - `name` (String)
 - `space_permission_descriptions` (List of String)
