@@ -1,6 +1,7 @@
 package octopusdeploy_framework
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -401,6 +402,7 @@ func TestAccProjectTemplateDecidesTenantedDeploymentMode(t *testing.T) {
 
 // The template can manage the lifecycles. Octopus then answers a slug from the template instead of the configured ID.
 func TestAccProjectTemplateManagesLifecycles(t *testing.T) {
+	requireProjectTemplateLifecycles(t)
 	template := newTestProjectTemplate(t, true)
 	template.publish("1.0.0", [3]string{"Envs", "Environments", ""})
 	name := projectSettingsName()
@@ -540,4 +542,18 @@ func TestProjectTemplateValuesChanged(t *testing.T) {
 	require.False(t, projectTemplateValuesChanged(nil, nil, secret("a"), secret("a"), false))
 	require.True(t, projectTemplateValuesChanged(nil, nil, secret("b"), secret("a"), false))
 	require.True(t, projectTemplateValuesChanged(nil, nil, secret("a"), nil, false))
+}
+
+// requireProjectTemplateLifecycles skips the test on a server that lists project-template-lifecycles as disabled, such as
+// 2027.0.13668: managed lifecycles need it there, and turning it on makes Octopus refuse to publish any template without
+// an Environments parameter, which the other template tests rely on. A server that no longer lists the toggle has the
+// feature.
+func requireProjectTemplateLifecycles(t *testing.T) {
+	t.Helper()
+	TestAccPreCheck(t)
+	configuration := Config{Client: octoClient}
+	configuration.SetFeatureToggles(context.Background())
+	if enabled, listed := configuration.FeatureToggles["project-template-lifecycles"]; listed && !enabled {
+		t.Skip("project-template-lifecycles is not enabled on this Octopus Server")
+	}
 }
