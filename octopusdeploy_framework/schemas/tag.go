@@ -5,6 +5,7 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -33,30 +34,37 @@ func (t TagSchema) GetResourceSchema() resourceSchema.Schema {
 			"color": util.ResourceString().
 				Required().
 				Description("The color of the tag.").
+				Validators(tagColorValidator{}).
 				Build(),
 			"description": util.ResourceString().
 				Optional().
 				Description("The description of the tag.").
 				Default("").
 				Computed().
+				Validators(tagDescriptionValidator{}).
 				Build(),
 			"name": util.ResourceString().
 				Required().
 				Description("The name of the tag.").
+				Validators(tagNameValidator{}).
 				Build(),
 			"sort_order": util.ResourceInt64().
 				Optional().
 				Computed().
 				Description("The sort order of the tag.").
+				Validators(tagSortOrderValidator{}).
 				Build(),
 			"tag_set_id": util.ResourceString().
 				Required().
 				Description("The ID of the associated tag set.").
+				Validators(tagSetIDValidator{}).
 				Build(),
 			"tag_set_space_id": util.ResourceString().
 				Optional().
 				Computed().
-				Description("The Space ID of the associated tag set. Required if the tag set is not in the same space as what is configured on the provider.").
+				Description("The Space ID of the associated tag set. Required if the tag set is not in the same space as what is configured on the provider. Changing it recreates the tag in the other space.").
+				Validators(tagSetSpaceIDValidator{}).
+				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
 		},
 	}
