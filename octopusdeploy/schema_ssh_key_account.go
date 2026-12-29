@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/go-cty/cty"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
 
 func expandSSHKeyAccount(d *schema.ResourceData) (*accounts.SSHKeyAccount, error) {
@@ -54,29 +53,30 @@ func expandSSHKeyAccount(d *schema.ResourceData) (*accounts.SSHKeyAccount, error
 }
 
 func getSSHKeyAccountSchema() map[string]*schema.Schema {
-	return map[string]*schema.Schema{
-		"description":  getDescriptionSchema("SSH key account"),
-		"environments": getEnvironmentsSchema(),
-		"id":           getIDSchema(),
-		"name":         getNameSchema(true),
-		"private_key_file": {
-			Required:         true,
-			Sensitive:        true,
-			Type:             schema.TypeString,
-			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotEmpty),
-		},
-		"private_key_passphrase": {
-			Optional:         true,
-			Sensitive:        true,
-			Type:             schema.TypeString,
-			ValidateDiagFunc: warnIfSshPassphraseLooksLikeFile(),
-		},
-		"space_id":                          getSpaceIDSchema(),
-		"tenanted_deployment_participation": getTenantedDeploymentSchema(),
-		"tenants":                           getTenantsSchema(),
-		"tenant_tags":                       getTenantTagsSchema(),
-		"username":                          getUsernameSchema(true),
+	attributes := getScopedAccountSchema("SSH key")
+	attributes["private_key_file"] = &schema.Schema{
+		Description:      "The private key used to authenticate. Octopus stores any text without checking that it is a usable key, so an invalid key is only found when a deployment uses it. Octopus never returns it, so an imported account needs one apply to write it back before its plan is empty.",
+		Required:         true,
+		Sensitive:        true,
+		Type:             schema.TypeString,
+		ValidateDiagFunc: refuseBlankText,
 	}
+	attributes["private_key_passphrase"] = &schema.Schema{
+		Description:      "The passphrase for the private key, when the key is encrypted. Leaving it out after it was set removes it from Octopus. Octopus never returns it.",
+		Optional:         true,
+		Sensitive:        true,
+		Type:             schema.TypeString,
+		ValidateDiagFunc: warnIfSshPassphraseLooksLikeFile(),
+	}
+	attributes["username"] = &schema.Schema{
+		Description:      "The username associated with this resource. Octopus trims white space at the start and the end.",
+		DiffSuppressFunc: suppressSurroundingWhiteSpace,
+		Required:         true,
+		Sensitive:        true,
+		Type:             schema.TypeString,
+		ValidateDiagFunc: refuseBlankText,
+	}
+	return attributes
 }
 
 func warnIfSshPassphraseLooksLikeFile() schema.SchemaValidateDiagFunc {
@@ -111,7 +111,7 @@ func setSSHKeyAccount(ctx context.Context, d *schema.ResourceData, account *acco
 		return err
 	}
 
-	if err := d.Set("environments", account.GetEnvironmentIDs()); err != nil {
+	if err := d.Set("environments", keepOrderOfEqualSet(d.Get("environments"), account.GetEnvironmentIDs())); err != nil {
 		return fmt.Errorf("error setting environments: %s", err)
 	}
 
@@ -123,11 +123,11 @@ func setSSHKeyAccount(ctx context.Context, d *schema.ResourceData, account *acco
 		return err
 	}
 
-	if err := d.Set("tenants", account.GetTenantIDs()); err != nil {
+	if err := d.Set("tenants", keepOrderOfEqualSet(d.Get("tenants"), account.GetTenantIDs())); err != nil {
 		return fmt.Errorf("error setting tenants: %s", err)
 	}
 
-	if err := d.Set("tenant_tags", account.TenantTags); err != nil {
+	if err := d.Set("tenant_tags", keepOrderOfEqualSet(d.Get("tenant_tags"), account.TenantTags)); err != nil {
 		return fmt.Errorf("error setting tenant_tags: %s", err)
 	}
 
