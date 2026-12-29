@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_machine_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the Machine settings of the Octopus Server. Manages whether the Octopus Server accepts SHA1 certificates from Tentacles.
+  Reads the Machine settings of the Octopus Server. Manages whether the Octopus Server treats a Tentacle's SHA1 certificate as a health check warning or as a health check failure.
 ---
 
 # octopusdeploy_machine_configuration (Data Source)
 
-Reads the Machine settings of the Octopus Server. Manages whether the Octopus Server accepts SHA1 certificates from Tentacles.
+Reads the Machine settings of the Octopus Server. Manages whether the Octopus Server treats a Tentacle's SHA1 certificate as a health check warning or as a health check failure.
 
 ## Example Usage
 
@@ -40,5 +40,5 @@ output "machine_configuration" {
 
 ### Read-Only
 
-- `allow_sha1_certificates` (Boolean) Whether to allow usage of SHA1 certificates when identifying instances of Octopus Tentacle.
+- `allow_sha1_certificates` (Boolean) Whether to allow usage of SHA1 certificates when identifying instances of Octopus Tentacle. Octopus uses the setting when a machine's health check reports a Tentacle's SHA1 certificate: `true` logs a warning that SHA-1 support is being removed and the health check passes, and `false` logs an error that the certificate is no longer supported, which fails the health check and leaves the machine unhealthy. The feature toggle `force-disable-tentacle-sha1-support`, which is enabled by default on Linux and Octopus Cloud servers, forces the error level whatever this is set to, so `true` has no effect there and the plan warns about it. Octopus starts with the setting `true`, and reports the value in effect as the `tentaclesha1allowed` telemetry.
 - `id` (String) The ID of the settings, which is always `machines`.

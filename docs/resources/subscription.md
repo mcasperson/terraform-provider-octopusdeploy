@@ -52,7 +52,7 @@ resource "octopusdeploy_subscription" "example" {
 ### Required
 
 - `event_notification_subscription` (Attributes) Event notification configuration for this subscription. (see [below for nested schema](#nestedatt--event_notification_subscription))
-- `name` (String) The name of this resource.
+- `name` (String) The name of this subscription.
 
 ### Optional
 
