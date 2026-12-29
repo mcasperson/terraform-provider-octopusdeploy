@@ -20,6 +20,7 @@ type platformHubSshKeyGitCredentialResource struct {
 
 var _ resource.Resource = &platformHubSshKeyGitCredentialResource{}
 var _ resource.ResourceWithImportState = &platformHubSshKeyGitCredentialResource{}
+var _ resource.ResourceWithValidateConfig = &platformHubSshKeyGitCredentialResource{}
 
 func NewPlatformHubSshKeyGitCredentialResource() resource.Resource {
 	return &platformHubSshKeyGitCredentialResource{}
@@ -39,6 +40,15 @@ func (r *platformHubSshKeyGitCredentialResource) Configure(_ context.Context, re
 
 func (r *platformHubSshKeyGitCredentialResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+func (r *platformHubSshKeyGitCredentialResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config schemas.PlatformHubSshKeyGitCredentialResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	validateSshKeyGitCredentialRestrictions(config.RepositoryRestrictions, resp)
 }
 
 func (r *platformHubSshKeyGitCredentialResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

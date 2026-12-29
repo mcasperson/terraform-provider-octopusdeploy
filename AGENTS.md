@@ -2177,6 +2177,8 @@ refused while anything uses it and needs view permission on everything that coul
   set's name, so renaming the tag set and editing the tag in one apply would end in `Provider produced
   inconsistent result after apply`.
 * Octopus renumbers the sort order only when every tag in the set has 0.
+* Without `sort_order`, tags get their position in the order they are created, and Terraform creates independent tags in any
+  order. Use `depends_on` in a test that expects a certain position.
 
 ## Team members: `[]` empties the team, leaving `users` out does not manage it
 

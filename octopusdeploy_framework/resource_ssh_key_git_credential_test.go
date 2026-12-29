@@ -230,6 +230,90 @@ func TestAccSshKeyGitCredentialRepositoryRestrictions(t *testing.T) {
 	})
 }
 
+// Adversarial: Octopus trims the name and 500s on a name over 200 characters,
+// so both are refused while planning rather than surfacing as an
+// inconsistent result or a database error at apply.
+func TestAccSshKeyGitCredentialRejectsPaddedName(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "octopusdeploy_ssh_key_git_credential" "%[1]s" {
+  name        = " %[2]s "
+  private_key = <<-EOT
+%[3]sEOT
+}
+`, localName, name, testSshKeyGitCredentialPrivateKey),
+				ExpectError: regexp.MustCompile(`white space`),
+			},
+		},
+	})
+}
+
+// Adversarial: an enabled restriction with no repositories is refused by
+// Octopus, and a disabled restriction discards its list, so both shapes are
+// refused while planning instead of failing or never converging.
+func TestAccSshKeyGitCredentialRejectsUnusableRestrictions(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	config := func(enabled bool, repos string) string {
+		return fmt.Sprintf(`
+resource "octopusdeploy_ssh_key_git_credential" "%[1]s" {
+  name        = "%[2]s"
+  private_key = <<-EOT
+%[3]sEOT
+  repository_restrictions = {
+    enabled              = %[4]t
+    allowed_repositories = %[5]s
+  }
+}
+`, localName, name, testSshKeyGitCredentialPrivateKey, enabled, repos)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: config(true, "[]"), ExpectError: regexp.MustCompile(`empty allowed_repositories`)},
+			{Config: config(false, `["git@github.com:org/repo.git"]`), ExpectError: regexp.MustCompile(`discards allowed_repositories`)},
+		},
+	})
+}
+
+// Adversarial: import accepts <space-id>:<id> as well as a bare ID, looked up
+// in the provider's space.
+func TestAccSshKeyGitCredentialImportCompositeID(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	resourceName := "octopusdeploy_ssh_key_git_credential." + localName
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+
+	resource.Test(t, resource.TestCase{
+		CheckDestroy:             testAccSshKeyGitCredentialCheckDestroy,
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSshKeyGitCredentialConfig(localName, name, "", "git", "", testSshKeyGitCredentialPrivateKey, ""),
+			},
+			{
+				ResourceName: resourceName,
+				ImportState:  true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					rs := s.RootModule().Resources[resourceName]
+					return "Spaces-1:" + rs.Primary.ID, nil
+				},
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"private_key", "passphrase"},
+			},
+		},
+	})
+}
+
 func TestAccSshKeyGitCredentialRejectsHttpsRepository(t *testing.T) {
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

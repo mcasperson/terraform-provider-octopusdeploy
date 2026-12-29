@@ -262,6 +262,56 @@ func GitCredentialRestrictionsProblem(enabled bool, allowedRepositoryCount int) 
 	return ""
 }
 
+// sshKeyGitCredentialRepositoryURLValidator refuses while planning what the SSH key validator on the server
+// refuses: anything that is not an ssh:// URI or an SCP-style user@host:path URL (an https:// or ftp:// entry
+// would be stored by the generic validator but rejected by Octopus), plus the shared blank, padding and
+// wildcard rules.
+type sshKeyGitCredentialRepositoryURLValidator struct{}
+
+var _ validator.String = sshKeyGitCredentialRepositoryURLValidator{}
+
+func (sshKeyGitCredentialRepositoryURLValidator) Description(context.Context) string {
+	return "must be an ssh:// URI or an SCP-style user@host:path URL, and the '*' wildcard may only appear at the end"
+}
+
+func (v sshKeyGitCredentialRepositoryURLValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v sshKeyGitCredentialRepositoryURLValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	value := req.ConfigValue.ValueString()
+	if problem := sshKeyGitCredentialRepositoryURLProblem(value); problem != "" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid allowed repository URL",
+			fmt.Sprintf("Attribute %s %s, got: %+q", req.Path, problem, value))
+	}
+}
+
+func sshKeyGitCredentialRepositoryURLProblem(repositoryURL string) string {
+	switch {
+	case strings.TrimSpace(repositoryURL) == "":
+		return "must not be blank. Octopus answers `Allowed repository URLs cannot be blank.`"
+	case repositoryURL != strings.TrimSpace(repositoryURL):
+		return "must not begin or end with white space, because Octopus trims each entry when it stores it and the trimmed entry does not match the configuration"
+	}
+
+	withoutWildcard := strings.TrimSuffix(repositoryURL, "*")
+	if strings.Contains(withoutWildcard, "*") {
+		return "must not contain the '*' wildcard character except at the end, which is the only place Octopus allows it"
+	}
+
+	if scpGitRemoteURL.MatchString(withoutWildcard) {
+		return ""
+	}
+	if parsed, err := url.Parse(withoutWildcard); err == nil && parsed.Scheme == "ssh" && parsed.Host != "" {
+		return ""
+	}
+	return "must be either an ssh:// or SCP-style URL, because Octopus answers `The repository URL '...' must be either an ssh:// or SCP-style URL.` for an SSH key credential"
+}
+
 // utf16Length counts the UTF-16 code units, which is what SQL Server counts in an nvarchar column.
 func utf16Length(value string) int {
 	return len(utf16.Encode([]rune(value)))

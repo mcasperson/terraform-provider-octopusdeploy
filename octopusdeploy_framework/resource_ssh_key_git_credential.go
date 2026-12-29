@@ -28,6 +28,7 @@ type sshKeyGitCredentialResource struct {
 
 var _ resource.Resource = &sshKeyGitCredentialResource{}
 var _ resource.ResourceWithImportState = &sshKeyGitCredentialResource{}
+var _ resource.ResourceWithValidateConfig = &sshKeyGitCredentialResource{}
 
 func NewSshKeyGitCredentialResource() resource.Resource {
 	return &sshKeyGitCredentialResource{}
@@ -46,7 +47,31 @@ func (r *sshKeyGitCredentialResource) Configure(_ context.Context, req resource.
 }
 
 func (r *sshKeyGitCredentialResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFromTriggerSpace(ctx, req, resp, "id", "GitCredentialId", "GitCredentials-1")
+}
+
+// ValidateConfig refuses the two shapes of repository restrictions Octopus
+// cannot store: an enabled restriction with an empty allow list, and a
+// disabled one that still names repositories, because Octopus discards the
+// list and the configuration can never converge.
+func (r *sshKeyGitCredentialResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config schemas.SshKeyGitCredentialResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	validateSshKeyGitCredentialRestrictions(config.RepositoryRestrictions, resp)
+}
+
+func validateSshKeyGitCredentialRestrictions(restrictions *schemas.SshKeyGitCredentialRepositoryRestrictionsModel, resp *resource.ValidateConfigResponse) {
+	if restrictions == nil ||
+		restrictions.Enabled.IsNull() || restrictions.Enabled.IsUnknown() ||
+		restrictions.AllowedRepositories.IsNull() || restrictions.AllowedRepositories.IsUnknown() {
+		return
+	}
+	if problem := schemas.GitCredentialRestrictionsProblem(restrictions.Enabled.ValueBool(), len(restrictions.AllowedRepositories.Elements())); problem != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("repository_restrictions"), "Invalid repository restrictions", problem)
+	}
 }
 
 func (r *sshKeyGitCredentialResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

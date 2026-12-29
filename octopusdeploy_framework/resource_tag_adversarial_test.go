@@ -83,6 +83,9 @@ resource "octopusdeploy_tag" "test" {
   color      = "%[2]s"
   tag_set_id = octopusdeploy_tag_set.%[1]s.id
   %[3]s
+
+  # Octopus assigns the position, so this tag has to be created after the first.
+  depends_on = [octopusdeploy_tag.first]
 }`, name, color, sortOrder)
 	}
 
