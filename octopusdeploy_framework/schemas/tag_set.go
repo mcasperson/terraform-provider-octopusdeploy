@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -20,6 +21,7 @@ var tagSetScopes = []string{
 	"Project",
 	"Runbook",
 	"Target",
+	"Feature Flag",
 }
 
 var tagSetTypes = []string{
@@ -40,28 +42,32 @@ func (t TagSetSchema) GetResourceSchema() resourceSchema.Schema {
 			"name": util.ResourceString().
 				Required().
 				Description("The name of this resource.").
+				Validators(tagSetNameValidator{}).
 				Build(),
 			"description": util.ResourceString().
 				Optional().
 				Computed().
 				Description("The description of this tag set.").
+				Validators(tagSetDescriptionValidator{}).
 				Build(),
 			"scopes": util.ResourceList(types.StringType).
 				Optional().
 				Computed().
-				Description("The resource scopes this tag set applies to. Valid values are `\"Tenant\"`, `\"Environment\"`, `\"Project\"`, `\"Runbook\"`, `\"Target\"`.").
-				Validators(noNullListElementsValidator{}, listvalidator.ValueStringsAre(stringvalidator.OneOf(tagSetScopes...))).
+				Description("The resource scopes this tag set applies to. Valid values are `\"Tenant\"`, `\"Environment\"`, `\"Project\"`, `\"Runbook\"`, `\"Target\"`, `\"Feature Flag\"`.").
+				Validators(noNullListElementsValidator{}, tagSetScopesValidator{}, listvalidator.ValueStringsAre(stringvalidator.OneOf(tagSetScopes...))).
 				Build(),
 			"sort_order": util.ResourceInt64().
 				Optional().
 				Computed().
 				Description("The sort order associated with this resource. The `octopusdeploy_tag_set_sort_order` resource reorders the whole space and writes this attribute for every tag set, so a configuration using both makes the two change the order back and forth on every apply; manage the space's order with one or the other.").
+				Validators(int64validator.Between(-2147483648, 2147483647)).
 				Build(),
 			"space_id": util.ResourceString().
 				Optional().
 				Computed().
 				Description("The space ID associated with this resource.").
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				Validators(tagSetSpaceIDValidator{}).
+				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
 			"type": util.ResourceString().
 				Optional().

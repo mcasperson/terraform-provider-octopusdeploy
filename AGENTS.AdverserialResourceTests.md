@@ -161,7 +161,7 @@ Registered schema: 170 resources, 114 data sources (both tables tested separatel
 | `octopusdeploy_step_template` | | | | |
 | `octopusdeploy_subscription` | | | | |
 | `octopusdeploy_tag` | x | 2026-12-23, `2027.1.1061`, OpenTofu v1.13.12, with the fix for #304. IDs stay the same through colour, description, sort order, name and case-only edits, alone and in parallel, on tags used by a tenant, environment, project and deployment target. Bad colours, names with `/`, empty names and duplicate names are refused by Octopus and change nothing. Swapping two names in one apply is refused, because tags are written one at a time; go through a temporary name. | | |
-| `octopusdeploy_tag_set` | | | | |
+| `octopusdeploy_tag_set` | ✓ | 2026-12-29. **Tested on local server `2027.0.13664` (unlicensed) + decompilation of running server (`Octopus.Core.dll`: `CreateTagSetCommandHandler`, `ModifyTagSetCommandHandler`, `TagSet`).** **Fixed:** (1) plan now refuses padded/blank names, names >200 or containing `/ \ , & ? "`, reserved system names, padded/`>10240` descriptions (Octopus trims and refuses these, so state could never match). (2) `sort_order <= 0` refused on create only (`EnsureSortOrderIsAssigned` replaces it with next free order; update accepts negatives); `sort_order` capped to int32. (3) `scopes` gained the server-valid `"Feature Flag"` scope; empty and case-insensitively duplicate scope lists refused (client drops an empty list and Octopus defaults it back to Tenant; server dedupes). (4) `FreeText` + `Target` refused at plan. (5) `space_id` restricted to canonical `Spaces-N` and made `RequiresReplace` (Modify ignores `SpaceId`, so a move silently failed). (6) Import accepts `Spaces-N:TagSets-N` as well as a bare ID, and refuses the system tag set (`Default Target Tags` cannot be renamed/re-scoped/re-typed/deleted). (7) `Delete` treats 404 as success; `Update` preserves null as well as unknown omitted fields. **Not fixed:** changing `type` away from FreeText/SingleSelect or removing a scope on a tag set whose tags are in use is an apply-time server refusal; renaming a Target-scoped set cascades to targets/processes server-side. **Tests:** `resource_tag_set_adversarial_test.go` — 17 plan refusals, Feature-Flag/negative-sort-order round-trip, bare + composite import with system-set refusals; all pass, plus pre-existing tag-set tests. | ✓ | Judge 2026-12-29: re-verified — `GOFLAGS=-buildvcs=false go build ./...` and `go vet` clean, `gofmt` clean, all `TestAccTagSet*` pass against local server `2027.0.13664` (17 refusals, round-trip, import); style matches codebase, no secrets/personal data. Minor, non-blocking: name-length computed twice in `tagSetNameValidator`; datasource `scopes` docs still omit `"Feature Flag"`; no unit tests for validators (acceptance-only coverage). |
 | `octopusdeploy_tag_set_sort_order` | ✓ | 2026-12-28. **Tested on local server `2027.0.13664` (unlicensed) + decompilation of running server (`Octopus.Core.dll`: `SortTagSetsCommandHandler`, `ModifyTagSetCommandHandler`).** Shares the sort-order implementation fixed under `octopusdeploy_environment_sort_order`; no provider fix was needed. **Verified, no defect:** (1) `SortTagSetsCommandHandler.IndexOf` matches IDs with `==` (case-sensitive, unlike the rest of the API): a lower-case body is refused as "not specified" (probed), but `writeOrder` sends the server's spelling from `mergeSortOrder` and state keeps the configured spelling, so `lower()` IDs converge with an empty plan. (2) The race refusal names "tag sets"; `isSortOrderRace` matches it and retries (mock-server test). (3) Every space's system tag set ("Default Target Tags") is carried in the tail, never dropped. (4) Single-tagset `PUT` with a `SortOrder` writes through (gaps/ties possible) and create ignores `SortOrder` (max+1) — the sort-order resource normalises on next apply; `octopusdeploy_tag_set` preserves an omitted `sort_order` from state. (5) Duplicate/extra IDs in a raw body are accepted and shift positions, but the provider de-duplicates and pre-checks unknown IDs before any write. **Not fixed:** a tag set deleted outside Terraform is reported as "Unknown tag sets" at apply (the `octopusdeploy_tag_set` resource recreates it if still configured). **Tests:** `resource_tag_set_sort_order_adversarial_test.go` — 12 plan refusals, 10 import IDs refused, tag-wording race retry with lower-case ID, lower-case acceptance with system-set tail, out-of-band reorder, bogus-ID apply refusal; all pass, plus pre-existing `TestAccTagSetSortOrder`. | ✓ | |
 | `octopusdeploy_team` | ✓ | 2026-12-28. **Tested on local server `2027.0.13664` (unlicensed) + decompilation of running server (`Octopus.Core.dll`: `CreateTeamCommandHandler`, `ModifyTeamCommandHandler`, `DeleteTeamCommandHandler`, `Team.ChangeName`/`ChangeDescription`, `ConfigurableTeam.ChangeMembers`/`ChangeExternalSecurityGroups`).**<br>**Fixed:** (1) `space_id` had no `RequiresReplace` — `ModifyTeamCommandHandler` never touches `SpaceId`, so a space change answered 200 and kept the old space; now replaces. (2) `can_be_*` flags are derived by Octopus (true for every configurable team) and ignored on write, yet state echoed the configuration, so `can_be_deleted = false` applied "successfully" while Octopus reported true — explicit `false` now refused at plan and state flattened from the server. (3) Padded/blank/`all`/201-char names and padded/10241-char descriptions only failed at apply (name trimmed server-side → inconsistent result); all refused at plan (name 1–200, description ≤10240, both unpadded). (4) Omitting `external_security_group` cleared groups added outside Terraform (update sent `[]`, unlike the `users` fix) — update now re-reads and preserves them, and the mapper keeps an omitted block out of state. (5) Destroy of an already-deleted team failed on 404 — now idempotent. Blank `users` members refused at plan.<br>**Verified, no defect:** duplicate team names are a case-insensitive unique-constraint 400 at apply; unknown user IDs 400 at apply; `users` omission/emptying and inline-vs-standalone scoped-user-role ownership already covered (#180/#319).<br>**Not fixed:** unknown `user_role_id`/scope IDs in `user_role` only fail at apply; `TestTeamResource_UpgradeFromSDK*` cannot run offline (needs the v1.2.1 provider from the registry).<br>**Tests:** `resource_team_adversarial_test.go` — all `TestAccOctopusDeployTeamAdversarial*` pass, plus all pre-existing `TestAccOctopusDeployTeam*`. | ✓ | |
 | `octopusdeploy_telemetry_configuration` | ✓ | 2026-12-28. **Tested on local server `2027.0.13664` (unlicensed) + decompilation of running server (`Octopus.Core.dll`: `ModifyTelemetryConfigurationCommandHandler`, `TelemetryModeExtensionMethods.GetTelemetryMode`, `TelemetryConfiguration`).**<br>**Fixed:** (1) Any import ID was silently accepted — Read ignores the ID and fetches the singleton, so importing `bogus` adopted the instance's configuration and rewrote the ID in state; import now refuses anything but `telemetry`. (2) Two resources for the one singleton undid each other in every apply (Octopus replaces the whole configuration, no error) — `ModifyPlan` now claims each explicitly-configured `enabled`/`mode` in the run and refuses a conflicting second resource; identical resources are allowed. (3) A setting a licence-enforced instance would refuse (`enabled = false` or a mode short of `All`) only failed at apply — `ModifyPlan` now refuses it at plan when the instance reports `IsTelemetryEnforced`.<br>**Verified, no defect:** missing `Enabled` is read as `false` but missing/null/unknown `Mode` keeps the held mode (pre-existing `telemetryConfigurationSettingsToWrite` already names both); case-insensitive, numeric (`0`/`1`), padded and unknown modes are accepted server-side and answered canonically, so the exact-spelling `OneOf` is kept deliberately (schema docs corrected — they claimed Octopus refuses them); extra fields, a bogus `Id`, `IsTelemetryEnforced` and `ShowAsNewUntil` in a write are ignored; POST/DELETE are 405; out-of-band changes show in the next plan; destroy leaves the configuration in place. `ShowAsNewUntil` is reset to now by any write while still in the future (handler, `>= now`).<br>**Not fixed / unobservable here:** enforced-licence refusal cannot be exercised on this unlicensed server (`IsTelemetryEnforced` always `false`); the handler's enforcement check defaults a *missing* mode to `All` before loading, so a raw `PUT {Enabled:true}` could keep a `UsageOnly` mode on an enforced instance — the provider always writes a mode, so it cannot trigger this; concurrent runs can still overwrite each other (no version check).<br>**Tests:** `resource_telemetry_configuration_adversarial_test.go` — all `TestAccTelemetryConfigurationAdversarial*` pass, plus pre-existing `TestAccTelemetryConfiguration*`. | ✓ | |
@@ -207,6 +207,7 @@ Productive strategies to reuse, notably for the untested variable-set family:
 - **For tenants on an unlicensed server, try `is_disabled = true` before declaring apply tests blocked** (`octopusdeploy_tenant`): `CreateTenantCommandHandler` checks the license only when the tenant is enabled, so disabled tenants create, update and delete normally — enough to exercise name trimming, tag canonicalisation (`TagSets-N/Tags-M` answered as `TagSet/Name`, so keep the configured spelling via a tag-set lookup), description length (10240), blank-tag lookup failures and space replacement. Enabling a disabled tenant and cloning (the clone request carries no `IsDisabled`, so it is license-checked as enabled) remain blocked. Duplicate names are a unique-constraint 400, surfaced at apply.
 - **For teams, decompile `ModifyTeamCommandHandler` and probe every field it ignores** (`octopusdeploy_team`): it never touches `SpaceId` (a space change is a silent 200 no-op → `RequiresReplace`), ignores all `can_be_*` flags (derived from the team type — state must flatten from the server, explicit `false` refused at plan), and replaces `MemberUserIds`/`ExternalSecurityGroups` wholesale, so *every* omitted collection needs the re-read-and-preserve treatment (`users` had it, `external_security_group` did not). Mirror `Team.ChangeName` (trim, 1–200, reserved `"all"`) and `ChangeDescription` (trim, ≤10240) at plan; a non-Computed block whose server value is flattened into state fails with an inconsistent result, so unmanaged blocks must stay out of state.
 - **For sort-order collections, decompile each `Sort*CommandHandler`'s ID match, not just the refusal text** (`octopusdeploy_tag_set_sort_order`): `SortTagSetsCommandHandler.IndexOf` uses `==`, so the handler is case-sensitive while the rest of the API is not — a lower-case body is refused as "not specified", indistinguishable from a race. The shared `mergeSortOrder` must write the server's spelling (from the collection read) while state keeps the configured spelling, and `isSortOrderRace` must match every handler's wording ("tag sets", "worker pools", "environments"). Also probe a single-item `PUT` with `SortOrder`: it writes through with gaps/ties, and create ignores `SortOrder` (max+1), so only the whole-collection write normalises. (`octopusdeploy_tag_set_sort_order`)
+- **For tag sets, probe create-vs-update `sort_order` and omitted JSON fields separately** (`octopusdeploy_tag_set`): `EnsureSortOrderIsAssigned` replaces `sort_order <= 0` only on create (positive values are honoured, update accepts negatives), and the Go client's `omitempty` drops an empty `Scopes` slice so a missing `Scopes` key defaults to `Tenant` while an explicit `[]` clears it — so refuse `sort_order <= 0` on create only and refuse empty scope lists. Also decompile `TagSet.ChangeName`/`ChangeScope` for the character set (only `/ \ , & ? "` refused, spaces and unicode allowed), the reserved system names, and `FreeText`+`Target`; `ModifyTagSetCommandHandler` ignores `SpaceId` (move is a silent 200 no-op) and treats an empty `Tags` payload as deleting every tag (the provider must send the tags back on update).
 - **For SDK account resources still on the old per-resource schemas, check whether they share the scoped-account guards at all** (`octopusdeploy_token_account`): it used `getTokenSchema`/`getEnvironmentsSchema` with no `CustomizeDiff`, so updates cleared every scope attribute the configuration left out, blank/white-space-only tokens were accepted, and `Tenanted` without tenants was stored as `Untenanted` on create but refused on update. Migrating to `getScopedAccountSchema` + `planAccountScope` + `keepUnnamedAccountScope` (and a `SpaceId:Id` importer) fixed all three. Probe create-vs-update asymmetry for mode derivation and write-only secrets (`Token` omitted / `HasValue: false` keeps the stored value).
 
 ## Data sources
@@ -711,11 +712,13 @@ for ln in lines:
         in_ds = True
     if not ln.startswith('|') or is_sep(ln):
         continue
-    # rows start with '|', so the first cell is empty; columns follow it
-    cols = split_cells(ln)[1:6]
+    # rows start with '|', so the first cell is empty. Notes may contain
+    # unescaped pipes, so take Name/Verified from the front and Judge
+    # Results/Judge Notes from the back instead of fixed middle positions.
+    cols = split_cells(ln)[1:]
     while len(cols) < 5:
         cols.append('')
-    name, verified, _notes, judge, _jnotes = cols
+    name, verified, judge, _jnotes = cols[0], cols[1], cols[-2], cols[-1]
     if name in ('Resource', 'Data source'):
         continue
     name = name.strip('`').strip()
@@ -732,23 +735,22 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'first'  # select from the start of the list; 'last' selects from the end
+PICK = 'last'  # select from the end of the list; 'first' selects from the start
 workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
 
 print(json.dumps({
     'proceed': bool(todo),
-    'remaining': len(unverified),
+    'remaining': len(todo),
     'workid': workid,
 }))
 PY
 ```
 
-Printed shape of the answer, and nothing else: `{"proceed": <bool>, "remaining": <unverified count>, "workid": "<name or empty>"}`.
+Printed shape of the answer, and nothing else: `{"proceed": <bool>, "remaining": <unverified + judge-failed count>, "workid": "<name or empty>"}`. Both parsers select from the **end** of the list (`PICK = 'last'` / `todo[-1]`).
 
-State as of 2026-12-28 (all-entries parser above, `PICK = 'first'`):
+State as of 2026-12-29 (all-entries parser above, `PICK = 'last'`):
 284 entries (170 resources, 114 data sources),
-88 verified (86 `✓`, 1 `✅`, 1 `x`), none failed or rejected by the judge
-(56 judged `✓`, 32 judged nothing), 196 unverified. Printed: `{"proceed": true, "remaining": 196, "workid": "octopusdeploy_library_variable_set"}`.
+87 verified resources and 3 verified data sources (90 verified in total), none failed or rejected by the judge. Printed by the all-entries parser: see the resources-only result below for the current resources count; re-run the parser to refresh.
 The data-source twins of both Jira integration configurations are still unverified (only the
 resource rows were ticked).
 
@@ -783,9 +785,9 @@ for ln in lines:
         break                                # the Resources table ends here
     if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
         continue
-    cols = split_cells(ln)[1:6]              # first cell is empty; then Name, Verified, Notes, Judge, JudgeNotes
+    cols = split_cells(ln)[1:]               # first cell is empty; Notes may contain unescaped pipes
     cols += [''] * (5 - len(cols))
-    name, verified, _notes, judge, _jnotes = cols
+    name, verified, judge, _jnotes = cols[0], cols[1], cols[-2], cols[-1]
     if name == 'Resource' or not name.strip('`').strip():
         continue
     resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
@@ -795,24 +797,24 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and e['judge'].strip().lower() not in ('', '✓', '✅')
               and any(m in e['judge'].lower() for m in FAIL_MARKS)]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[0]['name'] if todo else ''                     # select from the start of the list
+workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
 
-print(json.dumps({'proceed': bool(todo), 'remaining': len(unverified), 'total': len(resources), 'workid': workid}))
+print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
 PY
 ```
 
-Resources-table state as of 2026-12-28 (resources-only snippet above, selecting from the
-start): 170 entries, 86 verified (84 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a
-failed or rejected judge result (54 are judged `✓`, 32 are judged nothing yet - which is not a
-failure), 84 unverified. The first unverified
-resource, in file order, is `octopusdeploy_library_variable_set`, which is what the
-start-of-list selection picks (then `octopusdeploy_license`,
-`octopusdeploy_lifecycle`). Re-run the resources-only snippet to refresh these counts; it already
+Resources-table state as of 2026-12-29 (resources-only snippet above, selecting from the
+**end**): 170 entries, 87 verified (85 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a
+failed or rejected judge result (55 are judged `✓`, 32 are judged nothing yet - which is not a
+failure), 83 unverified. The last unverified
+resource, in file order, is `octopusdeploy_tag_set`, which is what the
+end-of-list selection picks (preceded by `octopusdeploy_subscription`,
+`octopusdeploy_step_template`). Re-run the resources-only snippet to refresh these counts; it already
 parses this table. The task JSON asks for `total`, which the snippet prints as the
 resources-table row count (170 here).
 
-Printed by the resources-only snippet: `{"proceed": true, "remaining": 84, "total": 170, "workid": "octopusdeploy_library_variable_set"}`.
+Printed by the resources-only snippet: `{"proceed": true, "remaining": 83, "total": 170, "workid": "octopusdeploy_tag_set"}`.
 Both selecting scripts in this section select
-from the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the
+from the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the
 resources-only snippet), as the current task instruction requires; do not change them again
 unless a future task instruction says so.
