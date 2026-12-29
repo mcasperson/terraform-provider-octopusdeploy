@@ -3,6 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/subscriptions"
@@ -49,9 +51,9 @@ type eventNotificationSubscriptionModel struct {
 	SlackChannelNames          types.List               `tfsdk:"slack_channel_names"`
 	SlackFrequencyPeriod       types.String             `tfsdk:"slack_frequency_period"`
 	// Deprecated and ignored; not mapped to the API. Preserved from config/state so existing configs don't drift.
-	SlackDigestFormat          types.String             `tfsdk:"slack_digest_format"`
-	TeamsChannels              types.List               `tfsdk:"teams_channels"`
-	TeamsFrequencyPeriod       types.String             `tfsdk:"teams_frequency_period"`
+	SlackDigestFormat    types.String `tfsdk:"slack_digest_format"`
+	TeamsChannels        types.List   `tfsdk:"teams_channels"`
+	TeamsFrequencyPeriod types.String `tfsdk:"teams_frequency_period"`
 }
 
 type subscriptionFilterModel struct {
@@ -73,6 +75,7 @@ type subscriptionResource struct {
 
 var _ resource.Resource = &subscriptionResource{}
 var _ resource.ResourceWithImportState = &subscriptionResource{}
+var _ resource.ResourceWithModifyPlan = &subscriptionResource{}
 
 func NewSubscriptionResource() resource.Resource {
 	return &subscriptionResource{}
@@ -91,7 +94,179 @@ func (r *subscriptionResource) Configure(_ context.Context, req resource.Configu
 }
 
 func (r *subscriptionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// Accept a bare ID (the space comes from the provider configuration) or
+	// "space_id:id" for a subscription in another space, since Read resolves
+	// the subscription through the space recorded in state.
+	idParts := strings.Split(req.ID, ":")
+	valid := len(idParts) == 1 || len(idParts) == 2
+	for _, part := range idParts {
+		valid = valid && strings.TrimSpace(part) != ""
+	}
+	if !valid {
+		resp.Diagnostics.AddError(
+			"unexpected import identifier",
+			"Subscription import must be in the form of ID (e.g. Subscriptions-62), or SpaceID:ID (e.g. Spaces-2:Subscriptions-62) for a subscription outside the space of the provider.")
+		return
+	}
+	if len(idParts) == 2 {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("space_id"), idParts[0])...)
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), idParts[len(idParts)-1])...)
+}
+
+func (r *subscriptionResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan subscriptionModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || plan.EventNotificationSubscription == nil {
+		return
+	}
+	n := plan.EventNotificationSubscription
+
+	// Octopus refuses a subscription with no destination. webhook_teams alone
+	// does not count (it needs a webhook_uri); slack_channel_names alone
+	// does not count either.
+	hasDestination := false
+	if !n.WebhookURI.IsNull() && !n.WebhookURI.IsUnknown() && strings.TrimSpace(n.WebhookURI.ValueString()) != "" {
+		hasDestination = true
+	}
+	if !n.EmailTeams.IsNull() && !n.EmailTeams.IsUnknown() && len(n.EmailTeams.Elements()) > 0 {
+		hasDestination = true
+	}
+	if !n.SlackChannelIds.IsNull() && !n.SlackChannelIds.IsUnknown() && len(n.SlackChannelIds.Elements()) > 0 {
+		hasDestination = true
+	}
+	if !n.TeamsChannels.IsNull() && !n.TeamsChannels.IsUnknown() && len(n.TeamsChannels.Elements()) > 0 {
+		hasDestination = true
+	}
+	if !hasDestination {
+		resp.Diagnostics.AddError("subscription needs at least one destination",
+			"Set at least one of email_teams, webhook_uri, slack_channel_ids or teams_channels; Octopus refuses a subscription with no destination.")
+	}
+
+	// Values still unknown at plan time (references to resources not yet
+	// created) must not be judged: the helpers below return "" for them.
+	knownList := func(list types.List) ([]string, bool) {
+		if list.IsNull() || list.IsUnknown() {
+			return nil, false
+		}
+		values := make([]string, 0, len(list.Elements()))
+		for _, elem := range list.Elements() {
+			s, ok := elem.(types.String)
+			if !ok || s.IsUnknown() {
+				return nil, false
+			}
+			values = append(values, s.ValueString())
+		}
+		return values, true
+	}
+	knownSet := func(set types.Set) ([]string, bool) {
+		if set.IsNull() || set.IsUnknown() {
+			return nil, false
+		}
+		values := make([]string, 0, len(set.Elements()))
+		for _, elem := range set.Elements() {
+			s, ok := elem.(types.String)
+			if !ok || s.IsUnknown() {
+				return nil, false
+			}
+			values = append(values, s.ValueString())
+		}
+		return values, true
+	}
+	checkMembers := func(label string, values []string) {
+		seen := map[string]bool{}
+		for _, v := range values {
+			if strings.TrimSpace(v) == "" {
+				resp.Diagnostics.AddError("blank "+label, fmt.Sprintf("The %s list must not contain blank or whitespace-only entries.", label))
+			}
+			if seen[v] {
+				resp.Diagnostics.AddError("duplicate "+label, fmt.Sprintf("The %s list contains %q more than once; Octopus deduplicates it, so state would never match the configuration.", label, v))
+			}
+			seen[v] = true
+		}
+	}
+	if values, ok := knownSet(n.EmailTeams); ok {
+		checkMembers("email_teams", values)
+	}
+	if values, ok := knownSet(n.WebhookTeams); ok {
+		checkMembers("webhook_teams", values)
+	}
+	var slackIDs, slackNames []string
+	slackIDsKnown := false
+	if values, ok := knownList(n.SlackChannelIds); ok {
+		slackIDs, slackIDsKnown = values, true
+		checkMembers("slack_channel_ids", slackIDs)
+	}
+	if values, ok := knownList(n.SlackChannelNames); ok {
+		slackNames = values
+		checkMembers("slack_channel_names", slackNames)
+		if slackIDsKnown && len(slackNames) != len(slackIDs) {
+			resp.Diagnostics.AddError("slack_channel_names length mismatch",
+				"slack_channel_names must have the same number of entries as slack_channel_ids; names are paired with channel IDs by position.")
+		}
+	}
+	if n.Filter != nil {
+		for _, f := range []struct {
+			label string
+			list  types.List
+		}{
+			{"filter.users", n.Filter.Users}, {"filter.projects", n.Filter.Projects},
+			{"filter.project_groups", n.Filter.ProjectGroups}, {"filter.environments", n.Filter.Environments},
+			{"filter.event_groups", n.Filter.EventGroups}, {"filter.event_categories", n.Filter.EventCategories},
+			{"filter.event_agents", n.Filter.EventAgents}, {"filter.tenants", n.Filter.Tenants},
+			{"filter.tags", n.Filter.Tags}, {"filter.document_types", n.Filter.DocumentTypes},
+		} {
+			if values, ok := knownList(f.list); ok {
+				checkMembers(f.label, values)
+			}
+		}
+	}
+	if !n.TeamsChannels.IsNull() && !n.TeamsChannels.IsUnknown() {
+		seenIDs := map[string]bool{}
+		for _, elem := range n.TeamsChannels.Elements() {
+			if elem.IsUnknown() {
+				continue
+			}
+			attrs := elem.(types.Object).Attributes()
+			get := func(key string) (string, bool) {
+				s, ok := attrs[key].(types.String)
+				return s.ValueString(), ok && !s.IsNull() && !s.IsUnknown()
+			}
+			id, idKnown := get("id")
+			name, nameKnown := get("name")
+			typ, _ := get("type")
+			if idKnown && strings.TrimSpace(id) == "" {
+				resp.Diagnostics.AddError("blank teams_channels id", "Every teams_channels entry needs a non-blank id.")
+			}
+			if idKnown && seenIDs[id] {
+				resp.Diagnostics.AddError("duplicate teams_channels id", fmt.Sprintf("teams_channels id %q is used more than once; Octopus requires unique ids.", id))
+			}
+			seenIDs[id] = true
+			if nameKnown && strings.TrimSpace(name) == "" {
+				resp.Diagnostics.AddError("blank teams_channels name", "Every teams_channels entry needs a non-blank name.")
+			}
+			switch typ {
+			case "Webhook":
+				raw, known := get("webhook_url")
+				u, err := url.Parse(raw)
+				if !known || strings.TrimSpace(raw) == "" || err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+					resp.Diagnostics.AddError("Webhook teams channel needs a webhook_url",
+						fmt.Sprintf("teams_channels entry %q has type Webhook but no valid http(s) webhook_url.", id))
+				}
+			case "AppChannel":
+				for _, key := range []string{"channel_id", "team_id", "team_name"} {
+					v, known := get(key)
+					if !known || strings.TrimSpace(v) == "" {
+						resp.Diagnostics.AddError("AppChannel teams channel is incomplete",
+							fmt.Sprintf("teams_channels entry %q has type AppChannel but %s is not set; Octopus accepts it but never delivers to the channel.", id, key))
+					}
+				}
+			}
+		}
+	}
 }
 
 func (r *subscriptionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -176,7 +351,7 @@ func (r *subscriptionResource) Delete(ctx context.Context, req resource.DeleteRe
 		return
 	}
 
-	if err := subscriptions.DeleteByID(r.Config.Client, state.SpaceID.ValueString(), state.ID.ValueString()); err != nil {
+	if err := subscriptions.DeleteByID(r.Config.Client, state.SpaceID.ValueString(), state.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("error deleting subscription", err.Error())
 		return
 	}
@@ -251,7 +426,11 @@ func flattenSubscription(api *subscriptions.Subscription, model *subscriptionMod
 	// Optional+Computed fields: always take the API value (defaults ensure they're never empty).
 	n.EmailFrequencyPeriod = types.StringValue(apiN.EmailFrequencyPeriod)
 	n.EmailPriority = types.StringValue(apiN.EmailPriority)
-	n.EmailShowDatesInTimeZoneId = types.StringValue(apiN.EmailShowDatesInTimeZoneId)
+	// Octopus answers "" when no timezone was stored; keep the configured
+	// value (the schema default) instead of writing "" into state.
+	if apiN.EmailShowDatesInTimeZoneId != "" {
+		n.EmailShowDatesInTimeZoneId = types.StringValue(apiN.EmailShowDatesInTimeZoneId)
+	}
 	n.WebhookTimeout = types.StringValue(apiN.WebhookTimeout)
 	n.SlackFrequencyPeriod = types.StringValue(apiN.SlackFrequencyPeriod)
 	n.SlackChannelIds = util.FlattenStringList(apiN.SlackChannelIds)

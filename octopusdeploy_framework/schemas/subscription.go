@@ -8,6 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -44,12 +46,21 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 		"document_types":   filterList("Filter by document types (e.g. Machines, Projects, Deployments)."),
 	}
 
+	// A subscription ID is only unique within its space, and Octopus answers
+	// an in-place update addressed to another space with a 404; replace instead.
+	spaceIDSchema := GetSpaceIdResourceSchema("subscription").(resourceSchema.StringAttribute)
+	spaceIDSchema.PlanModifiers = append(spaceIDSchema.PlanModifiers, stringplanmodifier.RequiresReplace())
+
 	return resourceSchema.Schema{
 		Description: "This resource manages event notification subscriptions in Octopus Deploy.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":       GetIdResourceSchema(),
-			"space_id": GetSpaceIdResourceSchema("subscription"),
-			"name":     GetNameResourceSchema(true),
+			"space_id": spaceIDSchema,
+			"name": resourceSchema.StringAttribute{
+				Required:    true,
+				Description: "The name of this subscription.",
+				Validators:  []validator.String{subscriptionNameValidator{}},
+			},
 			"is_disabled": resourceSchema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
@@ -76,6 +87,7 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 						Computed().
 						Description("How often to send email digests (e.g. '01:00:00' for hourly).").
 						Default("01:00:00").
+						Validators(subscriptionTimeSpanValidator{kind: "frequency"}).
 						Build(),
 					"email_priority": util.ResourceString().
 						Optional().
@@ -107,6 +119,7 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 						Computed().
 						Description("How often to send Slack digests (e.g. '01:00:00' for hourly).").
 						Default("01:00:00").
+						Validators(subscriptionTimeSpanValidator{kind: "frequency"}).
 						Build(),
 					"slack_digest_format": util.ResourceString().
 						Optional().
@@ -159,10 +172,12 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 						Computed().
 						Description("How often to send Teams digests (e.g. '01:00:00' for hourly).").
 						Default("01:00:00").
+						Validators(subscriptionTimeSpanValidator{kind: "frequency"}).
 						Build(),
 					"webhook_uri": util.ResourceString().
 						Optional().
 						Description("URI to send webhook notifications to.").
+						Validators(subscriptionWebhookURIValidator{}).
 						Build(),
 					"webhook_teams": util.ResourceSet(types.StringType).
 						Optional().
@@ -175,6 +190,7 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 						Computed().
 						Description("Timeout for webhook calls (e.g. '00:00:10' for 10 seconds).").
 						Default("00:00:10").
+						Validators(subscriptionTimeSpanValidator{kind: "timeout"}).
 						Build(),
 					"webhook_header_key": util.ResourceString().
 						Optional().
