@@ -769,10 +769,10 @@ PY
 Printed shape: `{"proceed": <bool>, "remaining": <unverified + judge-failed>, "workid": "<name or empty>"}`. The selection direction follows the task instruction, which has flipped both ways - check each script's `PICK`/index before trusting a run.
 
 State as of 2026-12-29 (all-entries parser above, `PICK = 'first'`, after the verification of
-`octopusdeploy_nuget_feed`): 284 entries (170 resources,
-114 data sources), 109 verified (108 `✓`, 1 `✅` - 105 resources and 4 data sources; 76 judged `✓`,
-the other 33 verified resources judged nothing yet, none failed or rejected), 175 unverified. It
-prints `{"proceed": true, "remaining": 175, "workid": "octopusdeploy_oci_registry_feed"}`. The data-source
+`octopusdeploy_nuget_feed` and later row ticks): 284 entries (170 resources,
+114 data sources), 110 verified (109 `✓`, 1 `✅` - 106 resources and 4 data sources; 78 judged
+passing, the other 32 verified rows judged nothing yet, none failed or rejected), 174 unverified. It
+prints `{"proceed": true, "remaining": 174, "workid": "octopusdeploy_oci_registry_feed"}`. The data-source
 twins of both Jira integration configurations and of the license are still unverified (only the
 resource rows were ticked).
 
@@ -782,13 +782,13 @@ resources-table row count) alongside `proceed`, `remaining` and `workid`, and se
 start (`todo[0]`).
 
 Resources-table state as of 2026-12-29 (corrected resources-only snippet, selecting from the
-**start**, after the verification of `octopusdeploy_nuget_feed`): 170 entries,
-105 verified (104 `✓`, 1 `✅`; 72 judged `✓`, 33 judged nothing yet, which
-is not a failure; 0 failed or rejected), 65 unverified. The first unverified resource in file
+**start**, after the verification of `octopusdeploy_nuget_feed` and later row ticks): 170 entries,
+106 verified (105 `✓`, 1 `✅`; 74 judged `✓`, 32 judged nothing yet, which
+is not a failure; 0 failed or rejected), 64 unverified. The first unverified resource in file
 order is `octopusdeploy_oci_registry_feed` (followed by `octopusdeploy_octopus_approvals_configuration`); the last is
-`octopusdeploy_ssh_key_account` - every resources-table row after it is verified. Re-run
+`octopusdeploy_ssh_connection_worker` - every resources-table row after it is verified. Re-run
 the snippet to refresh these counts; it printed
-`{"proceed": true, "remaining": 65, "total": 170, "workid": "octopusdeploy_oci_registry_feed"}`.
+`{"proceed": true, "remaining": 64, "total": 170, "workid": "octopusdeploy_oci_registry_feed"}`.
 The task JSON asks for `total`, the resources-table row count (170 here).
 
 Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
@@ -843,108 +843,7 @@ workid = todo[0]['name'] if todo else ''                     # select from the s
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
 PY
 ```
-End-of-list re-run 2026-12-29 (corrected resources-only snippet above, `todo[-1]`, on the
-merged file with both the `octopusdeploy_maven_feed` and `octopusdeploy_ssh_known_host`
-verifications):
-170 entries, 69 unverified, 0 verified resources with a failed or rejected Judge Result.
-It printed `{"proceed": true, "remaining": 69, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}` —
-the last unverified resource in file order (all rows after it are verified).
-
-End-of-list confirmation 2026-12-29: the resources-only parser below was re-run against this
-file and confirmed to select from the **end** of the list (`todo[-1]`; it stops at
-`## Data sources`, so `total` counts Resources-table rows only, and a Judge Result counts as
-a failure only when it is itself `✗`/`❌` or a fail/reject mark — not for words in Judge
-Notes). It printed `{"proceed": true, "remaining": 69, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}`.
-
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PY'
-import json, re, sys
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-TEST_MARKS = {'✓', '✅', 'x'}
-FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
-resources = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    name, verified = cols[0], cols[1]
-    judge = next((c for c in reversed(cols) if c in ('✓', '✅', '✗', '❌')), '')
-    if name == 'Resource' or not name.strip('`').strip():
-        continue
-    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
-unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
-judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
-              and e['judge'].strip().lower() not in ('', '✓', '✅')
-              and (e['judge'].strip().lower() in FAIL_MARKS
-                   or any(m in e['judge'].lower() for m in FAIL_MARKS))]
-todo = sorted(unverified + judge_fail, key=resources.index)
-workid = todo[-1]['name'] if todo else ''  # select from the end of the list
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
-PY
-```
-
-## Re-run 2026-12-29 (current state, end-of-list)
-
-Re-parsed the Resources table only (stops at `## Data sources`; 170 rows).
-Verified marks are `✓`/`✅` (103 rows); 67 rows are unverified and no verified
-row has a Judge Result of `✗`/`❌`/`fail`/`reject`. Selecting from the **end**
-of the todo list (`todo[-1]`) gives:
-
-`{"proceed": true, "remaining": 67, "total": 170, "workid": "octopusdeploy_ssh_key_account"}`
-
-The parser below handles unescaped `|` inside Notes/Judge Notes by reading
-the Judge Result as the rightmost cell that is exactly a judge mark
-(`✓`/`✅`/`✗`/`❌`), and selects from the end of the list (`todo[-1]`):
-
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PYEOF'
-import json, re, sys
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-TEST_MARKS = {'✓', '✅', 'x'}
-FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
-resources = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    name, verified = cols[0], cols[1]
-    judge = next((c for c in reversed(cols) if c in ('✓', '✅', '✗', '❌')), '')
-    if name == 'Resource' or not name.strip('`').strip():
-        continue
-    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
-unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
-judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
-              and e['judge'].strip().lower() not in ('', '✓', '✅')
-              and (e['judge'].strip().lower() in FAIL_MARKS
-                   or any(m in e['judge'].lower() for m in FAIL_MARKS))]
-todo = sorted(unverified + judge_fail, key=resources.index)
-workid = todo[-1]['name'] if todo else ''  # select from the end of the list
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
-PYEOF
-```
+For an end-of-list run, take the same corrected resources-only snippet and select `todo[-1]`
+instead of `todo[0]` (verified 2026-12-29 both ways; the end-run last printed
+`{"proceed": true, "remaining": 64, "total": 170, "workid": "octopusdeploy_ssh_connection_worker"}` —
+the last unverified resource in file order, all rows after it verified).
