@@ -87,7 +87,7 @@ Registered schema: 170 resources, 114 data sources (tested separately). Rows tes
 | `octopusdeploy_maven_feed` | ✓ | **Tested 2026-12-29** (source build; Terraform, API probes, server source).<br>**Fixed:** (1) every update cleared the stored password (write-only-secret class, as helm/gcs): update now sends `feedPasswordUpdate` and Read applies `feedStoredPassword`. (2) `package_acquisition_location_options` was unvalidated - Octopus hard-codes `Server, ExecutionTarget` and ignores what is sent (order-sensitive compare), so any other value ended in "Provider produced inconsistent result after apply"; `fixedAcquisitionLocationsValidator` refuses it while planning. (3) no name/URI validation: names are capped at 44 UTF-16 code units and path-validated; `feed_uri` must be an absolute http(s) URL without query, fragment or userinfo - `SanitiseFeedUri` appends each artifact path to the trimmed URI, so a query swallows the path.<br>**Added:** `ValidateConfig` warnings for the credential shapes Octopus mishandles (username without password = empty Basic; password without username = anonymous, or a whitespace-only username sends an `Authorization: Token` header; non-ASCII credentials reach the repository as `?`).<br>**Tests:** `resource_maven_feed_adversarial_test.go` - 5 acceptance tests (password kept, removed password planned again, plan refusals, warnings, configured spelling kept) plus 3 unit tables (credentials 11, URI 14, name 15 incl. 𠮷 surrogate-pair UTF-16); the 3 defect tests fail on unmodified code; shared feed suites and `go vet` green. Docs regenerated via the in-process schema export; example snippet validated apply → empty re-plan → destroy. | ✓ | Judge 2026-12-29: pass - verified on the live source build (`0.0.0-local`, localhost:8081): build and vet clean; all 3 new unit tables (40 cases) and 5 new acceptance tests pass, run individually and in pairs; every existing test touching the resource passes (incl. the 8 shared feed-suite tests and the repo-wide guard tests); `TestMavenResource_UpgradeFromSDK_ToPluginFramework` fails only downloading the published provider (registry unreachable - pre-existing environmental failure, test unmodified). No fixtures left; docs match the schema and the example uses only validator-accepted values; no secrets (dummy test credentials and the mandated `API-APIKEYGOESHERE` placeholder only). Non-blocking observations for a second pass: (1) gofmt is not clean on the 3 changed Go files - `schemas/maven_feed.go` keeps the old wide alignment of its two shared-helper entries after the change turned the surrounding entries multi-line, and all 3 files miss the trailing newline (plus a 1-space map misalignment in the test file); every sibling feed schema and the previously judged adversarial files are gofmt clean, though no CI gate checks formatting (build.yml runs `go build`, revive-lint runs revive); (2) `mavenFeedURIValidator` lacks the `var _ validator.String` assertion its sibling `mavenFeedNameValidator` and the other feed validators carry. |
 | `octopusdeploy_mcp_configuration` | ✓ | **Tested 2026-12-29** (source build `0.0.0-local`; Terraform, API probes, server source).<br>**No provider defect found:** the shared configuration-section engine covers this section - every write sends the whole section, an omitted attribute keeps the server value (also across a between-plan-and-apply change), an out-of-band change shows then is rewritten, import refuses every ID but `mcp-controls` (Octopus matches the section ID case-insensitively), and two resources giving one control different values are refused at plan.<br>**Runtime enforcement verified:** with `enable_local_mcp = false` a request whose User-Agent starts with `ts-octopusdeploy octopus-mcp-server` is refused 403 and with it true gets through; remote-MCP refusals and the REST API were probed directly.<br>**Octopus quirks:** missing/null/garbage required properties answer 500 not 400 and non-boolean values coerce (`"false"`, `1`) - unreachable from Terraform, which always sends both booleans; concurrent writes race with no version check and the response can show the other writer's values - as the upgrade/telemetry/maintenance singletons; an unknown section answers 400 not 404 so the hidden-section machinery never fires on an older server; `McpServerFeatureToggle` gates `/mcp` at startup with the opposite polarity to `DisabledByToggle`, due for removal; the local-MCP filter is User-Agent-only, already said in the field description.<br>**Tests:** new `resource_mcp_configuration_adversarial_test.go` - import refusal (6 IDs, unit + acceptance), conflicting/complementary resources, left-out value kept, out-of-band change shown, create with nothing named, local-MCP probe 403/200; all pass with `TestAccMcpConfiguration`; docs unchanged (schema untouched). | ✓ | |
 | `octopusdeploy_npm_feed` | ✓ | **Tested 2026-12-29** (source build; Terraform, API probes, a mock npm registry, server source).<br>**Fixed:** (1) every update cleared the stored password (write-only-secret class): update sends `feedPasswordUpdate`, Read applies `feedStoredPassword`, so a password removed in Octopus is planned again. (2) a date-like credential was stored rewritten, ending the apply with "Provider produced inconsistent result after apply"; `npmFeedSecretDateValidator` refuses it while planning. (3) npm lagged the hardened maven/docker feed guards: name capped at 44 UTF-16 units and path-validated; `feed_uri` must be absolute http(s) without query/fragment/userinfo; `fixedAcquisitionLocationsValidator` refuses anything but `Server, ExecutionTarget`.<br>**Added:** plan-time warnings for credential shapes Octopus mishandles (username without password = empty Basic; whitespace-only username; non-ASCII credentials sent as `?`); a password alone is a Bearer token npm registries accept, so it is not warned about.<br>**Tests:** `resource_npm_feed_adversarial_test.go` (new) - 5 acceptance tests (3 fail on the old code) + 4 unit tables; `TestAccOctopusDeployNpmFeed` un-skipped, passing; npm added to the shared feed fixtures; example snippet validated apply → empty re-plan → destroy; docs regenerated, only the npm page changed. | ✓ | Judge 2026-12-29: pass - verified on the live source build (`0.0.0-local`): build and vet clean; all 4 new unit tables (51 cases) and 5 new acceptance tests pass, run in pairs; every existing test touching the changed resources passes (npm and maven basics and adversarial tests after the shared `feedNameValidator` refactor, the 10 shared feed-suite tests, the repo-wide guards). `TestMavenResource_UpgradeFromSDK_ToPluginFramework` not re-run: downloads the published 0.21.1 provider, registry unreachable - pre-existing environmental failure, test unmodified. Fixed during this review: `schemas/maven_feed_validators.go` missed its trailing newline; all changed files are now gofmt clean. No fixtures left; docs match the schema; no secrets (dummy credentials and the `API-APIKEYGOESHERE` placeholder only). Non-blocking for a second pass: (1) `npmFeedURIValidator` lacks the `var _ validator.String` assertion its siblings carry; (2) `npmFeedSecretDateValidator` duplicates `octopusDateSecretValidator` (docker feed validators) except its error wording. |
-| `octopusdeploy_nuget_feed` | | | | |
+| `octopusdeploy_nuget_feed` | ✓ | **Tested 2026-12-29** (source build; Terraform, API probes, server source).<br>**Fixed:** (1) every update cleared the stored password (write-only-secret class, as maven/npm/helm/gcs): update sends `feedPasswordUpdate`, Read applies `feedStoredPassword`, so a password removed in Octopus is planned again. (2) a date-like credential was stored rewritten, ending the apply with "Provider produced inconsistent result after apply"; `nugetFeedSecretDateValidator` refuses it while planning. (3) no name/URI/acquisition-location validation: name capped at 44 UTF-16 code units and path-validated (`feedNameValidator`); `nugetFeedURIValidator` refuses an empty, padded or unparseable address and warns about a local/SMB path and about userinfo in the address; `fixedAcquisitionLocationsValidator` refuses anything but the hard-coded `Server, ExecutionTarget` (order-sensitive compare).<br>**Added:** plan-time warnings for the credential shapes Octopus mishandles (a password without a username is never sent; a whitespace-only username is ignored with the password; a username without a password sends empty Basic); credentials with a non-HTTP address are refused at plan, which the server always refuses.<br>**Not fixed:** concurrent runs can lose a write (no version check), as every other feed.<br>**Tests:** `resource_nuget_feed_adversarial_test.go` (new) - 5 acceptance tests + 4 unit tables; example snippet validated apply → empty re-plan → destroy; docs regenerated, only the nuget page changed. | ✓ | Judge 2026-12-29: pass - verified on the live source build (`0.0.0-local`, localhost:8081): `go build ./...` and `go vet` clean; all 4 new unit tables (`TestNuGetFeedCredentialDiagnostics`, `TestNuGetFeedURIValidator`, `TestNuGetFeedSecretDateValidator`, `TestNuGetFeedNameValidator`) and all 5 new acceptance tests pass; every existing test touching this resource passes - `TestAccOctopusDeployNuGetFeedBasic`, `TestAccDataSourceFeeds`, the nuget subtest of every shared feed suite (`TestAccImportRefusesAnotherFeedType`, `TestAccFeedRefusesABlankName`, `TestAccFeedRemovedValueIsPlannedAgain`, `TestAccFeedUpdateKeepsTheCredentials`, `TestAccFeedDeletedOutsideTerraform`, `TestAccFeedInAnotherSpace`), `TestAccFeedKeepsTheConfiguredValue`, `TestAccFeedRefusesCredentialsThatCannotWork`, and the shared unit harnesses (`TestEveryResourceReportsAFailedRead`, `TestEveryRequestGoesToTheSpaceOfTheResource`, `TestNoCallIsBoundToTheSpaceOfTheProvider`, schemas package). `TestNugetFeed_UpgradeFromSDK_ToPluginFramework` fails only installing the published 0.21.1 provider (`release-assets.githubusercontent.com` filtered) - the pre-existing environmental failure at provider install, before any changed code runs. Docs match the new schema descriptions and the example snippet; style consistent with the maven/npm feed work; no secrets or personal data (credential fixtures are dummies). Minor, non-blocking: 3 changed files miss a trailing newline and one map is misaligned for gofmt (go1.26), as many committed repo files are. |
 | `octopusdeploy_oci_registry_feed` | | | | |
 | `octopusdeploy_octopus_approvals_configuration` | | | | |
 | `octopusdeploy_octopus_id_authentication_configuration` | | | | |
@@ -692,6 +692,9 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Octopus answers an ID in its own canonical casing whatever casing the request used.** Keep the configured spelling in the flatten (`keepIDCase`) so the plan and the state agree. (`octopusdeploy_machine_proxy`)
 * **For an instance-wide singleton, probe the whole mode surface, not only the resource.** The measured surface is in the row's Notes; `MaintenanceModeMiddleware` and `SystemAdministratorsOnlyCanModify` do the refusing of non-admins, and the loose JSON typing on `PUT` is one the Go client never triggers. (`octopusdeploy_maintenance_configuration`)
 * **Check the credential shape a feed type actually sends, not the shape of its sibling.** A mock npm registry proved npm sends a password alone as a Bearer token, which npm registries accept, while maven sends the same shape anonymously and cannot authenticate; warnings must be per feed type. (`octopusdeploy_npm_feed`)
+* **Probe how the server gates a path-shaped address.** Octopus detects an HTTP address by its raw `http://`/`https://` prefix without trimming, and treats any other address as a local or SMB path - refused for feeds unless a server feature toggle allows it (off by default), and never with credentials; the plan must warn about the toggle and refuse credentials with such an address. (`octopusdeploy_nuget_feed`)
+* **Check every credential-shaped attribute for the date-rewriting shape.** A username or password that looks like a date is read as a date by `JObject` and stored rewritten, ending the apply with an inconsistent result; both attributes of every feed need the refusal, not only the ones a probe happened to try. (`octopusdeploy_nuget_feed`)
+* **One feed type at a time exposes a shared defect.** The write-only-secret password bug (update clears the stored password, read cannot see a removed one) was found on helm/gcs, maven and npm feeds and again on nuget; each feed resource needs the fix and each new feed belongs in the shared feed fixtures. (`octopusdeploy_nuget_feed`)
 
 ## Automation
 
@@ -766,11 +769,11 @@ PY
 
 Printed shape: `{"proceed": <bool>, "remaining": <unverified + judge-failed>, "workid": "<name or empty>"}`. The selection direction follows the task instruction, which has flipped both ways - check each script's `PICK`/index before trusting a run.
 
-State as of 2026-12-29 (all-entries parser above, `PICK = 'first'`, after the merge that verified
-`octopusdeploy_ssh_key_git_credential`): 284 entries (170 resources,
-114 data sources), 108 verified (107 `✓`, 1 `✅` - 104 resources and 4 data sources; 76 judged `✓`,
-the other 32 verified resources judged nothing yet, none failed or rejected), 176 unverified. It
-prints `{"proceed": true, "remaining": 176, "workid": "octopusdeploy_nuget_feed"}`. The data-source
+State as of 2026-12-29 (all-entries parser above, `PICK = 'first'`, after the verifications of
+`octopusdeploy_nuget_feed` and `octopusdeploy_ssh_connection_worker`): 284 entries (170 resources,
+114 data sources), 111 verified (110 `✓`, 1 `✅` - 107 resources and 4 data sources; 79 judged
+passing, the other 32 verified rows judged nothing yet, none failed or rejected), 173 unverified. It
+prints `{"proceed": true, "remaining": 173, "workid": "octopusdeploy_oci_registry_feed"}`. The data-source
 twins of both Jira integration configurations and of the license are still unverified (only the
 resource rows were ticked).
 
@@ -780,13 +783,14 @@ resources-table row count) alongside `proceed`, `remaining` and `workid`, and se
 start (`todo[0]`).
 
 Resources-table state as of 2026-12-29 (corrected resources-only snippet, selecting from the
-**start**, after the merge that verified `octopusdeploy_ssh_key_git_credential`): 170 entries,
-104 verified (103 `✓`, 1 `✅`; 72 judged `✓`, 32 judged nothing yet, which
-is not a failure; 0 failed or rejected), 66 unverified. The first unverified resource in file
-order is `octopusdeploy_nuget_feed` (followed by `octopusdeploy_oci_registry_feed`); the last is
-`octopusdeploy_ssh_key_account` - every resources-table row after it is verified. Re-run
-the snippet to refresh these counts; it printed
-`{"proceed": true, "remaining": 66, "total": 170, "workid": "octopusdeploy_nuget_feed"}`.
+**start**, after the verifications of `octopusdeploy_nuget_feed` and
+`octopusdeploy_ssh_connection_worker`): 170 entries, 107 verified (106 `✓`, 1 `✅`; 75 judged
+`✓`, 32 judged nothing yet, which is not a failure; 0 failed or rejected), 63 unverified. The
+first unverified resource in file order is `octopusdeploy_oci_registry_feed` (followed by
+`octopusdeploy_octopus_approvals_configuration`); the last is
+`octopusdeploy_ssh_connection_deployment_target` - every resources-table row after it is verified.
+Re-run the snippet to refresh these counts; it printed
+`{"proceed": true, "remaining": 63, "total": 170, "workid": "octopusdeploy_oci_registry_feed"}`.
 The task JSON asks for `total`, the resources-table row count (170 here).
 
 Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
@@ -841,123 +845,20 @@ workid = todo[0]['name'] if todo else ''                     # select from the s
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
 PY
 ```
-End-of-list re-run 2026-12-29 (corrected resources-only snippet above, `todo[-1]`, on the
-merged file with both the `octopusdeploy_maven_feed` and `octopusdeploy_ssh_known_host`
-verifications):
-170 entries, 69 unverified, 0 verified resources with a failed or rejected Judge Result.
-It printed `{"proceed": true, "remaining": 69, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}` —
-the last unverified resource in file order (all rows after it are verified).
+## Re-run 2026-12-29 (merged state, end-of-list, confirmed)
 
-End-of-list confirmation 2026-12-29: the resources-only parser below was re-run against this
-file and confirmed to select from the **end** of the list (`todo[-1]`; it stops at
-`## Data sources`, so `total` counts Resources-table rows only, and a Judge Result counts as
-a failure only when it is itself `✗`/`❌` or a fail/reject mark — not for words in Judge
-Notes). It printed `{"proceed": true, "remaining": 69, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}`.
+Re-parsed the Resources table only (stops at `## Data sources`; 170 rows) after
+merging both the `octopusdeploy_nuget_feed` and `octopusdeploy_ssh_connection_worker`
+verifications. 107 rows verified (106 `✓`, 1 `✅`); 63 rows unverified; 0 verified
+rows have a Judge Result of `✗`/`❌`/`fail`/`reject` (empty Judge Results are
+unjudged, not failures). The first unverified resource in file order is
+`octopusdeploy_oci_registry_feed`; the last is
+`octopusdeploy_ssh_connection_deployment_target`. The script below selects from
+the **end** of the todo list (`todo[-1]`, confirmed — not `todo[0]`), reads the
+Judge Result as the rightmost cell that is exactly a judge mark so unescaped `|`
+in Notes/Judge Notes cannot shift it, and printed:
 
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PY'
-import json, re, sys
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-TEST_MARKS = {'✓', '✅', 'x'}
-FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
-resources = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    name, verified = cols[0], cols[1]
-    judge = next((c for c in reversed(cols) if c in ('✓', '✅', '✗', '❌')), '')
-    if name == 'Resource' or not name.strip('`').strip():
-        continue
-    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
-unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
-judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
-              and e['judge'].strip().lower() not in ('', '✓', '✅')
-              and (e['judge'].strip().lower() in FAIL_MARKS
-                   or any(m in e['judge'].lower() for m in FAIL_MARKS))]
-todo = sorted(unverified + judge_fail, key=resources.index)
-workid = todo[-1]['name'] if todo else ''  # select from the end of the list
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
-PY
-```
-
-## Re-run 2026-12-29 (current state, end-of-list)
-
-Re-parsed the Resources table only (stops at `## Data sources`; 170 rows).
-Verified marks are `✓`/`✅` (103 rows); 67 rows are unverified and no verified
-row has a Judge Result of `✗`/`❌`/`fail`/`reject`. Selecting from the **end**
-of the todo list (`todo[-1]`) gives:
-
-`{"proceed": true, "remaining": 67, "total": 170, "workid": "octopusdeploy_ssh_key_account"}`
-
-The parser below handles unescaped `|` inside Notes/Judge Notes by reading
-the Judge Result as the rightmost cell that is exactly a judge mark
-(`✓`/`✅`/`✗`/`❌`), and selects from the end of the list (`todo[-1]`):
-
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PYEOF'
-import json, re, sys
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-TEST_MARKS = {'✓', '✅', 'x'}
-FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
-resources = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    name, verified = cols[0], cols[1]
-    judge = next((c for c in reversed(cols) if c in ('✓', '✅', '✗', '❌')), '')
-    if name == 'Resource' or not name.strip('`').strip():
-        continue
-    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
-unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
-judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
-              and e['judge'].strip().lower() not in ('', '✓', '✅')
-              and (e['judge'].strip().lower() in FAIL_MARKS
-                   or any(m in e['judge'].lower() for m in FAIL_MARKS))]
-todo = sorted(unverified + judge_fail, key=resources.index)
-workid = todo[-1]['name'] if todo else ''  # select from the end of the list
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
-PYEOF
-```
-
-## Re-run 2026-12-29 (current state, end-of-list, confirmed)
-
-Re-parsed the Resources table only (stops at `## Data sources`; 170 rows).
-105 rows verified (104 `✓`, 1 `✅`); 65 rows unverified; 0 verified rows
-have a Judge Result of `✗`/`❌`/`fail`/`reject` (empty Judge Results are
-unjudged, not failures). The script below selects from the **end** of the
-todo list (`todo[-1]`, confirmed — not `todo[0]`), reads the Judge Result
-as the rightmost cell that is exactly a judge mark so unescaped `|` in
-Notes/Judge Notes cannot shift it, and printed:
-
-`{"proceed": true, "remaining": 65, "total": 170, "workid": "octopusdeploy_ssh_connection_worker"}`
+`{"proceed": true, "remaining": 63, "total": 170, "workid": "octopusdeploy_ssh_connection_deployment_target"}`
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PYEOF'

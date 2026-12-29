@@ -65,24 +65,24 @@ resource "octopusdeploy_listening_tentacle_deployment_target" "example" {
 
 ### Optional
 
-- `certificate_signature_algorithm` (String) The certificate signature algorithm Octopus reports for the tentacle, from the health of the target. Octopus never stores a configured value, so this is ignored.
-- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `certificate_signature_algorithm` (String, Deprecated) The certificate signature algorithm Octopus reports for the tentacle, from the health of the target. Octopus never stores a configured value, so this is ignored.
+- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
-- `is_in_process` (Boolean) Represents the in-process status of this deployment target.
+- `is_in_process` (Boolean, Deprecated) Represents the in-process status of this deployment target.
 - `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
-- `operating_system` (String) The operating system that is associated with this deployment target.
+- `operating_system` (String, Deprecated) The operating system that is associated with this deployment target.
 - `proxy_id` (String) The proxy ID that is associated with this deployment target.
-- `shell_name` (String) The shell name associated with this deployment target.
-- `shell_version` (String) The shell version associated with this deployment target.
+- `shell_name` (String, Deprecated) The shell name associated with this deployment target.
+- `shell_version` (String, Deprecated) The shell version associated with this deployment target.
 - `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
-- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String) A summary elaborating on the status of this resource.
+- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
 - `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
 - `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
 - `tentacle_version_details` (Block List) (see [below for nested schema](#nestedblock--tentacle_version_details))
-- `uri` (String) The URI of this deployment target.
+- `uri` (String, Deprecated) The URI of this deployment target.
 
 ### Read-Only
 
@@ -94,9 +94,9 @@ resource "octopusdeploy_listening_tentacle_deployment_target" "example" {
 Optional:
 
 - `upgrade_locked` (Boolean) Whether the tentacle is locked to its current version, so that it does not upgrade itself. Octopus stores this flag; the other attributes of this block report the health of the tentacle and cannot be set.
-- `upgrade_required` (Boolean)
-- `upgrade_suggested` (Boolean)
-- `version` (String)
+- `upgrade_required` (Boolean, Deprecated)
+- `upgrade_suggested` (Boolean, Deprecated)
+- `version` (String, Deprecated)
 
 ## Import
 

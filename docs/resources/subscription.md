@@ -75,7 +75,7 @@ Optional:
 - `filter` (Attributes) Filter criteria to limit which events trigger this subscription. When omitted, all events trigger the subscription. (see [below for nested schema](#nestedatt--event_notification_subscription--filter))
 - `slack_channel_ids` (List of String) Slack channel IDs to post to.
 - `slack_channel_names` (List of String) Display names for the channels in slack_channel_ids, in the same order. If a name is omitted, the channel ID is shown instead.
-- `slack_digest_format` (String) Deprecated and ignored. Slack digests always send a summary.
+- `slack_digest_format` (String, Deprecated) Deprecated and ignored. Slack digests always send a summary.
 - `slack_frequency_period` (String) How often to send Slack digests (e.g. '01:00:00' for hourly).
 - `teams_channels` (Attributes List) Microsoft Teams destinations to post to. Each entry is either a webhook channel (webhook_url set) or an app channel (channel_id, team_id, team_name set). (see [below for nested schema](#nestedatt--event_notification_subscription--teams_channels))
 - `teams_frequency_period` (String) How often to send Teams digests (e.g. '01:00:00' for hourly).

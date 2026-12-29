@@ -67,12 +67,12 @@ resource "octopusdeploy_platform_hub_ssh_key_git_credential" "platform" {
 
 ### Required
 
-- `name` (String) The name of this Git credential.
+- `name` (String) The name of this Git credential. Octopus trims it, stores at most 200 characters, and refuses a longer name with a database error.
 - `private_key` (String, Sensitive) The private key, in OpenSSH or PEM format. Octopus never returns it, so the provider keeps the value it was given and cannot detect a key changed outside Terraform; `private_key_fingerprint` reports which key Octopus holds.
 
 ### Optional
 
-- `description` (String) The description of this Git credential.
+- `description` (String) The description of this Git credential. Octopus trims it and stores at most 10240 characters.
 - `key_name` (String) A label for the key, shown alongside the credential in Octopus.
 - `passphrase` (String, Sensitive) The passphrase that decrypts `private_key`, when the key is encrypted. Octopus decrypts the key once and stores it unencrypted, so the passphrase is not stored and is sent again only with the key.
 - `repository_restrictions` (Attributes) Restricts the credential to the listed repositories. Every allowed repository of an SSH key credential must be an `ssh://` or SCP-style (`git@host:path`) URL, and its host must already be an SSH known host (`octopusdeploy_ssh_known_host`). (see [below for nested schema](#nestedatt--repository_restrictions))

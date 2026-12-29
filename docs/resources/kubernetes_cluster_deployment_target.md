@@ -76,37 +76,37 @@ resource "octopusdeploy_kubernetes_cluster_deployment_target" "k8s-target" {
 
 ### Optional
 
-- `authentication` (Block List) (see [below for nested schema](#nestedblock--authentication))
-- `aws_account_authentication` (Block List) (see [below for nested schema](#nestedblock--aws_account_authentication))
-- `azure_service_principal_authentication` (Block List) (see [below for nested schema](#nestedblock--azure_service_principal_authentication))
-- `certificate_authentication` (Block List) (see [below for nested schema](#nestedblock--certificate_authentication))
+- `authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--authentication))
+- `aws_account_authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--aws_account_authentication))
+- `azure_service_principal_authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--azure_service_principal_authentication))
+- `certificate_authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--certificate_authentication))
 - `cluster_certificate` (String)
 - `cluster_certificate_path` (String)
 - `container` (Block List) (see [below for nested schema](#nestedblock--container))
 - `container_options` (String)
 - `default_worker_pool_id` (String) The ID of the worker pool that steps for this target run on, such as `WorkerPools-1`. When this is left out, the pool that Octopus holds stays, and a new target has no pool, so its steps run on the default worker pool of the space. A step that names a worker pool other than the default one ignores this value.
-- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
-- `gcp_account_authentication` (Block List) (see [below for nested schema](#nestedblock--gcp_account_authentication))
-- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
+- `gcp_account_authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--gcp_account_authentication))
+- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
 - `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
 - `namespace` (String) The default namespace that Kubernetes steps use when they do not name one. It has to be a lowercase RFC 1123 label, such as `production`, and Octopus stores it trimmed, so surrounding white space is not significant.
-- `operating_system` (String)
-- `pod_authentication` (Block List) (see [below for nested schema](#nestedblock--pod_authentication))
+- `operating_system` (String, Deprecated)
+- `pod_authentication` (Block List, Max: 1) (see [below for nested schema](#nestedblock--pod_authentication))
 - `proxy_id` (String)
-- `running_in_container` (Boolean)
-- `shell_name` (String)
-- `shell_version` (String)
+- `running_in_container` (Boolean, Deprecated)
+- `shell_name` (String, Deprecated)
+- `shell_version` (String, Deprecated)
 - `skip_tls_verification` (Boolean)
 - `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
-- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String) A summary elaborating on the status of this resource.
+- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
 - `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
 - `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
 - `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
-- `thumbprint` (String)
-- `uri` (String)
+- `thumbprint` (String, Deprecated)
+- `uri` (String, Deprecated)
 
 ### Read-Only
 
@@ -186,7 +186,7 @@ Optional:
 - `aad_user_credential_username` (String)
 - `account_id` (String)
 - `applications_directory` (String)
-- `authentication` (Block Set) (see [below for nested schema](#nestedblock--endpoint--authentication))
+- `authentication` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--endpoint--authentication))
 - `certificate_signature_algorithm` (String)
 - `certificate_store_location` (String)
 - `certificate_store_name` (String)

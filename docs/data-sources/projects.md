@@ -88,7 +88,7 @@ output "project_names" {
 
 Read-Only:
 
-- `allow_deployments_to_no_targets` (Boolean)
+- `allow_deployments_to_no_targets` (Boolean, Deprecated)
 - `auto_create_release` (Boolean)
 - `auto_deploy_release_overrides` (Attributes List) (see [below for nested schema](#nestedatt--projects--auto_deploy_release_overrides))
 - `cloned_from_project_id` (String)
@@ -99,7 +99,7 @@ Read-Only:
 - `deployment_process_id` (String)
 - `deprovisioning_runbook_id` (String) The ID of the runbook to run when deprovisioning an ephemeral environment for this project.
 - `description` (String) The description of this project
-- `discrete_channel_release` (Boolean) Treats releases of different channels to the same environment as a separate deployment dimension
+- `discrete_channel_release` (Boolean, Deprecated) Treats releases of different channels to the same environment as a separate deployment dimension
 - `git_anonymous_persistence_settings` (Attributes List) Git-related persistence settings for a version-controlled project using anonymous authentication. (see [below for nested schema](#nestedatt--projects--git_anonymous_persistence_settings))
 - `git_github_app_persistence_settings` (Attributes List) Git-related persistence settings for a version-controlled project using github_app authentication. (see [below for nested schema](#nestedatt--projects--git_github_app_persistence_settings))
 - `git_library_persistence_settings` (Attributes List) Git-related persistence settings for a version-controlled project using library authentication. (see [below for nested schema](#nestedatt--projects--git_library_persistence_settings))
