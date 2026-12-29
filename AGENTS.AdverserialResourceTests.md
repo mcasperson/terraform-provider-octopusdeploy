@@ -691,11 +691,9 @@ To know that a test covers a defect, run it against an export of the old code as
 
 ## Automation
 
-To count the entries that still need adversarial testing, run this parser against this file. It
-splits each row on unescaped pipes (notes contain escaped `\|`), skips the header and separator
-rows, treats `✓`, `✅` and `x` in the Verified column as a test mark, and flags a Judge Results
-cell with a failure or rejection mark. `remaining` is the number of unverified entries and
-`workid` is the entry the current task instruction selects.
+To count the entries that still need adversarial testing, run this parser against this file.
+`remaining` is the number of unverified (or judge-failed) entries and `workid` is the entry the
+current task instruction selects.
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -773,66 +771,24 @@ none failed or rejected by the judge (63 judged `✓`, 34 judged nothing), 187 u
 The data-source twins of both Jira integration configurations and of the license are still
 unverified (only the resource rows were ticked).
 
-When the task asks about **resources** only, scope the parser to the `## Resources` table, or the
-data sources will be counted as well. This snippet prints the same JSON shape:
+When the task asks about **resources** only, scope the parser above to the `## Resources` table,
+or the data sources will be counted as well: stop the row loop at the `## Data sources` heading
+(the Resources table ends there), collect only those rows, and print `total` (the resources-table
+row count) alongside `proceed`, `remaining` and `workid`, selecting from the start of the list
+(`todo[0]`, as `PICK = 'first'` does above). The state note below records what that scoped run
+printed on 2026-12-29.
 
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PY'
-import json, re, sys
-
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-
-def split_cells(line):
-    # split on unescaped '|'; '\|' inside a note is a literal pipe
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-
-TEST_MARKS = {'✓', '✅', 'x'}   # x is a verification record, not a failure
-FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
-
-resources = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break                                # the Resources table ends here
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:]               # first and last cells empty; Notes may contain unescaped pipes
-    cols += [''] * (5 - len(cols))
-    name, verified, judge, _jnotes = cols[0], cols[1], cols[-3], cols[-2]
-    if name == 'Resource' or not name.strip('`').strip():
-        continue
-    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
-
-unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
-judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
-              and e['judge'].strip().lower() not in ('', '✓', '✅')
-              and any(m in e['judge'].lower() for m in FAIL_MARKS)]
-todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[0]['name'] if todo else ''                     # select from the start of the list
-
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
-PY
-```
-
-Resources-table state as of 2026-12-29 (resources-only snippet above, selecting from the
+Resources-table state as of 2026-12-29 (resources-only scoping above, selecting from the
 **start**): 170 entries, 94 verified (92 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a
 failed or rejected judge result (60 are judged `✓`, 34 are judged nothing yet - which is not a
 failure), 76 unverified. The first unverified
 resource, in file order, is `octopusdeploy_machine_policy`, which is what the
 start-of-list selection picks (followed by `octopusdeploy_machine_proxy`,
-`octopusdeploy_maintenance_configuration`). Re-run the snippet to refresh these counts. The task JSON
-asks for `total`, which the snippet prints as the resources-table row count (170 here).
+`octopusdeploy_maintenance_configuration`). Re-run the scoped parser to refresh these counts. The
+task JSON asks for `total`, which is the resources-table row count (170 here).
 
-Printed by the resources-only snippet: `{"proceed": true, "remaining": 76, "total": 170, "workid": "octopusdeploy_machine_policy"}`.
-Both selecting scripts in this section select
+Printed by the resources-only run: `{"proceed": true, "remaining": 76, "total": 170, "workid": "octopusdeploy_machine_policy"}`.
+Both selections in this section select
 from the start of the list (`PICK = 'first'` in the all-entries script, `todo[0]` in the
-resources-only snippet), as the current task instruction requires; do not change them again
+resources-only scoping), as the current task instruction requires; do not change them again
 unless a future task instruction says so.
