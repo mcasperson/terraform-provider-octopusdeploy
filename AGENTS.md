@@ -1491,6 +1491,12 @@ How Octopus behaves, all measured on the source-built server, and what the engin
   attribute`; the engine refuses a repeated key while planning (`configurationUniqueKey`).
 * **Enum casing is the server's.** `webportal` `XFrameOptions` is answered as `Deny`, not `DENY`;
   sending another casing is accepted but read back differently, so such fields carry `OneOf`.
+* **A setting a feature toggle overrides.** A `ConfigurationBool` can name a `DisabledByToggle` slug:
+  while the server lists that toggle as enabled, the plan warns that a configured `true` does nothing
+  (`warnAboutToggleDisabledSettings`; `machine_configuration.allow_sha1_certificates`, whose only
+  consumer is the health-check level of a SHA1 Tentacle certificate, which
+  `force-disable-tentacle-sha1-support` forces to the error level on Linux and Cloud servers). A
+  toggle the server does not list, and toggles that could not be read, say nothing.
 * **Sections outside `/api/configuration`** use `Path`/`WritePath`/`WriteMethod`:
   `performance_configuration` (`/api/performanceconfiguration`), `license`
   (`/api/licenses/licenses-current`, validated by the server: an unsigned licence is a 400), and

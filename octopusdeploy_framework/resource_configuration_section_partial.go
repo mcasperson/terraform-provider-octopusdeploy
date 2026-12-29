@@ -146,3 +146,22 @@ func (r *configurationSectionResource) warnAboutRemovedFeatures(configured map[s
 			fmt.Sprintf("Octopus removed this feature in version %s, and this server runs %s. Octopus stores the setting, but it does not bring the feature back. Set it to false, or remove it.", field.RemovedIn, r.Config.OctopusVersion))
 	}
 }
+
+// warnAboutToggleDisabledSettings says that a setting does nothing, because a feature toggle the server has enabled
+// overrides it. The toggle is not a setting of the section, so nothing else in the plan shows the override.
+func (r *configurationSectionResource) warnAboutToggleDisabledSettings(configured map[string]tftypes.Value, diags *diag.Diagnostics) {
+	if r.Config == nil {
+		return
+	}
+	for _, field := range r.section.Fields {
+		value, named := configured[field.Name]
+		if field.DisabledByToggle == "" || !named || !value.Equal(tftypes.NewValue(tftypes.Bool, true)) {
+			continue
+		}
+		if enabled, listed := r.Config.FeatureToggles[field.DisabledByToggle]; !listed || !enabled {
+			continue
+		}
+		diags.AddWarning(fmt.Sprintf("%s has no effect", field.Name),
+			fmt.Sprintf("The feature toggle '%s' is enabled in Octopus and overrides this setting, so its value does nothing. Set it to false, or remove it.", field.DisabledByToggle))
+	}
+}

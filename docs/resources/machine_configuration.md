@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_machine_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages whether the Octopus Server accepts SHA1 certificates from Tentacles. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+  Manages whether the Octopus Server treats a Tentacle's SHA1 certificate as a health check warning or as a health check failure. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_machine_configuration (Resource)
 
-Manages whether the Octopus Server accepts SHA1 certificates from Tentacles. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+Manages whether the Octopus Server treats a Tentacle's SHA1 certificate as a health check warning or as a health check failure. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 
@@ -38,7 +38,7 @@ resource "octopusdeploy_machine_configuration" "example" {
 
 ### Optional
 
-- `allow_sha1_certificates` (Boolean) Whether to allow usage of SHA1 certificates when identifying instances of Octopus Tentacle.
+- `allow_sha1_certificates` (Boolean) Whether to allow usage of SHA1 certificates when identifying instances of Octopus Tentacle. Octopus uses the setting when a machine's health check reports a Tentacle's SHA1 certificate: `true` logs a warning that SHA-1 support is being removed and the health check passes, and `false` logs an error that the certificate is no longer supported, which fails the health check and leaves the machine unhealthy. The feature toggle `force-disable-tentacle-sha1-support`, which is enabled by default on Linux and Octopus Cloud servers, forces the error level whatever this is set to, so `true` has no effect there and the plan warns about it. Octopus starts with the setting `true`, and reports the value in effect as the `tentaclesha1allowed` telemetry.
 
 ### Read-Only
 
