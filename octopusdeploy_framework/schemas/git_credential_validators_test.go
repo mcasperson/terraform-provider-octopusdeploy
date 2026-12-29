@@ -29,6 +29,21 @@ func TestGitCredentialNameProblem(t *testing.T) {
 	require.Contains(t, gitCredentialNameProblem(strings.Repeat("\U0001F600", 101)), "200 characters")
 }
 
+func TestSshKeyGitCredentialRepositoryURLProblem(t *testing.T) {
+	require.Equal(t, "", sshKeyGitCredentialRepositoryURLProblem("git@github.com:org/repo.git"))
+	require.Equal(t, "", sshKeyGitCredentialRepositoryURLProblem("ssh://git@github.com/org/repo.git"))
+	require.Equal(t, "", sshKeyGitCredentialRepositoryURLProblem("ssh://git@github.com:2222/org/repo.git"))
+	require.Equal(t, "", sshKeyGitCredentialRepositoryURLProblem("git@github.com:org/*"))
+
+	require.Contains(t, sshKeyGitCredentialRepositoryURLProblem(""), "must not be blank")
+	require.Contains(t, sshKeyGitCredentialRepositoryURLProblem(" git@github.com:org/repo.git"), "white space")
+	require.Contains(t, sshKeyGitCredentialRepositoryURLProblem("git@github.com:org/*.git"), "wildcard")
+	require.Contains(t, sshKeyGitCredentialRepositoryURLProblem("https://github.com/org/repo.git"), "ssh:// or SCP-style")
+	require.Contains(t, sshKeyGitCredentialRepositoryURLProblem("ftp://example.com/repo"), "ssh:// or SCP-style")
+	require.Contains(t, sshKeyGitCredentialRepositoryURLProblem("github.com:org/repo.git"), "ssh:// or SCP-style")
+	require.Contains(t, sshKeyGitCredentialRepositoryURLProblem("ssh:///org/repo.git"), "ssh:// or SCP-style")
+}
+
 func TestGitCredentialDescriptionProblem(t *testing.T) {
 	require.Equal(t, "", gitCredentialDescriptionProblem(""))
 	require.Equal(t, "", gitCredentialDescriptionProblem("a description"))
@@ -102,8 +117,8 @@ func TestGitCredentialValidatorsSkipUnknown(t *testing.T) {
 	validate := func(v validator.String, value types.String) diag.Diagnostics {
 		resp := &validator.StringResponse{}
 		v.ValidateString(context.Background(), validator.StringRequest{
-			Path:         path.Root("name"),
-			ConfigValue:  value,
+			Path:        path.Root("name"),
+			ConfigValue: value,
 		}, resp)
 		return resp.Diagnostics
 	}

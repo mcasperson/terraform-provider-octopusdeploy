@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -85,7 +86,13 @@ var _ EntitySchema = PlatformHubSshKeyGitCredentialSchema{}
 
 func (s SshKeyGitCredentialSchema) GetResourceSchema() resourceSchema.Schema {
 	attributes := sshKeyGitCredentialResourceAttributes()
-	attributes["space_id"] = GetSpaceIdResourceSchema(SshKeyGitCredentialResourceDescription)
+	attributes["space_id"] = util.ResourceString().
+		Optional().
+		Computed().
+		PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+		Description("The space ID associated with this SSH key Git credential. Octopus keeps a credential in the space it was created in and refuses to move it, so changing this replaces the credential. Leave it out to use the space the provider connects with.").
+		Validators(gitCredentialSpaceIDValidator{}).
+		Build()
 
 	return resourceSchema.Schema{
 		Description: "Manages a Git credential that authenticates with an SSH key in Octopus Deploy. " +
@@ -107,14 +114,15 @@ func sshKeyGitCredentialResourceAttributes() map[string]resourceSchema.Attribute
 		"id": GetIdResourceSchema(),
 		"name": util.ResourceString().
 			Required().
-			Validators(stringvalidator.LengthAtLeast(1)).
-			Description("The name of this Git credential.").
+			Validators(gitCredentialNameValidator{}).
+			Description("The name of this Git credential. Octopus trims it, stores at most 200 characters, and refuses a longer name with a database error.").
 			Build(),
 		"description": util.ResourceString().
 			Optional().
 			Computed().
 			Default("").
-			Description("The description of this Git credential.").
+			Validators(gitCredentialDescriptionValidator{}).
+			Description("The description of this Git credential. Octopus trims it and stores at most 10240 characters.").
 			Build(),
 		"username": resourceSchema.StringAttribute{
 			Description: "The username Octopus connects as, such as `git`. Leave it unset when the repository URLs " +
@@ -169,6 +177,15 @@ func sshKeyGitCredentialRepositoryRestrictionAttribute() resourceSchema.SingleNe
 	attribute.Description = "Restricts the credential to the listed repositories. Every allowed repository of an SSH " +
 		"key credential must be an `ssh://` or SCP-style (`git@host:path`) URL, and its host must already be an " +
 		"SSH known host (`octopusdeploy_ssh_known_host`)."
+	// The shared validator accepts any absolute URI, but Octopus rejects an
+	// https:// or ftp:// entry for an SSH key credential, so validate the
+	// SSH-only shapes here.
+	repositories := attribute.Attributes["allowed_repositories"].(resourceSchema.SetAttribute)
+	repositories.Validators = []validator.Set{
+		noNullElementsValidator{},
+		setvalidator.ValueStringsAre(sshKeyGitCredentialRepositoryURLValidator{}),
+	}
+	attribute.Attributes["allowed_repositories"] = repositories
 	return attribute
 }
 
