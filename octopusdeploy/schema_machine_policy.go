@@ -3,12 +3,31 @@ package octopusdeploy
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
+	"strings"
 	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machinepolicies"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
+
+// configuredMachineHealthCheckCron returns the cron expression the current
+// configuration or state holds, which is the spelling the read should keep when
+// Octopus has only re-spelled it.
+func configuredMachineHealthCheckCron(d *schema.ResourceData) string {
+	values, ok := d.Get("machine_health_check_policy").(*schema.Set)
+	if !ok || values.Len() == 0 {
+		return ""
+	}
+
+	flattenedMap, ok := values.List()[0].(map[string]interface{})
+	if !ok {
+		return ""
+	}
+
+	cron, _ := flattenedMap["health_check_cron"].(string)
+	return cron
+}
 
 func expandMachinePolicy(d *schema.ResourceData) *machinepolicies.MachinePolicy {
 	name := d.Get("name").(string)
@@ -101,7 +120,7 @@ func flattenMachinePolicy(machinePolicy *machinepolicies.MachinePolicy) map[stri
 		"is_default":                             machinePolicy.IsDefault,
 		"machine_cleanup_policy":                 flattenMachineCleanupPolicy(machinePolicy.MachineCleanupPolicy),
 		"machine_connectivity_policy":            flattenMachineConnectivityPolicy(machinePolicy.MachineConnectivityPolicy),
-		"machine_health_check_policy":            flattenMachineHealthCheckPolicy(machinePolicy.MachineHealthCheckPolicy),
+		"machine_health_check_policy":            flattenMachineHealthCheckPolicy(machinePolicy.MachineHealthCheckPolicy, ""),
 		"machine_update_policy":                  flattenMachineUpdatePolicy(machinePolicy.MachineUpdatePolicy),
 		"machine_package_cache_retention_policy": flattenMachinePackageCacheRetentionPolicy(machinePolicy.MachinePackageCacheRetentionPolicy),
 		"name":                                   machinePolicy.Name,
@@ -139,15 +158,16 @@ func getMachinePolicySchema() map[string]*schema.Schema {
 			Description: "In nanoseconds. Minimum value: 10000000000 (10 seconds).",
 		},
 		"connection_retry_count_limit": {
-			Default:  5,
-			Optional: true,
-			Type:     schema.TypeInt,
+			Default:     5,
+			Optional:    true,
+			Type:        schema.TypeInt,
+			Description: "The number of times a connection to a machine is retried before it is given up on. Must be greater than 1 and no more than 2147483647.",
 		},
 		"connection_retry_sleep_interval": {
 			Default:     time.Second,
 			Optional:    true,
 			Type:        schema.TypeInt,
-			Description: "In nanoseconds.",
+			Description: "In nanoseconds. The time to wait between connection retries. Must be at least 1.",
 		},
 		"connection_retry_time_limit": {
 			Default:     5 * time.Minute,
@@ -208,12 +228,20 @@ func getMachinePolicySchema() map[string]*schema.Schema {
 }
 
 func setMachinePolicy(ctx context.Context, d *schema.ResourceData, machinePolicy *machinepolicies.MachinePolicy) error {
+	// Octopus trims the description as it stores it, so keep the configured
+	// spelling when the stored value differs from it by white space only rather
+	// than planning an update forever.
+	description := machinePolicy.Description
+	if configured := d.Get("description").(string); configured != description && strings.TrimSpace(configured) == description {
+		description = configured
+	}
+
 	if err := setAttributes(d, map[string]interface{}{
 		"connection_connect_timeout":      machinePolicy.ConnectionConnectTimeout,
 		"connection_retry_count_limit":    machinePolicy.ConnectionRetryCountLimit,
 		"connection_retry_sleep_interval": machinePolicy.ConnectionRetrySleepInterval,
 		"connection_retry_time_limit":     machinePolicy.ConnectionRetryTimeLimit,
-		"description":                     machinePolicy.Description,
+		"description":                     description,
 		"id":                              machinePolicy.GetID(),
 		"is_default":                      machinePolicy.IsDefault,
 		"name":                            machinePolicy.Name,
@@ -231,7 +259,7 @@ func setMachinePolicy(ctx context.Context, d *schema.ResourceData, machinePolicy
 		return fmt.Errorf("error setting machine_connectivity_policy: %s", err)
 	}
 
-	if err := d.Set("machine_health_check_policy", flattenMachineHealthCheckPolicy(machinePolicy.MachineHealthCheckPolicy)); err != nil {
+	if err := d.Set("machine_health_check_policy", flattenMachineHealthCheckPolicy(machinePolicy.MachineHealthCheckPolicy, configuredMachineHealthCheckCron(d))); err != nil {
 		return fmt.Errorf("error setting machine_health_check_policy: %s", err)
 	}
 

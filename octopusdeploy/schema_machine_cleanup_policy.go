@@ -55,10 +55,10 @@ func getMachineCleanupPolicySchema() map[string]*schema.Schema {
 			}, false)),
 		},
 		"delete_machines_elapsed_timespan": {
-			Computed:    true,
+			Default:     time.Hour,
 			Optional:    true,
 			Type:        schema.TypeInt,
-			Description: "In nanoseconds.",
+			Description: "In nanoseconds. The length of time a machine must be unavailable before it is deleted when delete_machines_behavior is `DeleteUnavailableMachines`. Defaults to one hour, the value Octopus uses for a policy it creates.",
 		},
 	}
 }
