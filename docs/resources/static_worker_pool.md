@@ -41,15 +41,15 @@ resource "octopusdeploy_static_worker_pool" "example" {
 
 ### Required
 
-- `name` (String) The name of this static worker pool.
+- `name` (String) The name of this static worker pool. It is unique in the space, has at most 50 characters and no `/`, `{` or `}`.
 
 ### Optional
 
 - `description` (String) The description of this static worker pool.
 - `id` (String) The unique ID for this resource.
-- `is_default` (Boolean) Whether this is the default worker pool of the space. Setting it to `true` makes this pool the default and sets the previous default to `false`. Only one static or dynamic pool of a space can have `true`. Octopus refuses to set the default pool to `false` (the default can only move to another pool), and refuses to delete the default pool, so a pool that is the default cannot be destroyed through this resource.
-- `sort_order` (Number) The order number to sort a static worker pool. Octopus only stores it when the pool is created: an update that changes it is accepted, but Octopus keeps the stored value, so the next plan shows the same difference again. Use `octopusdeploy_worker_pool_sort_order` to reorder pools.
-- `space_id` (String) The space ID associated with this resource.
+- `is_default` (Boolean) Whether this is the default worker pool of the space, on which every step runs that names no worker pool. Setting it to `true` makes this pool the default and sets the previous default to `false`. Only one static or dynamic pool of a space can have `true`. When this is left out, a new pool is not the default, and an existing one stays as it is in Octopus. Octopus refuses to set the default pool to `false` (the default can only move to another pool), and refuses to delete the default pool, so a pool that is the default cannot be destroyed through this resource.
+- `sort_order` (Number) The position of a new worker pool in the lists of Octopus. Octopus puts the pool at the end for `0` or less. It only uses this when it creates the pool, so a later change has no effect and is not planned. Use `octopusdeploy_worker_pool_sort_order` to reorder existing pools.
+- `space_id` (String) The ID of the space of the worker pool. A new value replaces the pool.
 
 ### Read-Only
 

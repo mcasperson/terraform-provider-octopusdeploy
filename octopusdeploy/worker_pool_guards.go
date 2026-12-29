@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/spaces"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/workerpools"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
@@ -128,6 +129,26 @@ func refuseSecondDefaultWorkerPool(d *schema.ResourceDiff, client *client.Client
 	poolName := strings.TrimSpace(name.AsString())
 	if first, claimed := defaultWorkerPoolClaims.LoadOrStore(key, poolName); claimed && !strings.EqualFold(first.(string), poolName) {
 		return fmt.Errorf("the worker pools %q and %q of one space both have is_default = true: Octopus keeps one default, so every apply would move it, and with it where steps without a worker pool run", first, poolName)
+	}
+	return nil
+}
+
+// planStaticWorkerPool refuses a replacement into a space Octopus does not hold before
+// the old pool is deleted, and a second default in one space.
+func planStaticWorkerPool(_ context.Context, d *schema.ResourceDiff, m interface{}) error {
+	client, ok := m.(*client.Client)
+	if !ok || client == nil {
+		return nil
+	}
+	if err := refuseSecondDefaultWorkerPool(d, client); err != nil {
+		return err
+	}
+	if !movesToAnotherSpace(d) {
+		return nil
+	}
+	spaceID := d.Get("space_id").(string)
+	if _, err := spaces.GetByID(client, spaceID); errors.IsNotFound(err) {
+		return fmt.Errorf("a new space_id replaces the worker pool %s, but Octopus holds no space %q", d.Id(), spaceID)
 	}
 	return nil
 }

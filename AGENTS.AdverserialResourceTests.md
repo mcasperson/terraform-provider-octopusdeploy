@@ -157,7 +157,7 @@ Registered schema: 170 resources, 114 data sources (both tables tested separatel
 | `octopusdeploy_ssh_key_account` | | | | |
 | `octopusdeploy_ssh_key_git_credential` | | | | |
 | `octopusdeploy_ssh_known_host` | | | | |
-| `octopusdeploy_static_worker_pool` | | | | |
+| `octopusdeploy_static_worker_pool` | ✓ | 2026-12-29. **Tested on local server `2027.0.13664` (unlicensed), API probes + decompilation of `ModifyWorkerPoolCommand` + acceptance tests.** **Fixed:** (1) `expandStaticWorkerPool` used `GetOk`, dropping explicit `is_default=false`/`sort_order=0`/`description=""` — now reads directly and trims name/description. (2) `is_default` was not Computed and update sent `false` when omitted, demoting a pool made default out-of-band (Octopus refuses demoting the sole default); now Computed and update re-reads and preserves omitted `is_default`/`description`. (3) `sort_order` change on update was a silent no-op (decompiled `ModifyWorkerPoolCommand` has no `SortOrder`; probe: update 99 kept 2) leaving a permanent diff — now `DiffSuppressFunc` on existing pools, create-only semantics documented. (4) Padded name/description and lower-case `space_id` diffed forever (Octopus trims/answers canonical case) — whitespace/case `DiffSuppressFunc`s added. (5) Name validation only `StringIsNotEmpty`: `all`, `/`, `{}`, >50 chars, dot-only names only failed at apply — now `validateWorkerPoolName` at plan. (6) `space_id` replacement into a nonexistent space deleted the old pool first — now refused at plan (`planStaticWorkerPool`). (7) Import was passthrough, so `Spaces-N:WorkerPools-M` failed and bare IDs only worked in the provider space — now `importDynamicWorkerPool` (composite ID, bogus IDs refused). **Not fixed:** default pool cannot be destroyed (Octopus refuses; release default first — tests do this in a final step); two runs/aliases can still create two defaults (shared `refuseSecondDefaultWorkerPool` is per-process). **Octopus defects:** `ModifyWorkerPoolCommand` ignores `SortOrder` and `SpaceId` (no error). **Tests:** `resource_static_worker_pool_adversarial_test.go` — 6 tests (empty-plan, keep unnamed default, move default, plan refusals, composite import, destroy-after-delete); all pass, plus pre-existing `TestAccOctopusDeployStaticWorkerPool*`. | ✓ | Judge 2026-12-29: re-verified — `GOFLAGS=-buildvcs=false go build ./...` and `go vet ./octopusdeploy/ ./octopusdeploy_framework/` clean against local server `http://localhost:8081`; all 6 new adversarial tests pass (empty-plan, keep unnamed default, move default, plan refusals, composite import, destroy-after-delete) plus all 4 pre-existing `TestAccOctopusDeployStaticWorkerPool*` tests, and shared worker-pool unit tests (`TestValidateWorkerPoolName`, `TestWorkerPoolWritesWaitForAnotherPool`, `TestWorkerPoolWritesDoNotOverlap`, `TestImportDynamicWorkerPool`) and `TestAccWorkerPoolSortOrder*` pass. Dynamic-pool acceptance tests skip only because the fake image service is unreachable offline (pre-existing, unrelated). Style matches codebase; no secrets/personal data in changed files. Non-blocking known limits remain as noted (default pool undestroyable until default released; per-process second-default guard). |
 | `octopusdeploy_step_template` | ✓ | 2026-12-29. **Tested on local server `2027.0.13664` (unlicensed), API probes + acceptance tests.** **Fixed:** (1) `action_type` change on update was silently ignored by Octopus (PUT returned 200, version bumped, type unchanged) — now `RequiresReplace`; `space_id` change likewise replaces (update writes to the state space). (2) Duplicate parameter IDs were accepted by Octopus (201) and duplicate names were an apply-time 400 — both refused at plan (exact match only: case-variant names are distinct to Octopus). (3) Parameter without `Octopus.ControlType` and bad `git_credential_type` / blank `repository_uri` refused at plan. (4) Delete of an already-deleted template (404) is now success. (5) Import validates the ID and accepts `Spaces-N:ActionTemplates-N` as well as a bare ID; Read falls back to the provider space when `space_id` is unset. **Not fixed / Octopus defects:** unknown `action_type` accepted on create; stale `Version` on PUT is ignored (no concurrency token). Templated-step tests needing project creation are license-blocked on this server (pre-existing). **Tests:** `resource_step_template_adversarial_test.go` — action-type replacement, 4 plan refusals, composite import with empty-plan check; plus existing `TestAccOctopusStepTemplateBasic/PreservesExternallyPinnedVersion/SensitiveParameter*` and data-source tests pass. | ✓ | Judge 2026-12-29: re-verified — `GOFLAGS=-buildvcs=false go build ./...` and `go vet ./octopusdeploy_framework/` clean, `gofmt` clean, against local server `2027.0.13664`; all 3 new adversarial tests pass (action-type replacement, 4 plan refusals, composite import), plus `TestAccOctopusStepTemplateBasic`, `PreservesExternallyPinnedVersion`, `SensitiveParameter*` (except `SensitiveBindingInTemplatedStep`), `KeepsValuesOctopusRewrites`, mapping/validation unit tests and `TestAccDataSourceStepTemplates`. Sole failure `TestAccOctopusStepTemplateSensitiveBindingInTemplatedStep` is pre-existing: project creation refused by unlicensed licence before any step-template logic (as noted). `TestAccOctopusCommunityStepTemplate*` failures in a broad `StepTemplate` run are a separate resource (library refresh empty). Style matches codebase; no secrets/personal data in changed files. Non-blocking known Octopus defects (unknown `action_type` accepted, stale `Version` ignored) remain unfixed as noted. Re-judged 2026-12-29 (second pass): build/vet/gofmt clean; all 3 adversarial tests and all other step-template/data-source tests pass on `2027.0.13664` except the pre-existing licence-blocked `SensitiveBindingInTemplatedStep` (project creation refused before step-template logic). No action needed beyond the known non-blocking Octopus defects above. |  |
 | `octopusdeploy_subscription` | ✓ | 2026-12-29.<br>**Fixed:** (1) no destination was only an apply-time 400 — `ModifyPlan` now refuses a plan with none of `email_teams`/`webhook_uri`/`slack_channel_ids`/`teams_channels` (`webhook_teams` and `slack_channel_names` alone do not count). (2) TimeSpan values are stored canonically (`25:00:00`→`25.00:00:00`, `1:00:00`→`01:00:00`, fractions to 7 digits) and negative/zero frequencies were accepted — frequencies and `webhook_timeout` now require the canonical form, >0, and timeout ≤60s at plan. (3) Names >200 chars failed saving with a 500; blank/padded names refused at plan (≤200). (4) Duplicate Slack IDs are deduped server-side (perpetual diff) and `slack_channel_names` must pair positionally with `slack_channel_ids` — both refused at plan, as are blank members in filter/team sets. … **Not fixed / Octopus defects:** unknown filter/team IDs, unknown event categories/document types and invalid timezones are stored verbatim and never match; `webhook_uri` accepts `ftp://`; duplicate names are allowed; `webhook_header_key`/`webhook_header_value` and Teams `webhook_url` are write-only so drift is invisible. Pre-existing `TestAccSubscriptionFilters` fails on this unlicensed server (project/tenant creation refused) before any subscription logic.<br> **Tests:** `resource_subscription_adversarial_test.go` — 22 plan refusals, canonical-frequency round-trip with empty-plan check and composite import, `space_id` RequiresReplace unit test; all pass, plus pre-existing `TestAccSubscriptionWebhook/EmailAndWebhook/Slack/Teams`. | ✓ | Judge 2026-12-29: re-verified — `GOFLAGS=-buildvcs=false go build ./...` and `go vet ./octopusdeploy_framework/` clean against local server `2027.0.13664`; all 7 new/existing subscription tests pass; `TestAccSubscriptionFilters` fails only on unlicensed project/tenant fixture creation (pre-existing, documented above). Style matches codebase; no secrets/personal data in changed files. Non-blocking known Octopus defects remain unfixed as noted. |  |  |
 | `octopusdeploy_tag` | x | 2026-12-23, `2027.1.1061`, OpenTofu v1.13.12, with the fix for #304. IDs stay the same through colour, description, sort order, name and case-only edits, alone and in parallel, on tags used by a tenant, environment, project and deployment target. Bad colours, names with `/`, empty names and duplicate names are refused by Octopus and change nothing. Swapping two names in one apply is refused, because tags are written one at a time; go through a temporary name. | | |
@@ -212,6 +212,7 @@ Productive strategies to reuse:
 - **For SDK account resources still on the old per-resource schemas, check whether they share the scoped-account guards at all** (`octopusdeploy_token_account`): it used `getTokenSchema`/`getEnvironmentsSchema` with no `CustomizeDiff`, so updates cleared every scope attribute the configuration left out, blank/white-space-only tokens were accepted, and `Tenanted` without tenants was stored as `Untenanted` on create but refused on update. Migrating to `getScopedAccountSchema` + `planAccountScope` + `keepUnnamedAccountScope` (and a `SpaceId:Id` importer) fixed all three. Probe create-vs-update asymmetry for mode derivation and write-only secrets (`Token` omitted / `HasValue: false` keeps the stored value).
 
 - **For step templates, probe PUT with a changed `action_type` and duplicate parameter IDs before trusting update semantics** (`octopusdeploy_step_template`): the modify handler ignores `ActionType` entirely (200, version bumped, type unchanged) so the attribute must be `RequiresReplace`, and duplicate parameter IDs are accepted (201) while duplicate names are a 400 — both refused at plan, exact-match only, because case-variant names are distinct. Also probe the git-dependency credential-type enum (`Anonymous`/`Library`/`GitHub` only) and missing `Octopus.ControlType` — server 400s that belong at plan.
+- **For worker pools, decompile `ModifyWorkerPoolCommand` and probe create-vs-update `sort_order` before trusting the schema** (`octopusdeploy_static_worker_pool`): the modify command has no `SortOrder` field at all (update silently keeps the stored value), create assigns the next order for `<= 0`, and the handler ignores `SpaceId` — so `sort_order` needs a `DiffSuppressFunc` on existing pools (create-only), `space_id` needs `ForceNew` plus a plan-time space-existence check, and an omitted `is_default`/`description` must be preserved by re-reading, not sent as the zero value (`GetOk` drops explicit `false`/`0` too). Name rules (trim, 50 chars, no `/`/`{}`, reserved `all`, dot-only) are shared with dynamic pools via `validateWorkerPoolName`. (`octopusdeploy_static_worker_pool`, `octopusdeploy_dynamic_worker_pool`)
 
 ## Data sources
 
@@ -837,3 +838,66 @@ Re-run 2026-12-29 (same resources-only snippet, plus a diagnostic second line pr
 and `verified: 96 unverified: 74 judge_fail: 0 judged_ok: 63`, confirming the counts above.
 The diagnostic variant selects from the end of the list too (`todo[-1]`, after sorting
 `unverified + judge_fail` by file order via `resources.index`).
+
+Corrected re-run 2026-12-29. The resources-only snippet above misreads rows written with
+trailing empty extra cells (e.g. `octopusdeploy_step_template`, `octopusdeploy_machine_policy`,
+`octopusdeploy_webhook_trigger`): after `split_cells(ln)[1:]` such a row has seven or more
+cells, so `cols[-3]` is the long Judge Notes text, not Judge Results, and the `fail`/`failure`
+words in those notes falsely flag a pass. Parse Judge Results by taking the rightmost cell
+that is exactly a judge mark (`✓`/`✅`/`✗`/`❌`) — Notes and Judge Notes never form such a
+cell, even when they contain unescaped pipes, and trailing empty cells are ignored. A row
+with no such cell is unjudged. A Judge Result of `✓`/`✅` is a pass even if its Judge Notes
+mention a pre-existing, licence-blocked or non-blocking failure; only a Judge Result that is
+itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word counts. The snippet below selects
+from the end of the list (`todo[-1]`):
+
+```bash
+python3 - AGENTS.AdverserialResourceTests.md <<'PY'
+import json, re, sys
+
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+
+def split_cells(line):
+    cells, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            cells.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    cells.append(cur.strip())
+    return cells
+
+TEST_MARKS = {'✓', '✅', 'x'}   # x is a verification record, not a failure
+FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
+
+resources = []
+for ln in lines:
+    if ln.startswith('## Data sources'):
+        break                                # the Resources table ends here
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
+        continue
+    cols = split_cells(ln)[1:-1]             # drop leading/trailing empty sentinels
+    name, verified = cols[0], cols[1]
+    judge = next((c for c in reversed(cols) if c in ('✓', '✅', '✗', '❌')), '')
+    if name == 'Resource' or not name.strip('`').strip():
+        continue
+    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
+
+unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
+judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
+              and e['judge'].strip().lower() not in ('', '✓', '✅')
+              and (e['judge'].strip().lower() in FAIL_MARKS
+                   or any(m in e['judge'].lower() for m in FAIL_MARKS))]
+todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order
+workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
+
+print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
+PY
+```
+
+Printed by the corrected snippet: `{"proceed": true, "remaining": 74, "total": 170, "workid": "octopusdeploy_static_worker_pool"}`.
+Diagnostics: 96 verified, 74 unverified, 0 verified resources with a failed or rejected
+Judge Result. The last unverified resource in file order is `octopusdeploy_static_worker_pool`,
+which is what the end-of-list selection picks.

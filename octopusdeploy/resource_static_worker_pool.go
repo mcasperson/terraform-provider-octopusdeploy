@@ -15,15 +15,10 @@ import (
 func resourceStaticWorkerPool() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceStaticWorkerPoolCreate,
-		CustomizeDiff: func(_ context.Context, d *schema.ResourceDiff, m interface{}) error {
-			if client, ok := m.(*client.Client); ok && client != nil {
-				return refuseSecondDefaultWorkerPool(d, client)
-			}
-			return nil
-		},
+		CustomizeDiff: planStaticWorkerPool,
 		DeleteContext: resourceStaticWorkerPoolDelete,
 		Description:   "This resource manages static worker pools in Octopus Deploy.",
-		Importer:      getImporter(),
+		Importer:      &schema.ResourceImporter{StateContext: importDynamicWorkerPool},
 		ReadContext:   resourceStaticWorkerPoolRead,
 		Schema:        getStaticWorkerPoolSchema(),
 		UpdateContext: resourceStaticWorkerPoolUpdate,
@@ -110,6 +105,20 @@ func resourceStaticWorkerPoolUpdate(ctx context.Context, d *schema.ResourceData,
 	client := m.(*client.Client)
 	var updatedWorkerPool workerpools.IWorkerPool
 	err := writeWorkerPool(ctx, client, workerPool.SpaceID, func() (err error) {
+		if configuredValue(d.GetRawConfig(), "is_default").IsNull() || configuredValue(d.GetRawConfig(), "description").IsNull() {
+			// The state is as old as the plan, and either can have moved since.
+			// Preserve what Octopus holds rather than sending the zero value.
+			current, err := workerpools.GetByID(client, workerPool.SpaceID, d.Id())
+			if err != nil {
+				return err
+			}
+			if configuredValue(d.GetRawConfig(), "is_default").IsNull() {
+				workerPool.IsDefault = current.GetIsDefault()
+			}
+			if configuredValue(d.GetRawConfig(), "description").IsNull() {
+				workerPool.Description = current.GetDescription()
+			}
+		}
 		updatedWorkerPool, err = workerpools.Update(client, workerPool)
 		return err
 	})
