@@ -21,6 +21,7 @@ type telemetryConfigurationResource struct {
 
 var _ resource.Resource = &telemetryConfigurationResource{}
 var _ resource.ResourceWithImportState = &telemetryConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &telemetryConfigurationResource{}
 
 func NewTelemetryConfigurationResource() resource.Resource {
 	return &telemetryConfigurationResource{}
@@ -39,7 +40,52 @@ func (r *telemetryConfigurationResource) Configure(_ context.Context, req resour
 }
 
 func (r *telemetryConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.TelemetryConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for telemetry configuration",
+			fmt.Sprintf("There is only one telemetry configuration per Octopus Server, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.TelemetryConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan refuses two resources that give the one telemetry configuration
+// different settings, and refuses a setting a licence-enforced instance
+// would reject, before anything is written. The two resources would
+// otherwise undo each other in every apply, without an error: Octopus
+// replaces the whole configuration with every write.
+func (r *telemetryConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var configured schemas.TelemetryConfigurationResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	claim := func(name string, value string) {
+		claimed, found := r.Config.telemetryConfigurationClaims.LoadOrStore(name, value)
+		if found && claimed.(string) != value {
+			resp.Diagnostics.AddError("conflicting telemetry configuration settings",
+				fmt.Sprintf("another resource gives %s a different value. There is only one telemetry configuration per Octopus Server, so let one resource manage it", name))
+		}
+	}
+	if !configured.Enabled.IsNull() && !configured.Enabled.IsUnknown() {
+		claim("enabled", fmt.Sprintf("%t", configured.Enabled.ValueBool()))
+	}
+	if !configured.Mode.IsNull() && !configured.Mode.IsUnknown() {
+		claim("mode", configured.Mode.ValueString())
+	}
+
+	if r.Client != nil &&
+		((!configured.Enabled.IsNull() && !configured.Enabled.IsUnknown() && !configured.Enabled.ValueBool()) ||
+			(!configured.Mode.IsNull() && !configured.Mode.IsUnknown() && configured.Mode.ValueString() != "All")) {
+		if held, err := getTelemetryConfiguration(r.Client); err == nil && held.IsTelemetryEnforced {
+			resp.Diagnostics.AddError("telemetry is enforced by the licence",
+				"The licence this instance runs under enforces telemetry reporting, so Octopus refuses a configuration that turns reporting off or reports in a mode short of All. Set enabled = true and mode = \"All\".")
+		}
+	}
 }
 
 func (r *telemetryConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

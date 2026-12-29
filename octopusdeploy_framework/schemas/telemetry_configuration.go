@@ -25,13 +25,17 @@ const (
 // document the same ID in every state it holds.
 const TelemetryConfigurationID = "telemetry"
 
-// TelemetryConfigurationModes are the telemetry modes Octopus accepts, which it
-// refuses any spelling of outside these, and answers in the casing written here.
+// TelemetryConfigurationModes are the telemetry modes Octopus answers in the
+// casing written here.
 //
-// Octopus does not refuse an unknown mode of a request it otherwise accepts: it
-// reads the mode as the mode the configuration already held, so a mode it does
-// not know leaves the instance holding what it held, which is why the provider
-// refuses one rather than asking.
+// Octopus does not refuse a spelling outside these: it parses the mode
+// case-insensitively, accepts numeric spellings ("0" for All, "1" for
+// UsageOnly), and reads an unknown, padded or missing mode as the mode the
+// configuration already held, answering the canonical spelling for all of
+// them. A non-canonical spelling cannot be planned into the canonical one
+// (Terraform core rejects a plan differing from a known config value), so the
+// provider refuses one at plan time rather than writing it and failing the
+// apply as an inconsistent result.
 var TelemetryConfigurationModes = []string{"All", "UsageOnly"}
 
 type TelemetryConfigurationResourceModel struct {
@@ -79,7 +83,7 @@ func (s TelemetryConfigurationSchema) GetResourceSchema() resourceSchema.Schema 
 				Computed:    true,
 			},
 			"mode": resourceSchema.StringAttribute{
-				Description: "How much the instance reports while it reports: `All` reports everything Octopus collects, and `UsageOnly` reports how the instance is used while withholding the content of what it holds. Octopus refuses a mode outside those two and answers in the casing written here, and requires one with every request it accepts, so the provider always writes one: leaving this attribute out keeps the mode the instance already holds rather than settling on a mode of the provider's own.",
+				Description: "How much the instance reports while it reports: `All` reports everything Octopus collects, and `UsageOnly` reports how the instance is used while withholding the content of what it holds. Octopus parses the mode case-insensitively, accepts numeric spellings, and reads an unknown or missing mode as the mode the configuration already holds, so only the two spellings written here are accepted: a plan cannot be rewritten into the canonical spelling Octopus answers. The provider always writes one, so leaving this attribute out keeps the mode the instance already holds rather than settling on a mode of the provider's own.",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{

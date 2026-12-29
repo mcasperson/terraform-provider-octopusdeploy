@@ -1,8 +1,13 @@
 package schemas
 
 import (
+	"context"
+	"strings"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tenants"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -11,8 +16,34 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+// tenantTextValidator refuses blank or whitespace-padded text: Octopus trims
+// tenant names and refuses padded tag lookups, so a padded value would not
+// round-trip through state.
+type tenantTextValidator struct{ label string }
+
+func (v tenantTextValidator) Description(context.Context) string {
+	return "must not be blank and must not start or end with whitespace"
+}
+
+func (v tenantTextValidator) MarkdownDescription(context.Context) string {
+	return v.Description(context.Background())
+}
+
+func (v tenantTextValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	value := req.ConfigValue.ValueString()
+	if strings.TrimSpace(value) == "" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Attribute Value", "tenant "+v.label+" must not be blank.")
+	} else if value != strings.TrimSpace(value) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Attribute Value", "tenant "+v.label+" must not start or end with whitespace; Octopus trims it.")
+	}
+}
 
 type TenantModel struct {
 	ClonedFromTenantId types.String `tfsdk:"cloned_from_tenant_id"`
@@ -148,8 +179,18 @@ func (t TenantSchema) GetResourceSchema() resourceSchema.Schema {
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"description": GetDescriptionResourceSchema("tenant"),
-			"id":          GetIdResourceSchema(),
+			"description": resourceSchema.StringAttribute{
+				Description: "The description of this tenant.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Validators: []validator.String{
+					// ModifyTenantCommandHandler verifies the description is
+					// shorter than 10240 characters.
+					stringvalidator.LengthAtMost(10239),
+				},
+			},
+			"id": GetIdResourceSchema(),
 			"is_disabled": resourceSchema.BoolAttribute{
 				Description: "The disabled status of this tenant.",
 				Optional:    true,
@@ -158,13 +199,33 @@ func (t TenantSchema) GetResourceSchema() resourceSchema.Schema {
 					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
-			"name":     GetNameResourceSchema(true),
-			"space_id": GetSpaceIdResourceSchema("tenant"),
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of this resource.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					tenantTextValidator{label: "name"},
+				},
+			},
+			"space_id": resourceSchema.StringAttribute{
+				Description: "The space ID associated with this tenant.",
+				Computed:    true,
+				Optional:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					// A tenant is addressed by (space, id); an in-place space
+					// change would load it from the wrong space and fail.
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
 			"tenant_tags": resourceSchema.SetAttribute{
 				Description: "A list of tenant tags associated with this resource.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(tenantTextValidator{label: "tag"}),
+				},
 				PlanModifiers: []planmodifier.Set{
 					setplanmodifier.UseStateForUnknown(),
 				},

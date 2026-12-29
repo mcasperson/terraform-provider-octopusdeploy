@@ -103,15 +103,21 @@ func (r *teamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 
 	team := mapTeamStateToResource(ctx, plan)
-	if plan.Users.IsUnknown() {
-		// The configuration does not name `users`, so the membership is not Terraform's to change. An update
-		// replaces it wholesale, so send back the members Octopus holds (#319).
+	if plan.Users.IsUnknown() || plan.ExternalSecurityGroup.IsNull() || plan.ExternalSecurityGroup.IsUnknown() {
+		// The configuration does not name `users` / `external_security_group`, so neither is
+		// Terraform's to change. An update replaces both wholesale, so send back what Octopus holds
+		// (#319); omitting the security groups used to clear groups added outside Terraform.
 		currentTeam, err := r.Client.Teams.GetByID(state.ID.ValueString())
 		if err != nil {
 			resp.Diagnostics.AddError("Error reading the current members of team", err.Error())
 			return
 		}
-		team.MemberUserIDs = nonNilStrings(currentTeam.MemberUserIDs)
+		if plan.Users.IsUnknown() {
+			team.MemberUserIDs = nonNilStrings(currentTeam.MemberUserIDs)
+		}
+		if plan.ExternalSecurityGroup.IsNull() || plan.ExternalSecurityGroup.IsUnknown() {
+			team.ExternalSecurityGroups = currentTeam.ExternalSecurityGroups
+		}
 	}
 
 	updatedTeam, err := r.Client.Teams.Update(team)
@@ -142,7 +148,7 @@ func (r *teamResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	}
 
 	err := r.Client.Teams.DeleteByID(state.ID.ValueString())
-	if err != nil {
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting team", err.Error())
 		return
 	}

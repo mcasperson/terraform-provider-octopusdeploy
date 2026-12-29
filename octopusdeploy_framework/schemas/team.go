@@ -3,9 +3,12 @@ package schemas
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -30,13 +33,24 @@ type TeamModel struct {
 }
 
 func (t TeamSchema) GetResourceSchema() resourceSchema.Schema {
+	nameSchema := GetNameResourceSchema(true).(resourceSchema.StringAttribute)
+	nameSchema.Validators = append(nameSchema.Validators, teamNameValidator{})
+	descriptionSchema := GetDescriptionResourceSchema(TeamResourceDescription).(resourceSchema.StringAttribute)
+	descriptionSchema.Validators = append(descriptionSchema.Validators, teamDescriptionValidator{})
+	// Octopus never moves a team between spaces: ModifyTeamCommandHandler ignores SpaceId, so an
+	// in-place change answers 200 and keeps the old space. A space change must replace the team.
+	spaceSchema := GetSpaceIdResourceSchema(TeamResourceDescription).(resourceSchema.StringAttribute)
+	spaceSchema.PlanModifiers = []planmodifier.String{
+		stringplanmodifier.UseStateForUnknown(),
+		stringplanmodifier.RequiresReplace(),
+	}
 	return resourceSchema.Schema{
 		Description: util.GetResourceSchemaDescription(TeamResourceDescription),
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":          GetIdResourceSchema(),
-			"name":        GetNameResourceSchema(true),
-			"description": GetDescriptionResourceSchema(TeamResourceDescription),
-			"space_id":    GetSpaceIdResourceSchema(TeamResourceDescription),
+			"name":        nameSchema,
+			"description": descriptionSchema,
+			"space_id":    spaceSchema,
 			"users": resourceSchema.SetAttribute{
 				Description: "The IDs of the users who are members of this team. Set it to `[]` to remove every member. When it is left out, Terraform does not manage the membership and leaves the team's current members in place.",
 				Optional:    true,
@@ -48,21 +62,25 @@ func (t TeamSchema) GetResourceSchema() resourceSchema.Schema {
 				DeprecationMessage: "This field cannot be changed and will be marked read-only in a future release.",
 				Optional:           true,
 				Computed:           true,
+				Validators:         []validator.Bool{teamDerivedFlagValidator{}},
 			},
 			"can_be_renamed": resourceSchema.BoolAttribute{
 				DeprecationMessage: "This field cannot be changed and will be marked read-only in a future release.",
 				Optional:           true,
 				Computed:           true,
+				Validators:         []validator.Bool{teamDerivedFlagValidator{}},
 			},
 			"can_change_members": resourceSchema.BoolAttribute{
 				DeprecationMessage: "This field cannot be changed and will be marked read-only in a future release.",
 				Optional:           true,
 				Computed:           true,
+				Validators:         []validator.Bool{teamDerivedFlagValidator{}},
 			},
 			"can_change_roles": resourceSchema.BoolAttribute{
 				DeprecationMessage: "This field cannot be changed and will be marked read-only in a future release.",
 				Optional:           true,
 				Computed:           true,
+				Validators:         []validator.Bool{teamDerivedFlagValidator{}},
 			},
 		},
 		Blocks: map[string]resourceSchema.Block{
@@ -154,5 +172,83 @@ func (noNullElementsValidator) ValidateSet(_ context.Context, req validator.SetR
 			)
 			return
 		}
+		if value, ok := element.(types.String); ok && strings.TrimSpace(value.ValueString()) == "" {
+			resp.Diagnostics.AddAttributeError(
+				req.Path,
+				"Blank Set Element",
+				fmt.Sprintf("Attribute %s must not contain blank user IDs; Octopus refuses them and a blank member can never be a valid user.", req.Path),
+			)
+			return
+		}
+	}
+}
+
+// teamNameValidator mirrors Team.ChangeName: Octopus trims the name, refuses blank names, names
+// longer than 200 characters and the reserved name "all". Refusing here keeps a padded name from
+// being stored trimmed and then failing with an inconsistent result after apply.
+type teamNameValidator struct{}
+
+func (teamNameValidator) Description(context.Context) string {
+	return "name must be 1-200 characters, unpadded, and not \"all\""
+}
+
+func (v teamNameValidator) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (teamNameValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	value := req.ConfigValue.ValueString()
+	switch {
+	case strings.TrimSpace(value) == "":
+		resp.Diagnostics.AddAttributeError(req.Path, "Blank Team Name", "Team name must not be blank.")
+	case strings.TrimSpace(value) != value:
+		resp.Diagnostics.AddAttributeError(req.Path, "Padded Team Name", "Team name must not have leading or trailing whitespace; Octopus trims it.")
+	case len(value) > 200:
+		resp.Diagnostics.AddAttributeError(req.Path, "Team Name Too Long", "Team name must be at most 200 characters.")
+	case strings.EqualFold(value, "all"):
+		resp.Diagnostics.AddAttributeError(req.Path, "Reserved Team Name", "Team name must not be \"all\".")
+	}
+}
+
+// teamDescriptionValidator mirrors Team.ChangeDescription: Octopus trims the description and
+// refuses one longer than 10240 characters.
+type teamDescriptionValidator struct{}
+
+func (teamDescriptionValidator) Description(context.Context) string {
+	return "description must be at most 10240 characters and unpadded"
+}
+
+func (v teamDescriptionValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (teamDescriptionValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	value := req.ConfigValue.ValueString()
+	switch {
+	case strings.TrimSpace(value) != value:
+		resp.Diagnostics.AddAttributeError(req.Path, "Padded Team Description", "Team description must not have leading or trailing whitespace; Octopus trims it.")
+	case len(value) > 10240:
+		resp.Diagnostics.AddAttributeError(req.Path, "Team Description Too Long", "Team description must be at most 10240 characters.")
+	}
+}
+
+// teamDerivedFlagValidator refuses an explicit false for the can_be_* flags. Octopus derives all
+// four from the team type (true for every configurable team) and ignores the values sent, so a
+// configured false would be stored in state while Octopus reported true. Leave them unset.
+type teamDerivedFlagValidator struct{}
+
+func (teamDerivedFlagValidator) Description(context.Context) string {
+	return "must be true; Octopus derives this flag and ignores the value sent"
+}
+
+func (v teamDerivedFlagValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (teamDerivedFlagValidator) ValidateBool(_ context.Context, req validator.BoolRequest, resp *validator.BoolResponse) {
+	if !req.ConfigValue.IsNull() && !req.ConfigValue.IsUnknown() && !req.ConfigValue.ValueBool() {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Server-Derived Team Flag",
+			fmt.Sprintf("Attribute %s is derived by Octopus from the team type and ignores the value sent; leave it unset.", req.Path),
+		)
 	}
 }

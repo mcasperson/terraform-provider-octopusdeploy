@@ -57,6 +57,9 @@ type Config struct {
 	// The settings the resources of this run give to the one upgrade configuration, by attribute name.
 	upgradeConfigurationClaims sync.Map
 
+	// The settings the resources of this run give to the one telemetry configuration, by attribute name.
+	telemetryConfigurationClaims sync.Map
+
 	// The spaces whose dashboard configuration this run has written, by space ID in lower case.
 	dashboardConfigurationWrites sync.Map
 
