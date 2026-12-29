@@ -11,11 +11,11 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -158,6 +158,19 @@ func (t *tagTypeResource) Update(ctx context.Context, req resource.UpdateRequest
 			return
 		}
 
+		// Refuse before removing the tag from its source: Octopus refuses tag options in a
+		// FreeText tag set, so adding it there would fail after the source removal had
+		// already committed, leaving the tag nowhere.
+		if destinationTagSet.Type == tagsets.TagSetTypeFreeText {
+			resp.Diagnostics.AddError("Tag set is FreeText", "the destination tag set is FreeText, which Octopus refuses to hold tag options; the tag has not been moved.")
+			return
+		}
+
+		if err := checkSortOrderZeroAtEnd(data, destinationTagSet); err != nil {
+			resp.Diagnostics.AddError("Invalid sort_order", err.Error())
+			return
+		}
+
 		// check to see if the name already exists in the destination tag set
 		for _, tag := range destinationTagSet.Tags {
 			if tag.Name == name {
@@ -227,6 +240,11 @@ func (t *tagTypeResource) Update(ctx context.Context, req resource.UpdateRequest
 	index := findTagIndex(tagSet.Tags, state.ID.ValueString(), state.Name.ValueString())
 	if index < 0 {
 		resp.Diagnostics.AddError("Unable to update tag", "Tag not found in tag set")
+		return
+	}
+
+	if !data.SortOrder.IsUnknown() && data.SortOrder.ValueInt64() == 0 && index > 0 && allTagsHaveSortOrderZero(tagSet.Tags, index) {
+		resp.Diagnostics.AddError("Invalid sort_order", "sort_order 0 would be reassigned by Octopus: when every tag in the tag set has sort_order 0, Octopus writes each tag's position instead. Give this tag a non-zero sort_order, or a non-zero sort_order to another tag in the set.")
 		return
 	}
 
@@ -346,6 +364,11 @@ func tagCreate(ctx context.Context, data *schemas.TagResourceModel, diags *diag.
 		}
 	}
 
+	if err := checkSortOrderZeroAtEnd(data, tagSet); err != nil {
+		diags.AddError("Invalid sort_order", err.Error())
+		return
+	}
+
 	tag := schemas.MapFromStateToTag(data)
 	if tag.ID != "" {
 		tag.ID = tagSet.GetID() + "/" + strings.Split(tag.ID, "/")[1]
@@ -384,6 +407,44 @@ func findByIdOrNameAndSetTag(ctx context.Context, data *schemas.TagResourceModel
 	return nil
 }
 
+// checkSortOrderZeroAtEnd refuses an explicit sort_order of 0 for a tag appended to a
+// non-empty tag set whose tags all have sort_order 0: Octopus then writes each tag's
+// position as its sort order, so the appended tag would come back with a different value.
+func checkSortOrderZeroAtEnd(data *schemas.TagResourceModel, tagSet *tagsets.TagSet) error {
+	if data.SortOrder.IsUnknown() || data.SortOrder.ValueInt64() != 0 || len(tagSet.Tags) == 0 {
+		return nil
+	}
+	for _, tag := range tagSet.Tags {
+		if tag.SortOrder != 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf("sort_order 0 would be reassigned by Octopus: when every tag in the tag set has sort_order 0, Octopus writes each tag's position instead. Give this tag a non-zero sort_order, or a non-zero sort_order to another tag in the set.")
+}
+
+func allTagsHaveSortOrderZero(tags []*tagsets.Tag, exceptIndex int) bool {
+	for i, tag := range tags {
+		if i != exceptIndex && tag.SortOrder != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+var tagImportID = regexp.MustCompile(`^(?:(?P<space>Spaces-[0-9]+):)?(?P<tagSet>TagSets-[0-9]+)/(?P<tag>Tags-[0-9]+)$`)
+
+// ImportState accepts a bare TagSets-N/Tags-M (in the provider's space) or
+// Spaces-N:TagSets-N/Tags-M. Read then resolves the tag from the tag set.
 func (t *tagTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	match := tagImportID.FindStringSubmatch(req.ID)
+	if match == nil {
+		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("Expected a tag ID such as TagSets-1/Tags-1, or Spaces-1:TagSets-1/Tags-1; got %q.", req.ID))
+		return
+	}
+	state := &schemas.TagResourceModel{
+		ResourceModel: schemas.ResourceModel{ID: types.StringValue(match[2] + "/" + match[3])},
+		TagSetId:      types.StringValue(match[2]),
+		TagSetSpaceId: types.StringValue(match[1]),
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
