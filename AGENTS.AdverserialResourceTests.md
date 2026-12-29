@@ -202,17 +202,17 @@ Productive strategies to reuse:
 - **For locally-generated resources (no Octopus API), decode the artefact and decompile Octopus's own generator** (`octopusdeploy_tentacle_certificate`): a no-op Read/Update fails refresh/update consistency, `rand.Int` upper bounds include 0 (invalid X.509 serial), and EKU/SAN gaps only show when decoded and compared with `CertificateRequest.CreateSelfSigned` (100-year, no EKU/SAN — mirror, don't "fix", the validity). Passwordless PFX means the key lives in state; flag it, don't add a password the consumer cannot supply.
 - **For a resource stored inside another document, decompile the parent's modify handler and check what else the write does** (`octopusdeploy_tenant_project`): the connection is one entry in the tenant's `ProjectEnvironments` map, written by a whole-tenant PUT — `ModifyTenantCommandHandler` runs `RemoveTenantVariablesForTenant` *before* applying the write, so narrowing environments or disconnecting deletes tenant variables, and there is no concurrency token, so concurrent edits to other projects are lost. Flatten state from the `Update` response, not the request; refuse creating an existing connection (a second resource overwrites; both destroys disconnect); resolve the space from the composite ID in Delete as well as Read; warn at plan/destroy when a write will delete tenant variables. Blank ID-set members only fail server-side — refuse at plan, skipping unknown/reference values.
 - **For tenant variable resources, decompile the synchronizer and value analyses, not just the validator** (`octopusdeploy_tenant_project_variable`): the whole-set PUT is a sync — a posted payload with no matching ID pairs with deletion, `DeletionAnalysis` treats an empty posted value as a delete (omitted `value` on update destroys the variable), `CreationAnalysis` creates nothing for an empty value, and `TenantVariableValidator` refuses scope environments not connected to the tenant-project and duplicate scopes. Mirror at plan (non-empty `value`, one `scope` block, no blank members) and refuse duplicates. `ValidateConfig` sees reference values as unknown (`""`) — skip unknowns in blank checks. The same synchronizer/analyses govern `octopusdeploy_tenant_common_variable` (`TenantCommonVariableSynchronizer`): its `createV2` duplicate-append, `readV1` stale state, and identity `RequiresReplace` were fixed the same way in 2026-12-28.
-- **For tenants on an unlicensed server, try `is_disabled = true` before declaring apply tests blocked** (`octopusdeploy_tenant`): `CreateTenantCommandHandler` checks the license only when the tenant is enabled, so disabled tenants create, update and delete normally — enough to exercise name trimming, tag canonicalisation (`TagSets-N/Tags-M` answered as `TagSet/Name`, so keep the configured spelling via a tag-set lookup), description length (10240), blank-tag lookup failures and space replacement. Enabling a disabled tenant and cloning (the clone request carries no `IsDisabled`, so it is license-checked as enabled) remain blocked. Duplicate names are a unique-constraint 400, surfaced at apply.
-- **For teams, decompile `ModifyTeamCommandHandler` and probe every field it ignores** (`octopusdeploy_team`): it never touches `SpaceId` (a space change is a silent 200 no-op → `RequiresReplace`), ignores all `can_be_*` flags (derived from the team type — state must flatten from the server, explicit `false` refused at plan), and replaces `MemberUserIds`/`ExternalSecurityGroups` wholesale, so *every* omitted collection needs the re-read-and-preserve treatment (`users` had it, `external_security_group` did not). Mirror `Team.ChangeName` (trim, 1–200, reserved `"all"`) and `ChangeDescription` (trim, ≤10240) at plan; a non-Computed block whose server value is flattened into state fails with an inconsistent result, so unmanaged blocks must stay out of state.
+- **For tenants on an unlicensed server, try `is_disabled = true` before declaring apply tests blocked** (`octopusdeploy_tenant`): `CreateTenantCommandHandler` checks the license only when the tenant is enabled; enabling a disabled tenant and cloning (the clone carries no `IsDisabled`) stay license-blocked. The full record is in the resource row.
+- **For teams, decompile `ModifyTeamCommandHandler` and probe every field it ignores** (`octopusdeploy_team`): it never touches `SpaceId`, ignores all `can_be_*` flags and replaces `MemberUserIds`/`ExternalSecurityGroups` wholesale, so *every* omitted collection needs the re-read-and-preserve treatment and unmanaged blocks must stay out of state; `Team.ChangeName`/`ChangeDescription` give the name/description rules mirrored at plan. The full record is in the resource row.
 - **For sort-order collections, decompile each `Sort*CommandHandler`'s ID match, not just the refusal text** (`octopusdeploy_tag_set_sort_order`): `SortTagSetsCommandHandler.IndexOf` uses `==`, so the handler is case-sensitive while the rest of the API is not — a lower-case body is refused as "not specified", indistinguishable from a race. The shared `mergeSortOrder` must write the server's spelling (from the collection read) while state keeps the configured spelling, and `isSortOrderRace` must match every handler's wording ("tag sets", "worker pools", "environments"). Also probe a single-item `PUT` with `SortOrder`: it writes through with gaps/ties, and create ignores `SortOrder` (max+1), so only the whole-collection write normalises. (`octopusdeploy_tag_set_sort_order`)
 - **For tag sets, probe create-vs-update `sort_order` and omitted JSON fields separately** (`octopusdeploy_tag_set`): `EnsureSortOrderIsAssigned` replaces `sort_order <= 0` only on create (positive values are honoured, update accepts negatives), and the Go client's `omitempty` drops an empty `Scopes` slice so a missing `Scopes` key defaults to `Tenant` while an explicit `[]` clears it — so refuse `sort_order <= 0` on create only and refuse empty scope lists. Also decompile `TagSet.ChangeName`/`ChangeScope` for the character set (only `/ \ , & ? "` refused, spaces and unicode allowed), the reserved system names, and `FreeText`+`Target`; `ModifyTagSetCommandHandler` ignores `SpaceId` (move is a silent 200 no-op) and treats an empty `Tags` payload as deleting every tag (the provider must send the tags back on update).
 - **For resources storing .NET `TimeSpan` strings, probe canonicalisation and mirror the exact form at plan** (`octopusdeploy_subscription`): Octopus answers `25:00:00` as `25.00:00:00`, `1:00:00` as `01:00:00`, `01:00` as `01:00:00` and fractions with 7 digits, so any non-canonical spelling diffs forever; negative/zero digest periods are accepted and a webhook timeout of 0 is refused despite the "between 0 and 60" message (it is `>0` and `<=60`, only when a `webhook_uri` is set). Validate the canonical string form, not just parseability. Also probe which collections count as a "destination" for the server's at-least-one rule — here `webhook_teams` and `slack_channel_names` alone do not, and `ModifyPlan` checks must skip unknown (not-yet-created reference) values, which the string helpers report as `""`. (`octopusdeploy_subscription`)
 - **For SDK account resources still on the old per-resource schemas, check whether they share the scoped-account guards at all** (`octopusdeploy_token_account`): it used `getTokenSchema`/`getEnvironmentsSchema` with no `CustomizeDiff`, so updates cleared every scope attribute the configuration left out, blank/white-space-only tokens were accepted, and `Tenanted` without tenants was stored as `Untenanted` on create but refused on update. Migrating to `getScopedAccountSchema` + `planAccountScope` + `keepUnnamedAccountScope` (and a `SpaceId:Id` importer) fixed all three. Probe create-vs-update asymmetry for mode derivation and write-only secrets (`Token` omitted / `HasValue: false` keeps the stored value).
 
-- **For step templates, probe PUT with a changed `action_type` and duplicate parameter IDs before trusting update semantics** (`octopusdeploy_step_template`): the modify handler ignores `ActionType` entirely (200, version bumped, type unchanged) so the attribute must be `RequiresReplace`, and duplicate parameter IDs are accepted (201) while duplicate names are a 400 — both refused at plan, exact-match only, because case-variant names are distinct. Also probe the git-dependency credential-type enum (`Anonymous`/`Library`/`GitHub` only) and missing `Octopus.ControlType` — server 400s that belong at plan.
-- **For known_hosts-style resources, decode the key blob and probe dedup casing** (`octopusdeploy_ssh_known_host`): `AddSshKnownHostsCommandHandler` dedupes host/key-type case-insensitively but public-key exactly and keeps the first casing, `SshKnownHostsParser` splits on single spaces only, and `SshKnownHostsCertificateCheck` hashes the decoded `public_key` alone — so validate the wire-format blob's embedded algorithm against `key_type` at plan, refuse wildcard/comma/hashed hosts and unrecognised types, and keep configured casing with `replaceUnlessEqualFold` rather than flattening the stored spelling.
-- **For tags, decompile `TagSetHelper.ApplyTagsToModel` and probe the whole-tag-set PUT, not just `Tag.ChangeName`** (`octopusdeploy_tag`): the write path trims name/description/colour and accepts characters `ChangeName` refuses (comma, backslash, &, ?, " all stored), uniqueness is case-sensitive (`Alpha`/`ALPHA` coexist), and when *every* tag has `SortOrder == 0` Octopus rewrites each tag's sort order to its position in the array — so an omitted sort order is fine (Computed) but an explicit `0` for a non-first tag can never round-trip. Also `ModifyTagSetCommandHandler` refuses in-use deletions *before* applying the write, so a transfer's source removal is safe for in-use tags, but a FreeText destination fails only after the removal — pre-check `Type` before touching the source. (`octopusdeploy_tag`)
-- **For worker pools, decompile `ModifyWorkerPoolCommand` and probe create-vs-update `sort_order` before trusting the schema** (`octopusdeploy_static_worker_pool`): the modify command has no `SortOrder` field at all (update silently keeps the stored value), create assigns the next order for `<= 0`, and the handler ignores `SpaceId` — so `sort_order` needs a `DiffSuppressFunc` on existing pools (create-only), `space_id` needs `ForceNew` plus a plan-time space-existence check, and an omitted `is_default`/`description` must be preserved by re-reading, not sent as the zero value (`GetOk` drops explicit `false`/`0` too). Name rules (trim, 50 chars, no `/`/`{}`, reserved `all`, dot-only) are shared with dynamic pools via `validateWorkerPoolName`. (`octopusdeploy_static_worker_pool`, `octopusdeploy_dynamic_worker_pool`)
+- **For step templates, probe PUT with a changed `action_type` and duplicate parameter IDs before trusting update semantics** (`octopusdeploy_step_template`): the git-dependency credential-type enum is `Anonymous`/`Library`/`GitHub` only; the modify handler's ignored fields and the duplicate-parameter rules are in the resource row.
+- **For known_hosts-style resources, decode the key blob and probe dedup casing** (`octopusdeploy_ssh_known_host`): the dedup, parser and certificate-check mechanics are all recorded in the resource row.
+- **For tags, decompile `TagSetHelper.ApplyTagsToModel` and probe the whole-tag-set PUT, not just `Tag.ChangeName`** (`octopusdeploy_tag`): the write path accepts characters `ChangeName` refuses (comma, backslash, `&`, `?`, `"` all store); the rest of the mechanics are in the resource row.
+- **For worker pools, decompile `ModifyWorkerPoolCommand` and probe create-vs-update `sort_order` before trusting the schema** (`octopusdeploy_static_worker_pool`, `octopusdeploy_dynamic_worker_pool`): the modify command has no `SortOrder` field and ignores `SpaceId`, and create assigns the next order for `<= 0`; the rest of the mechanics are in the resource rows.
 
 ## Data sources
 
@@ -760,43 +760,35 @@ print(json.dumps({
 PY
 ```
 
-Printed shape: `{"proceed": <bool>, "remaining": <unverified + judge-failed>, "workid": "<name or empty>"}`. Both parsers select from the **start** of the list (`PICK = 'first'` / `todo[0]`); the direction follows the task instruction, which has flipped both ways - check the script's `PICK`/index before trusting a run.
+Printed shape: `{"proceed": <bool>, "remaining": <unverified + judge-failed>, "workid": "<name or empty>"}`. The selection direction follows the task instruction, which has flipped both ways - check each script's `PICK`/index before trusting a run.
 
-State as of 2026-12-29 (all-entries parser above, `PICK = 'first'`):
-284 entries (170 resources, 114 data sources),
-106 verified (105 `✓`, 1 `✅` - 102 resources and 4 data sources), none failed or rejected by the
-judge (74 judged `✓` - 70 resources and the 4 data sources; the other 32 verified resources are
-judged nothing yet), 178 unverified. The all-entries parser above (`PICK = 'first'`) prints
-`{"proceed": true, "remaining": 178, "workid": "octopusdeploy_npm_feed"}`; the resources-only
-snippet below prints the resources part of the same list. The data-source twins of both Jira
-integration configurations and of the license are still unverified (only the resource rows were
-ticked).
+State as of 2026-12-29 (all-entries parser above, `PICK = 'first'`): 284 entries (170 resources,
+114 data sources), 106 verified (105 `✓`, 1 `✅` - 102 resources and 4 data sources; 74 judged `✓`,
+the other 32 verified resources judged nothing yet, none failed or rejected), 178 unverified. It
+prints `{"proceed": true, "remaining": 178, "workid": "octopusdeploy_npm_feed"}`. The data-source
+twins of both Jira integration configurations and of the license are still unverified (only the
+resource rows were ticked).
 
 When the task asks about **resources** only, use the corrected resources-only snippet under
 "Corrected re-run" below: it stops at the `## Data sources` heading, prints `total` (the
 resources-table row count) alongside `proceed`, `remaining` and `workid`, and selects from the
 end (`todo[-1]`).
 
-Resources-table state as of 2026-12-29, after the `octopusdeploy_maven_feed`,
-`octopusdeploy_mcp_configuration` and `octopusdeploy_ssh_known_host` verifications and the merge
-with the upstream `octopusdeploy_tag` / `octopusdeploy_maintenance_configuration` work (corrected
-resources-only snippet, selecting from the **end**): 170 entries, 102 verified (101 `✓`, 1 `✅`),
-0 verified resources with a failed or rejected judge result (70 are judged `✓`, 32 are judged
-nothing yet, which is not a failure), 68 unverified. The first unverified resource, in file order,
-is `octopusdeploy_npm_feed` (followed by `octopusdeploy_nuget_feed`), and the last is
+Resources-table state as of 2026-12-29 (corrected resources-only snippet, selecting from the
+**end**): 170 entries, 102 verified (101 `✓`, 1 `✅`; 70 judged `✓`, 32 judged nothing yet, which
+is not a failure; 0 failed or rejected), 68 unverified. The first unverified resource in file
+order is `octopusdeploy_npm_feed` (followed by `octopusdeploy_nuget_feed`); the last is
 `octopusdeploy_ssh_key_git_credential` - every resources-table row after it is verified. Re-run
-the snippet to refresh these counts; selecting from the end it printed
+the snippet to refresh these counts; it printed
 `{"proceed": true, "remaining": 68, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}`.
-The task JSON asks for `total`, which the snippet prints as the resources-table row count (170 here).
+The task JSON asks for `total`, the resources-table row count (170 here).
 
-Corrected re-run 2026-12-29: both parsers now read Judge Results as the rightmost cell that is
-exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged. A positional `cols[-3]`
-reading (the old one) misreads rows with trailing empty extra cells (e.g.
-`octopusdeploy_step_template`, `octopusdeploy_machine_policy`, `octopusdeploy_webhook_trigger`):
-`cols[-3]` then holds the long Judge Notes text, and its `fail`/`failure` words falsely flag a
-pass. A `✓`/`✅` is a pass even if its Judge Notes mention a pre-existing, licence-blocked or
-non-blocking failure; only one that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word
-counts. The snippet below selects from the **end** of the list (`todo[-1]`):
+Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
+exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged (the old positional `cols[-3]`
+reading misread rows with trailing empty cells and falsely flagged a pass). A `✓`/`✅` is a pass
+even if its Judge Notes mention a pre-existing, licence-blocked or non-blocking failure; only one
+that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word counts. The snippet below
+selects from the **end** of the list (`todo[-1]`):
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -843,10 +835,3 @@ workid = todo[-1]['name'] if todo else ''                    # select from the e
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
 PY
 ```
-
-End-of-list re-run 2026-12-29 (corrected resources-only snippet above, `todo[-1]`, on the
-merged file with the `octopusdeploy_maven_feed`, `octopusdeploy_mcp_configuration` and
-`octopusdeploy_ssh_known_host` verifications):
-170 entries, 68 unverified, 0 verified resources with a failed or rejected Judge Result.
-It printed `{"proceed": true, "remaining": 68, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}` —
-the last unverified resource in file order (all rows after it are verified).
