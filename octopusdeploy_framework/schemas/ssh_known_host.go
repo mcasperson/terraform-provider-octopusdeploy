@@ -27,10 +27,6 @@ const (
 // hash onwards, so a part carrying either would silently change what is stored.
 var sshKnownHostFieldPattern = regexp.MustCompile(`^[^\s#]+$`)
 
-// sshKnownHostPublicKeyPattern accepts a base64 string, which is how OpenSSH
-// writes the key body of a known host entry.
-var sshKnownHostPublicKeyPattern = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
-
 type SSHKnownHostResourceModel struct {
 	Host      types.String `tfsdk:"host"`
 	KeyType   types.String `tfsdk:"key_type"`
@@ -59,25 +55,27 @@ func (s SSHKnownHostSchema) GetResourceSchema() resourceSchema.Schema {
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": GetIdResourceSchema(),
 			"host": resourceSchema.StringAttribute{
-				Description: "The host the key belongs to, written the way a known_hosts file writes it, which means a bracketed host and port - such as `[ssh.github.com]:443` - when the port is not the default. Octopus compares hosts without regard to case.",
+				Description: "The host the key belongs to, written the way a known_hosts file writes it, which means a bracketed host and port - such as `[ssh.github.com]:443` - when the port is not the default. Octopus compares hosts without regard to case, and keeps the casing of the first entry it stores.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
+					replaceUnlessEqualFold("Replaces the known host when the host changes."),
 				},
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 					stringvalidator.RegexMatches(sshKnownHostFieldPattern, "cannot contain whitespace or a hash"),
+					sshKnownHostHostValidator{},
 				},
 			},
 			"key_type": resourceSchema.StringAttribute{
-				Description: "The type of the key, which is the second field of a known_hosts entry, such as `ssh-rsa`, `ssh-ed25519` or `ecdsa-sha2-nistp256`. Octopus compares key types without regard to case.",
+				Description: "The type of the key, which is the second field of a known_hosts entry, such as `ssh-rsa`, `ssh-ed25519` or `ecdsa-sha2-nistp256`. It must name the algorithm inside `public_key`. Octopus compares key types without regard to case, and keeps the casing of the first entry it stores.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
+					replaceUnlessEqualFold("Replaces the known host when the key type changes."),
 				},
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 					stringvalidator.RegexMatches(sshKnownHostFieldPattern, "cannot contain whitespace or a hash"),
+					sshKnownHostKeyTypeValidator{},
 				},
 			},
 			"public_key": resourceSchema.StringAttribute{
@@ -88,7 +86,7 @@ func (s SSHKnownHostSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
-					stringvalidator.RegexMatches(sshKnownHostPublicKeyPattern, "must be a base64 encoded key"),
+					sshKnownHostPublicKeyValidator{},
 				},
 			},
 		},

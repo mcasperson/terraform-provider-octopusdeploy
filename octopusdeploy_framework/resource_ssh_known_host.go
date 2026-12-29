@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
@@ -23,6 +25,9 @@ type sshKnownHostResource struct {
 
 var _ resource.Resource = &sshKnownHostResource{}
 var _ resource.ResourceWithImportState = &sshKnownHostResource{}
+var _ resource.ResourceWithValidateConfig = &sshKnownHostResource{}
+
+var sshKnownHostIDPattern = regexp.MustCompile(`^SshKnownHosts-[0-9]+$`)
 
 func NewSSHKnownHostResource() resource.Resource {
 	return &sshKnownHostResource{}
@@ -41,7 +46,28 @@ func (r *sshKnownHostResource) Configure(_ context.Context, req resource.Configu
 }
 
 func (r *sshKnownHostResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if !sshKnownHostIDPattern.MatchString(req.ID) {
+		resp.Diagnostics.AddError("invalid SSH known host ID",
+			fmt.Sprintf("%q is not an SSH known host ID (SshKnownHosts-<number>); the next refresh would silently drop the imported resource.", req.ID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+func (r *sshKnownHostResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config schemas.SSHKnownHostResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() || config.KeyType.IsNull() || config.KeyType.IsUnknown() || config.PublicKey.IsNull() || config.PublicKey.IsUnknown() {
+		return
+	}
+	algorithm, err := schemas.SSHKnownHostKeyAlgorithm(config.PublicKey.ValueString())
+	if err != nil {
+		return // the public_key validator reports this
+	}
+	if !strings.EqualFold(algorithm, config.KeyType.ValueString()) {
+		resp.Diagnostics.AddAttributeError(path.Root("key_type"), "Key type does not match public key",
+			fmt.Sprintf("key_type %q does not match the algorithm %q inside public_key; Octopus checks the presented host key against public_key alone, so a mismatch stores an entry that misdescribes the key.", config.KeyType.ValueString(), algorithm))
+	}
 }
 
 func (r *sshKnownHostResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -67,8 +93,19 @@ func (r *sshKnownHostResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
+	if !strings.EqualFold(knownHost.Host, plan.Host.ValueString()) || !strings.EqualFold(knownHost.KeyType, plan.KeyType.ValueString()) || knownHost.PublicKey != plan.PublicKey.ValueString() {
+		resp.Diagnostics.AddError("unable to create SSH known host",
+			fmt.Sprintf("Octopus answered with host %q, key type %q and a different public key than the %q, %q requested; refusing to store a state that does not describe the configuration.", knownHost.Host, knownHost.KeyType, plan.Host.ValueString(), plan.KeyType.ValueString()))
+		return
+	}
+
 	var state schemas.SSHKnownHostResourceModel
 	flattenSSHKnownHost(knownHost, &state)
+	// Octopus keeps the casing of the first entry it stores, so an adopted
+	// entry can answer in different case from the configuration. State keeps
+	// the configured case, which Octopus compares case-insensitively.
+	state.Host = plan.Host
+	state.KeyType = plan.KeyType
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -98,6 +135,14 @@ func (r *sshKnownHostResource) Read(ctx context.Context, req resource.ReadReques
 
 	var refreshed schemas.SSHKnownHostResourceModel
 	flattenSSHKnownHost(knownHost, &refreshed)
+	// Keep the configured casing when Octopus answers in the casing of the
+	// first entry it stored; see Create.
+	if strings.EqualFold(knownHost.Host, state.Host.ValueString()) {
+		refreshed.Host = state.Host
+	}
+	if strings.EqualFold(knownHost.KeyType, state.KeyType.ValueString()) {
+		refreshed.KeyType = state.KeyType
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
 }

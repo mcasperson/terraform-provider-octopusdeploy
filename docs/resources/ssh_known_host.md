@@ -86,8 +86,8 @@ resource "octopusdeploy_ssh_known_host" "inventory" {
 
 ### Required
 
-- `host` (String) The host the key belongs to, written the way a known_hosts file writes it, which means a bracketed host and port - such as `[ssh.github.com]:443` - when the port is not the default. Octopus compares hosts without regard to case.
-- `key_type` (String) The type of the key, which is the second field of a known_hosts entry, such as `ssh-rsa`, `ssh-ed25519` or `ecdsa-sha2-nistp256`. Octopus compares key types without regard to case.
+- `host` (String) The host the key belongs to, written the way a known_hosts file writes it, which means a bracketed host and port - such as `[ssh.github.com]:443` - when the port is not the default. Octopus compares hosts without regard to case, and keeps the casing of the first entry it stores.
+- `key_type` (String) The type of the key, which is the second field of a known_hosts entry, such as `ssh-rsa`, `ssh-ed25519` or `ecdsa-sha2-nistp256`. It must name the algorithm inside `public_key`. Octopus compares key types without regard to case, and keeps the casing of the first entry it stores.
 - `public_key` (String) The base64 encoded public key, which is the third field of a known_hosts entry. Octopus compares keys exactly, so a different key for the same host is a second known host rather than a change to the first.
 
 ### Read-Only

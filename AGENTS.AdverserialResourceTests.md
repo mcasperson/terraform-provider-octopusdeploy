@@ -155,7 +155,7 @@ Registered schema: 170 resources, 114 data sources (both tables tested separatel
 | `octopusdeploy_ssh_connection_worker` | | | | |
 | `octopusdeploy_ssh_key_account` | | | | |
 | `octopusdeploy_ssh_key_git_credential` | | | | |
-| `octopusdeploy_ssh_known_host` | | | | |
+| `octopusdeploy_ssh_known_host` | ✓ | 2026-12-29, local server `2027.0.13664` (unlicensed), API probes + decompilation of `AddSshKnownHostsCommandHandler`/`SshKnownHostsParser`/`SshKnownHostsCertificateCheck`. **Fixed:** (1) dedup is host/key-type case-insensitive, public-key exact, first casing wins — a case-variant create/adoption answered in stored casing and diffed/replaced forever; `host`/`key_type` now use `replaceUnlessEqualFold` and Create/Read keep configured casing. (2) Octopus stored `*`, comma hosts, `\|1\|` hashed hosts, unrecognised key types, undecodable keys (`Q`) and a `ssh-rsa` label on an ed25519 blob (its cert check hashes `public_key` only, never `key_type`) — now refused at plan: single-host/bracketed-port shape, key-type allowlist, strict base64 wire-format decode, and `ValidateConfig` requires the blob's embedded algorithm to equal `key_type`. (3) Import was bare passthrough — malformed IDs now refused. **Not fixed:** two resources naming the same entry share one ID (destroying either deletes it for both; adoption of a pre-existing entry is intended, so no cross-resource refusal); `ssh-dss` etc. are allowlisted though unusable in practice. **Octopus defects:** no validation of key type/key/host shape at all; parser splits on single spaces only (tab/double-space = 400). **Tests:** `TestAccSSHKnownHost*` (6) + `TestAccDataSourceSSHKnownHosts` + unit tests pass; seeded 14 hosts intact after run. | ✓ | Judge 2026-12-29: re-verified on local server `2027.0.13664` — `GOFLAGS=-buildvcs=false go build ./...` clean, gofmt clean; all 6 `TestAccSSHKnownHost*` acceptance tests plus `TestAccDataSourceSSHKnownHosts` pass, and all 7 unit tests (`TestSSHKnownHost*`, `TestFlattenSSHKnownHost*`, `TestFilterSshKnownHosts`, `TestPageSshKnownHosts`) pass; seeded 14 hosts intact after run. Style matches codebase (Framework resource, schema validators, `replaceUnlessEqualFold`); test keys are public host keys only, no secrets/personal data. Non-blocking known limits remain as noted (shared-ID duplicate resources, `ssh-dss` allowlisted). |
 | `octopusdeploy_static_worker_pool` | ✓ | 2026-12-29. **API probes, decompiled `ModifyWorkerPoolCommand`, acceptance tests.** **Fixed:** (1) `expandStaticWorkerPool` used `GetOk`, dropping explicit `is_default=false`/`sort_order=0`/`description=""` — now reads directly and trims name/description. (2) `is_default` was not Computed and update sent `false` when omitted, demoting a pool made default out-of-band (Octopus refuses demoting the sole default); now Computed and update re-reads and preserves omitted `is_default`/`description`. (3) `sort_order` change on update was a silent no-op (decompiled `ModifyWorkerPoolCommand` has no `SortOrder`; probe: update 99 kept 2) leaving a permanent diff — now `DiffSuppressFunc` on existing pools, create-only semantics documented. (4) Padded name/description and lower-case `space_id` diffed forever (Octopus trims/answers canonical case) — whitespace/case `DiffSuppressFunc`s added. (5) Name validation only `StringIsNotEmpty`: `all`, `/`, `{}`, >50 chars, dot-only names only failed at apply — now `validateWorkerPoolName` at plan. (6) `space_id` replacement into a nonexistent space deleted the old pool first — now refused at plan (`planStaticWorkerPool`). (7) Import was passthrough, so `Spaces-N:WorkerPools-M` failed and bare IDs only worked in the provider space — now `importDynamicWorkerPool` (composite ID, bogus IDs refused). **Not fixed:** default pool cannot be destroyed (Octopus refuses; release default first — tests do this in a final step); two runs/aliases can still create two defaults (shared `refuseSecondDefaultWorkerPool` is per-process). **Octopus defects:** `ModifyWorkerPoolCommand` ignores `SortOrder` and `SpaceId` (no error). **Tests:** `resource_static_worker_pool_adversarial_test.go` — 6 tests (empty-plan, keep unnamed default, move default, plan refusals, composite import, destroy-after-delete); all pass, plus pre-existing `TestAccOctopusDeployStaticWorkerPool*`. | ✓ | Judge 2026-12-29: re-verified - build/vet/gofmt clean; all 6 new adversarial tests (roster in Notes), the 4 pre-existing `TestAccOctopusDeployStaticWorkerPool*` tests, the shared worker-pool unit tests (`TestValidateWorkerPoolName`, `TestWorkerPoolWritesWaitForAnotherPool`, `TestWorkerPoolWritesDoNotOverlap`, `TestImportDynamicWorkerPool`) and `TestAccWorkerPoolSortOrder*` pass. Dynamic-pool acceptance tests skip (fake image service unreachable offline; pre-existing, unrelated). Style matches; no secrets/personal data. Non-blocking known limits remain as noted (default pool undestroyable until default released; per-process second-default guard). |
 | `octopusdeploy_step_template` | ✓ | 2026-12-29. **API probes, acceptance tests.** **Fixed:** (1) `action_type` change on update was silently ignored by Octopus (PUT returned 200, version bumped, type unchanged) — now `RequiresReplace`; `space_id` change likewise replaces (update writes to the state space). (2) Duplicate parameter IDs were accepted by Octopus (201) and duplicate names were an apply-time 400 — both refused at plan (exact match only: case-variant names are distinct to Octopus). (3) Parameter without `Octopus.ControlType` and bad `git_credential_type` / blank `repository_uri` refused at plan. (4) Delete of an already-deleted template (404) is now success. (5) Import validates the ID and accepts `Spaces-N:ActionTemplates-N` as well as a bare ID; Read falls back to the provider space when `space_id` is unset. **Not fixed / Octopus defects:** unknown `action_type` accepted on create; stale `Version` on PUT is ignored (no concurrency token). Templated-step tests needing project creation are license-blocked on this server (pre-existing). **Tests:** `resource_step_template_adversarial_test.go` — action-type replacement, 4 plan refusals, composite import with empty-plan check; plus existing `TestAccOctopusStepTemplateBasic/PreservesExternallyPinnedVersion/SensitiveParameter*` and data-source tests pass. | ✓ | Judge 2026-12-29: re-verified (second pass) - build/vet/gofmt clean; all 3 adversarial tests plus `TestAccOctopusStepTemplateBasic`, `PreservesExternallyPinnedVersion`, `SensitiveParameter*` (except `SensitiveBindingInTemplatedStep`, pre-existing and licence-blocked as noted), `KeepsValuesOctopusRewrites`, the mapping/validation unit tests and `TestAccDataSourceStepTemplates` pass. `TestAccOctopusCommunityStepTemplate*` failures in a broad run are a separate resource (library refresh empty). Style matches; no secrets/personal data. Non-blocking known Octopus defects (unknown `action_type` accepted, stale `Version` ignored) remain unfixed as noted. |  |
 | `octopusdeploy_subscription` | ✓ | 2026-12-29.<br>**Fixed:** (1) no destination was only an apply-time 400 — `ModifyPlan` now refuses a plan with none of `email_teams`/`webhook_uri`/`slack_channel_ids`/`teams_channels` (`webhook_teams` and `slack_channel_names` alone do not count). (2) TimeSpan values are stored canonically (`25:00:00`→`25.00:00:00`, `1:00:00`→`01:00:00`, fractions to 7 digits) and negative/zero frequencies were accepted — frequencies and `webhook_timeout` now require the canonical form, >0, and timeout ≤60s at plan. (3) Names >200 chars failed saving with a 500; blank/padded names refused at plan (≤200). (4) Duplicate Slack IDs are deduped server-side (perpetual diff) and `slack_channel_names` must pair positionally with `slack_channel_ids` — both refused at plan, as are blank members in filter/team sets. … **Not fixed / Octopus defects:** unknown filter/team IDs, unknown event categories/document types and invalid timezones are stored verbatim and never match; `webhook_uri` accepts `ftp://`; duplicate names are allowed; `webhook_header_key`/`webhook_header_value` and Teams `webhook_url` are write-only so drift is invisible. Pre-existing `TestAccSubscriptionFilters` fails on this unlicensed server (project/tenant creation refused) before any subscription logic.<br> **Tests:** `resource_subscription_adversarial_test.go` — 22 plan refusals, canonical-frequency round-trip with empty-plan check and composite import, `space_id` RequiresReplace unit test; all pass, plus pre-existing `TestAccSubscriptionWebhook/EmailAndWebhook/Slack/Teams`. | ✓ | Judge 2026-12-29: re-verified - build/vet/gofmt clean; all 7 new/existing subscription tests pass; `TestAccSubscriptionFilters` fails only on unlicensed project/tenant fixture creation (pre-existing, documented above). Style matches; no secrets/personal data. Non-blocking known Octopus defects remain unfixed as noted. |  |  |
@@ -211,6 +211,7 @@ Productive strategies to reuse:
 - **For SDK account resources still on the old per-resource schemas, check whether they share the scoped-account guards at all** (`octopusdeploy_token_account`): it used `getTokenSchema`/`getEnvironmentsSchema` with no `CustomizeDiff`, so updates cleared every scope attribute the configuration left out, blank/white-space-only tokens were accepted, and `Tenanted` without tenants was stored as `Untenanted` on create but refused on update. Migrating to `getScopedAccountSchema` + `planAccountScope` + `keepUnnamedAccountScope` (and a `SpaceId:Id` importer) fixed all three. Probe create-vs-update asymmetry for mode derivation and write-only secrets (`Token` omitted / `HasValue: false` keeps the stored value).
 
 - **For step templates, probe PUT with a changed `action_type` and duplicate parameter IDs before trusting update semantics** (`octopusdeploy_step_template`): the modify handler ignores `ActionType` entirely (200, version bumped, type unchanged) so the attribute must be `RequiresReplace`, and duplicate parameter IDs are accepted (201) while duplicate names are a 400 — both refused at plan, exact-match only, because case-variant names are distinct. Also probe the git-dependency credential-type enum (`Anonymous`/`Library`/`GitHub` only) and missing `Octopus.ControlType` — server 400s that belong at plan.
+- **For known_hosts-style resources, decode the key blob and probe dedup casing** (`octopusdeploy_ssh_known_host`): `AddSshKnownHostsCommandHandler` dedupes host/key-type case-insensitively but public-key exactly and keeps the first casing, `SshKnownHostsParser` splits on single spaces only, and `SshKnownHostsCertificateCheck` hashes the decoded `public_key` alone — so validate the wire-format blob's embedded algorithm against `key_type` at plan, refuse wildcard/comma/hashed hosts and unrecognised types, and keep configured casing with `replaceUnlessEqualFold` rather than flattening the stored spelling.
 - **For tags, decompile `TagSetHelper.ApplyTagsToModel` and probe the whole-tag-set PUT, not just `Tag.ChangeName`** (`octopusdeploy_tag`): the write path trims name/description/colour and accepts characters `ChangeName` refuses (comma, backslash, &, ?, " all stored), uniqueness is case-sensitive (`Alpha`/`ALPHA` coexist), and when *every* tag has `SortOrder == 0` Octopus rewrites each tag's sort order to its position in the array — so an omitted sort order is fine (Computed) but an explicit `0` for a non-first tag can never round-trip. Also `ModifyTagSetCommandHandler` refuses in-use deletions *before* applying the write, so a transfer's source removal is safe for in-use tags, but a FreeText destination fails only after the removal — pre-check `Type` before touching the source. (`octopusdeploy_tag`)
 - **For worker pools, decompile `ModifyWorkerPoolCommand` and probe create-vs-update `sort_order` before trusting the schema** (`octopusdeploy_static_worker_pool`): the modify command has no `SortOrder` field at all (update silently keeps the stored value), create assigns the next order for `<= 0`, and the handler ignores `SpaceId` — so `sort_order` needs a `DiffSuppressFunc` on existing pools (create-only), `space_id` needs `ForceNew` plus a plan-time space-existence check, and an omitted `is_default`/`description` must be preserved by re-reading, not sent as the zero value (`GetOk` drops explicit `false`/`0` too). Name rules (trim, 50 chars, no `/`/`{}`, reserved `all`, dot-only) are shared with dynamic pools via `validateWorkerPoolName`. (`octopusdeploy_static_worker_pool`, `octopusdeploy_dynamic_worker_pool`)
 
@@ -762,30 +763,41 @@ PY
 
 Printed shape: `{"proceed": <bool>, "remaining": <unverified + judge-failed>, "workid": "<name or empty>"}`. Both parsers select from the **start** of the list (`PICK = 'first'` / `todo[0]`); the direction follows the task instruction, which has flipped both ways - check the script's `PICK`/index before trusting a run.
 
-State as of 2026-12-29: 284 entries (170 resources, 114 data sources), 105 verified (104 `✓`,
-1 `✅` - 101 resources, 4 data sources), none failed or rejected by the judge (73 judged `✓` -
-69 resources and the 4 data sources; the other 32 verified resources are judged nothing yet),
-179 unverified. The all-entries parser above prints
-`{"proceed": true, "remaining": 179, "workid": "octopusdeploy_npm_feed"}`. The
-data-source twins of both Jira integration configurations and of the license are still unverified
-(only the resource rows were ticked).
+State as of 2026-12-29 (all-entries parser above, `PICK = 'first'`):
+284 entries (170 resources, 114 data sources),
+106 verified (105 `✓`, 1 `✅` - 102 resources and 4 data sources), none failed or rejected by the
+judge (74 judged `✓` - 70 resources and the 4 data sources; the other 32 verified resources are
+judged nothing yet), 178 unverified. The all-entries parser above (`PICK = 'first'`) prints
+`{"proceed": true, "remaining": 178, "workid": "octopusdeploy_npm_feed"}`; the resources-only
+snippet below prints the resources part of the same list. The data-source twins of both Jira
+integration configurations and of the license are still unverified (only the resource rows were
+ticked).
 
 When the task asks about **resources** only, use the corrected resources-only snippet under
 "Corrected re-run" below: it stops at the `## Data sources` heading, prints `total` (the
 resources-table row count) alongside `proceed`, `remaining` and `workid`, and selects from the
-start (`todo[0]`). Resources-table state, also 2026-12-29: 170 entries, 101 verified (100 `✓`,
-1 `✅`), 69 unverified; the first unverified resource in file order is
-`octopusdeploy_npm_feed` (followed by `octopusdeploy_nuget_feed`). Re-run the snippet to
-refresh these counts; it printed `{"proceed": true, "remaining": 69, "total": 170,
-"workid": "octopusdeploy_npm_feed"}`.
+end (`todo[-1]`).
+
+Resources-table state as of 2026-12-29, after the `octopusdeploy_maven_feed`,
+`octopusdeploy_mcp_configuration` and `octopusdeploy_ssh_known_host` verifications and the merge
+with the upstream `octopusdeploy_tag` / `octopusdeploy_maintenance_configuration` work (corrected
+resources-only snippet, selecting from the **end**): 170 entries, 102 verified (101 `✓`, 1 `✅`),
+0 verified resources with a failed or rejected judge result (70 are judged `✓`, 32 are judged
+nothing yet, which is not a failure), 68 unverified. The first unverified resource, in file order,
+is `octopusdeploy_npm_feed` (followed by `octopusdeploy_nuget_feed`), and the last is
+`octopusdeploy_ssh_key_git_credential` - every resources-table row after it is verified. Re-run
+the snippet to refresh these counts; selecting from the end it printed
+`{"proceed": true, "remaining": 68, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}`.
 The task JSON asks for `total`, which the snippet prints as the resources-table row count (170 here).
 
-Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
-exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged (an earlier positional
-`cols[-3]` reading misread rows with trailing empty extra cells and falsely flagged passes). A
-`✓`/`✅` is a pass even if its Judge Notes mention a pre-existing, licence-blocked or non-blocking
-failure; only one that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word counts. The
-snippet below selects from the start (`todo[0]`):
+Corrected re-run 2026-12-29: both parsers now read Judge Results as the rightmost cell that is
+exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged. A positional `cols[-3]`
+reading (the old one) misreads rows with trailing empty extra cells (e.g.
+`octopusdeploy_step_template`, `octopusdeploy_machine_policy`, `octopusdeploy_webhook_trigger`):
+`cols[-3]` then holds the long Judge Notes text, and its `fail`/`failure` words falsely flag a
+pass. A `✓`/`✅` is a pass even if its Judge Notes mention a pre-existing, licence-blocked or
+non-blocking failure; only one that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word
+counts. The snippet below selects from the **end** of the list (`todo[-1]`):
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -827,8 +839,15 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and (e['judge'].strip().lower() in FAIL_MARKS
                    or any(m in e['judge'].lower() for m in FAIL_MARKS))]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order
-workid = todo[0]['name'] if todo else ''                     # select from the start of the list
+workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
 PY
 ```
+
+End-of-list re-run 2026-12-29 (corrected resources-only snippet above, `todo[-1]`, on the
+merged file with the `octopusdeploy_maven_feed`, `octopusdeploy_mcp_configuration` and
+`octopusdeploy_ssh_known_host` verifications):
+170 entries, 68 unverified, 0 verified resources with a failed or rejected Judge Result.
+It printed `{"proceed": true, "remaining": 68, "total": 170, "workid": "octopusdeploy_ssh_key_git_credential"}` —
+the last unverified resource in file order (all rows after it are verified).
