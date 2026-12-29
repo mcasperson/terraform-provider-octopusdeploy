@@ -409,7 +409,11 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 }
 
 func configurationStringPlanModifiers(field ConfigurationField) []planmodifier.String {
-	if field.Key || field.Required {
+	// A ReadOnly value belongs to Octopus and a write can change it, so it is planned unknown and the state takes the
+	// value Octopus answered. UseStateForUnknown would carry the old state value into the plan, and the write answers
+	// the planned value because core rejects an applied value that differs from it, so the state would keep the value
+	// the previous refresh read until the next refresh.
+	if field.Key || field.Required || field.ReadOnly {
 		return nil
 	}
 	return []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
