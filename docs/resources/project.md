@@ -192,8 +192,8 @@ resource "octopusdeploy_project" "example" {
 
 ### Optional
 
-- `allow_deployments_to_no_targets` (Boolean, Deprecated)
-- `auto_create_release` (Boolean, Deprecated)
+- `allow_deployments_to_no_targets` (Boolean)
+- `auto_create_release` (Boolean)
 - `auto_deploy_release_overrides` (Block List) (see [below for nested schema](#nestedblock--auto_deploy_release_overrides))
 - `cloned_from_project_id` (String) The ID of the project this project was cloned from.
 - `connectivity_policy` (Block List) (see [below for nested schema](#nestedblock--connectivity_policy))
@@ -202,7 +202,7 @@ resource "octopusdeploy_project" "example" {
 - `deployment_changes_template` (String) The template Octopus uses to render the deployment changes of a deployment. Set it to an empty string to clear it; leaving it out keeps the value Octopus holds. For a version controlled project it is stored in the repository, so a configured value is written to the default branch, and an omitted one is read from it.
 - `deprovisioning_runbook_id` (String) The ID of the runbook to run when deprovisioning an ephemeral environment for this project.
 - `description` (String) The description of this project.
-- `discrete_channel_release` (Boolean, Deprecated) Treats releases of different channels to the same environment as a separate deployment dimension
+- `discrete_channel_release` (Boolean) Treats releases of different channels to the same environment as a separate deployment dimension
 - `git_anonymous_persistence_settings` (Block List) Provides Git-related persistence settings for a version-controlled project. (see [below for nested schema](#nestedblock--git_anonymous_persistence_settings))
 - `git_github_app_persistence_settings` (Block List) Provides Git-related persistence settings for a version-controlled project, authenticating via a GitHub App connection. (see [below for nested schema](#nestedblock--git_github_app_persistence_settings))
 - `git_library_persistence_settings` (Block List) Provides Git-related persistence settings for a version-controlled project. (see [below for nested schema](#nestedblock--git_library_persistence_settings))
@@ -217,14 +217,14 @@ resource "octopusdeploy_project" "example" {
 - `project_tags` (Set of String) A list of project tags associated with this resource, as canonical names in the form `TagSetName/TagName`.
 - `project_template` (Attributes) The Platform Hub project template this project is created from. The template has to be published and shared with the space of the project. Octopus cannot remove the link: when this is removed from the configuration, the project stays linked to the template and keeps its values, and Terraform no longer manages them. Adding it to a project that is not linked to the template replaces the project. (see [below for nested schema](#nestedatt--project_template))
 - `provisioning_runbook_id` (String) The ID of the runbook to run when provisioning an ephemeral environment for this project.
-- `release_creation_strategy` (Block List, Deprecated) (see [below for nested schema](#nestedblock--release_creation_strategy))
+- `release_creation_strategy` (Block List) (see [below for nested schema](#nestedblock--release_creation_strategy))
 - `release_notes_template` (String) The template Octopus uses for the release notes of a new release. Set it to an empty string to clear it; leaving it out keeps the value Octopus holds. For a version controlled project it is stored in the repository, so a configured value is written to the default branch, and an omitted one is read from it.
 - `servicenow_extension_settings` (Block List) Provides extension settings for the ServiceNow integration for this project. (see [below for nested schema](#nestedblock--servicenow_extension_settings))
 - `slug` (String) A human-readable, unique identifier, used to identify a project.
 - `space_id` (String) The space ID associated with this project.
 - `template` (Block List) (see [below for nested schema](#nestedblock--template))
 - `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `versioning_strategy` (Block List, Deprecated) (see [below for nested schema](#nestedblock--versioning_strategy))
+- `versioning_strategy` (Block List) (see [below for nested schema](#nestedblock--versioning_strategy))
 
 ### Read-Only
 

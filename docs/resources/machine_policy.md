@@ -59,11 +59,11 @@ resource "octopusdeploy_machine_policy" "example" {
 - `connection_retry_time_limit` (Number) In nanoseconds. Minimum value: 10000000000 (10 seconds). Maximum value: 1800000000000 (30 minutes).
 - `description` (String) The description of this machine policy.
 - `id` (String) The unique ID for this resource.
-- `machine_cleanup_policy` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--machine_cleanup_policy))
-- `machine_connectivity_policy` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--machine_connectivity_policy))
-- `machine_health_check_policy` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--machine_health_check_policy))
-- `machine_package_cache_retention_policy` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--machine_package_cache_retention_policy))
-- `machine_update_policy` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--machine_update_policy))
+- `machine_cleanup_policy` (Block Set) (see [below for nested schema](#nestedblock--machine_cleanup_policy))
+- `machine_connectivity_policy` (Block Set) (see [below for nested schema](#nestedblock--machine_connectivity_policy))
+- `machine_health_check_policy` (Block Set) (see [below for nested schema](#nestedblock--machine_health_check_policy))
+- `machine_package_cache_retention_policy` (Block Set) (see [below for nested schema](#nestedblock--machine_package_cache_retention_policy))
+- `machine_update_policy` (Block Set) (see [below for nested schema](#nestedblock--machine_update_policy))
 - `polling_request_queue_timeout` (Number) In nanoseconds. Minimum value: 10000000000 (10 seconds). Maximum value: 1800000000000 (30 minutes).
 - `space_id` (String) The space ID associated with this resource.
 
@@ -91,17 +91,14 @@ Optional:
 <a id="nestedblock--machine_health_check_policy"></a>
 ### Nested Schema for `machine_health_check_policy`
 
-Required:
-
-- `bash_health_check_policy` (Block List, Min: 1, Max: 1) (see [below for nested schema](#nestedblock--machine_health_check_policy--bash_health_check_policy))
-- `powershell_health_check_policy` (Block List, Min: 1, Max: 1) (see [below for nested schema](#nestedblock--machine_health_check_policy--powershell_health_check_policy))
-
 Optional:
 
+- `bash_health_check_policy` (Block List) (see [below for nested schema](#nestedblock--machine_health_check_policy--bash_health_check_policy))
 - `health_check_cron` (String) Cron expression that schedules the health checks. Octopus validates the expression and answers a canonical spelling of it (month and day-of-week names in three letters, white space collapsed), which this resource keeps as configured when only the spelling differs. Takes precedence over health_check_interval when both are set.
 - `health_check_cron_timezone` (String) Time zone the health_check_cron expression is evaluated in, for example `UTC` or `Australia/Sydney`. Octopus validates it when health_check_cron is set. Omit the attribute to use the default of `UTC`.
 - `health_check_interval` (Number) In nanoseconds. Set to 0 to perform no automatic health checks. Ignored when health_check_cron is set.
 - `health_check_type` (String)
+- `powershell_health_check_policy` (Block List) (see [below for nested schema](#nestedblock--machine_health_check_policy--powershell_health_check_policy))
 
 <a id="nestedblock--machine_health_check_policy--bash_health_check_policy"></a>
 ### Nested Schema for `machine_health_check_policy.bash_health_check_policy`
