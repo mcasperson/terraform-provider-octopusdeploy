@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_npm_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages an NPM feed in Octopus Deploy.
+  This resource manages an NPM feed in Octopus Deploy, which downloads packages from an npm registry. Octopus fetches the metadata of a package and downloads its tarball from the registry, authenticating with the username and password of the feed: with a username it sends the pair as Basic authentication, and with only a password it sends the password as a Bearer token, which npm registries understand. Octopus fixes the package acquisition locations of this feed type to Server and ExecutionTarget, so package_acquisition_location_options should be left out.
 ---
 
 # octopusdeploy_npm_feed (Resource)
 
-This resource manages an NPM feed in Octopus Deploy.
+This resource manages an NPM feed in Octopus Deploy, which downloads packages from an npm registry. Octopus fetches the metadata of a package and downloads its tarball from the registry, authenticating with the username and password of the feed: with a username it sends the pair as Basic authentication, and with only a password it sends the password as a Bearer token, which npm registries understand. Octopus fixes the package acquisition locations of this feed type to `Server` and `ExecutionTarget`, so `package_acquisition_location_options` should be left out.
 
 ## Example Usage
 
@@ -43,17 +43,17 @@ resource "octopusdeploy_npm_feed" "example" {
 
 ### Required
 
-- `feed_uri` (String)
-- `name` (String) The name of this resource.
+- `feed_uri` (String) The URL of the root of the npm registry, such as `https://registry.example.com/npm`. Octopus trims it and appends the path of each package to it when it downloads one, and appends `/-/v1/search` when it looks up versions, so it must not carry a query, a fragment or credentials. The plan warns about an address with another scheme, which Octopus can never request.
+- `name` (String) The name of this resource. Octopus caps it at 44 characters, counts them in UTF-16 code units, validates it as a path segment, and requires it to be unique in the space (`A feed with this name already exists. Please choose a different name.`).
 
 ### Optional
 
 - `download_attempts` (Number) The number of times a deployment should attempt to download a package from this feed before failing.
 - `download_retry_backoff_seconds` (Number) The number of seconds to apply as a linear back off between download attempts.
-- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this for each type of feed and ignores what is sent, so any other value ends with an error. Leave this out.
-- `password` (String, Sensitive) The password associated with this resource.
+- `package_acquisition_location_options` (List of String) Where Octopus acquires the packages of this feed. Octopus fixes this to `Server` and `ExecutionTarget`, and ignores what is sent, so any other value is refused. Leave this out.
+- `password` (String, Sensitive) The password Octopus authenticates with. With a username, Octopus sends the pair as Basic authentication; with no username, it sends the password as a Bearer token, which npm registries understand, so a password alone is a valid credential. It is write-only: Octopus never answers it, so an imported feed cannot show it, and an update that names none keeps the one Octopus holds.
 - `space_id` (String) The space ID associated with this npm feed. Changing this replaces the feed.
-- `username` (String, Sensitive) The username associated with this resource.
+- `username` (String, Sensitive) The username Octopus authenticates with. Octopus sends it, with the password, as Basic authentication; a username of only white space is ignored when it authenticates, and one with characters outside ASCII reaches the registry as question marks. The plan warns about both.
 
 ### Read-Only
 

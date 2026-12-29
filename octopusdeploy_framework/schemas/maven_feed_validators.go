@@ -67,23 +67,23 @@ func (v mavenFeedURIValidator) ValidateString(_ context.Context, req validator.S
 	}
 }
 
-// mavenFeedNameValidator refuses a name Octopus refuses as it stores it. Octopus counts the name in UTF-16 code
-// units, caps it at 44 characters, validates it as a path segment, and refuses a name that resolves to the
-// current or parent directory. The provider refuses the characters no platform Octopus runs on accepts, so a
-// name never fails at apply time.
-type mavenFeedNameValidator struct{}
+// feedNameValidator refuses a name Octopus refuses as it stores it. Every feed type shares the rule: Octopus
+// counts the name in UTF-16 code units, caps it at 44 characters, validates it as a path segment, and refuses a
+// name that resolves to the current or parent directory. The provider refuses the characters no platform Octopus
+// runs on accepts, so a name never fails at apply time.
+type feedNameValidator struct{}
 
-var _ validator.String = mavenFeedNameValidator{}
+var _ validator.String = feedNameValidator{}
 
-func (mavenFeedNameValidator) Description(context.Context) string {
+func (feedNameValidator) Description(context.Context) string {
 	return "must be at most 44 characters and contain only characters a file name can hold on every platform Octopus runs on"
 }
 
-func (v mavenFeedNameValidator) MarkdownDescription(ctx context.Context) string {
+func (v feedNameValidator) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-func (mavenFeedNameValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+func (feedNameValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
 	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
 		return
 	}
@@ -102,7 +102,7 @@ func (mavenFeedNameValidator) ValidateString(ctx context.Context, req validator.
 		return
 	}
 	resp.Diagnostics.AddAttributeError(req.Path, "Invalid Feed Name",
-		fmt.Sprintf("Attribute %s %s: %s.", req.Path, mavenFeedNameValidator{}.Description(ctx), problem))
+		fmt.Sprintf("Attribute %s %s: %s.", req.Path, feedNameValidator{}.Description(ctx), problem))
 }
 
 // containsInvalidFeedNameChar reports whether value holds a character the server's PathSegmentValidator refuses
