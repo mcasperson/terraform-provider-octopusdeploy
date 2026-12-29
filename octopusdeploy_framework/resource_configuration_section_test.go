@@ -333,7 +333,7 @@ func TestAccEntraIDAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccGoogleWorkspaceAuthenticationConfiguration(t *testing.T) {
-	testAccConfigurationSection(t, configurationSectionAccTest{
+	test := configurationSectionAccTest{
 		resourceName: "google_workspace_authentication_configuration",
 		set: `
   client_id     = "000000000000-example.apps.googleusercontent.com"
@@ -371,7 +371,29 @@ func TestAccGoogleWorkspaceAuthenticationConfiguration(t *testing.T) {
 			"RequireEmailVerifiedClaim": "true",
 		},
 		secrets: []string{"client_secret"},
-	})
+	}
+	// Older servers, such as the one the integration tests use, do not have RequireEmailVerifiedClaim, and the provider
+	// refuses a setting the server does not have.
+	if !configurationSectionHasSetting(t, test.resourceName, "RequireEmailVerifiedClaim") {
+		test.update = strings.Replace(test.update, "require_email_verified_claim = false", "", 1)
+		test.restore = strings.Replace(test.restore, "require_email_verified_claim = true", "", 1)
+		delete(test.updateAPI, "RequireEmailVerifiedClaim")
+		delete(test.restoreAPI, "RequireEmailVerifiedClaim")
+	}
+	testAccConfigurationSection(t, test)
+}
+
+// configurationSectionHasSetting reports whether this version of Octopus answers the setting. Octopus answers every
+// setting it has, with null for one that is not set.
+func configurationSectionHasSetting(t *testing.T, resourceName string, setting string) bool {
+	t.Helper()
+	TestAccPreCheck(t)
+	server, err := readConfigurationSection(octoClient, configurationSectionByName(t, resourceName))
+	if err != nil {
+		t.Fatalf("unable to read the %s settings: %s", resourceName, err)
+	}
+	_, found := server[setting]
+	return found
 }
 
 // Octopus stores the hosted domain without checking it and adds it to the address of the sign-in page unescaped as the
@@ -1117,9 +1139,9 @@ resource "octopusdeploy_jira_service_management_integration_configuration" "test
   connections           = []
 }`,
 				Check: testConfigurationSectionAPI(section, map[string]string{
-					"IsEnabled":           "false",
-					"WorkNotesIsEnabled":  "true",
-					"Connections":         "[]",
+					"IsEnabled":          "false",
+					"WorkNotesIsEnabled": "true",
+					"Connections":        "[]",
 				}),
 			},
 		},

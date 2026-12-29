@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/deployments"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
@@ -160,8 +161,15 @@ func (r *projectResource) createProject(project *projects.Project, plan projectR
 func (r *projectResource) updateProject(project *projects.Project, plan projectResourceModel, held *projectTemplateDetails, isGit bool) (*projectDocument, error) {
 	project.Links = nil
 	request := newProjectUpdateRequest(project, plan, isGit)
-	if planned := expandProjectTemplateDetails(plan.ProjectTemplate); planned != nil && (held == nil || planned.Slug != held.Slug || planned.VersionMask != held.VersionMask) {
-		request.ProjectTemplateDetails = planned
+	if planned := expandProjectTemplateDetails(plan.ProjectTemplate); planned != nil {
+		// ModifyPlan and the read ignore the case of the slug, but Octopus does not always, so a slug that only differs
+		// in case is not a change and must not be sent.
+		if held != nil && strings.EqualFold(planned.Slug, held.Slug) {
+			planned.Slug = held.Slug
+		}
+		if held == nil || planned.Slug != held.Slug || planned.VersionMask != held.VersionMask {
+			request.ProjectTemplateDetails = planned
+		}
 	}
 	return newclient.Update[projectDocument](r.Client, projectUpdateTemplate, project.SpaceID, project.ID, request)
 }
