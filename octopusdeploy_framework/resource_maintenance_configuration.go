@@ -20,6 +20,7 @@ type maintenanceConfigurationResource struct {
 
 var _ resource.Resource = &maintenanceConfigurationResource{}
 var _ resource.ResourceWithImportState = &maintenanceConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &maintenanceConfigurationResource{}
 
 func NewMaintenanceConfigurationResource() resource.Resource {
 	return &maintenanceConfigurationResource{}
@@ -37,8 +38,42 @@ func (r *maintenanceConfigurationResource) Configure(_ context.Context, req reso
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// ImportState refuses any ID but the fixed one the instance's single maintenance
+// configuration carries. The read ignores the ID and fetches the configuration
+// whatever ID it is given, so any other ID would silently adopt the
+// instance's configuration and rewrite the ID in the state.
 func (r *maintenanceConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.MaintenanceConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for maintenance configuration",
+			fmt.Sprintf("There is only one maintenance configuration per Octopus Deploy instance, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.MaintenanceConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan refuses two resources that give the one maintenance configuration
+// different modes. The two resources would otherwise undo each other in every
+// apply, without an error: Octopus replaces the whole configuration with every
+// write, and holds no version of it to refuse a stale one.
+func (r *maintenanceConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var configured schemas.MaintenanceConfigurationResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if !configured.IsInMaintenanceMode.IsNull() && !configured.IsInMaintenanceMode.IsUnknown() {
+		value := fmt.Sprintf("%t", configured.IsInMaintenanceMode.ValueBool())
+		claimed, found := r.Config.maintenanceConfigurationClaims.LoadOrStore("is_in_maintenance_mode", value)
+		if found && claimed.(string) != value {
+			resp.Diagnostics.AddError("conflicting maintenance configuration settings",
+				"another resource gives is_in_maintenance_mode a different value. There is only one maintenance configuration per Octopus Deploy instance, so let one resource manage it")
+		}
+	}
 }
 
 func (r *maintenanceConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
