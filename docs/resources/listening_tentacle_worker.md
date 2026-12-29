@@ -80,16 +80,16 @@ resource "octopusdeploy_listening_tentacle_worker" "optionals" {
 ### Required
 
 - `machine_policy_id` (String) Select the machine policy
-- `name` (String) The name of this resource.
-- `thumbprint` (String) The X509 certificate thumbprint that securely identifies the Tentacle
-- `uri` (String) The network address at which the Tentacle can be reached, for example `https://tentacle.example.com:10933/`. Octopus answers it in its normalised form, such as with a slash after the port. A configured value that only differs in that way is kept as written.
+- `name` (String) The name of this resource. Octopus trims the surrounding whitespace from it and refuses a blank, over-long or reserved (`all`) name, and names are unique within a space ignoring case, so the provider refuses a padded, blank, over-long or reserved name while planning.
+- `thumbprint` (String) The X509 certificate thumbprint that securely identifies the Tentacle. Octopus requires a non-empty value of hexadecimal characters, checked before it trims the value, so surrounding whitespace is refused as well.
+- `uri` (String) The network address at which the Tentacle can be reached, for example `https://tentacle.example.com:10933/`. Octopus requires an HTTPS address and answers it in its normalised form, such as with a slash after the port; a configured value that only differs in that way is kept as written. An address with a non-https scheme, an empty host or a port above 65535 makes Octopus fail with an internal error, so the provider refuses it while planning.
 - `worker_pool_ids` (Set of String) Select at least one worker pool for the worker
 
 ### Optional
 
 - `is_disabled` (Boolean) When disabled, worker will not be included in any deployments
 - `proxy_id` (String) Specify the connection type for the Tentacle: direct(when not set) or via a proxy server.
-- `space_id` (String) The space ID associated with this Listening tentacle worker.
+- `space_id` (String) The space ID associated with this Listening tentacle worker. Octopus cannot move a worker to another space, so changing it replaces the worker.
 
 ### Read-Only
 
