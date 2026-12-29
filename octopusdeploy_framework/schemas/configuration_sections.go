@@ -440,13 +440,14 @@ var ConfigurationSections = []ConfigurationSection{
 	{
 		ResourceName: "license",
 		Title:        "License",
-		Description:  "Manages the license of the Octopus Server. Octopus checks the license before accepting it, so an invalid or unsigned license is refused.",
+		Description:  "Manages the license of the Octopus Server. Octopus checks the license before accepting it, so an invalid or unsigned license is refused. The license text is stored exactly as it is written and answered back, so a change made outside Terraform shows in the plan. Applying a license also changes settings this resource does not manage: Octopus rewrites the retention of every lifecycle, phase and built-in feed when the license holds a retention limit, and turns telemetry on for a license that enforces it. The plan warns about both. The settings are written whole, and there is no lock between separate Terraform runs: two runs applying different licenses at the same moment leave the one written last in force.",
 		ID:           "license",
 		Path:         "/api/licenses/licenses-current",
 		Example:      "  license_text = var.license_text",
+		Review:       licenseReview,
 		Fields: []ConfigurationField{
-			{Name: "license_text", JSON: "LicenseText", Kind: ConfigurationString, Sensitive: true, Required: true, Description: "The license, as the XML document Octopus issued, including its signature."},
-			{Name: "serial_number", JSON: "SerialNumber", Kind: ConfigurationString, ReadOnly: true, Description: "The serial number of the license."},
+			{Name: "license_text", JSON: "LicenseText", Kind: ConfigurationString, Sensitive: true, Required: true, Validators: []validator.String{licenseTextValidator{}}, Description: "The license, as the XML document Octopus issued, including its signature. This is the text itself, not its Base64 encoding - the Octopus CLI's --licenseBase64 decodes Base64, but the API refuses it - and it must not start with a byte-order mark. Octopus stores the text exactly as written and answers it back, so the value in the state is the value Octopus holds."},
+			{Name: "serial_number", JSON: "SerialNumber", Kind: ConfigurationString, ReadOnly: true, Description: "The serial number of the license, which Octopus reads from the license text itself. It follows license_text: the state holds the value Octopus answered for the license that was applied."},
 		},
 	},
 	{

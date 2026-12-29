@@ -1,6 +1,8 @@
 package schemas
 
 import (
+	"strings"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actiontemplates"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/variables"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -81,12 +83,18 @@ func GetLibraryVariableSetObjectType() map[string]attr.Type {
 }
 
 func (l LibraryVariableSetSchema) GetResourceSchema() resourceSchema.Schema {
+	// A library variable set lives in one space and its ID is only unique there, so moving it means writing it to
+	// another space's URI, which Octopus answers with a 404. An in-place update could never succeed; replace instead.
+	spaceIDSchema := GetSpaceIdResourceSchema("library variable set").(resourceSchema.StringAttribute)
+	spaceIDSchema.Description = "The space ID associated with this library variable set. Changing it creates a new library variable set in the other space."
+	spaceIDSchema.PlanModifiers = append(spaceIDSchema.PlanModifiers, stringplanmodifier.RequiresReplace())
+
 	return resourceSchema.Schema{
 		Attributes: map[string]resourceSchema.Attribute{
 			"description": GetDescriptionResourceSchema("library variable set"),
 			"id":          GetIdResourceSchema(),
 			"name":        GetNameResourceSchema(true),
-			"space_id":    GetSpaceIdResourceSchema("library variable set"),
+			"space_id":    spaceIDSchema,
 			"template_ids": resourceSchema.MapAttribute{
 				ElementType: types.StringType,
 				Computed:    true,
@@ -106,15 +114,103 @@ func (l LibraryVariableSetSchema) GetResourceSchema() resourceSchema.Schema {
 }
 
 func MapFromLibraryVariableSet(data *LibraryVariableSetResourceModel, spaceId string, libraryVariableSet *variables.LibraryVariableSet) {
-	data.Description = types.StringValue(libraryVariableSet.Description)
-	data.Name = types.StringValue(libraryVariableSet.Name)
+	// Octopus trims the name, the description, and each template's name and label as it stores them, so the value it
+	// answers is not always the one the configuration wrote. Keep the configured spelling whenever the two differ
+	// only in the surrounding white space, or every padded value ends the apply as an inconsistent result.
+	previousName := data.Name
+	previousDescription := data.Description
+	previousSpellings := templateSpellingsByTrimmedName(data.Template)
+
+	data.Description = keepConfiguredSpelling(types.StringValue(libraryVariableSet.Description), previousDescription)
+	data.Name = keepConfiguredSpelling(types.StringValue(libraryVariableSet.Name), previousName)
 	data.VariableSetId = types.StringValue(libraryVariableSet.VariableSetID)
 	data.SpaceID = types.StringValue(spaceId)
 
-	data.Template = FlattenTemplates(libraryVariableSet.Templates)
+	data.Template = keepTemplateSpellings(FlattenTemplates(libraryVariableSet.Templates), previousSpellings)
 	data.TemplateIds = FlattenTemplateIds(libraryVariableSet.Templates)
 
 	data.ID = types.StringValue(libraryVariableSet.GetID())
+}
+
+// keepConfiguredSpelling returns the value already held when it differs from what Octopus answered only in the
+// surrounding white space.
+func keepConfiguredSpelling(answered types.String, held types.String) types.String {
+	if !held.IsNull() && !held.IsUnknown() && held.ValueString() != answered.ValueString() &&
+		strings.TrimSpace(held.ValueString()) == answered.ValueString() {
+		return held
+	}
+	return answered
+}
+
+type templateSpelling struct {
+	name  types.String
+	label types.String
+}
+
+// templateSpellingsByTrimmedName collects the name and label spellings the state or plan already holds, keyed by the
+// name with the white space removed, which is the name Octopus stores and answers.
+func templateSpellingsByTrimmedName(templates types.List) map[string]templateSpelling {
+	spellings := map[string]templateSpelling{}
+	for _, element := range templates.Elements() {
+		object, ok := element.(types.Object)
+		if !ok {
+			continue
+		}
+		name, ok := object.Attributes()["name"].(types.String)
+		if !ok || name.IsNull() || name.IsUnknown() {
+			continue
+		}
+		label, _ := object.Attributes()["label"].(types.String)
+		spellings[strings.TrimSpace(name.ValueString())] = templateSpelling{name: name, label: label}
+	}
+	return spellings
+}
+
+func keepTemplateSpellings(flattened types.List, spellings map[string]templateSpelling) types.List {
+	if len(spellings) == 0 || len(flattened.Elements()) == 0 {
+		return flattened
+	}
+
+	rebuilt := false
+	values := make([]attr.Value, 0, len(flattened.Elements()))
+	for _, element := range flattened.Elements() {
+		object, ok := element.(types.Object)
+		if !ok {
+			values = append(values, element)
+			continue
+		}
+		attributes := object.Attributes()
+		name, ok := attributes["name"].(types.String)
+		if !ok {
+			values = append(values, element)
+			continue
+		}
+		svg, found := spellings[name.ValueString()]
+		if !found {
+			values = append(values, element)
+			continue
+		}
+		label, _ := attributes["label"].(types.String)
+		keptName := keepConfiguredSpelling(name, svg.name)
+		keptLabel := keepConfiguredSpelling(label, svg.label)
+		if keptName.Equal(name) && keptLabel.Equal(label) {
+			values = append(values, element)
+			continue
+		}
+		rebuilt = true
+		merged := make(map[string]attr.Value, len(attributes))
+		for key, value := range attributes {
+			merged[key] = value
+		}
+		merged["name"] = keptName
+		merged["label"] = keptLabel
+		values = append(values, util.ObjectValue(TemplateObjectType(), merged))
+	}
+
+	if !rebuilt {
+		return flattened
+	}
+	return types.ListValueMust(types.ObjectType{AttrTypes: TemplateObjectType()}, values)
 }
 
 func MapToLibraryVariableSet(data *LibraryVariableSetResourceModel) *variables.LibraryVariableSet {

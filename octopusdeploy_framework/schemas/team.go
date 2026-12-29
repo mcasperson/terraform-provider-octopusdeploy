@@ -172,13 +172,19 @@ func (noNullElementsValidator) ValidateSet(_ context.Context, req validator.SetR
 			)
 			return
 		}
-		if value, ok := element.(types.String); ok && strings.TrimSpace(value.ValueString()) == "" {
-			resp.Diagnostics.AddAttributeError(
-				req.Path,
-				"Blank Set Element",
-				fmt.Sprintf("Attribute %s must not contain blank user IDs; Octopus refuses them and a blank member can never be a valid user.", req.Path),
-			)
-			return
+		if value, ok := element.(types.String); ok {
+			if value.IsUnknown() {
+				// The element is not known until apply, so it cannot be blank yet. Validate it then.
+				continue
+			}
+			if strings.TrimSpace(value.ValueString()) == "" {
+				resp.Diagnostics.AddAttributeError(
+					req.Path,
+					"Blank Set Element",
+					fmt.Sprintf("Attribute %s must not contain blank user IDs; Octopus refuses them and a blank member can never be a valid user.", req.Path),
+				)
+				return
+			}
 		}
 	}
 }
