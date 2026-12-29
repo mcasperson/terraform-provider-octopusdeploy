@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"context"
+	"math"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -34,10 +35,16 @@ func (l LifecycleSchema) GetResourceSchema() resourceSchema.Schema {
 			"\n- When using an octopus version prior to `2025.3`" +
 			"\n	- the `release_retention_policy` and `tentacle_retention_policy` blocks can be used by adding the environment variable `\"TF_OCTOPUS_DEPRECATION_REVERSALS=octopusdeploy_lifecycles.retention_policy\"`",
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":          GetIdResourceSchema(),
-			"space_id":    util.ResourceString().Optional().Computed().Description("The space ID associated with this resource. Changing it creates a new lifecycle in the other space.").PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).Build(),
-			"name":        util.ResourceString().Required().Description("The name of this resource.").Build(),
-			"description": util.ResourceString().Optional().Computed().Default("").Description("The description of this lifecycle.").Build(),
+			"id":       GetIdResourceSchema(),
+			"space_id": util.ResourceString().Optional().Computed().Description("The space ID associated with this resource. Changing it creates a new lifecycle in the other space.").PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).Build(),
+			"name": util.ResourceString().Required().
+				Validators(lifecycleNameValidator{}).
+				Description("The name of this resource. Octopus keeps the surrounding white space as written, but refuses a name of more than 200 characters and derives the reserved slug \"all\" from a name that is \"all\" in any case, so the provider refuses those at plan.").
+				Build(),
+			"description": util.ResourceString().Optional().Computed().Default("").
+				Validators(lifecycleDescriptionValidator{}).
+				Description("The description of this lifecycle.").
+				Build(),
 		},
 		Blocks: getResourceSchemaBlocks(l.AllowDeprecatedRetention, true),
 	}
@@ -53,7 +60,10 @@ func getResourceSchemaPhaseBlock(allowDeprecatedRetention bool) resourceSchema.L
 					Description("The unique ID for this resource.").
 					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 					Build(),
-				"name": util.ResourceString().Required().Description("The name of this resource.").Build(),
+				"name": util.ResourceString().Required().
+					Validators(lifecyclePhaseNameValidator{}).
+					Description("The name of this resource. Octopus trims it as it stores it and the provider keeps the configured spelling, but refuses a blank name, one that is \"all\" in any case once trimmed, and one of more than 200 characters at plan.").
+					Build(),
 				"automatic_deployment_targets": util.ResourceList(types.StringType).
 					Optional().Computed().
 					Description("Environment IDs in this phase that a release is automatically deployed to when it is eligible for this phase").
@@ -67,7 +77,11 @@ func getResourceSchemaPhaseBlock(allowDeprecatedRetention bool) resourceSchema.L
 				"minimum_environments_before_promotion": util.ResourceInt64().
 					Optional().Computed().
 					Default(int64(0)).
-					Description("The number of units required before a release can enter the next phase. If 0, all environments are required.").
+					Validators(
+						int64validator.AtLeast(0),
+						int64validator.AtMost(math.MaxInt32),
+					).
+					Description("The number of units required before a release can enter the next phase. If 0, all environments are required. Octopus stores a negative number without complaint, so the provider refuses one; the number must also not exceed the environments the phase names, which Octopus refuses at apply.").
 					Build(),
 				"is_optional_phase": util.ResourceBool().
 					Optional().Computed().
@@ -119,8 +133,11 @@ func getResourceSchemaRetentionBlock(includesPhaseBlock bool) resourceSchema.Lis
 					Build(),
 				"quantity_to_keep": util.ResourceInt64().
 					Optional().Computed().
-					Validators(int64validator.AtLeast(1)).
-					Description("The number of days/releases to keep.").
+					Validators(
+						int64validator.AtLeast(1),
+						int64validator.AtMost(math.MaxInt32),
+					).
+					Description("The number of days/releases to keep. Octopus stores it as a 32-bit integer and the provider sends it as one, so a value above 2147483647 overflows to a negative number that Octopus refuses with 'Please provide a quantity greater than 0.'; the provider refuses it at plan instead. A licensed server may also refuse a larger day count at apply (its licence carries a retention limit).").
 					Build(),
 				"unit": util.ResourceString().
 					Optional().Computed().
@@ -146,8 +163,11 @@ func getResourceSchemaRetentionBlockDEPRECATED() resourceSchema.ListNestedBlock 
 				"quantity_to_keep": util.ResourceInt64().
 					Optional().Computed().
 					PlanModifiers(retentionQuantityPlanModifier{}).
-					Validators(int64validator.AtLeast(0)).
-					Description("The number of days/releases to keep. The default value is 30, or 0 when `should_keep_forever` is true. If 0 then all are kept.").
+					Validators(
+						int64validator.AtLeast(0),
+						int64validator.AtMost(math.MaxInt32),
+					).
+					Description("The number of days/releases to keep. The default value is 30, or 0 when `should_keep_forever` is true. If 0 then all are kept. Octopus stores it as a 32-bit integer and the provider sends it as one, so a value above 2147483647 overflows to a negative number that Octopus refuses; the provider refuses it at plan instead.").
 					Build(),
 				"should_keep_forever": util.ResourceBool().
 					Optional().Computed().

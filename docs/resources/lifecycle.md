@@ -86,7 +86,7 @@ resource "octopusdeploy_lifecycle" "example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
+- `name` (String) The name of this resource. Octopus keeps the surrounding white space as written, but refuses a name of more than 200 characters and derives the reserved slug "all" from a name that is "all" in any case, so the provider refuses those at plan.
 
 ### Optional
 
@@ -109,7 +109,7 @@ resource "octopusdeploy_lifecycle" "example" {
 
 Required:
 
-- `name` (String) The name of this resource.
+- `name` (String) The name of this resource. Octopus trims it as it stores it and the provider keeps the configured spelling, but refuses a blank name, one that is "all" in any case once trimmed, and one of more than 200 characters at plan.
 
 Optional:
 
@@ -117,7 +117,7 @@ Optional:
 - `id` (String) The unique ID for this resource.
 - `is_optional_phase` (Boolean) If false a release must be deployed to this phase before it can be deployed to the next phase.
 - `is_priority_phase` (Boolean) Deployments will be prioritized in this phase
-- `minimum_environments_before_promotion` (Number) The number of units required before a release can enter the next phase. If 0, all environments are required.
+- `minimum_environments_before_promotion` (Number) The number of units required before a release can enter the next phase. If 0, all environments are required. Octopus stores a negative number without complaint, so the provider refuses one; the number must also not exceed the environments the phase names, which Octopus refuses at apply.
 - `optional_deployment_targets` (List of String) Environment IDs in this phase that a release can be deployed to, but is not automatically deployed to
 - `release_retention_with_strategy` (Block List) Defines the retention policy for releases or tentacles.
 	- When this block is not included, the phase inherits the retention from the lifecycle 
@@ -138,7 +138,7 @@ Required:
 
 Optional:
 
-- `quantity_to_keep` (Number) The number of days/releases to keep.
+- `quantity_to_keep` (Number) The number of days/releases to keep. Octopus stores it as a 32-bit integer and the provider sends it as one, so a value above 2147483647 overflows to a negative number that Octopus refuses with 'Please provide a quantity greater than 0.'; the provider refuses it at plan instead. A licensed server may also refuse a larger day count at apply (its licence carries a retention limit).
 - `unit` (String) The unit of quantity to keep. Valid units are Days or Items.
 
 
@@ -154,7 +154,7 @@ Required:
 
 Optional:
 
-- `quantity_to_keep` (Number) The number of days/releases to keep.
+- `quantity_to_keep` (Number) The number of days/releases to keep. Octopus stores it as a 32-bit integer and the provider sends it as one, so a value above 2147483647 overflows to a negative number that Octopus refuses with 'Please provide a quantity greater than 0.'; the provider refuses it at plan instead. A licensed server may also refuse a larger day count at apply (its licence carries a retention limit).
 - `unit` (String) The unit of quantity to keep. Valid units are Days or Items.
 
 
@@ -171,7 +171,7 @@ Required:
 
 Optional:
 
-- `quantity_to_keep` (Number) The number of days/releases to keep.
+- `quantity_to_keep` (Number) The number of days/releases to keep. Octopus stores it as a 32-bit integer and the provider sends it as one, so a value above 2147483647 overflows to a negative number that Octopus refuses with 'Please provide a quantity greater than 0.'; the provider refuses it at plan instead. A licensed server may also refuse a larger day count at apply (its licence carries a retention limit).
 - `unit` (String) The unit of quantity to keep. Valid units are Days or Items.
 
 
@@ -187,7 +187,7 @@ Required:
 
 Optional:
 
-- `quantity_to_keep` (Number) The number of days/releases to keep.
+- `quantity_to_keep` (Number) The number of days/releases to keep. Octopus stores it as a 32-bit integer and the provider sends it as one, so a value above 2147483647 overflows to a negative number that Octopus refuses with 'Please provide a quantity greater than 0.'; the provider refuses it at plan instead. A licensed server may also refuse a larger day count at apply (its licence carries a retention limit).
 - `unit` (String) The unit of quantity to keep. Valid units are Days or Items.
 
 ## Import

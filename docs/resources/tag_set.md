@@ -60,7 +60,7 @@ resource "octopusdeploy_tag" "beta" {
 ### Optional
 
 - `description` (String) The description of this tag set.
-- `scopes` (List of String) The resource scopes this tag set applies to. Valid values are `"Tenant"`, `"Environment"`, `"Project"`, `"Runbook"`, `"Target"`.
+- `scopes` (List of String) The resource scopes this tag set applies to. Valid values are `"Tenant"`, `"Environment"`, `"Project"`, `"Runbook"`, `"Target"`, `"Feature Flag"`.
 - `sort_order` (Number) The sort order associated with this resource. The `octopusdeploy_tag_set_sort_order` resource reorders the whole space and writes this attribute for every tag set, so a configuration using both makes the two change the order back and forth on every apply; manage the space's order with one or the other.
 - `space_id` (String) The space ID associated with this resource.
 - `type` (String) The type of this tag set. Valid values are `"SingleSelect"`, `"MultiSelect"`, `"FreeText"`.
