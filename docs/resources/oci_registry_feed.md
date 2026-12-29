@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_oci_registry_feed Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages a OCI Registry feed in Octopus Deploy.
+  This resource manages an OCI registry feed in Octopus Deploy, which reads images and Helm charts out of a registry that speaks the OCI distribution API. Octopus does not contact the registry while the feed is saved, so an address or credentials that do not work only show when the feed is used. The plan warns about values Octopus stores and that cannot work. Octopus fixes the package acquisition locations of this feed type to Server and ExecutionTarget.
 ---
 
 # octopusdeploy_oci_registry_feed (Resource)
 
-This resource manages a OCI Registry feed in Octopus Deploy.
+This resource manages an OCI registry feed in Octopus Deploy, which reads images and Helm charts out of a registry that speaks the OCI distribution API. Octopus does not contact the registry while the feed is saved, so an address or credentials that do not work only show when the feed is used. The plan warns about values Octopus stores and that cannot work. Octopus fixes the package acquisition locations of this feed type to `Server` and `ExecutionTarget`.
 
 ## Example Usage
 
@@ -41,14 +41,14 @@ resource "octopusdeploy_oci_registry_feed" "example" {
 
 ### Required
 
-- `feed_uri` (String)
-- `name` (String) The name of this resource.
+- `feed_uri` (String) The `oci://` address of the registry, such as `oci://registry.example.org`. Octopus trims it and requires that `oci://` prefix, refusing another scheme. It then ignores the scheme when it builds the request URL, and requests the address over **HTTPS** unless the host is the literal `localhost`, so a registry served without TLS on a loopback address has to be written as `oci://localhost:<port>`. A path is inserted *after* `/v2`, which is not where a registry behind a proxy prefix answers, so leave it out unless it starts with `v2`. Octopus drops a query, a fragment and any credentials in the address, and stores a credential in the clear; the plan refuses those.
+- `name` (String) The name of this feed. Octopus caps it at 44 characters, counted in UTF-16 code units (`The field Name must be a string with a maximum length of 44.`), and requires it to be unique in the space, ignoring case (`A feed with this name already exists. Please choose a different name.`). It stores the name as it is written, without trimming it, and refuses one that is blank or made only of periods. The other characters it refuses depend on the operating system the server runs on.
 
 ### Optional
 
-- `password` (String, Sensitive) The password associated with this resource.
-- `space_id` (String) The space ID associated with this OCI registry. Changing this replaces the feed.
-- `username` (String, Sensitive) The username associated with this resource.
+- `password` (String, Sensitive) The password Octopus authenticates with, sent as Basic authentication together with `username`, or on its own with an empty user name when there is none. Octopus encodes the pair as ASCII, so a character it does not know reaches the registry as a question mark. It is write-only: Octopus never answers it, so an imported feed cannot show it, an update that names none keeps the one Octopus holds, and one removed from the configuration is cleared.
+- `space_id` (String) The space ID associated with this OCI registry feed. Changing this replaces the feed.
+- `username` (String, Sensitive) The user name Octopus authenticates with. Octopus stores it exactly as it is written - it does not trim it for this feed type - and sends it as Basic authentication, with an empty password when the feed has none, so a registry that requires authentication refuses the feed. The plan warns about surrounding white space and about characters outside ASCII.
 
 ### Read-Only
 
