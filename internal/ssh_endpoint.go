@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 )
@@ -23,13 +25,46 @@ func NewSSHEndpoint(host string, port int, fingerprint string) *machines.SSHEndp
 	return endpoint
 }
 
-// ValidateSSHHost refuses a host that can't be part of a URL, such as one with a space.
-//
-// Octopus stores such a host and answers a URI the client can't read, so the create
-// fails and leaves the machine behind.
+// ValidateSSHHost refuses a host Octopus would store but cannot use, or that it
+// trims before storing. The server's own checks are only that the host is at most
+// 200 characters, has no "://" prefix and no ":<digits>" suffix, so it happily
+// stores hosts with a path, a user name, a fragment or a port, and trims padded
+// hosts — all of which then fail or diverge from the configuration. The URL
+// parse alone accepts several of those (a slash becomes a path, "@" a user
+// info, "host:22" a bracketed host), so the characters are checked directly.
 func ValidateSSHHost(host string) error {
-	if _, err := url.Parse("ssh://" + net.JoinHostPort(host, "22") + "/"); err != nil {
-		return fmt.Errorf("%q is not a valid host name or IP address", host)
+	if host == "" {
+		return fmt.Errorf("host must not be empty")
+	}
+	if strings.TrimSpace(host) != host {
+		return fmt.Errorf("%q must not have leading or trailing whitespace; Octopus trims it, so the worker would be stored under a different host", host)
+	}
+	if len(host) > 200 {
+		return fmt.Errorf("%q is longer than 200 characters", host)
+	}
+	for _, r := range host {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return fmt.Errorf("%q is not a valid host name or IP address", host)
+		}
+	}
+	if strings.ContainsAny(host, "://:?#@[]%") {
+		return fmt.Errorf("%q is not a valid host name or IP address: it must not contain a protocol, port, path, query, fragment or user name", host)
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.To4() == nil {
+			return fmt.Errorf("%q is not a valid host name or IP address: IPv6 addresses are not accepted", host)
+		}
+		return nil
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(host, "."), ".") {
+		if label == "" || label[0] == '-' || label[len(label)-1] == '-' {
+			return fmt.Errorf("%q is not a valid host name or IP address", host)
+		}
+		for _, r := range label {
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
+				return fmt.Errorf("%q is not a valid host name or IP address", host)
+			}
+		}
 	}
 	return nil
 }
