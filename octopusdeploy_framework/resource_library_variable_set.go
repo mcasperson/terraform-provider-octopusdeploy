@@ -3,15 +3,18 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"log"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/libraryvariablesets"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
 type libraryVariableSetFeedTypeResource struct {
@@ -23,6 +26,74 @@ func NewLibraryVariableSetFeedResource() resource.Resource {
 }
 
 var _ resource.ResourceWithImportState = &libraryVariableSetFeedTypeResource{}
+var _ resource.ResourceWithModifyPlan = &libraryVariableSetFeedTypeResource{}
+
+// Octopus trims the name and description on every write and validates the name after trimming
+// (1-200 characters), so a padded value would be stored differently from the configuration and
+// never converge. Template names must be unique: Octopus refuses duplicates only at apply time,
+// and stores a blank template name as empty.
+func (r *libraryVariableSetFeedTypeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan schemas.LibraryVariableSetResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if !plan.Name.IsNull() && !plan.Name.IsUnknown() {
+		name := plan.Name.ValueString()
+		if strings.TrimSpace(name) != name || len(strings.TrimSpace(name)) < 1 || len(strings.TrimSpace(name)) > 200 {
+			resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid Library Variable Set Name", "Octopus trims the name and requires it to be between 1 and 200 characters after trimming. Remove surrounding whitespace and keep the name within that range.")
+		}
+	}
+	if !plan.Description.IsNull() && !plan.Description.IsUnknown() && strings.TrimSpace(plan.Description.ValueString()) != plan.Description.ValueString() {
+		resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid Library Variable Set Description", "Octopus trims the description on write, so surrounding whitespace would not survive an apply. Remove it from the configuration.")
+	}
+	if !plan.SpaceID.IsNull() && !plan.SpaceID.IsUnknown() && plan.SpaceID.ValueString() == "" {
+		resp.Diagnostics.AddAttributeError(path.Root("space_id"), "Invalid Space ID", "The space_id must not be empty.")
+	}
+
+	if !plan.Template.IsNull() && !plan.Template.IsUnknown() {
+		seen := map[string]bool{}
+		for i, element := range plan.Template.Elements() {
+			obj, ok := element.(types.Object)
+			if !ok {
+				continue
+			}
+			nameAttr, ok := obj.Attributes()["name"]
+			name, isString := nameAttr.(types.String)
+			if !ok || !isString || name.IsNull() || name.IsUnknown() {
+				continue
+			}
+			value := name.ValueString()
+			if strings.TrimSpace(value) != value || strings.TrimSpace(value) == "" {
+				resp.Diagnostics.AddAttributeError(path.Root("template").AtListIndex(i).AtName("name"), "Invalid Template Name", "Octopus stores a template name with surrounding whitespace trimmed, and a blank name as empty. Give every template a non-blank name without surrounding whitespace.")
+				continue
+			}
+			key := strings.ToLower(value)
+			if seen[key] {
+				resp.Diagnostics.AddAttributeError(path.Root("template").AtListIndex(i).AtName("name"), "Duplicate Template Name", fmt.Sprintf("Template name %q is already used by another template. Template names must be unique.", value))
+			}
+			seen[key] = true
+		}
+	}
+
+	if req.State.Raw.IsNull() {
+		return
+	}
+	var state schemas.LibraryVariableSetResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// A library variable set cannot be moved between spaces by an update: the write goes to
+	// the new space with the old ID and Octopus answers 404. Replace it instead.
+	if state.SpaceID.ValueString() != "" && !plan.SpaceID.IsUnknown() && !strings.EqualFold(plan.SpaceID.ValueString(), state.SpaceID.ValueString()) {
+		resp.RequiresReplace = append(resp.RequiresReplace, path.Root("space_id"))
+	}
+}
 
 func (r *libraryVariableSetFeedTypeResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("library_variable_set")
@@ -107,12 +178,33 @@ func (r *libraryVariableSetFeedTypeResource) Delete(ctx context.Context, req res
 		return
 	}
 
-	if err := libraryvariablesets.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	// A library variable set that is already gone is deleted from the state, like a failed read of one.
+	err := errors.RetryDelete(ctx, "deleting library variable set "+data.ID.ValueString(), func() error {
+		return libraryvariablesets.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString())
+	})
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete library variable set", err.Error())
 		return
 	}
 }
 
 func (*libraryVariableSetFeedTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	// Accept a bare ID (the space comes from the provider configuration) or
+	// "space_id:id" for a set in another space, since Read resolves the set
+	// through the space recorded in state.
+	idParts := strings.Split(req.ID, ":")
+	valid := len(idParts) == 1 || len(idParts) == 2
+	for _, part := range idParts {
+		valid = valid && strings.TrimSpace(part) != ""
+	}
+	if !valid {
+		resp.Diagnostics.AddError(
+			"unexpected import identifier",
+			"Library variable set import must be in the form of ID (e.g. LibraryVariableSets-62), or SpaceID:ID (e.g. Spaces-2:LibraryVariableSets-62) for a set outside the space of the provider.")
+		return
+	}
+	if len(idParts) == 2 {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("space_id"), idParts[0])...)
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), idParts[len(idParts)-1])...)
 }
