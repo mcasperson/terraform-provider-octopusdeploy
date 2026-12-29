@@ -34,7 +34,10 @@ func TestSdkPollingURIDiffSuppress(t *testing.T) {
 		{"server lowercase vs generated uppercase", "poll://abcdef0123456789/", "poll://ABCDEF0123456789/", true},
 		{"mixed casing", "poll://AbCdEf0123456789/", "poll://aBcDeF0123456789/", true},
 		{"different subscription id", "poll://abcdef0123456789/", "poll://fedcba9876543210/", false},
-		{"trailing slash removed", "poll://abcdef0123456789/", "poll://abcdef0123456789", false},
+		// Octopus stores a URI with an empty path with the slash appended, so leaving it
+		// out of the configuration is the same value.
+		{"trailing slash removed", "poll://abcdef0123456789/", "poll://abcdef0123456789", true},
+		{"different path", "poll://abcdef0123456789/", "poll://abcdef0123456789/other", false},
 		{"empty vs populated", "", "poll://abcdef0123456789/", false},
 	}
 
