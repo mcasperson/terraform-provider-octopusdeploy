@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"strings"
 )
 
 type sshConnectionWorkerResource struct {
@@ -131,7 +132,7 @@ func (r *sshConnectionWorkerResource) Delete(ctx context.Context, req resource.D
 		return
 	}
 
-	if err := workers.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := workers.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete SSH connection worker", err.Error())
 		return
 	}
@@ -163,21 +164,65 @@ func updateDataFromSSHConnectionWorker(ctx context.Context, data *schemas.SSHCon
 	}
 
 	data.ID = types.StringValue(worker.ID)
-	data.SpaceID = types.StringValue(spaceId)
+	// Octopus answers the space the worker actually lives in, and canonicalises
+	// the space, machine policy and pool IDs it is given. Storing the answered
+	// values when the configuration only differs in case would make every
+	// later plan replace or change the worker, so keep the configured spelling
+	// whenever it names the same ID, and use the answered space when none was
+	// configured (for example after an import).
+	if worker.SpaceID != "" {
+		data.SpaceID = preserveConfiguredID(data.SpaceID, worker.SpaceID)
+	} else {
+		data.SpaceID = types.StringValue(spaceId)
+	}
 	data.Name = types.StringValue(worker.Name)
 	data.IsDisabled = types.BoolValue(worker.IsDisabled)
-	data.MachinePolicyID = types.StringValue(worker.MachinePolicyID)
-	data.WorkerPoolIDs, _ = types.SetValueFrom(ctx, types.StringType, worker.WorkerPoolIDs)
+	data.MachinePolicyID = preserveConfiguredID(data.MachinePolicyID, worker.MachinePolicyID)
+	data.WorkerPoolIDs = preserveConfiguredIDs(ctx, data.WorkerPoolIDs, worker.WorkerPoolIDs)
 
-	data.AccountId = types.StringValue(endpoint.AccountID)
+	data.AccountId = preserveConfiguredID(data.AccountId, endpoint.AccountID)
 	data.Host = types.StringValue(endpoint.Host)
 	data.Port = types.Int64Value(int64(endpoint.Port))
 	data.Fingerprint = types.StringValue(endpoint.Fingerprint)
 	data.DotnetPlatform = types.StringValue(endpoint.DotNetCorePlatform)
-	if endpoint.ProxyID != "" {
-		data.ProxyID = types.StringValue(endpoint.ProxyID)
-	}
+	// Always write the proxy Octopus holds: keeping the previous value when
+	// Octopus has none hid a proxy removed out of band.
+	data.ProxyID = util.StringOrNull(endpoint.ProxyID)
 	return nil
+}
+
+// preserveConfiguredID keeps the spelling already in state or the plan when it
+// names the same ID as the one Octopus answered, and takes the answered ID
+// otherwise (including when nothing was configured).
+func preserveConfiguredID(configured types.String, answered string) types.String {
+	if !configured.IsNull() && !configured.IsUnknown() && configured.ValueString() != "" && strings.EqualFold(configured.ValueString(), answered) {
+		return configured
+	}
+	return types.StringValue(answered)
+}
+
+func preserveConfiguredIDs(ctx context.Context, configured types.Set, answered []string) types.Set {
+	if !configured.IsNull() && !configured.IsUnknown() {
+		var existing []string
+		if diags := configured.ElementsAs(ctx, &existing, false); !diags.HasError() {
+			kept := make([]string, 0, len(answered))
+			for _, id := range answered {
+				keptID := id
+				for _, candidate := range existing {
+					if strings.EqualFold(candidate, id) {
+						keptID = candidate
+						break
+					}
+				}
+				kept = append(kept, keptID)
+			}
+			if set, diags := types.SetValueFrom(ctx, types.StringType, kept); !diags.HasError() {
+				return set
+			}
+		}
+	}
+	set, _ := types.SetValueFrom(ctx, types.StringType, answered)
+	return set
 }
 
 func (*sshConnectionWorkerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
