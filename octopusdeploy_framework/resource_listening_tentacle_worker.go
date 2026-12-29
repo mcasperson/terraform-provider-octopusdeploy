@@ -133,7 +133,7 @@ func (r *listeningTentacleWorkerResource) Delete(ctx context.Context, req resour
 		return
 	}
 
-	if err := workers.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := workers.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete listening tentacle worker", err.Error())
 		return
 	}
@@ -164,7 +164,14 @@ func updateDataFromListeningTentacleWorker(ctx context.Context, data *schemas.Li
 	}
 
 	data.ID = types.StringValue(worker.ID)
-	data.SpaceID = types.StringValue(spaceId)
+	// Octopus answers the space the worker actually lives in. The configuration may leave space_id out, in which
+	// case the client falls back to the space of the provider and the plan holds an empty value; storing the
+	// answered space keeps a later configuration that names it from planning a replacement.
+	spaceID := worker.SpaceID
+	if spaceID == "" {
+		spaceID = spaceId
+	}
+	data.SpaceID = types.StringValue(spaceID)
 	data.Name = types.StringValue(worker.Name)
 	data.IsDisabled = types.BoolValue(worker.IsDisabled)
 	data.MachinePolicyID = types.StringValue(worker.MachinePolicyID)
