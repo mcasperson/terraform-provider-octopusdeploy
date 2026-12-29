@@ -72,6 +72,11 @@ func (r *libraryVariableSetFeedTypeResource) Read(ctx context.Context, req resou
 		return
 	}
 
+	if msg, detail, wrongType := notALibraryVariableSet(data.ID.ValueString(), libraryVariableSet.ContentType); wrongType {
+		resp.Diagnostics.AddError(msg, detail)
+		return
+	}
+
 	schemas.MapFromLibraryVariableSet(data, data.SpaceID.ValueString(), libraryVariableSet)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -87,8 +92,21 @@ func (r *libraryVariableSetFeedTypeResource) Update(ctx context.Context, req res
 
 	tflog.Debug(ctx, fmt.Sprintf("updating library variable set '%s'", data.ID.ValueString()))
 
+	// The update matches the template blocks to the stored parameters by name, which needs what Octopus holds, and
+	// refuses to write to an entity of another content type that shares the collection.
+	storedLibraryVariableSet, err := libraryvariablesets.GetByID(r.Config.Client, state.SpaceID.ValueString(), state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("unable to load library variable set before updating it", err.Error())
+		return
+	}
+	if msg, detail, wrongType := notALibraryVariableSet(state.ID.ValueString(), storedLibraryVariableSet.ContentType); wrongType {
+		resp.Diagnostics.AddError(msg, detail)
+		return
+	}
+
 	libraryVariableSet := schemas.MapToLibraryVariableSet(data)
 	libraryVariableSet.ID = state.ID.ValueString()
+	libraryVariableSet.Templates = schemas.ExpandActionTemplateParametersForUpdate(data.Template, storedLibraryVariableSet.Templates)
 
 	updatedLibraryVariableSet, err := libraryvariablesets.Update(r.Config.Client, libraryVariableSet)
 	if err != nil {
@@ -99,6 +117,16 @@ func (r *libraryVariableSetFeedTypeResource) Update(ctx context.Context, req res
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
+// notALibraryVariableSet reports an entity of another content type that shares the library variable set collection.
+// A script module read here would be adopted into this resource's state, and every later apply would then rename the
+// module and merge the configured templates into it.
+func notALibraryVariableSet(id string, contentType string) (string, string, bool) {
+	if contentType == "" || contentType == "Variables" {
+		return "", "", false
+	}
+	return "not a library variable set", fmt.Sprintf("%s is a %s, which this resource cannot manage. Use octopusdeploy_script_module instead", id, contentType), true
+}
+
 func (r *libraryVariableSetFeedTypeResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var data schemas.LibraryVariableSetResourceModel
 
@@ -107,7 +135,7 @@ func (r *libraryVariableSetFeedTypeResource) Delete(ctx context.Context, req res
 		return
 	}
 
-	if err := libraryvariablesets.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := libraryvariablesets.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete library variable set", err.Error())
 		return
 	}

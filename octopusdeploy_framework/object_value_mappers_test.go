@@ -123,9 +123,11 @@ var objectMappers = map[string]any{
 }
 
 // These need no entry of their own: a mapper above calls the first, and the others build the default of a schema.
+// keepTemplateSpellings is reached through MapFromLibraryVariableSet, which the library variable set tests exercise.
 var otherObjectBuilders = []string{
 	"flattenScript",
 	"gitCredentialRepositoryRestrictionAttribute",
+	"keepTemplateSpellings",
 	"resourceActionContainerAttribute",
 }
 
