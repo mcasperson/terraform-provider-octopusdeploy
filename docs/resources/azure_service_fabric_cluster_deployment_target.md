@@ -151,24 +151,24 @@ resource "octopusdeploy_azure_service_fabric_cluster_deployment_target" "example
 - `certificate_store_name` (String) The name of the certificate store on the worker or server that runs the step. A step uses `My` when this is empty. Octopus does not check the value.
 - `client_certificate_variable` (String) The **ID of a certificate** in the Octopus certificate library, such as `octopusdeploy_certificate.example.id`, required when `security_mode` is `SecureClientCertificate`. Despite the name, the name of a variable does not work: health checks and deployments to the target then fail with `Could not find certificate with ID`. Octopus accepts any text, so the provider warns about a value that is not the ID of a certificate in the space. The certificate also has to be installed on the worker or server that runs the step.
 - `default_worker_pool_id` (String) The ID of the worker pool that health checks and steps for this target run on. When this is left out, the pool that Octopus holds stays. Use `""` to remove it. Octopus does not check that the pool exists, so the provider warns when it does not find it.
-- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
-- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
+- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
 - `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
-- `operating_system` (String, Deprecated)
+- `operating_system` (String)
 - `security_mode` (String) How Octopus connects to the cluster: `Unsecure`, `SecureClientCertificate` or `SecureAzureAD`. A new target gets `Unsecure` when this is left out or empty, also when credentials are set. An existing target keeps its mode, so removing this does not switch off the security; set it to `Unsecure` for that.
 - `server_certificate_thumbprint` (String) The thumbprint of the certificate of the cluster, required unless `security_mode` is `Unsecure`. Octopus stores any text, so the provider warns about a value that does not have 40 hexadecimal digits.
-- `shell_name` (String, Deprecated)
-- `shell_version` (String, Deprecated)
+- `shell_name` (String)
+- `shell_version` (String)
 - `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
-- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
+- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String) A summary elaborating on the status of this resource.
 - `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
 - `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
 - `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
-- `thumbprint` (String, Deprecated)
-- `uri` (String, Deprecated)
+- `thumbprint` (String)
+- `uri` (String)
 
 ### Read-Only
 
@@ -189,7 +189,7 @@ Optional:
 - `aad_user_credential_username` (String)
 - `account_id` (String)
 - `applications_directory` (String)
-- `authentication` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--endpoint--authentication))
+- `authentication` (Block Set) (see [below for nested schema](#nestedblock--endpoint--authentication))
 - `certificate_signature_algorithm` (String)
 - `certificate_store_location` (String)
 - `certificate_store_name` (String)

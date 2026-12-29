@@ -113,24 +113,24 @@ resource "octopusdeploy_azure_cloud_service_deployment_target" "example" {
 ### Optional
 
 - `default_worker_pool_id` (String) The ID of the worker pool that runs steps against this target. Octopus does not check that the pool exists, so the provider gives a warning when it does not find it. Removing the attribute clears the pool.
-- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
-- `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
+- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
+- `health_status` (String) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
 - `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
 - `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
-- `operating_system` (String, Deprecated)
-- `shell_name` (String, Deprecated)
-- `shell_version` (String, Deprecated)
+- `operating_system` (String)
+- `shell_name` (String)
+- `shell_version` (String)
 - `slot` (String) The deployment slot to deploy to, `Staging` or `Production`. Octopus stores any text.
 - `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
-- `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
-- `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
+- `status` (String) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
+- `status_summary` (String) A summary elaborating on the status of this resource.
 - `swap_if_possible` (Boolean) Whether the deployment may be swapped between slots.
 - `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
 - `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
 - `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
-- `thumbprint` (String, Deprecated)
-- `uri` (String, Deprecated)
+- `thumbprint` (String)
+- `uri` (String)
 - `use_current_instance_count` (Boolean) Whether the instance count the deployment already has is retained.
 
 ### Read-Only
@@ -152,7 +152,7 @@ Optional:
 - `aad_user_credential_username` (String)
 - `account_id` (String)
 - `applications_directory` (String)
-- `authentication` (Block Set, Max: 1) (see [below for nested schema](#nestedblock--endpoint--authentication))
+- `authentication` (Block Set) (see [below for nested schema](#nestedblock--endpoint--authentication))
 - `certificate_signature_algorithm` (String)
 - `certificate_store_location` (String)
 - `certificate_store_name` (String)

@@ -3,6 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
@@ -24,7 +26,51 @@ func NewMavenFeedResource() resource.Resource {
 	return &mavenFeedTypeResource{}
 }
 
-var _ resource.ResourceWithImportState = &mavenFeedTypeResource{}
+var (
+	_ resource.ResourceWithImportState    = &mavenFeedTypeResource{}
+	_ resource.ResourceWithValidateConfig = &mavenFeedTypeResource{}
+)
+
+// ValidateConfig warns about credentials Octopus stores and sends to a Maven repository in a shape it refuses, or
+// corrupts on the wire, so the feed can never download a package.
+func (r *mavenFeedTypeResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var data schemas.MavenFeedTypeResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// These have no path, because Terraform would then print the line of the configuration with the credential.
+	username, password := strings.TrimSpace(data.Username.ValueString()), strings.TrimSpace(data.Password.ValueString())
+	if username != "" && !data.Password.IsUnknown() && (data.Password.IsNull() || password == "") {
+		resp.Diagnostics.AddWarning("The username has no password",
+			"username is set without a password. Octopus authenticates with the pair as Basic authentication with an "+
+				"empty password, so a repository that requires authentication refuses the feed. Set the password, or "+
+				"remove the username for a repository served anonymously.")
+	}
+	if password != "" && !data.Username.IsUnknown() && (data.Username.IsNull() || username == "") {
+		resp.Diagnostics.AddWarning("The password has no username",
+			"password is set without a username. Octopus authenticates with Basic authentication only when the feed "+
+				"has a username, so this password is never sent: the feed reaches the repository anonymously, or - "+
+				"with a whitespace-only username - with an \"Authorization: Token\" header that Maven repositories do "+
+				"not understand. Set a username, or remove the password.")
+	}
+
+	for _, credential := range []struct {
+		label string
+		value types.String
+	}{{"username", data.Username}, {"password", data.Password}} {
+		if credential.value.IsUnknown() || credential.value.IsNull() {
+			continue
+		}
+		if strings.ContainsFunc(credential.value.ValueString(), func(r rune) bool { return r > unicode.MaxASCII }) {
+			resp.Diagnostics.AddWarning("The "+credential.label+" carries characters outside ASCII",
+				"Octopus encodes the credentials of the feed as ASCII when it authenticates with the repository, and replaces "+
+					"every character it does not know with a question mark, so the repository receives a different credential "+
+					"than the one configured.")
+		}
+	}
+}
 
 func (r *mavenFeedTypeResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("maven_feed")
@@ -95,6 +141,8 @@ func (r *mavenFeedTypeResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 	updateDataFromMavenFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), mavenFeed)
+	// Octopus only says whether it holds a password, so a password removed there is invisible unless the state forgets it.
+	data.Password = feedStoredPassword(data.Password, mavenFeed.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("Maven feed read (%s)", mavenFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -116,6 +164,9 @@ func (r *mavenFeedTypeResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	feed.ID = state.ID.ValueString()
+	// The password is write-only: an update that names none keeps the one Octopus holds, as after an import, and one
+	// removed from a configuration that the state still names is cleared.
+	feed.Password = feedPasswordUpdate(data.Password, state.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("updating Maven feed (%s)", data.ID))
 
