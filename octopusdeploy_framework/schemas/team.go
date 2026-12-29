@@ -181,7 +181,7 @@ func (noNullElementsValidator) ValidateSet(_ context.Context, req validator.SetR
 				resp.Diagnostics.AddAttributeError(
 					req.Path,
 					"Blank Set Element",
-					fmt.Sprintf("Attribute %s must not contain blank user IDs; Octopus refuses them and a blank member can never be a valid user.", req.Path),
+					fmt.Sprintf("Attribute %s must not contain blank elements; Octopus refuses a blank ID.", req.Path),
 				)
 				return
 			}
