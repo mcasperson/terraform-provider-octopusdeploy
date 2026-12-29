@@ -2,7 +2,9 @@ package octopusdeploy
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/accounts"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
@@ -15,18 +17,54 @@ import (
 func resourceSSHKeyAccount() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceSSHKeyAccountCreate,
+		CustomizeDiff: planSSHKeyAccountScope,
 		DeleteContext: resourceSSHKeyAccountDelete,
-		Description:   "This resource manages SSH key accounts in Octopus Deploy.",
-		Importer:      getImporter(),
+		Description:   "This resource manages SSH key accounts in Octopus Deploy. `environments`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stay as they are in Octopus when the configuration leaves them out. Octopus never returns the private key or its passphrase, so an imported account needs one apply to write them back before its plan is empty.",
+		Importer:      &schema.ResourceImporter{StateContext: importSSHKeyAccount},
 		ReadContext:   resourceSSHKeyAccountRead,
 		Schema:        getSSHKeyAccountSchema(),
 		UpdateContext: resourceSSHKeyAccountUpdate,
 	}
 }
 
+// planSSHKeyAccountScope plans the account scope and refuses repeated members:
+// Octopus drops duplicates, so the state would never match the configuration.
+func planSSHKeyAccountScope(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	if err := planAccountScope(d); err != nil {
+		return err
+	}
+	for _, name := range []string{"environments", "tenants", "tenant_tags"} {
+		list := configuredValue(d.GetRawConfig(), name)
+		if list.IsNull() || !list.IsKnown() {
+			continue
+		}
+		seen := map[string]bool{}
+		for _, member := range list.AsValueSlice() {
+			if !member.IsKnown() {
+				continue
+			}
+			key := strings.ToLower(member.AsString())
+			if seen[key] {
+				return fmt.Errorf("%s repeats %q: Octopus stores it once, so the state would never match the configuration", name, member.AsString())
+			}
+			seen[key] = true
+		}
+	}
+	return nil
+}
+
+// importSSHKeyAccount takes the ID of an account in the provider's space, or the ID
+// of its space and its own ID separated by a colon.
+func importSSHKeyAccount(_ context.Context, d *schema.ResourceData, _ interface{}) ([]*schema.ResourceData, error) {
+	return importFromSpace(d, "AccountId", "Accounts-1")
+}
+
 func resourceSSHKeyAccountCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	account, err := expandSSHKeyAccount(d)
 	if err != nil {
+		return diag.FromErr(err)
+	}
+	if err := checkAccountTenantedMode(d.GetRawConfig(), account); err != nil {
 		return diag.FromErr(err)
 	}
 
@@ -58,7 +96,7 @@ func resourceSSHKeyAccountDelete(ctx context.Context, d *schema.ResourceData, m 
 	log.Printf("[INFO] deleting SSH key account (%s)", d.Id())
 
 	client := m.(*client.Client)
-	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
+	if err := accounts.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil && !errors.IsNotFound(err) {
 		return diag.FromErr(err)
 	}
 
@@ -104,6 +142,19 @@ func resourceSSHKeyAccountUpdate(ctx context.Context, d *schema.ResourceData, m 
 		return diag.FromErr(err)
 	}
 	client := m.(*client.Client)
+	currentAccount, err := accounts.GetByID(client, account.GetSpaceID(), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	current, err := internal.AsAccount[*accounts.SSHKeyAccount](currentAccount)
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedAccountScope(d.GetRawConfig(), account, current)
+	if err := checkAccountTenantedMode(d.GetRawConfig(), account); err != nil {
+		return diag.FromErr(err)
+	}
+
 	updatedAccount, err := accounts.Update(client, account)
 	if err != nil {
 		return diag.FromErr(err)
@@ -121,5 +172,5 @@ func resourceSSHKeyAccountUpdate(ctx context.Context, d *schema.ResourceData, m 
 	d.Partial(false)
 
 	log.Printf("[INFO] SSH key account updated (%s)", d.Id())
-	return nil
+	return warnAboutOpenedAccount(account, current)
 }
