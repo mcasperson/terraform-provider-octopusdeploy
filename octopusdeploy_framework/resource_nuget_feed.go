@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
@@ -24,7 +25,54 @@ func NewNugetFeedResource() resource.Resource {
 	return &nugetFeedTypeResource{}
 }
 
-var _ resource.ResourceWithImportState = &nugetFeedTypeResource{}
+var (
+	_ resource.ResourceWithImportState    = &nugetFeedTypeResource{}
+	_ resource.ResourceWithValidateConfig = &nugetFeedTypeResource{}
+)
+
+// ValidateConfig warns about credentials Octopus stores but never sends to the NuGet server in the configured
+// shape, and refuses the one combination the server always refuses, so the feed cannot be created at all.
+func (r *nugetFeedTypeResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var data schemas.NugetFeedTypeResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	username, password := data.Username, data.Password
+	knownUsername, knownPassword := !username.IsNull() && !username.IsUnknown(), !password.IsNull() && !password.IsUnknown()
+	trimmedUsername := strings.TrimSpace(username.ValueString())
+	blankUsername := knownUsername && username.ValueString() != "" && trimmedUsername == ""
+	realUsername := trimmedUsername != ""
+	hasPassword := knownPassword && strings.TrimSpace(password.ValueString()) != ""
+
+	// Octopus refuses credentials with an address that is not an HTTP address, whatever the server allows for
+	// local or SMB paths, so the credential shapes below do not matter once this fires.
+	uri := data.FeedUri
+	if !uri.IsNull() && !uri.IsUnknown() {
+		value := uri.ValueString()
+		if !strings.HasPrefix(strings.ToLower(value), "http://") && !strings.HasPrefix(strings.ToLower(value), "https://") {
+			if (knownUsername && username.ValueString() != "") || (knownPassword && password.ValueString() != "") {
+				resp.Diagnostics.AddError("Credentials need an HTTP feed address",
+					"The feed address does not start with http:// or https://, so Octopus treats it as a local or SMB path, and Octopus refuses a local or SMB path that carries a username or a password. Use an HTTP address, or remove the credentials.")
+				return
+			}
+		}
+	}
+
+	// These have no path, because Terraform would then print the line of the configuration with the credential.
+	switch {
+	case blankUsername:
+		resp.Diagnostics.AddWarning("The username is only white space",
+			"username is set to white space, which Octopus ignores when it authenticates: with a password the feed authenticates with the credentials of the account the server runs as instead of the pair, and the configured password is never sent. Set a real username, or remove both.")
+	case hasPassword && !username.IsUnknown() && !realUsername:
+		resp.Diagnostics.AddWarning("The password has no username",
+			"password is set without a username. Octopus authenticates with the credentials of the account the server runs as and never sends the password, so a feed that requires authentication refuses it. Set the username, or remove the password for a feed served anonymously.")
+	case realUsername && !password.IsUnknown() && !hasPassword:
+		resp.Diagnostics.AddWarning("The username has no password",
+			"username is set without a password. Octopus authenticates with the pair as Basic authentication with an empty password, so a server that requires authentication refuses the feed. Set the password, or remove the username for a feed served anonymously.")
+	}
+}
 
 func (r *nugetFeedTypeResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("nuget_feed")
@@ -97,6 +145,8 @@ func (r *nugetFeedTypeResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 	updateDataFromNugetFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), nugetFeed)
+	// Octopus only says whether it holds a password, so a password removed there is invisible unless the state forgets it.
+	data.Password = feedStoredPassword(data.Password, nugetFeed.GetPassword())
 
 	tflog.Info(ctx, fmt.Sprintf("Nuget feed read (%s)", nugetFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -118,6 +168,9 @@ func (r *nugetFeedTypeResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	feed.ID = state.ID.ValueString()
+	// The password is write-only: an update that names none keeps the one Octopus holds, as after an import, and one
+	// removed from a configuration that the state still names is cleared.
+	feed.Password = feedPasswordUpdate(data.Password, state.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("updating Nuget feed (%s)", data.ID))
 
@@ -165,12 +218,13 @@ func createNugetResourceFromData(data *schemas.NugetFeedTypeResourceModel) (*fee
 	feed.DownloadRetryBackoffSeconds = int(data.DownloadRetryBackoffSeconds.ValueInt64())
 	feed.EnhancedMode = data.IsEnhancedMode.ValueBool()
 
-	var packageAcquisitionLocationOptions []string
-	for _, element := range data.PackageAcquisitionLocationOptions.Elements() {
-		packageAcquisitionLocationOptions = append(packageAcquisitionLocationOptions, element.(types.String).ValueString())
+	if !data.PackageAcquisitionLocationOptions.IsNull() && !data.PackageAcquisitionLocationOptions.IsUnknown() {
+		var packageAcquisitionLocationOptions []string
+		for _, element := range data.PackageAcquisitionLocationOptions.Elements() {
+			packageAcquisitionLocationOptions = append(packageAcquisitionLocationOptions, element.(types.String).ValueString())
+		}
+		feed.PackageAcquisitionLocationOptions = packageAcquisitionLocationOptions
 	}
-
-	feed.PackageAcquisitionLocationOptions = packageAcquisitionLocationOptions
 	feed.Password = core.NewSensitiveValue(data.Password.ValueString())
 	feed.SpaceID = data.SpaceID.ValueString()
 	feed.Username = data.Username.ValueString()

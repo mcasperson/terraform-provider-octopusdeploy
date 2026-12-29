@@ -54,10 +54,10 @@ resource "octopusdeploy_team" "example" {
 
 ### Optional
 
-- `can_be_deleted` (Boolean)
-- `can_be_renamed` (Boolean)
-- `can_change_members` (Boolean)
-- `can_change_roles` (Boolean)
+- `can_be_deleted` (Boolean, Deprecated)
+- `can_be_renamed` (Boolean, Deprecated)
+- `can_change_members` (Boolean, Deprecated)
+- `can_change_roles` (Boolean, Deprecated)
 - `description` (String) The description of this team.
 - `external_security_group` (Block List) (see [below for nested schema](#nestedblock--external_security_group))
 - `space_id` (String) The space ID associated with this team.

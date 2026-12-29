@@ -93,15 +93,15 @@ resource "octopusdeploy_project_scheduled_trigger" "once_daily_example" {
 ### Optional
 
 - `channel_id` (String) The ID of the channel to use when creating the release. Octopus uses the default channel when this is left out. A trigger that runs a runbook does not use it.
-- `continuous_daily_schedule` (Block Set) Runs the trigger repeatedly between two times of the day, on the given days of the week. Exactly one schedule is required. (see [below for nested schema](#nestedblock--continuous_daily_schedule))
-- `cron_expression_schedule` (Block Set) Runs the trigger on the schedule of a cron expression. Exactly one schedule is required. (see [below for nested schema](#nestedblock--cron_expression_schedule))
-- `days_per_month_schedule` (Block Set) Runs the trigger once a month. Exactly one schedule is required. (see [below for nested schema](#nestedblock--days_per_month_schedule))
-- `deploy_latest_release_action` (Block Set) Configuration for deploying the latest release. Can not be used with 'deploy_new_release_action' or 'run_runbook_action'. (see [below for nested schema](#nestedblock--deploy_latest_release_action))
-- `deploy_new_release_action` (Block Set) Configuration for deploying a new release. Can not be used with 'deploy_latest_release_action' or 'run_runbook_action'. (see [below for nested schema](#nestedblock--deploy_new_release_action))
+- `continuous_daily_schedule` (Block Set, Max: 1) Runs the trigger repeatedly between two times of the day, on the given days of the week. Exactly one schedule is required. (see [below for nested schema](#nestedblock--continuous_daily_schedule))
+- `cron_expression_schedule` (Block Set, Max: 1) Runs the trigger on the schedule of a cron expression. Exactly one schedule is required. (see [below for nested schema](#nestedblock--cron_expression_schedule))
+- `days_per_month_schedule` (Block Set, Max: 1) Runs the trigger once a month. Exactly one schedule is required. (see [below for nested schema](#nestedblock--days_per_month_schedule))
+- `deploy_latest_release_action` (Block Set, Max: 1) Configuration for deploying the latest release. Can not be used with 'deploy_new_release_action' or 'run_runbook_action'. (see [below for nested schema](#nestedblock--deploy_latest_release_action))
+- `deploy_new_release_action` (Block Set, Max: 1) Configuration for deploying a new release. Can not be used with 'deploy_latest_release_action' or 'run_runbook_action'. (see [below for nested schema](#nestedblock--deploy_new_release_action))
 - `description` (String) A description of the trigger. Octopus removes white space around it.
 - `is_disabled` (Boolean) Indicates whether the trigger is disabled.
-- `once_daily_schedule` (Block Set) Runs the trigger once a day, on the given days of the week. Exactly one schedule is required. (see [below for nested schema](#nestedblock--once_daily_schedule))
-- `run_runbook_action` (Block Set) Configuration for running a runbook. Can not be used with 'deploy_latest_release_action' or 'deploy_new_release_action'. (see [below for nested schema](#nestedblock--run_runbook_action))
+- `once_daily_schedule` (Block Set, Max: 1) Runs the trigger once a day, on the given days of the week. Exactly one schedule is required. (see [below for nested schema](#nestedblock--once_daily_schedule))
+- `run_runbook_action` (Block Set, Max: 1) Configuration for running a runbook. Can not be used with 'deploy_latest_release_action' or 'deploy_new_release_action'. (see [below for nested schema](#nestedblock--run_runbook_action))
 - `space_id` (String) The ID of the space that holds the project. Defaults to the space the provider is configured for. Changing it replaces the trigger.
 - `tenant_ids` (List of String) The IDs of the tenants to deploy to. The order is not significant.
 - `timezone` (String) The timezone for the trigger.
