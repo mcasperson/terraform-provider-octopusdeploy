@@ -693,11 +693,9 @@ To know that a test covers a defect, run it against an export of the old code as
 
 ## Automation
 
-To count the entries that still need adversarial testing, run this parser against this file. It
-splits each row on unescaped pipes (notes contain escaped `\|`), skips the header and separator
-rows, treats `✓`, `✅` and `x` in the Verified column as a test mark, and flags a Judge Results
-cell with a failure or rejection mark. `remaining` is the number of unverified entries and
-`workid` is the entry the current task instruction selects.
+To count the entries that still need adversarial testing, run this parser against this file.
+`remaining` is the number of unverified (or judge-failed) entries and `workid` is the entry the
+current task instruction selects.
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -775,8 +773,12 @@ none failed or rejected by the judge (66 judged `✓`, 33 judged nothing), 185 u
 The data-source twins of both Jira integration configurations and of the license are still
 unverified (only the resource rows were ticked).
 
-When the task asks about **resources** only, scope the parser to the `## Resources` table, or the
-data sources will be counted as well. This snippet prints the same JSON shape:
+When the task asks about **resources** only, scope the parser above to the `## Resources` table,
+or the data sources will be counted as well: stop the row loop at the `## Data sources` heading
+(the Resources table ends there), collect only those rows, and print `total` (the resources-table
+row count) alongside `proceed`, `remaining` and `workid`, selecting from the end of the list
+(`todo[-1]`, as `PICK = 'last'` does above). The state note below records what that scoped run
+printed on 2026-12-29.
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
