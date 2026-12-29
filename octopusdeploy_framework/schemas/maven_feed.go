@@ -22,8 +22,8 @@ func (m MavenFeedSchema) GetResourceSchema() resourceSchema.Schema {
 			"locations of this feed type to `Server` and `ExecutionTarget`, so " +
 			"`package_acquisition_location_options` should be left out.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"download_attempts":                    GetDownloadAttemptsResourceSchema(),
-			"download_retry_backoff_seconds":       GetDownloadRetryBackoffSecondsResourceSchema(),
+			"download_attempts":              GetDownloadAttemptsResourceSchema(),
+			"download_retry_backoff_seconds": GetDownloadRetryBackoffSecondsResourceSchema(),
 			"feed_uri": resourceSchema.StringAttribute{
 				Description: "The URL of the root of the Maven repository, such as `https://repo.example.org/maven2`. " +
 					"Octopus trims it and appends the path of each package's artifacts to it when it reads the " +
@@ -40,7 +40,7 @@ func (m MavenFeedSchema) GetResourceSchema() resourceSchema.Schema {
 				Required: true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
-					mavenFeedNameValidator{},
+					feedNameValidator{},
 				},
 			},
 			"package_acquisition_location_options": resourceSchema.ListAttribute{

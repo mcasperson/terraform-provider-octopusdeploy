@@ -3,6 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
@@ -24,7 +26,52 @@ func NewNpmFeedResource() resource.Resource {
 	return &npmFeedTypeResource{}
 }
 
-var _ resource.ResourceWithImportState = &npmFeedTypeResource{}
+var (
+	_ resource.ResourceWithImportState    = &npmFeedTypeResource{}
+	_ resource.ResourceWithValidateConfig = &npmFeedTypeResource{}
+)
+
+// ValidateConfig warns about credentials Octopus stores and sends to an npm registry in a shape the registry
+// refuses, or corrupts on the wire, so the feed can never download a package.
+func (r *npmFeedTypeResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var data schemas.NpmFeedTypeResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// These have no path, because Terraform would then print the line of the configuration with the credential.
+	username, password := strings.TrimSpace(data.Username.ValueString()), strings.TrimSpace(data.Password.ValueString())
+	if username != "" {
+		if !data.Password.IsUnknown() && (data.Password.IsNull() || password == "") {
+			resp.Diagnostics.AddWarning("The username has no password",
+				"username is set without a password. Octopus authenticates with the pair as Basic authentication with an "+
+					"empty password, so a registry that requires authentication refuses the feed. Set the password, or "+
+					"remove the username for a registry served anonymously.")
+		}
+	} else if value := data.Username.ValueString(); !data.Username.IsNull() && !data.Username.IsUnknown() && value != "" {
+		// A password alone is not warned about: Octopus sends it as a Bearer token, which npm registries understand.
+		resp.Diagnostics.AddWarning("The username is only white space",
+			"username is set to white space, which Octopus ignores when it authenticates: with a password the feed sends the "+
+				"password as a Bearer token instead of authenticating with the pair, and without one it reaches the registry "+
+				"anonymously. Set a real username, or remove it.")
+	}
+
+	for _, credential := range []struct {
+		label string
+		value types.String
+	}{{"username", data.Username}, {"password", data.Password}} {
+		if credential.value.IsUnknown() || credential.value.IsNull() {
+			continue
+		}
+		if strings.ContainsFunc(credential.value.ValueString(), func(r rune) bool { return r > unicode.MaxASCII }) {
+			resp.Diagnostics.AddWarning("The "+credential.label+" carries characters outside ASCII",
+				"Octopus encodes the credentials of the feed as ASCII when it authenticates with the registry, and replaces "+
+					"every character it does not know with a question mark, so the registry receives a different credential "+
+					"than the one configured.")
+		}
+	}
+}
 
 func (r *npmFeedTypeResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("npm_feed")
@@ -95,6 +142,8 @@ func (r *npmFeedTypeResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 	updateDataFromNpmFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), npmFeed)
+	// Octopus only says whether it holds a password, so a password removed there is invisible unless the state forgets it.
+	data.Password = feedStoredPassword(data.Password, npmFeed.GetPassword())
 
 	tflog.Info(ctx, fmt.Sprintf("NPM feed read (%s)", npmFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -116,6 +165,11 @@ func (r *npmFeedTypeResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 	feed.ID = state.ID.ValueString()
+	// The password is write-only: an update that names none keeps the one Octopus holds, as after an import, and one
+	// removed from a configuration that the state still names is cleared. The client sends the embedded pair on an
+	// update, so both have to be set.
+	feed.Password = feedPasswordUpdate(data.Password, state.Password)
+	feed.SetPassword(feed.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("updating NPM feed (%s)", data.ID))
 
