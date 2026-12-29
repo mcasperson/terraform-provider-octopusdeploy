@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/gitdependencies"
@@ -46,8 +47,17 @@ func (r *stepTemplateTypeResource) Configure(_ context.Context, req resource.Con
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// stepTemplateImportID is an action template ID, or a space ID and an action template ID.
+// A bare ID leaves space_id unset, so Read falls back to the provider's space.
+var stepTemplateImportID = regexp.MustCompile(`^((?i:spaces)-\d+:)?(?i:actiontemplates)-\d+$`)
+
 func (*stepTemplateTypeResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	if !stepTemplateImportID.MatchString(req.ID) {
+		resp.Diagnostics.AddError("Incorrect Import Identifier",
+			fmt.Sprintf("%q is not an action template ID, such as ActionTemplates-1, or <space-id>:<action-template-id>, such as Spaces-1:ActionTemplates-1.", req.ID))
+		return
+	}
+	importFromTriggerSpace(ctx, req, resp, "id", "ActionTemplateId", "ActionTemplates-1")
 }
 
 func (r *stepTemplateTypeResource) ValidateConfig(ctx context.Context, request resource.ValidateConfigRequest, response *resource.ValidateConfigResponse) {
@@ -58,6 +68,7 @@ func (r *stepTemplateTypeResource) ValidateConfig(ctx context.Context, request r
 	}
 
 	response.Diagnostics.Append(validateStepTemplateParameters(ctx, &data)...)
+	response.Diagnostics.Append(validateStepTemplateGitDependencies(ctx, &data)...)
 
 	if !data.StepPackageId.IsNull() && !data.StepPackageId.IsUnknown() && !data.ActionType.IsUnknown() && !data.StepPackageId.Equal(data.ActionType) {
 		response.Diagnostics.AddAttributeWarning(
@@ -74,6 +85,17 @@ func (r *stepTemplateTypeResource) ValidateConfig(ctx context.Context, request r
 func (r *stepTemplateTypeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
+	}
+
+	// An update cannot move a step template between spaces: the write goes to the
+	// space recorded in state, so a changed space_id must recreate the template.
+	if !req.State.Raw.IsNull() {
+		var state, plan schemas.StepTemplateTypeResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+		if !resp.Diagnostics.HasError() && state.SpaceID.ValueString() != "" && !plan.SpaceID.IsUnknown() && !strings.EqualFold(plan.SpaceID.ValueString(), state.SpaceID.ValueString()) {
+			resp.RequiresReplace = append(resp.RequiresReplace, path.Root("space_id"))
+		}
 	}
 
 	var configured, planned, actionType types.String
@@ -116,10 +138,15 @@ func (r *stepTemplateTypeResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	actionTemplate, err := actiontemplates.GetByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString())
+	spaceID := data.SpaceID.ValueString()
+	if spaceID == "" {
+		// A bare import leaves space_id unset; read from the provider's space.
+		spaceID = r.Config.SpaceID
+	}
+	actionTemplate, err := actiontemplates.GetByID(r.Config.Client, spaceID, data.ID.ValueString())
 	if err != nil {
 		if err := errors.ProcessApiErrorV2(ctx, resp, data, err, "action template"); err != nil {
-			resp.Diagnostics.AddError("unable to load environment", err.Error())
+			resp.Diagnostics.AddError("unable to load step template", err.Error())
 		}
 		return
 	}
@@ -174,7 +201,10 @@ func (r *stepTemplateTypeResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	if err := actiontemplates.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
-		resp.Diagnostics.AddError("unable to delete step template", err.Error())
+		// Destroying a template already deleted outside Terraform is a success.
+		if !errors.IsNotFound(err) {
+			resp.Diagnostics.AddError("unable to delete step template", err.Error())
+		}
 		return
 	}
 }
@@ -592,10 +622,64 @@ func validateStepTemplateParameters(ctx context.Context, data *schemas.StepTempl
 		return diags
 	}
 
+	// Octopus rejects a repeated parameter name, and the server accepts repeated
+	// IDs, which then make every parameter indistinguishable in state. Refuse
+	// both at plan. Names differing only in case are distinct to Octopus.
+	seenIDs, seenNames := map[string]bool{}, map[string]bool{}
 	for _, parameter := range parameters {
+		if id := parameter.ID.ValueString(); id != "" {
+			if seenIDs[id] {
+				diags.AddError("Invalid step template parameter configuration",
+					fmt.Sprintf("Parameter '%s' repeats parameter ID '%s'. Parameter IDs must be unique within the step template.", parameter.Name.ValueString(), id))
+			}
+			seenIDs[id] = true
+		}
+		if name := parameter.Name.ValueString(); name != "" {
+			if seenNames[name] {
+				diags.AddError("Invalid step template parameter configuration",
+					fmt.Sprintf("Parameter name '%s' is already used by another parameter. Parameter names must be unique within the step template.", name))
+			}
+			seenNames[name] = true
+		}
 		diags.Append(validateStepTemplateParameterDefaultValue(parameter)...)
+		// Octopus refuses a parameter without a control type; catch it at plan.
+		if !parameter.DisplaySettings.IsNull() && !parameter.DisplaySettings.IsUnknown() {
+			if _, ok := parameter.DisplaySettings.Elements()["Octopus.ControlType"]; !ok {
+				diags.AddError("Invalid step template parameter configuration",
+					fmt.Sprintf("Parameter '%s' has no 'Octopus.ControlType' display setting. Octopus requires a control type for every parameter.", parameter.Name.ValueString()))
+			}
+		}
 	}
 
+	return diags
+}
+
+// validateStepTemplateGitDependencies refuses the values Octopus rejects on write:
+// a credential type outside Anonymous/Library/GitHub, or a blank repository URI.
+func validateStepTemplateGitDependencies(ctx context.Context, data *schemas.StepTemplateTypeResourceModel) diag.Diagnostics {
+	diags := diag.Diagnostics{}
+	if data.GitDependencies.IsNull() || data.GitDependencies.IsUnknown() {
+		return diags
+	}
+	dependencies := make([]schemas.StepTemplateGitDependencyType, 0, len(data.GitDependencies.Elements()))
+	diags.Append(data.GitDependencies.ElementsAs(ctx, &dependencies, false)...)
+	if diags.HasError() {
+		return diags
+	}
+	for _, dependency := range dependencies {
+		if !dependency.GitCredentialType.IsUnknown() {
+			switch dependency.GitCredentialType.ValueString() {
+			case "Anonymous", "Library", "GitHub":
+			default:
+				diags.AddError("Invalid step template git dependency",
+					fmt.Sprintf("Git dependency '%s' has git_credential_type %q; Octopus accepts only 'Anonymous', 'Library' or 'GitHub'.", dependency.Name.ValueString(), dependency.GitCredentialType.ValueString()))
+			}
+		}
+		if !dependency.RepositoryUri.IsUnknown() && strings.TrimSpace(dependency.RepositoryUri.ValueString()) == "" {
+			diags.AddError("Invalid step template git dependency",
+				fmt.Sprintf("Git dependency '%s' has an empty repository_uri. Octopus requires a repository URL or a variable binding such as '#{MyVariable}'.", dependency.Name.ValueString()))
+		}
+	}
 	return diags
 }
 
