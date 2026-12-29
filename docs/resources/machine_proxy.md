@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_machine_proxy Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages machine proxies in Octopus Deploy.
+  This resource manages machine proxies in Octopus Deploy. Destroying a proxy removes it from every deployment target and worker that uses it.
 ---
 
 # octopusdeploy_machine_proxy (Resource)
 
-This resource manages machine proxies in Octopus Deploy.
+This resource manages machine proxies in Octopus Deploy. Destroying a proxy removes it from every deployment target and worker that uses it.
 
 ## Example Usage
 
@@ -42,15 +42,15 @@ resource "octopusdeploy_machine_proxy" "example" {
 
 ### Required
 
-- `host` (String) DNS hostname of the proxy server
-- `name` (String) The name of this resource.
-- `password` (String, Sensitive) Password of the proxy server
-- `username` (String) Username of the proxy server
+- `host` (String) Hostname of the proxy server, without a protocol or a port; the port is the `port` attribute. Octopus trims the surrounding whitespace from it and stores the host as written, even with a protocol, a port or white space in it, which leaves every machine using the proxy unable to reach it, so the provider refuses those values while planning.
+- `name` (String) The name of this machine proxy. Octopus trims the surrounding whitespace from it and names are unique within a space ignoring case, so the provider refuses a padded, blank, over-long or reserved (`all`) name while planning.
+- `password` (String, Sensitive) Password of the proxy server. Octopus never returns it, so a password changed outside Terraform is invisible to a plan and an import reads every attribute except this one; the next apply writes the configured password back. A blank password stores the proxy without credentials, which this required attribute cannot express, so the provider refuses it while planning.
+- `username` (String) Username of the proxy server. Octopus stores a blank username as no username at all and clears the password with it, so the provider refuses a blank username while planning.
 
 ### Optional
 
-- `port` (Number) The port number for the proxy server.
-- `space_id` (String) The space ID associated with this machine_proxy.
+- `port` (Number) The port number for the proxy server, between 1 and 65535, defaulting to 80 when omitted. Octopus stores port 0 without a word, but no machine can reach a proxy on it, and the client library drops a 0 before the request is sent, so the provider refuses it while planning.
+- `space_id` (String) The space ID associated with this machine proxy. Octopus cannot move a proxy to another space, so changing it replaces the proxy; a space ID that differs only in case is kept as written.
 
 ### Read-Only
 
