@@ -627,14 +627,14 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Compare how each collection's single-item `sort_order` behaves on update, before assuming one set of semantics carries across.** Octopus stores an environment's or a tag set's new `sort_order`, so a resource that orders the space and one that moves a single item write the same setting and change the order back and forth on every apply. (`octopusdeploy_worker_pool_sort_order`)
 * **Create an entity out of band with an explicit position, then name the landed order with the resource that orders the collection.** A worker pool created with a `sort_order` ties with the pool already at that position and joins behind it, so it can land among the configured leading pools; naming the landed order must converge with an empty plan, and removing it must send it back. (`octopusdeploy_worker_pool_sort_order`)
 * **Order a collection that holds a member Octopus will not let you delete.** The space's default worker pool is always in the collection, so the body the sort order resource writes has to carry it behind the configured pools; ordering only the configured pools and checking the whole order through the API catches a resource that drops it or puts it in the middle. (`octopusdeploy_worker_pool_sort_order`)
-* **Follow a setting into every header it ends up in, and try values that break the grammar of the header it is concatenated into.** Octopus writes the allow-from URI unescaped into the X-Frame-Options header and into the `frame-ancestors` directive of the Content-Security-Policy header, so a quote or a semicolon injects directives of its own - a `script-src` that allows any script - into the policy of every page of the portal. (`octopusdeploy_web_portal_configuration`)
-* **Check whether Octopus trims the entries of a comma-separated list.** It does not: `"a, b"` leaves a `" b"` that is compared with the Origin header character by character and can never match, and a wildcard, a path, a query, a fragment, a default port, user information or a line break inside an entry is dead the same way. (`octopusdeploy_web_portal_configuration`)
-* **Try `*` in every allow-list, and read what the server does with it.** The same character opens in one place and removes the protection in another: in a CORS whitelist `*` reflects the Origin of any request together with `Access-Control-Allow-Credentials: true`, so any website a visitor opens can read the responses with that visitor's sign-in; in the X-Frame-Options allow-from `*` is read as removing the framing protection altogether; in a trusted-proxy list `*` is not a network and never matches. (`octopusdeploy_web_portal_configuration`)
-* **Put garbage in every IP or network list, and find out whether an unparseable entry is skipped silently.** Octopus parses each trusted proxy as an IP network when it reads the X-Forwarded-For header and skips the ones it cannot parse, so a host name leaves the proxy untrusted and every request behind it is attributed to the proxy, degrading the rate limiter, the anti-forgery checks and the audit attribution without a word. (`octopusdeploy_web_portal_configuration`)
-* **Put `[""]` in a list Octopus drops from when it saves.** The plan names the blank entry, Octopus drops it when it saves and when it reads, and the apply ends in "Provider produced inconsistent result after apply". (`octopusdeploy_web_portal_configuration`)
-* **Send a negative number where the value is written into a header as it is.** A negative HSTS max-age is stored and emitted as `max-age=-1`, which every browser ignores, so the protection the setting names is silently off. (`octopusdeploy_web_portal_configuration`)
-* **Restrict a free-text setting to the tokens its consumer knows.** Octopus stores any text as the referrer policy and writes it to the header, and a browser ignores a policy it does not know, so the portal sends no policy at all instead of the one named. (`octopusdeploy_web_portal_configuration`)
-* **Decompile the running server when its source is not available.** `ilspycmd` over the assemblies under the server process's root gave the authoritative semantics of every field - how a list is split and compared, which header is emitted when, which entries are skipped on save and on read - that probing alone could only measure. (`octopusdeploy_web_portal_configuration`)
+* **Follow a setting into every header it ends up in, and try values that break the grammar of the header it is concatenated into.** (`octopusdeploy_web_portal_configuration`)
+* **Check whether Octopus trims the entries of a comma-separated list.** (`octopusdeploy_web_portal_configuration`)
+* **Try `*` in every allow-list, and read what the server does with it.** (`octopusdeploy_web_portal_configuration`)
+* **Put garbage in every IP or network list, and find out whether an unparseable entry is skipped silently.** (`octopusdeploy_web_portal_configuration`)
+* **Put `[""]` in a list Octopus drops from when it saves.** (`octopusdeploy_web_portal_configuration`)
+* **Send a negative number where the value is written into a header as it is.** (`octopusdeploy_web_portal_configuration`)
+* **Restrict a free-text setting to the tokens its consumer knows.** (`octopusdeploy_web_portal_configuration`)
+* **Decompile the running server when its source is not available.** `ilspycmd` over the server assemblies gave the authoritative semantics of every field that probing alone could only measure. (`octopusdeploy_web_portal_configuration`)
 * **Follow a stored value to the transport or the consumer that carries it, and check it can survive there.** A webhook secret is compared against an HTTP header that the web server trims of edge white space and that cannot carry a control character, so a padded or control-character secret is stored and accepted by Octopus yet can never match a header a sender can present, and the trigger is stored healthy and can never fire. (`octopusdeploy_webhook_trigger`)
 * **Import an entity of another kind than the resource manages, from the collection they share.** All project triggers live in one collection, so an import ID can name any kind: a runbook action that selects its runbook by tags reads as an empty runbook id - a value the schema refuses and no configuration could name - and a scheduled trigger fails the client's decode. (`octopusdeploy_webhook_trigger`)
 * **Repeat a plan-time check during the apply for a value only known then.** The "a secret or `require_api_key`" check runs while planning, but a secret that was unknown at plan time reaches Create or Update as any value, including the empty one the plan would have refused, and Octopus answers such a write with a 400 that names neither attribute; the apply repeats the check so the refusal names the attribute. (`octopusdeploy_webhook_trigger`)
@@ -670,22 +670,22 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Check that the server's own name rules are reachable from the API path.** The lifecycle validators that refuse `all` run only in the Migrator importers, so the API stores the reserved name and derives its reserved slug from a padded spelling; a name over the column length answers a 500 SQL truncation and stores nothing. Probe the exact strings the source rules name. (`octopusdeploy_lifecycle`)
 * **Write a value the server trims after a check of it.** A phase named with white space alone is stored with an empty name and the plan never shows it; a padded `all` passes the pre-trim reserved-name check and is stored as `all`; the server refuses both, and a too-long name, with one 'blank name' message whichever the cause. (`octopusdeploy_lifecycle`)
 * **Send numbers that overflow the 32-bit integer the client sends.** A retention quantity above 2147483647 goes out negative and is refused with a message about the wrong problem; a negative promotion minimum is stored without a word. Cap both at plan. (`octopusdeploy_lifecycle`)
-* **Compare every schema field with what the server stores, not just what it sends.** `certificate_signature_algorithm` (Octopus derives it from the machine's health check) and `tentacle_version_details.upgrade_required`/`.upgrade_suggested`/`.version` (only `upgrade_locked` persists) are never stored, so configuring them planned a change that could never apply; deprecate the unwritable ones in a resource-local copy of the nested schema, leaving the shared schema and the data source alone. (`octopusdeploy_listening_tentacle_deployment_target`)
-* **Probe a URL with the scheme in the wrong case, a missing host, and a default port or trailing slash.** The tentacle URL check requires a case-sensitive `https` prefix and answers a hostless URL with a 500, so `HTTPS://…` stored but could never be used; and a URL differing from the stored one only in host case, `:443`, a trailing slash or padding never converged. Refuse the scheme and the host at plan and mirror the .NET Uri normalisation in a suppressor. (`octopusdeploy_listening_tentacle_deployment_target`)
-* **Refuse at plan the character sets the server checks with a regex.** A non-hex `thumbprint` and a role containing a pipe are server-side 400s reached only at apply; validate the hex and the pipe while planning. (`octopusdeploy_listening_tentacle_deployment_target`)
-* **Probe URLs where Go and .NET disagree about parsability.** `https:///x`, `https:/a.test` (single slash) and a port above 65535 parse in Go's `url.Parse` but throw in .NET `new Uri()`, which the server does not handle - an unhandled 500; and the server's case-sensitive `StartsWith("https")` check accepts `httpsfoo://` while refusing `http://` with a clear 400. Refuse the empty host, the too-high port and every non-https scheme at plan, and keep the parse-error message for values Go itself refuses. (`octopusdeploy_listening_tentacle_worker`)
-* **Omit a space ID that the server answers anyway, then name the provider's own space explicitly.** If the read stores the plan's value, the state holds `""` and the first explicit `space_id` plans a spurious replacement; store the space Octopus answered instead, and make a genuine space move replace. (`octopusdeploy_listening_tentacle_worker`)
+* **Compare every schema field with what the server stores, not just what it sends.** (`octopusdeploy_listening_tentacle_deployment_target`)
+* **Probe a URL with the scheme in the wrong case, a missing host, and a default port or trailing slash.** (`octopusdeploy_listening_tentacle_deployment_target`)
+* **Refuse at plan the character sets the server checks with a regex.** (`octopusdeploy_listening_tentacle_deployment_target`)
+* **Probe URLs where Go and .NET disagree about parsability.** (`octopusdeploy_listening_tentacle_worker`)
+* **Omit a space ID that the server answers anyway, then name the provider's own space explicitly.** (`octopusdeploy_listening_tentacle_worker`)
 * **Read the server source for the setting's consumer, not just the store.** A setting can be a no-op under a feature toggle the plan cannot see (here `force-disable-tentacle-sha1-support` overrides `allow_sha1_certificates`), and the description can claim behaviour the consumer never had. Warn at plan when a named value does nothing, and check the toggle-listing API answers before trusting the warning. (`octopusdeploy_machine_configuration`)
-* **Write a value the server re-spells as it stores it.** The health check cron expression is parsed and answered canonical (month and day-of-week names in three letters, white space collapsed), so a configuration naming `JAN` or `mon`, or padding the expression, planned an update forever; keep the configured spelling when the stored value differs only in spelling. (`octopusdeploy_machine_policy`)
-* **Clear a field the client library omits when it is empty.** go-octopusdeploy's `omitempty` drops `description = ""` and Octopus keeps the stored description when the field is absent, so clearing could never converge; force the field onto the wire with an `UpdateRequest` that names it. (`octopusdeploy_machine_policy`)
-* **Compare what the runtime reads with what the provider sends.** The provider zeroed `health_check_interval` whenever a cron expression was set, but Octopus stores both independently and schedules from the cron; sending both as configured converged where zeroing planned the 24 hour default on every plan. (`octopusdeploy_machine_policy`)
-* **Probe the server's validators for gaps and wrong messages.** A retry sleep interval of zero or less is accepted without a word, a Quantities retention without units answers `ArgumentOutOfRangeException`, a negative package count stores although the message says positive or -1, and a retry count above Int32 is truncated silently by the provider; refuse at plan every shape Octopus stores wrong, refuses with the wrong message, or does not refuse. (`octopusdeploy_machine_policy`)
-* **Check the client library's wire tags against what the server requires.** go-octopusdeploy drops `Port` when it is 0 (`json omitempty`), so a schema-accepted port 0 never reaches the server and the create answers `The Port field is required.`; validate the range at plan. (`octopusdeploy_machine_proxy`)
-* **Give an Int32Attribute a default of type `int32`.** `AttributeBuilder.Default` asserts the value's type and fails silently on a Go `int`, leaving the attribute without a default, so a resource that looks converged fails on create with the server's required-field message. (`octopusdeploy_machine_proxy`)
-* **Refuse a blank member of a credential pair.** Octopus stores a blank username as no credentials and clears the password with it, silently, so a half-filled credential never works and never converges; refuse blank members of a credential pair at plan. (`octopusdeploy_machine_proxy`)
-* **Never send an unknown secret as empty, and forget a secret Octopus no longer holds.** An update whose plan cannot know the password would send `core.NewSensitiveValue("")`, which is `{HasValue: false}` and clears the stored password - send `{"HasValue": true}` to keep it. Octopus never returns a secret and answers only whether one is held (`HasValue`), so a secret cleared out of band is invisible to a plan; the read must forget a stale state secret when Octopus holds none, so the next apply rewrites it. (`octopusdeploy_machine_proxy`)
-* **Octopus answers an ID in its own canonical casing whatever casing the request used.** Writing that answered `SpaceId` casing into the state while the plan holds the configured spelling fails every apply with `Provider produced inconsistent result after apply`, and the configuration never converges - `replaceUnlessEqualFold` only prevents the replacement, it does not keep the spelling. Keep the configured spelling in the flatten with the `keepIDCase` helper (as ~20 framework resources do for `SpaceID`), and test a case-variant ID on both the create and the update path; a suite that only names the canonical spelling never exercises it. (`octopusdeploy_machine_proxy`)
-* **For an instance-wide singleton, probe the whole mode surface, not only the resource.** `PUT {}` is refused (`The IsInMaintenanceMode field is required.`) but `"true"`, `1` and lower-case field names are accepted - loose JSON typing the Go client never triggers; there is no DELETE (405); destroy leaves the mode on the instance; in maintenance mode the configuration route and an admin API key stay open (measured: an environment create as admin answered 201) and non-admin mutating requests elsewhere are refused (`MaintenanceModeMiddleware`, `SystemAdministratorsOnlyCanModify` - none creatable here, LDAP unreachable); `/api/serverstatus` reports the mode via a cached tracker lagging ~5 s both ways and `/api/serverstatus/health` answers 418, while `GET /api/maintenanceconfiguration` reads the document and is always current - read that, not the status; two concurrent PUTs both answer 200 (`ConfigurationDocument` carries no version), last write wins. (`octopusdeploy_maintenance_configuration`)
+* **Write a value the server re-spells as it stores it.** (`octopusdeploy_machine_policy`)
+* **Clear a field the client library omits when it is empty.** (`octopusdeploy_machine_policy`)
+* **Compare what the runtime reads with what the provider sends.** (`octopusdeploy_machine_policy`)
+* **Probe the server's validators for gaps and wrong messages.** (`octopusdeploy_machine_policy`)
+* **Check the client library's wire tags against what the server requires.** (`octopusdeploy_machine_proxy`)
+* **Give an Int32Attribute a default of type `int32`.** (`octopusdeploy_machine_proxy`)
+* **Refuse a blank member of a credential pair.** (`octopusdeploy_machine_proxy`)
+* **Never send an unknown secret as empty, and forget a secret Octopus no longer holds.** (`octopusdeploy_machine_proxy`)
+* **Octopus answers an ID in its own canonical casing whatever casing the request used.** Keep the configured spelling in the flatten (`keepIDCase`) so the plan and the state agree. (`octopusdeploy_machine_proxy`)
+* **For an instance-wide singleton, probe the whole mode surface, not only the resource.** The measured surface is in the row's Notes; `MaintenanceModeMiddleware` and `SystemAdministratorsOnlyCanModify` do the refusing of non-admins, and the loose JSON typing on `PUT` is one the Go client never triggers. (`octopusdeploy_maintenance_configuration`)
 
 ## Automation
 
@@ -760,38 +760,30 @@ PY
 
 Printed shape: `{"proceed": <bool>, "remaining": <unverified + judge-failed>, "workid": "<name or empty>"}`. Both parsers select from the **start** of the list (`PICK = 'first'` / `todo[0]`); the direction follows the task instruction, which has flipped both ways - check the script's `PICK`/index before trusting a run.
 
-State as of 2026-12-29 (all-entries parser above, `PICK = 'first'`):
-284 entries (170 resources, 114 data sources),
-100 verified resources and 4 verified data sources (104 verified in total: 103 `✓`, 1 `✅`),
-none failed or rejected by the judge (72 judged `✓` - 68 resources and the 4 data sources; the
-other 32 verified resources are judged nothing yet), 180 unverified. The all-entries parser above
-(`PICK = 'first'`) prints `{"proceed": true, "remaining": 180, "workid": "octopusdeploy_mcp_configuration"}`; the resources-only snippet below prints the resources part of the same list.
-The data-source twins of both Jira integration configurations and of the license are still
-unverified (only the resource rows were ticked).
+State as of 2026-12-29: 284 entries (170 resources, 114 data sources), 104 verified (103 `✓`,
+1 `✅` - 100 resources, 4 data sources), none failed or rejected by the judge (72 judged `✓` -
+68 resources and the 4 data sources; the other 32 verified resources are judged nothing yet),
+180 unverified. The all-entries parser above prints
+`{"proceed": true, "remaining": 180, "workid": "octopusdeploy_mcp_configuration"}`. The
+data-source twins of both Jira integration configurations and of the license are still unverified
+(only the resource rows were ticked).
 
 When the task asks about **resources** only, use the corrected resources-only snippet under
 "Corrected re-run" below: it stops at the `## Data sources` heading, prints `total` (the
 resources-table row count) alongside `proceed`, `remaining` and `workid`, and selects from the
-start (`todo[0]`).
-
-Resources-table state as of 2026-12-29, after the maven_feed verification and the merge with the
-upstream `octopusdeploy_tag` / `octopusdeploy_maintenance_configuration` work (corrected
-resources-only snippet, selecting from the **start**): 170 entries, 100 verified (99 `✓`, 1 `✅`),
-0 verified resources with a failed or rejected judge result (68 are judged `✓`, 32 are judged
-nothing yet, which is not a failure), 70 unverified. The first unverified resource, in file order,
-is `octopusdeploy_mcp_configuration` (followed by `octopusdeploy_npm_feed`). Re-run the snippet to
+start (`todo[0]`). Resources-table state, also 2026-12-29: 170 entries, 100 verified (99 `✓`,
+1 `✅`), 70 unverified; the first unverified resource in file order is
+`octopusdeploy_mcp_configuration` (followed by `octopusdeploy_npm_feed`). Re-run the snippet to
 refresh these counts; it printed `{"proceed": true, "remaining": 70, "total": 170,
 "workid": "octopusdeploy_mcp_configuration"}`.
 The task JSON asks for `total`, which the snippet prints as the resources-table row count (170 here).
 
-Corrected re-run 2026-12-29: both parsers now read Judge Results as the rightmost cell that is
-exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged. A positional `cols[-3]`
-reading (the old one) misreads rows with trailing empty extra cells (e.g.
-`octopusdeploy_step_template`, `octopusdeploy_machine_policy`, `octopusdeploy_webhook_trigger`):
-`cols[-3]` then holds the long Judge Notes text, and its `fail`/`failure` words falsely flag a
-pass. A `✓`/`✅` is a pass even if its Judge Notes mention a pre-existing, licence-blocked or
-non-blocking failure; only one that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word
-counts. The snippet below selects from the start (`todo[0]`):
+Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
+exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged (an earlier positional
+`cols[-3]` reading misread rows with trailing empty extra cells and falsely flagged passes). A
+`✓`/`✅` is a pass even if its Judge Notes mention a pre-existing, licence-blocked or non-blocking
+failure; only one that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word counts. The
+snippet below selects from the start (`todo[0]`):
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
