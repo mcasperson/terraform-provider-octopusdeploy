@@ -212,13 +212,13 @@ func TestLibraryVariableSetTemplateNamesValidator(t *testing.T) {
 		objects    []types.Object
 		wantErrors int
 	}{
-		"a single valid name":         {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", "")}, 0},
-		"distinct names":              {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject("Beta", "", "SingleLineText", "", "")}, 0},
-		"names that differ in case":   {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject("alpha", "", "SingleLineText", "", "")}, 0},
-		"a blank name":                {[]types.Object{lvsTemplateObject("   ", "", "SingleLineText", "", "")}, 1},
-		"a duplicate after trimming":  {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject(" Alpha", "", "SingleLineText", "", "")}, 1},
-		"the same name twice":         {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject("Alpha", "", "SingleLineText", "", "")}, 1},
-		"a blank and a real name":     {[]types.Object{lvsTemplateObject(" ", "", "SingleLineText", "", ""), lvsTemplateObject("Beta", "", "SingleLineText", "", "")}, 1},
+		"a single valid name":        {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", "")}, 0},
+		"distinct names":             {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject("Beta", "", "SingleLineText", "", "")}, 0},
+		"names that differ in case":  {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject("alpha", "", "SingleLineText", "", "")}, 0},
+		"a blank name":               {[]types.Object{lvsTemplateObject("   ", "", "SingleLineText", "", "")}, 1},
+		"a duplicate after trimming": {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject(" Alpha", "", "SingleLineText", "", "")}, 1},
+		"the same name twice":        {[]types.Object{lvsTemplateObject("Alpha", "", "SingleLineText", "", ""), lvsTemplateObject("Alpha", "", "SingleLineText", "", "")}, 1},
+		"a blank and a real name":    {[]types.Object{lvsTemplateObject(" ", "", "SingleLineText", "", ""), lvsTemplateObject("Beta", "", "SingleLineText", "", "")}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp := validate(test.objects...)
@@ -304,7 +304,7 @@ func TestLibraryVariableSetMapKeepsConfiguredSpelling(t *testing.T) {
 // A spelling Octopus does not trim away must be answered as it is, not mistaken for a padded configured value.
 func TestLibraryVariableSetMapDoesNotInventSpelling(t *testing.T) {
 	data := &schemas.LibraryVariableSetResourceModel{
-		Name:   types.StringValue("alpha"),
+		Name: types.StringValue("alpha"),
 		Template: lvsTemplateList(
 			lvsTemplateObject("Alpha", "value", "SingleLineText", "", ""),
 		),
@@ -427,17 +427,18 @@ func TestAccLibraryVariableSetTemplateIdentityFollowsName(t *testing.T) {
 	})
 }
 
-// A padded name, description, template name and label are stored trimmed by Octopus but must be kept as configured in
-// the state, or every later plan shows a difference that can never converge.
+// A padded template label is stored trimmed by Octopus but must be kept as configured in the state, or every later
+// plan shows a difference that can never converge. A padded name, description or template name is refused at plan
+// instead, which TestAccLibraryVariableSetAdversarialRefusals covers.
 func TestAccLibraryVariableSetKeepsConfiguredSpelling(t *testing.T) {
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	address := "octopusdeploy_library_variable_set.test"
 	config := fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "test" {
-  name        = "  %s  "
-  description = "  a padded description  "
+  name        = "%s"
+  description = "a description"
 
   template {
-    name             = "  Alpha  "
+    name             = "Alpha"
     label            = "  Alpha Label  "
     default_value    = "value"
     display_settings = { "Octopus.ControlType" = "SingleLineText" }
@@ -452,9 +453,9 @@ func TestAccLibraryVariableSetKeepsConfiguredSpelling(t *testing.T) {
 			{
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(address, "name", "  "+name+"  "),
-					resource.TestCheckResourceAttr(address, "description", "  a padded description  "),
-					resource.TestCheckResourceAttr(address, "template.0.name", "  Alpha  "),
+					resource.TestCheckResourceAttr(address, "name", name),
+					resource.TestCheckResourceAttr(address, "description", "a description"),
+					resource.TestCheckResourceAttr(address, "template.0.name", "Alpha"),
 					resource.TestCheckResourceAttr(address, "template.0.label", "  Alpha Label  "),
 				),
 			},
@@ -692,4 +693,76 @@ func TestLibraryVariableSetReadRefusesAScriptModule(t *testing.T) {
 	require.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "is a ScriptModule")
 	// The state is left alone, so the entity is not adopted.
 	require.False(t, resp.State.Raw.IsNull())
+}
+
+// Octopus trims the name and the description as it stores them and validates the name after trimming, so a padded
+// value would never converge, and it refuses duplicate template names only at apply time. The plan refuses all of
+// them, before Octopus can store a set that cannot be modified or never matches its configuration.
+func TestAccLibraryVariableSetAdversarialRefusals(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	good := fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
+		name = "%s"
+	}`, localName, name)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: good},
+			// Octopus trims the name on write, so a padded name never converges.
+			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
+				name = "  %s  "
+			}`, localName, name), ExpectError: regexp.MustCompile("Invalid Library Variable Set Name")},
+			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
+				name = "%s"
+				description = " padded "
+			}`, localName, name), ExpectError: regexp.MustCompile("Invalid Library Variable Set Description")},
+			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
+				name = "%s"
+				space_id = ""
+			}`, localName, name), ExpectError: regexp.MustCompile("Invalid Space ID")},
+			// Duplicate template names are refused by Octopus only at apply time.
+			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
+				name = "%s"
+				template { name = "T1" }
+				template { name = "T1" }
+			}`, localName, name), ExpectError: regexp.MustCompile("Duplicate Template Name")},
+			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
+				name = "%s"
+				template { name = "  " }
+			}`, localName, name), ExpectError: regexp.MustCompile("Invalid Template Name")},
+			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
+				name = "%s"
+				template { name = " T1 " }
+			}`, localName, name), ExpectError: regexp.MustCompile("Invalid Template Name")},
+			{Config: good},
+		},
+	})
+}
+
+// A set in another space is read through the space recorded in the import ID, not through the provider's default
+// space, whose URI for the set's ID answers a 404.
+func TestAccLibraryVariableSetAdversarialImport(t *testing.T) {
+	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
+	prefix := "octopusdeploy_library_variable_set." + localName
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: testLibraryVariableSetBasic(localName, name)},
+			{
+				ResourceName: prefix,
+				ImportState:  true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					// The composite form records the space, so Read finds the set
+					// even when the provider default space differs.
+					return "Spaces-1:" + s.RootModule().Resources[prefix].Primary.ID, nil
+				},
+				ImportStateVerify: true,
+			},
+		},
+	})
 }
