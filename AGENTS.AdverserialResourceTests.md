@@ -83,8 +83,8 @@ Registered schema: 170 resources, 114 data sources (both tables tested separatel
 | `octopusdeploy_listening_tentacle_deployment_target` | ✓ | **Tested 2026-12-29** (0.0.0-local; Terraform, API probes, server source).<br>**Fixed:** (1) list order and case: reversed or case-different `roles`, `environments`, `tenants`, `tenant_tags` never converged - Octopus answers roles alphabetically ignoring case, IDs numerically; equal members suppressed, state keeps the written order. (2) Octopus trims a padded `name`, a permanent diff; suppressed. (3) `certificate_signature_algorithm` never stored - Octopus ignores it, answers it from the health check; deprecated. (4) `tentacle_version_details.upgrade_required`/`.upgrade_suggested`/`.version` never stored; read-only in a resource-local nested-schema copy, `upgrade_locked` stays writable. (5) a `tentacle_url` differing only in host case, `:443`, a missing trailing slash or padding never converged; those .NET Uri normalisations suppressed, dot segments and escapes stay visible. (6) plan-time refusals for what Octopus refuses with a 400 or 500: `HTTPS://…` (its own URL check is case-sensitive), a hostless URL, a non-hex `thumbprint`, a pipe in a role, the names `all` and blank. (7) `Untenanted` with members silently rewritten to `Tenanted`, `Tenanted` without members a 400; both planned. (8) A lower-case `space_id` replaced the resource every apply; fixed, a space change keeps the limits. (9) `<space-id>:<machine-id>` import added. (10) A destroy after an out-of-band delete failed on the 404; now removes it. (11) An update wrote the plan's values for attributes the configuration leaves out; the current target is read first, unnamed values kept. (12) Concurrent writes with new roles hit the tag cache's `Unable to find matching tag`; the write retries.<br>**Unrelated failure:** the legacy SDK test is pre-existing-broken (SkipCI: `Error: Missing required argument`; the shared config generator emits only `name`), confirmed on unmodified code.<br>**Tests:** 2 new acceptance tests (order and spelling not significant; 7 apply-time refusals), a colon-form import step - 6 of 6 green; 3 unit tables (validators, URL comparison, schema guards incl. the data source); the example applied, re-planned empty, destroyed. | ✓ | |
 | `octopusdeploy_listening_tentacle_worker` | ✓ | **Tested 2026-12-29** (source build `2027.1.1061`; Terraform, API probes, server source).<br>**Fixed:** (1) Delete was not idempotent - a worker deleted out of band blocked `terraform destroy` with a 404; `IsNotFound` is now success. (2) Changing `space_id` updated in place, but Octopus cannot move a worker ("Resource is not found or it doesn't exist in the current space context."), leaving the state unchanged and every apply failing; `space_id` now replaces the worker, and the read stores the space Octopus answered - the state held `""` when the configuration omitted `space_id`, so the first explicit `space_id` would have planned a spurious replacement. (3) A padded name never converged - Octopus trims it on create and modify (inconsistent result, then a permanent `~ name`); padded, blank, over-200 and `all` names are now refused at plan. (4) `thumbprint` was unchecked - a non-hex value was only refused at apply; a plan-time hex validator mirrors the server, which checks before trimming, so padding is refused too. (5) `uri` gaps where Go parses but .NET 500s or the server intent differs: an empty host (`https:///x`, `https:/a.test`), a port above 65535, and non-https schemes - the server's case-sensitive `StartsWith("https")` check refuses `http://` with a clear 400 but accepts `httpsfoo://` (an Octopus defect); all are refused at plan now, keeping the "Invalid URL" message for values Go cannot parse.<br>**Behaviour change:** a configuration naming a non-https scheme for this resource is refused at plan (server intent: "An HTTPS address must be supplied for the machines's URI").<br>**Verified, no defect:** the dynamic-pool guard (`CanAddWorkers`) could not be tested here (a self-hosted server offers no worker images).<br>**Octopus defects:** `httpsfoo://` accepted by the `StartsWith` bypass; `new Uri()` throws - an unhandled 500 - for an empty host, a port above 65535, a space in the host, a backslash after the host and the single-slash form, of which Go's parser lets through only the first two.<br>**Tests:** `octopusdeploy_framework/resource_listening_tentacle_worker_adversarial_test.go` (new: 15 plan-time refusals, the space_id convergence and replacement across two spaces, a delete between the plan and the apply, the read spelling with an empty re-plan and import) and `octopusdeploy_framework/schemas/listening_tentacle_worker_validators_test.go` (new: 3 unit tests) plus `TestListeningTentacleWorkerSpaceIDRequiresReplace`. All pass, as do the existing suites (basic, address-as-written, crash configurations, endpoint mismatch, workers data sources, object values, polling workers). | ✓ | Judge 2026-12-29: verified on the live local source build (`0.0.0-local`, http://localhost:8081) - build, vet and gofmt clean; all suites named in Notes pass, as do the meta unit tests. No fixtures left on the server (no `TF-` spaces, 0 workers in Spaces-1). Style and docs match the codebase; no secrets or personal data - the `Password01!` in the docs example is the repo-wide dummy placeholder for the example proxy, as in `machine_proxy.md`. Non-blocking for a second pass: the name-length check counts bytes rather than runes. |
 | `octopusdeploy_machine_configuration` | ✓ | **Tested 2026-12-29** (source build `2027.1.1061`; API probes, Terraform, server source). One bool per server, `allow_sha1_certificates` (Octopus default `true`); it only picks the health-check level for a SHA1 Tentacle certificate - `true` warns and passes, `false` errors and fails the health check, leaving the machine unhealthy - and the toggle `force-disable-tentacle-sha1-support` (enabled by default on Linux/Cloud) overrides it entirely.<br>**Fixed:** the description said Octopus "accepts SHA1 certificates"; both pages now describe the real semantics and the toggle.<br>**Behaviour change:** new `DisabledByToggle` field option - the plan warns when the configuration names `true` while the server lists the toggle as enabled (a toggle it does not list says nothing).<br>**Not fixed:** none; the setting is sound, and import is ID-only by design (`machines`).<br>**Tests:** `resource_machine_configuration_adversarial_test.go` (8 ModifyPlan warning cases, 5 import cases, 3 acceptance tests: a left-out setting keeps the server value with an empty re-plan, an out-of-band change is shown then rewritten); all green, docs regenerated. | ✓ | |
-| `octopusdeploy_machine_policy` | ✓ | **Tested 2026-12-29** (source build `2027.1.1061`; Terraform, API probes, server source - `MachinePolicyValidator`, `SanitizeCronExpression`, `QueueHealthCheckTasksJob`).<br>**Fixed:** (1) Delete was not idempotent - a policy deleted out of band blocked `terraform destroy` with a 404; `IsNotFound` is now success. (2) `description = ""` could never clear the stored description - go-octopusdeploy omits an empty `Description` and Octopus keeps the stored one when the field is absent; the update now forces it onto the wire with `UpdateRequest.Clear`. (3) A padded description was a permanent diff (Octopus trims it as it stores); the configured spelling is kept when only white space differs. (4) Octopus re-spells a cron expression as it stores it (`JAN`→`Jan`, `mon`→`Mon`, white space collapsed), so a configuration naming the month or day of the week in another case, or padding the expression, planned an update forever; the configured spelling is kept when only the spelling differs. … **Not fixed (Octopus defects):** `ConnectionRetrySleepInterval` has no server validation - negative and zero are accepted; Quantities accepts a negative package count (-5 stores) although its own message says positive or -1; a garbage cron timezone stores when no cron expression is set (the server validates the timezone only when one is); the default machine policy cannot be deleted (by design - documented in the resource description).<br> **Tests:** new `octopusdeploy_framework/resource_machine_policy_adversarial_test.go` - 13 plan-time refusal cases, 4 Quantities refusal cases, description convergence (set, padded, cleared - each an empty plan and an API check), cron spelling kept (configured spelling in state, canonical in Octopus), cron and interval both stored and converging, a … | ✓ | Judge 2026-12-29: verified against the live local source build (`2027.1.1061`, http://localhost:8081) - build, vet and gofmt clean; all 8 new unit tests and 9 new acceptance tests pass together with the 5 existing acceptance and 3 data source tests (all named in Notes). No fixtures left behind: Spaces-1 holds only `MachinePolicies-1 Default Machine Policy` and no test spaces remain. Style matches the codebase (guards file follows the `deployment_target_guards.go`/`account_guards.go` pattern; tests follow the adversarial conventions); docs match the schema; no secrets - fixtures use `acctest` random names. Non-blocking observations for a second pass: the `%#v` create log matches the existing codebase pattern and `MachinePolicy` carries no secret fields, but AGENTS.md generally warns against `%#v` logging of entities; `setDataSchema` clears only top-level validators, so the new nested health-check validators remain on the shared data source schema (pre-existing behaviour, no user-visible effect since data source configs do not write those blocks). |  |
-| `octopusdeploy_machine_proxy` | | | | |
+| `octopusdeploy_machine_policy` | ✓ | **Tested 2026-12-29** (source build `2027.1.1061`; Terraform, API probes, server source - `MachinePolicyValidator`, `SanitizeCronExpression`, `QueueHealthCheckTasksJob`).<br>**Fixed:** (1) Delete was not idempotent - a policy deleted out of band blocked `terraform destroy` with a 404; `IsNotFound` is now success. (2) `description = ""` could never clear the stored description - go-octopusdeploy omits an empty `Description` and Octopus keeps the stored one when the field is absent; the update now forces it onto the wire with `UpdateRequest.Clear`. (3) A padded description was a permanent diff (Octopus trims it as it stores); the configured spelling is kept when only white space differs. (4) Octopus re-spells a cron expression as it stores it (`JAN`→`Jan`, `mon`→`Mon`, white space collapsed), so a configuration naming the month or day of the week in another case, or padding the expression, planned an update forever; the configured spelling is kept when only the spelling differs. (5) The provider forced `health_check_interval` to zero whenever a cron expression was set, storing an interval the configuration does not hold while the 24 hour default planned a change on every plan; Octopus stores the cron and the interval independently and schedules from the cron, so both are sent as configured. (6) Plan-time validators (`machine_policy_guards.go`) for what Octopus refuses only when it stores, leaving the resource behind: name blank, `all` in any case or over 200 characters; description over 10240; connect timeout under 10 seconds; retry count outside (2, Int32] - above Int32 the provider truncated it silently; retry sleep interval under 1 - zero is skipped by the expand and replaced with the one second default, so it never converged; retry time limit and polling request queue timeout outside 10 seconds to 30 minutes; negative health check interval; empty cron timezone. (7) Quantities package cache retention shapes Octopus cannot store - missing units answered `Specified argument was out of the range of valid values`, a package count of 0, a version count of 0 or less - are refused while planning. (8) `space_id` case: Octopus answers its own spelling and looks IDs up case-insensitively (verified on the wire); a configuration spelling the space in another case replaced the policy on every apply - suppressed. (9) `delete_machines_elapsed_timespan` had no default, so a cleanup policy omitting it stored 0; it now defaults to one hour, the value Octopus uses for a policy it creates.<br>**Not fixed (Octopus defects):** `ConnectionRetrySleepInterval` has no server validation - negative and zero are accepted; Quantities accepts a negative package count (-5 stores) although its own message says positive or -1; a garbage cron timezone stores when no cron expression is set (the server validates the timezone only when one is); the default machine policy cannot be deleted (by design - documented in the resource description).<br>**Tests:** new `octopusdeploy_framework/resource_machine_policy_adversarial_test.go` - 13 plan-time refusal cases, 4 Quantities refusal cases, description convergence (set, padded, cleared - each an empty plan and an API check), cron spelling kept (configured spelling in state, canonical in Octopus), cron and interval both stored and converging, a delete between the plan and the apply, space_id case not significant, cleanup interval default; unit tests in `octopusdeploy/util_test.go` (the interval is sent as configured, zero is omitted from the wire, flatten round-trips). The existing 5 acceptance tests and the 3 machine policy data source tests pass; docs regenerated (only `docs/resources/machine_policy.md` changed). | ✓ | Judge 2026-12-29: verified against the live local source build (`2027.1.1061`, http://localhost:8081) - build, vet and gofmt clean; all 8 new unit tests and 9 new acceptance tests pass together with the 5 existing acceptance and 3 data source tests (all named in Notes). No fixtures left behind: Spaces-1 holds only `MachinePolicies-1 Default Machine Policy` and no test spaces remain. Style matches the codebase (guards file follows the `deployment_target_guards.go`/`account_guards.go` pattern; tests follow the adversarial conventions); docs match the schema; no secrets - fixtures use `acctest` random names. Non-blocking observations for a second pass: the `%#v` create log matches the existing codebase pattern and `MachinePolicy` carries no secret fields, but AGENTS.md generally warns against `%#v` logging of entities; `setDataSchema` clears only top-level validators, so the new nested health-check validators remain on the shared data source schema (pre-existing behaviour, no user-visible effect since data source configs do not write those blocks). |
+| `octopusdeploy_machine_proxy` | ✓ | **Tested 2026-12-29** (source build `2027.1.1061`; Terraform, API probes, server source - `ProxyResource`, `CreateProxyCommandHandler`, `ModifyProxyCommandHandler`, `DeleteProxyCommandHandler`, `Proxy`, and the unwired `ProxyValidator`).<br>**Fixed:** (1) Delete was not idempotent - a proxy deleted out of band blocked `terraform destroy` with a 404; `IsNotFound` is now success. (2) Import did not exist; a plain ID (the provider's space) and `<space-id>:<proxy-id>` are now accepted, reading every attribute but the password. (3) `space_id` changed in place, but Octopus cannot move a proxy - the update read it from the new space and failed with a 404, leaving every apply failing; `space_id` now replaces the proxy, and a space ID differing only in case is kept as written. (4) Octopus trims a padded `name` and `host` on create and modify, so either applied and then planned a permanent diff; padded, blank, over-200 and reserved (`all`, any case) names are refused at plan, and so are padded, blank, over-200, protocolled, ported or spaced hosts - Octopus stores a host with a protocol, a port or white space as written, leaving every machine using it unable to reach it. (5) A name over 200 characters is not refused by the server at all - the Name column is 200 characters and the insert fails with a database 500. (6) Octopus stores port 0 without a word, but the client library drops a 0 (`json omitempty`) and the server then answers `The Port field is required.`; the port is refused outside 1-65535 at plan. (7) `port` had no working default - `Default(80)` passed a Go `int` to an Int32Attribute, whose `Default` asserts `int32` and fails silently, so a proxy created without a port stored 0 and failed with `The Port field is required.`; now `Default(int32(80))`. (8) A blank username made `Proxy.ChangeCredentials` store the proxy without credentials and clear the password with it, silently; a blank username and a blank password are now refused at plan (the required attribute cannot express "no credentials" anyway). (9) An update whose plan could not know the password would clear the stored one (`core.NewSensitiveValue("")` is `{HasValue: false}`); Update now sends `{"HasValue": true}` so Octopus keeps it. (10) A password cleared out of band was invisible - Octopus never returns it and answers only whether one is held - so the state kept a stale credential; the read now forgets it and the next apply writes the configured password back.<br>**Documented:** destroying a proxy removes it from every deployment target and worker that uses it (an Octopus side effect) - stated in the resource description.<br>**Not fixed:** a password changed in Octopus is invisible by design (only `HasValue` is known).<br>**Second pass (2026-12-29, judge rejection):** the judge measured that item 3's case-only `space_id` claim was false - `mapMachineProxyRequestToModel` wrote Octopus's canonical `SpaceId` casing into state while the plan held the configured spelling, so every apply failed with `Provider produced inconsistent result after apply` and the configuration never converged (`replaceUnlessEqualFold` only prevents the replacement, it does not keep the spelling). Fixed with the established `keepIDCase` helper (as ~20 framework resources use for `SpaceID`): the flatten now keeps the configured casing for `space_id` and `id`, which makes item 3 and the schema/docs claim true. The password validator's diagnostic no longer carries the attribute path (a Sensitive attribute, per the `license_validators.go` convention), and the five validators now carry `var _ validator.String`/`validator.Int32` assertions. New coverage: `TestAccMachineProxyCreatedWithCaseVariantSpaceID` (create with a lower-case `space_id`) and case-only update + convergence steps in `TestAccMachineProxySpaceIDConvergesAndReplaces`; the schema is unchanged so the docs needed no regeneration. All machine_proxy tests, the 5 validator unit tests, the schemas package and the schema-enumeration suites pass.<br>**Tests:** new `octopusdeploy_framework/schemas/machine_proxy_validators_test.go` (5 unit tests) and `octopusdeploy_framework/resource_machine_proxy_adversarial_test.go` (`TestMachineProxySpaceIDRequiresReplace`, 19 plan-time refusals, space_id convergence and replacement across two spaces, a delete between the plan and the apply, an out-of-band password clear/rewrite/convergence, import plain and composite). All pass; docs regenerated (`docs/resources/machine_proxy.md`). | ✓ | Judge re-review 2026-12-29: pass - second pass verified green on the live source build (localhost:8081): build/vet/gofmt clean; `mapMachineProxyRequestToModel` applies `keepIDCase` to `space_id` and `id` (the convention ~20 sibling resources use); `TestAccMachineProxyCreatedWithCaseVariantSpaceID` and the case-variant steps in `TestAccMachineProxySpaceIDConvergesAndReplaces` pass - the previously failing case-only `space_id` path now applies, keeps the configured spelling and converges to an empty plan; both first-verdict minors addressed (path-less password diagnostic, `var _ validator.*` assertions on all five validators). The rest of the machine_proxy suites, the 5 validator unit tests, the `schemas` package and the meta suites pass; docs match the schema; no fixtures left (0 proxies in Spaces-1, no test spaces); no secrets or personal information (`Password01!` in the docs example is the repo-wide dummy placeholder). The original 2026-12-29 fail verdict (the case-only `space_id` inconsistent result plus its two minors - path-less password diagnostic, missing `var _ validator.*` assertions) is superseded by this pass; the defect's measured behaviour and the fix are recorded in Notes under "Second pass". |
 | `octopusdeploy_maintenance_configuration` | | | | |
 | `octopusdeploy_maven_feed` | | | | |
 | `octopusdeploy_mcp_configuration` | | | | |
@@ -317,7 +317,7 @@ Productive strategies to reuse:
 | `octopusdeploy_ssh_connection_deployment_targets` | | | | |
 | `octopusdeploy_ssh_key_git_credentials` | | | | |
 | `octopusdeploy_ssh_known_hosts` | | | | |
-| `octopusdeploy_step_template` | ✓ | 2026-12-29. **Tested on local server `2027.0.13664` (unlicensed), API probes + acceptance tests.** **Fixed:** (1) `action_type` change on update was silently ignored by Octopus (PUT returned 200, version bumped, type unchanged) — now `RequiresReplace`; `space_id` change likewise replaces (update writes to the state space). (2) Duplicate parameter IDs were accepted by Octopus (201) and duplicate names were an apply-time 400 — both refused at plan (exact match only: case-variant names are distinct to Octopus). (3) Parameter without `Octopus.ControlType` and bad `git_credential_type` / blank `repository_uri` refused at plan. (4) Delete of an already-deleted template (404) is now success. (5) Import validates the ID and accepts `Spaces-N:ActionTemplates-N` as well as a bare ID; Read falls back to the provider space when `space_id` is unset. **Not fixed / Octopus defects:** unknown `action_type` accepted on create; stale `Version` on PUT is ignored (no concurrency token). Templated-step tests needing project creation are license-blocked on this server (pre-existing). **Tests:** `resource_step_template_adversarial_test.go` — action-type replacement, 4 plan refusals, composite import with empty-plan check; plus existing `TestAccOctopusStepTemplateBasic/PreservesExternallyPinnedVersion/SensitiveParameter*` and data-source tests pass. | ✓ | Judge 2026-12-29: re-verified — `GOFLAGS=-buildvcs=false go build ./...` and `go vet ./octopusdeploy_framework/` clean, `gofmt` clean, against local server `2027.0.13664`; all 3 new adversarial tests pass (action-type replacement, 4 plan refusals, composite import), plus `TestAccOctopusStepTemplateBasic`, `PreservesExternallyPinnedVersion`, `SensitiveParameter*` (except `SensitiveBindingInTemplatedStep`), `KeepsValuesOctopusRewrites`, mapping/validation unit tests and `TestAccDataSourceStepTemplates`. Sole failure `TestAccOctopusStepTemplateSensitiveBindingInTemplatedStep` is pre-existing: project creation refused by unlicensed licence before any step-template logic (as noted). `TestAccOctopusCommunityStepTemplate*` failures in a broad `StepTemplate` run are a separate resource (library refresh empty). Style matches codebase; no secrets/personal data in changed files. Non-blocking known Octopus defects (unknown `action_type` accepted, stale `Version` ignored) remain unfixed as noted. Re-judged 2026-12-29 (second pass): build/vet/gofmt clean; all 3 adversarial tests and all other step-template/data-source tests pass on `2027.0.13664` except the pre-existing licence-blocked `SensitiveBindingInTemplatedStep` (project creation refused before step-template logic). No action needed beyond the known non-blocking Octopus defects above. |  |
+| `octopusdeploy_step_template` | ✓ | Verified 2026-12-29 by the same run as the `octopusdeploy_step_template` resource; that row carries the full record (fixed items, tests and judge verdicts), which covers this data source's tests too, so it is not duplicated here. | ✓ | See the resource row. |  |
 | `octopusdeploy_tag_sets` | | | | |
 | `octopusdeploy_teams` | | | | |
 | `octopusdeploy_telemetry_configuration` | | | | |
@@ -682,6 +682,11 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Clear a field the client library omits when it is empty.** go-octopusdeploy's `omitempty` drops `description = ""` and Octopus keeps the stored description when the field is absent, so clearing could never converge; force the field onto the wire with an `UpdateRequest` that names it. (`octopusdeploy_machine_policy`)
 * **Compare what the runtime reads with what the provider sends.** The provider zeroed `health_check_interval` whenever a cron expression was set, but Octopus stores both independently and schedules from the cron; sending both as configured converged where zeroing planned the 24 hour default on every plan. (`octopusdeploy_machine_policy`)
 * **Probe the server's validators for gaps and wrong messages.** A retry sleep interval of zero or less is accepted without a word, a Quantities retention without units answers `ArgumentOutOfRangeException`, a negative package count stores although the message says positive or -1, and a retry count above Int32 is truncated silently by the provider; refuse at plan every shape Octopus stores wrong, refuses with the wrong message, or does not refuse. (`octopusdeploy_machine_policy`)
+* **Check the client library's wire tags against what the server requires.** go-octopusdeploy drops `Port` when it is 0 (`json omitempty`), so a schema-accepted port 0 never reaches the server and the create answers `The Port field is required.`; validate the range at plan. (`octopusdeploy_machine_proxy`)
+* **Give an Int32Attribute a default of type `int32`.** `AttributeBuilder.Default` asserts the value's type and fails silently on a Go `int`, leaving the attribute without a default, so a resource that looks converged fails on create with the server's required-field message. (`octopusdeploy_machine_proxy`)
+* **Refuse a blank member of a credential pair.** Octopus stores a blank username as no credentials and clears the password with it, silently, so a half-filled credential never works and never converges; refuse blank members of a credential pair at plan. (`octopusdeploy_machine_proxy`)
+* **Never send an unknown secret as empty, and forget a secret Octopus no longer holds.** An update whose plan cannot know the password would send `core.NewSensitiveValue("")`, which is `{HasValue: false}` and clears the stored password - send `{"HasValue": true}` to keep it. Octopus never returns a secret and answers only whether one is held (`HasValue`), so a secret cleared out of band is invisible to a plan; the read must forget a stale state secret when Octopus holds none, so the next apply rewrites it. (`octopusdeploy_machine_proxy`)
+* **Octopus answers an ID in its own canonical casing whatever casing the request used.** Writing that answered `SpaceId` casing into the state while the plan holds the configured spelling fails every apply with `Provider produced inconsistent result after apply`, and the configuration never converges - `replaceUnlessEqualFold` only prevents the replacement, it does not keep the spelling. Keep the configured spelling in the flatten with the `keepIDCase` helper (as ~20 framework resources do for `SpaceID`), and test a case-variant ID on both the create and the update path; a suite that only names the canonical spelling never exercises it. (`octopusdeploy_machine_proxy`)
 
 ## Automation
 
@@ -760,87 +765,30 @@ Printed shape of the answer, and nothing else: `{"proceed": <bool>, "remaining":
 
 State as of 2026-12-29 (all-entries parser above, `PICK = 'last'`):
 284 entries (170 resources, 114 data sources),
-96 verified resources and 4 verified data sources (100 verified in total: 98 `✓`, 1 `✅`, 1 `x`),
-none failed or rejected by the judge (67 judged `✓`, 33 judged nothing), 184 unverified. Printed: `{"proceed": true, "remaining": 184, "workid": "octopusdeploy_web_portal_configuration"}`.
+98 verified resources and 4 verified data sources (102 verified in total: 101 `✓`, 1 `✅`),
+none failed or rejected by the judge (102 judged `✓`), 182 unverified. The all-entries parser above prints `{"proceed": true, "remaining": 183, "workid": "octopusdeploy_web_portal_configuration"}`: its `cols[-3]` judge reading also counts the `octopusdeploy_step_template` resource row as a judge failure because of the trailing-empty-cell misread described under "Corrected re-run" below; the corrected reading gives 182, and the `workid` is the same either way.
 The data-source twins of both Jira integration configurations and of the license are still
 unverified (only the resource rows were ticked).
 
-When the task asks about **resources** only, scope the parser above to the `## Resources` table,
-or the data sources will be counted as well: stop the row loop at the `## Data sources` heading
-(the Resources table ends there), collect only those rows, and print `total` (the resources-table
-row count) alongside `proceed`, `remaining` and `workid`, selecting from the end of the list
-(`todo[-1]`, as `PICK = 'last'` does above). The state note below records what that scoped run
-printed on 2026-12-29.
+When the task asks about **resources** only, use the corrected resources-only snippet under
+"Corrected re-run" below: it stops the row loop at the `## Data sources` heading (the Resources
+table ends there), prints `total` (the resources-table row count) alongside `proceed`,
+`remaining` and `workid`, and selects from the end of the list (`todo[-1]`); do not change the
+selection direction unless a future task instruction says so. The superseded first version of
+that snippet read Judge Results positionally (`cols[-3]`) and misreads rows written with
+trailing empty extra cells (see "Corrected re-run"), which is why only the corrected one is
+kept.
 
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PY'
-import json, re, sys
+Resources-table state as of 2026-12-29, after the merge (corrected resources-only snippet, selecting
+from the **end**): 170 entries, 98 verified (97 `✓`, 1 `✅`), 0 verified resources with a
+failed or rejected judge result (98 are judged `✓`), 72 unverified. The last unverified
+resource, in file order, is `octopusdeploy_ssh_known_host`, which is what the
+end-of-list selection picks (preceded by `octopusdeploy_ssh_key_git_credential`,
+`octopusdeploy_ssh_key_account`). Re-run the snippet to refresh these counts; on the merged file
+it printed `{"proceed": true, "remaining": 72, "total": 170, "workid": "octopusdeploy_ssh_known_host"}`.
+The task JSON asks for `total`, which the snippet prints as the resources-table row count (170 here).
 
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-
-def split_cells(line):
-    # split on unescaped '|'; '\|' inside a note is a literal pipe
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-
-TEST_MARKS = {'✓', '✅', 'x'}   # x is a verification record, not a failure
-FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
-
-resources = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break                                # the Resources table ends here
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:]               # first and last cells empty; Notes may contain unescaped pipes
-    cols += [''] * (5 - len(cols))
-    name, verified, judge, _jnotes = cols[0], cols[1], cols[-3], cols[-2]
-    if name == 'Resource' or not name.strip('`').strip():
-        continue
-    resources.append({'name': name.strip('`').strip(), 'verified': verified, 'judge': judge})
-
-unverified = [e for e in resources if e['verified'] not in TEST_MARKS]
-judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
-              and e['judge'].strip().lower() not in ('', '✓', '✅')
-              and any(m in e['judge'].lower() for m in FAIL_MARKS)]
-todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order even when judge_fail is non-empty
-workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
-
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
-PY
-```
-
-Resources-table state as of 2026-12-29 (resources-only snippet above, selecting from the
-**end**): 170 entries, 96 verified (94 `✓`, 1 `✅`, 1 `x`), 0 verified resources with a
-failed or rejected judge result (63 are judged `✓`, 33 are judged nothing yet - which is not a
-failure), 74 unverified. The last unverified
-resource, in file order, is `octopusdeploy_static_worker_pool`, which is what the
-end-of-list selection picks (preceded by `octopusdeploy_ssh_known_host`,
-`octopusdeploy_ssh_key_git_credential`). Re-run the snippet to refresh these counts. The task JSON
-asks for `total`, which the snippet prints as the resources-table row count (170 here).
-
-Printed by the resources-only snippet: `{"proceed": true, "remaining": 74, "total": 170, "workid": "octopusdeploy_static_worker_pool"}`.
-Both selecting scripts in this section select
-from the end of the list (`PICK = 'last'` in the all-entries script, `todo[-1]` in the
-resources-only snippet), as the current task instruction requires; do not change them again
-unless a future task instruction says so.
-
-Re-run 2026-12-29 (same resources-only snippet, plus a diagnostic second line printing
-`verified` / `unverified` / `judge_fail` / `judged_ok` counts): output was
-`{"proceed": true, "remaining": 74, "total": 170, "workid": "octopusdeploy_static_worker_pool"}`
-and `verified: 96 unverified: 74 judge_fail: 0 judged_ok: 63`, confirming the counts above.
-The diagnostic variant selects from the end of the list too (`todo[-1]`, after sorting
-`unverified + judge_fail` by file order via `resources.index`).
-
-Corrected re-run 2026-12-29. The resources-only snippet above misreads rows written with
+Corrected re-run 2026-12-29. A positional `cols[-3]` reading of Judge Results misreads rows written with
 trailing empty extra cells (e.g. `octopusdeploy_step_template`, `octopusdeploy_machine_policy`,
 `octopusdeploy_webhook_trigger`): after `split_cells(ln)[1:]` such a row has seven or more
 cells, so `cols[-3]` is the long Judge Notes text, not Judge Results, and the `fail`/`failure`
@@ -897,57 +845,3 @@ workid = todo[-1]['name'] if todo else ''                    # select from the e
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
 PY
 ```
-
-Printed by the corrected snippet: `{"proceed": true, "remaining": 74, "total": 170, "workid": "octopusdeploy_static_worker_pool"}`.
-Diagnostics: 96 verified, 74 unverified, 0 verified resources with a failed or rejected
-Judge Result. The last unverified resource in file order is `octopusdeploy_static_worker_pool`,
-which is what the end-of-list selection picks.
-
-Re-run 2026-12-29, superseding the selection above. The snippets above miscount
-`octopusdeploy_tag`: its Verified cell is `x`, not `✓`/`✅`, so under the task rule
-("not verified, or verified with a Judge Result failure/rejection") it is unverified, and
-`octopusdeploy_static_worker_pool` (Verified `✓`, Judge `✓`) is not remaining at all.
-Verified means exactly `✓` or `✅`; a Judge Result counts only when the rightmost
-lone judge-mark cell after the Notes is `✗`/`❌` (long Judge Notes mentioning failures
-do not count). This parser selects from the **end** of the list (`todo[-1]`), as the
-task instruction requires:
-
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PY'
-import json, re, sys
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-resources = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    if len(cols) < 2 or cols[0] == 'Resource' or not cols[0].strip('`').strip():
-        continue
-    # Judge Results is a short cell after Notes; take the rightmost judge-mark cell
-    # (Notes/Judge Notes are long and never a lone mark, even with unescaped pipes).
-    judge = next((c for c in reversed(cols[2:]) if c in ('✓', '✅', '✗', '❌')), '')
-    resources.append({'name': cols[0].strip('`').strip(), 'verified': cols[1], 'judge': judge})
-todo = [e for e in resources if e['verified'] not in ('✓', '✅')
-        or e['judge'] in ('✗', '❌')]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': todo[-1]['name'] if todo else ''}))
-PY
-```
-
-Printed by the snippet above (verified by execution, 2026-12-29):
-`{"proceed": true, "remaining": 74, "total": 170, "workid": "octopusdeploy_tag"}`.
-That is 73 blank Verified cells plus `octopusdeploy_tag` (`x`), no verified resource
-has a failed/rejected Judge Result, and `octopusdeploy_tag` is the last remaining
-resource in file order — the end-of-list selection (`todo[-1]`).
