@@ -19,6 +19,9 @@ const (
 	testAccSSHKnownHostPublicKey        = "AAAAC3NzaC1lZDI1NTE5AAAAIN3Pc9Q2Xp/wK0IPJCBzR816BfkbRoAuwqn3d9abY2fc"
 	testAccSSHKnownHostReplacementKey   = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
 	testAccSSHKnownHostMalformedKeyBody = "not-base64!"
+	// A genuine ssh-rsa blob, so the bracketed-host test does not pair an
+	// ssh-rsa key_type with an ed25519 key.
+	testAccSSHKnownHostRSAPublicKey = "AAAAB3NzaC1yc2EAAAADAQABAAABAQC0dSzEO9SG9bR9FQUcKtsMjtVdyfHYAAfphID/MNysNloU+uFa+aOcbB3dZQ2ylAA9PmDSJnPwpKEDXPUAxB77fLiBwptXkDkgnQH+nPvM8x5lhdlll1GgMqHPAxODXB6mjAsbRJKV7XU/ektD4eBqD1w2ZDGMlIBodUPKEQIZxk2j9fGWpPd0VAqIJ0XAPuLDECoBJRG3LD63kJ+uLAsCgNZ6m198kpcsjJXP1IIIo9S2XgrwjcuqzYXIHaZMGVY+3dfsjDwiVj6F9flVtdmvljTLaem/A2dZQJtNnjdEJKTF0TKO9wxWp9B4Cm4cHMgbqgMYBoBEtsUDogu88dsN"
 )
 
 func TestAccSSHKnownHostBasic(t *testing.T) {
@@ -60,7 +63,7 @@ func TestAccSSHKnownHostBracketedHostAndPort(t *testing.T) {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccSSHKnownHostConfig(name, "[ssh.example.com]:443", "ssh-rsa", testAccSSHKnownHostPublicKey),
+				Config: testAccSSHKnownHostConfig(name, "[ssh.example.com]:443", "ssh-rsa", testAccSSHKnownHostRSAPublicKey),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckSSHKnownHostExists(resourceName),
 					resource.TestCheckResourceAttr(resourceName, "host", "[ssh.example.com]:443"),
@@ -121,6 +124,34 @@ func TestAccSSHKnownHostAdoptsKnownHostOctopusAlreadyHolds(t *testing.T) {
 	})
 }
 
+// Octopus dedupes case-insensitively and keeps the first casing it stored,
+// so a mixed-case entry must stay in state exactly as configured rather
+// than flipping to the stored casing on every refresh.
+func TestAccSSHKnownHostPreservesConfiguredCase(t *testing.T) {
+	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
+	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".Example.COM"
+	resourceName := "octopusdeploy_ssh_known_host." + name
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccSSHKnownHostConfig(name, host, "SSH-ED25519", testAccSSHKnownHostPublicKey),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceName, "host", host),
+					resource.TestCheckResourceAttr(resourceName, "key_type", "SSH-ED25519"),
+				),
+			},
+			{
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
 func TestAccSSHKnownHostValidatesAttributes(t *testing.T) {
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
@@ -147,6 +178,35 @@ func TestAccSSHKnownHostValidatesAttributes(t *testing.T) {
 				Config:      testAccSSHKnownHostConfig(name, "git.example.com", "ssh-ed25519", testAccSSHKnownHostMalformedKeyBody),
 				ExpectError: regexp.MustCompile(`(?i)must\s+be\s+a\s+base64\s+encoded\s+key`),
 			},
+			{
+				// Octopus matches hosts exactly, so a wildcard or a
+				// comma-separated list can never be trusted on connect.
+				Config:      testAccSSHKnownHostConfig(name, "*", "ssh-ed25519", testAccSSHKnownHostPublicKey),
+				ExpectError: regexp.MustCompile(`(?i)single host`),
+			},
+			{
+				Config:      testAccSSHKnownHostConfig(name, "a.example.com,b.example.com", "ssh-ed25519", testAccSSHKnownHostPublicKey),
+				ExpectError: regexp.MustCompile(`(?i)single host`),
+			},
+			{
+				Config:      testAccSSHKnownHostConfig(name, "[git.example.com]", "ssh-ed25519", testAccSSHKnownHostPublicKey),
+				ExpectError: regexp.MustCompile(`(?i)bracketed host and numeric port`),
+			},
+			{
+				Config:      testAccSSHKnownHostConfig(name, "git.example.com", "ssh-unknown123", testAccSSHKnownHostPublicKey),
+				ExpectError: regexp.MustCompile(`(?i)not a recognised SSH key type`),
+			},
+			{
+				// "Q" is not decodable base64 of length 4, and a blob
+				// whose embedded algorithm differs from key_type would
+				// misdescribe the key Octopus actually checks.
+				Config:      testAccSSHKnownHostConfig(name, "git.example.com", "ssh-ed25519", "Q"),
+				ExpectError: regexp.MustCompile(`(?i)must\s+be\s+a\s+base64\s+encoded\s+key`),
+			},
+			{
+				Config:      testAccSSHKnownHostConfig(name, "git.example.com", "ssh-rsa", testAccSSHKnownHostPublicKey),
+				ExpectError: regexp.MustCompile(`(?i)does not match the algorithm`),
+			},
 		},
 	})
 }
@@ -165,6 +225,17 @@ func TestSSHKnownHostEntry(t *testing.T) {
 	require.Equal(t,
 		"[ssh.github.com]:443 ssh-rsa AAAAB3NzaC1yc2E",
 		sshKnownHostEntry("[ssh.github.com]:443", "ssh-rsa", "AAAAB3NzaC1yc2E"))
+}
+
+func TestSSHKnownHostKeyAlgorithm(t *testing.T) {
+	algorithm, err := schemas.SSHKnownHostKeyAlgorithm(testAccSSHKnownHostPublicKey)
+	require.NoError(t, err)
+	require.Equal(t, "ssh-ed25519", algorithm)
+
+	_, err = schemas.SSHKnownHostKeyAlgorithm("Q")
+	require.Error(t, err)
+	_, err = schemas.SSHKnownHostKeyAlgorithm("QUJD") // decodes, but is not a wire-format blob
+	require.Error(t, err)
 }
 
 func TestFlattenSSHKnownHost(t *testing.T) {

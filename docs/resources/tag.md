@@ -58,7 +58,7 @@ resource "octopusdeploy_tag" "example" {
 
 - `description` (String) The description of the tag.
 - `sort_order` (Number) The sort order of the tag.
-- `tag_set_space_id` (String) The Space ID of the associated tag set. Required if the tag set is not in the same space as what is configured on the provider.
+- `tag_set_space_id` (String) The Space ID of the associated tag set. Required if the tag set is not in the same space as what is configured on the provider. Changing it recreates the tag in the other space.
 
 ### Read-Only
 
