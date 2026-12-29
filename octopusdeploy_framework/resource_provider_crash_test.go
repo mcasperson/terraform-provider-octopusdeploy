@@ -133,7 +133,7 @@ resource "octopusdeploy_kubernetes_agent_deployment_target" "test" {
   roles        = ["web", ""]
   thumbprint   = "96203ED84246201C26A2F4360D7CBC36AC1D232D"
   uri          = "poll://abcdefghij0123456789/"
-}`, name), `'Roles'\s+must\s+not\s+be\s+empty`},
+}`, name), `The\s+value\s+must\s+not\s+be\s+blank`},
 		"tag in a missing tag set": {`
 resource "octopusdeploy_tag" "test" {
   name       = "test"
@@ -158,9 +158,11 @@ resource "octopusdeploy_tag" "test" {
 }
 
 // SDK v2 passes an empty string in a list as nil, which crashed the provider.
+// octopusdeploy_worker_pools refuses a blank element on purpose, because Octopus would answer every pool;
+// datasource_worker_pools_adversarial_test.go covers that refusal.
 func TestAccDataSourcesAcceptAnEmptyID(t *testing.T) {
 	config := ""
-	for _, dataSource := range []string{"teams", "certificates", "channels", "accounts", "deployment_targets", "worker_pools", "machine_policies", "user_roles"} {
+	for _, dataSource := range []string{"teams", "certificates", "channels", "accounts", "deployment_targets", "machine_policies", "user_roles"} {
 		config += fmt.Sprintf("data \"octopusdeploy_%s\" \"test\" {\n  ids = [\"\"]\n}\n", dataSource)
 	}
 	resource.Test(t, resource.TestCase{

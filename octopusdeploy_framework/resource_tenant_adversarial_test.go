@@ -97,12 +97,13 @@ func TestAccTenantAdversarialLongDescription(t *testing.T) {
 // space and fail with "unable to load tenant". It must replace.
 func TestAccTenantAdversarialSpaceChangeReplaces(t *testing.T) {
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
+	space := NewTestSpace(t)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
 			{Config: fmt.Sprintf("resource \"octopusdeploy_tenant\" \"t\" {\n name = \"%s\"\n is_disabled = true\n}", name)},
-			{Config: fmt.Sprintf("resource \"octopusdeploy_tenant\" \"t\" {\n name = \"%s\"\n is_disabled = true\n space_id = \"Spaces-189\"\n}", name)},
+			{Config: fmt.Sprintf("resource \"octopusdeploy_tenant\" \"t\" {\n name = \"%s\"\n is_disabled = true\n space_id = \"%s\"\n}", name, space.ID)},
 		},
 	})
 }

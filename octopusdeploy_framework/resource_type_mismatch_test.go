@@ -246,8 +246,9 @@ func TestAccTokenAccountRefusedUpdateIsPlannedAgain(t *testing.T) {
 		Steps: []resource.TestStep{
 			{Config: config("first", "")},
 			{
-				Config:      config("second", `tenanted_deployment_participation = "Tenanted"`),
-				ExpectError: regexp.MustCompile("associate this item with tenants"),
+				// The plan cannot know that the tenant does not exist, so only Octopus refuses this update.
+				Config:      config("second", `tenants = ["Tenants-999999"]`),
+				ExpectError: regexp.MustCompile(`were\s+not\s+found`),
 			},
 			{
 				Config: config("second", ""),

@@ -331,8 +331,11 @@ func validateVariableScopeAndPrompt(data schemas.VariableTypeResourceModel, resp
 		{"actions", scope.Actions}, {"channels", scope.Channels}, {"environments", scope.Environments},
 		{"machines", scope.Machines}, {"processes", scope.ProcessOwners}, {"roles", scope.Roles}, {"tenant_tags", scope.TenantTags},
 	}
+	known := knownVariableScopeValues(data.Scope)
 	for _, field := range fields {
-		for _, value := range field.values {
+		// An ID created in the same apply is unknown here, and MapToVariableScope answers it as "", so only the known
+		// values can be checked. Terraform validates again during the apply, when every value is known.
+		for _, value := range known[field.name] {
 			if strings.TrimSpace(value) == "" {
 				resp.Diagnostics.AddAttributeError(path.Root(schemas.VariableSchemaAttributeNames.Scope), "invalid resource configuration",
 					fmt.Sprintf("scope %s must not be blank; Octopus drops empty scope members", field.name))
@@ -363,6 +366,31 @@ func validateVariableScopeAndPrompt(data schemas.VariableTypeResourceModel, resp
 				"WorkerPool variables cannot be scoped to roles or machines")
 		}
 	}
+}
+
+// knownVariableScopeValues answers the known values of each scope field, keyed by attribute name, skipping the
+// elements that are not known until the apply.
+func knownVariableScopeValues(scope types.List) map[string][]string {
+	known := map[string][]string{}
+	if scope.IsNull() || scope.IsUnknown() || len(scope.Elements()) == 0 {
+		return known
+	}
+	scopeObject, ok := scope.Elements()[0].(types.Object)
+	if !ok || scopeObject.IsNull() || scopeObject.IsUnknown() {
+		return known
+	}
+	for name, value := range scopeObject.Attributes() {
+		list, ok := value.(types.List)
+		if !ok || list.IsNull() || list.IsUnknown() {
+			continue
+		}
+		for _, element := range list.Elements() {
+			if text, ok := element.(types.String); ok && !text.IsNull() && !text.IsUnknown() {
+				known[name] = append(known[name], text.ValueString())
+			}
+		}
+	}
+	return known
 }
 
 // Select options reach Octopus as one "value|display name" per line, so a delimiter or a line

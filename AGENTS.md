@@ -2551,6 +2551,9 @@ Measured on `0.0.0-local` (issue #311). `resource_project_project_template.go` h
   pool parameter before it can be published, and a managed one also an `Environments` parameter, a lifecycle and a channel. Two writes to Platform
   Hub at the same time can fail with a 404. The acceptance tests skip when they could not put the Platform Hub settings back.
 * The default branch of a new version controlled project cannot be protected, with or without a template: the conversion has to commit to it.
+* Octopus 2027.0.13668 matches the slug case-sensitively, so `updateProject` must not send a slug that only differs in case from the one held.
+* On 2027.0.13668 managed lifecycles need the toggle `project-template-lifecycles`, and with it on Octopus refuses to publish any template without an
+  `Environments` parameter. No set of toggles passes every template test there, so `TestAccProjectTemplateManagesLifecycles` skips while the server lists the toggle as disabled.
 
 ## Dependencies: scanners, and the container libraries of the tests
 

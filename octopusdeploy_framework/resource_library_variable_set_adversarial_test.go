@@ -727,15 +727,15 @@ func TestAccLibraryVariableSetAdversarialRefusals(t *testing.T) {
 				name = "%s"
 				template { name = "T1" }
 				template { name = "T1" }
-			}`, localName, name), ExpectError: regexp.MustCompile("Duplicate Template Name")},
+			}`, localName, name), ExpectError: regexp.MustCompile("Duplicate Template Name|Repeated template name")},
 			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
 				name = "%s"
 				template { name = "  " }
-			}`, localName, name), ExpectError: regexp.MustCompile("Invalid Template Name")},
+			}`, localName, name), ExpectError: regexp.MustCompile("(?i)Invalid Template Name")},
 			{Config: fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
 				name = "%s"
 				template { name = " T1 " }
-			}`, localName, name), ExpectError: regexp.MustCompile("Invalid Template Name")},
+			}`, localName, name), ExpectError: regexp.MustCompile("(?i)Invalid Template Name")},
 			{Config: good},
 		},
 	})
