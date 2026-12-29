@@ -425,8 +425,8 @@ func TestStepTemplateParametersValidationWhenNonSensitiveDefaultValueSetForSensi
 	textParameter := types.ObjectValueMust(
 		schemas.GetStepTemplateParameterTypeAttributes(),
 		map[string]attr.Value{
-			"id":        types.StringValue("00000000-0000-0000-0000-000000000001"),
-			"name":      types.StringValue("Parameter Name"),
+			"id":        types.StringValue("00000000-0000-0000-0000-000000000002"),
+			"name":      types.StringValue("Other Parameter"),
 			"label":     types.StringValue("Parameter Label"),
 			"help_text": types.StringNull(),
 			"display_settings": types.MapValueMust(types.StringType, map[string]attr.Value{
@@ -479,8 +479,8 @@ func TestStepTemplateParametersValidationWhenSensitiveDefaultValueSetForNonSensi
 	textParameter := types.ObjectValueMust(
 		schemas.GetStepTemplateParameterTypeAttributes(),
 		map[string]attr.Value{
-			"id":        types.StringValue("00000000-0000-0000-0000-000000000001"),
-			"name":      types.StringValue("Parameter Name"),
+			"id":        types.StringValue("00000000-0000-0000-0000-000000000002"),
+			"name":      types.StringValue("Other Parameter"),
 			"label":     types.StringValue("Parameter Label"),
 			"help_text": types.StringNull(),
 			"display_settings": types.MapValueMust(types.StringType, map[string]attr.Value{

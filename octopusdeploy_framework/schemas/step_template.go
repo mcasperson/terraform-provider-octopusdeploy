@@ -6,7 +6,9 @@ import (
 	ds "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rs "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -117,6 +119,11 @@ func (s StepTemplateSchema) GetResourceSchema() rs.Schema {
 			"action_type": rs.StringAttribute{
 				Description: "The action type of the step template",
 				Required:    true,
+				// Octopus silently ignores an action type sent on update, keeping the
+				// original while reporting success, so a change must recreate it.
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"community_action_template_id": rs.StringAttribute{
 				Description: "The ID of the community action template",
