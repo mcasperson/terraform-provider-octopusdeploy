@@ -78,34 +78,22 @@ func mapTeamResourceToState(ctx context.Context, team *teams.Team, model schemas
 	// A team without members is an empty set, never null: null does not match a configured `users = []` (#319).
 	model.Users = flattenTeamMembers(team.MemberUserIDs)
 
-	if len(team.ExternalSecurityGroups) > 0 {
-		model.ExternalSecurityGroup = mapExternalSecurityGroupsResourceToState(ctx, team.ExternalSecurityGroups)
-	} else {
-		model.ExternalSecurityGroup = types.ListNull(externalSecurityGroupObjectType)
+	// An omitted external_security_group block is unmanaged: Octopus's groups must not be
+	// flattened into state, or the apply fails with an inconsistent result (block count 0 -> 1).
+	if !model.ExternalSecurityGroup.IsNull() {
+		if len(team.ExternalSecurityGroups) > 0 {
+			model.ExternalSecurityGroup = mapExternalSecurityGroupsResourceToState(ctx, team.ExternalSecurityGroups)
+		} else {
+			model.ExternalSecurityGroup = types.ListNull(externalSecurityGroupObjectType)
+		}
 	}
 
-	// Temporary workaround to avoid errors due to differences in validation behaviour between SDKv2 and TPF providers.
-	// TODO: mark as read-only after deprecation phase.
-	if model.CanBeDeleted.IsUnknown() {
-		model.CanBeDeleted = types.BoolNull()
-	} else {
-		model.CanBeDeleted = model.CanBeDeleted
-	}
-	if model.CanBeRenamed.IsUnknown() {
-		model.CanBeRenamed = types.BoolNull()
-	} else {
-		model.CanBeRenamed = model.CanBeRenamed
-	}
-	if model.CanChangeMembers.IsUnknown() {
-		model.CanChangeMembers = types.BoolNull()
-	} else {
-		model.CanChangeMembers = model.CanChangeMembers
-	}
-	if model.CanChangeRoles.IsUnknown() {
-		model.CanChangeRoles = types.BoolNull()
-	} else {
-		model.CanChangeRoles = model.CanChangeRoles
-	}
+	// Octopus derives all four flags from the team type and ignores the values sent, so state must
+	// show what Octopus holds rather than echoing the configuration.
+	model.CanBeDeleted = types.BoolValue(team.CanBeDeleted)
+	model.CanBeRenamed = types.BoolValue(team.CanBeRenamed)
+	model.CanChangeMembers = types.BoolValue(team.CanChangeMembers)
+	model.CanChangeRoles = types.BoolValue(team.CanChangeRoles)
 
 	userRoles, err := client.Teams.GetScopedUserRoles(*team, core.SkipTakeQuery{})
 	if err != nil {
