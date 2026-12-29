@@ -98,7 +98,7 @@ output "reporting_can_be_turned_off" {
 ### Optional
 
 - `enabled` (Boolean) Whether the instance reports how it is used at all. Octopus reads a request naming no value for this as asking for false rather than as asking to keep what it holds, so the provider always writes one: leaving this attribute out keeps the value the instance already holds, which is what a configuration naming only the mode, or one imported onto an instance holding a value of its own, is left with. A licence that enforces telemetry refuses an instance not reporting, which the instance refuses rather than accepting.
-- `mode` (String) How much the instance reports while it reports: `All` reports everything Octopus collects, and `UsageOnly` reports how the instance is used while withholding the content of what it holds. Octopus refuses a mode outside those two and answers in the casing written here, and requires one with every request it accepts, so the provider always writes one: leaving this attribute out keeps the mode the instance already holds rather than settling on a mode of the provider's own.
+- `mode` (String) How much the instance reports while it reports: `All` reports everything Octopus collects, and `UsageOnly` reports how the instance is used while withholding the content of what it holds. Octopus parses the mode case-insensitively, accepts numeric spellings, and reads an unknown or missing mode as the mode the configuration already holds, so only the two spellings written here are accepted: a plan cannot be rewritten into the canonical spelling Octopus answers. The provider always writes one, so leaving this attribute out keeps the mode the instance already holds rather than settling on a mode of the provider's own.
 
 ### Read-Only
 
