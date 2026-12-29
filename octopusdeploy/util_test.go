@@ -81,17 +81,22 @@ func TestExpandZeroIntervalMeansNoHealthChecks(t *testing.T) {
 	assert.Empty(t, policy.HealthCheckCron)
 }
 
-func TestExpandCronOmitsInterval(t *testing.T) {
+func TestExpandCronWithoutIntervalSendsZeroInterval(t *testing.T) {
 	policy := expandMachineHealthCheckPolicy(healthCheckPolicySet(map[string]interface{}{
-		"health_check_cron": "0 0 0 1 1 * 2099",
+		"health_check_cron":     "0 0 0 1 1 * 2099",
+		"health_check_interval": 0,
 	}))
 
 	require.NotNil(t, policy)
 	assert.Equal(t, "0 0 0 1 1 * 2099", policy.HealthCheckCron)
-	assert.Equal(t, time.Duration(0), policy.HealthCheckInterval, "a cron schedule must not also send an interval")
+	assert.Equal(t, time.Duration(0), policy.HealthCheckInterval, "an interval of zero is omitted from the wire, so the server stores no interval-based health checks")
 }
 
-func TestExpandCronWinsOverExplicitInterval(t *testing.T) {
+// The server stores the cron expression and the interval independently and schedules from the
+// cron expression when one is set, so both are sent as configured. Forcing the interval to zero
+// whenever a cron is set would store an interval the configuration does not hold, and the next
+// plan would show the configured interval as a change forever.
+func TestExpandCronAndExplicitIntervalAreBothSent(t *testing.T) {
 	policy := expandMachineHealthCheckPolicy(healthCheckPolicySet(map[string]interface{}{
 		"health_check_cron":     "0 0 0 1 1 * 2099",
 		"health_check_interval": int(6 * time.Hour),
@@ -99,7 +104,7 @@ func TestExpandCronWinsOverExplicitInterval(t *testing.T) {
 
 	require.NotNil(t, policy)
 	assert.Equal(t, "0 0 0 1 1 * 2099", policy.HealthCheckCron)
-	assert.Equal(t, time.Duration(0), policy.HealthCheckInterval)
+	assert.Equal(t, 6*time.Hour, policy.HealthCheckInterval)
 }
 
 // clientOmitsZeroInterval reports whether the pinned go-octopusdeploy can express "no health
@@ -131,7 +136,7 @@ func TestExpandedPolicyOmitsIntervalOnTheWire(t *testing.T) {
 		block map[string]interface{}
 	}{
 		{"no health checks", map[string]interface{}{"health_check_interval": 0}},
-		{"cron schedule", map[string]interface{}{"health_check_cron": "0 0 0 1 1 * 2099"}},
+		{"cron schedule", map[string]interface{}{"health_check_cron": "0 0 0 1 1 * 2099", "health_check_interval": 0}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			policy := expandMachineHealthCheckPolicy(healthCheckPolicySet(testCase.block))
@@ -161,14 +166,14 @@ func TestFlattenRoundTripsThroughExpand(t *testing.T) {
 		{"no health checks", 0, "", 0, ""},
 		{"cron", 0, "0 0 0 1 1 * 2099", 0, "0 0 0 1 1 * 2099"},
 		{"interval", 6 * time.Hour, "", 6 * time.Hour, ""},
-		{"policy carrying both keeps the cron", 24 * time.Hour, "0 0 0 1 1 * 2099", 0, "0 0 0 1 1 * 2099"},
+		{"policy carrying both keeps both", 24 * time.Hour, "0 0 0 1 1 * 2099", 24 * time.Hour, "0 0 0 1 1 * 2099"},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			original := machinepolicies.NewMachineHealthCheckPolicy()
 			original.HealthCheckInterval = testCase.interval
 			original.HealthCheckCron = testCase.cron
 
-			flattened := flattenMachineHealthCheckPolicy(original)
+			flattened := flattenMachineHealthCheckPolicy(original, "")
 
 			// The script policy blocks carry pointers that the set hasher cannot serialize, and
 			// they are not part of the schedule being round tripped.

@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_machine_policy Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages machine policies in Octopus Deploy.
+  This resource manages machine policies in Octopus Deploy. The default machine policy of a space cannot be deleted: destroying a resource that manages it fails, and a new policy must take its place first.
 ---
 
 # octopusdeploy_machine_policy (Resource)
 
-This resource manages machine policies in Octopus Deploy.
+This resource manages machine policies in Octopus Deploy. The default machine policy of a space cannot be deleted: destroying a resource that manages it fails, and a new policy must take its place first.
 
 ## Example Usage
 
@@ -54,8 +54,8 @@ resource "octopusdeploy_machine_policy" "example" {
 ### Optional
 
 - `connection_connect_timeout` (Number) In nanoseconds. Minimum value: 10000000000 (10 seconds).
-- `connection_retry_count_limit` (Number)
-- `connection_retry_sleep_interval` (Number) In nanoseconds.
+- `connection_retry_count_limit` (Number) The number of times a connection to a machine is retried before it is given up on. Must be greater than 1 and no more than 2147483647.
+- `connection_retry_sleep_interval` (Number) In nanoseconds. The time to wait between connection retries. Must be at least 1.
 - `connection_retry_time_limit` (Number) In nanoseconds. Minimum value: 10000000000 (10 seconds). Maximum value: 1800000000000 (30 minutes).
 - `description` (String) The description of this machine policy.
 - `id` (String) The unique ID for this resource.
@@ -77,7 +77,7 @@ resource "octopusdeploy_machine_policy" "example" {
 Optional:
 
 - `delete_machines_behavior` (String)
-- `delete_machines_elapsed_timespan` (Number) In nanoseconds.
+- `delete_machines_elapsed_timespan` (Number) In nanoseconds. The length of time a machine must be unavailable before it is deleted when delete_machines_behavior is `DeleteUnavailableMachines`. Defaults to one hour, the value Octopus uses for a policy it creates.
 
 
 <a id="nestedblock--machine_connectivity_policy"></a>
@@ -98,8 +98,8 @@ Required:
 
 Optional:
 
-- `health_check_cron` (String)
-- `health_check_cron_timezone` (String)
+- `health_check_cron` (String) Cron expression that schedules the health checks. Octopus validates the expression and answers a canonical spelling of it (month and day-of-week names in three letters, white space collapsed), which this resource keeps as configured when only the spelling differs. Takes precedence over health_check_interval when both are set.
+- `health_check_cron_timezone` (String) Time zone the health_check_cron expression is evaluated in, for example `UTC` or `Australia/Sydney`. Octopus validates it when health_check_cron is set. Omit the attribute to use the default of `UTC`.
 - `health_check_interval` (Number) In nanoseconds. Set to 0 to perform no automatic health checks. Ignored when health_check_cron is set.
 - `health_check_type` (String)
 
