@@ -116,18 +116,18 @@ resource "octopusdeploy_platform_hub_certificate" "shared" {
 ### Required
 
 - `certificate_data` (String, Sensitive) The certificate itself, which is either the base64 encoded bytes of a PKCS#12 or DER certificate or the PEM text of one. Octopus reads everything else about the certificate from it and reports the format it recognised in certificate_data_format. Octopus never returns this value, so it stays in state; changing it replaces the certificate because Octopus replaces certificate material by creating another certificate rather than editing this one.
-- `name` (String) The name of this Platform Hub certificate. Octopus trims the surrounding whitespace from it.
+- `name` (String) The name of this Platform Hub certificate. It can have at most 200 characters, and must not be `all`. It does not have to be unique, and Octopus keeps surrounding white space.
 
 ### Optional
 
 - `notes` (String) The description of this Platform Hub certificate, which is limited to 10240 characters. Leaving it out clears the notes of a certificate that has them.
 - `password` (String, Sensitive) The password protecting the private key of the certificate supplied in certificate_data, which is needed when the PKCS#12 is encrypted. Octopus never returns it, so it stays in state; changing it replaces the certificate because the certificate is what carries the key.
-- `slug` (String) The slug Octopus addresses this Platform Hub certificate by. Octopus derives it from the name when it is left out, and appends a number to it when another certificate already uses it.
+- `slug` (String) The slug Octopus addresses this Platform Hub certificate by. Leave it out to let Octopus derive it from the name, and Octopus appends a number to it when another certificate already uses the derived value. Slugs are unique across the instance, which no plan can check: Octopus refuses a duplicate with "A platform hub certificate with this slug already exists. Please choose a different slug.".
 
 ### Read-Only
 
 - `archived` (String) The date and time this Platform Hub certificate was archived, in the format Octopus reports it in, or null while it is not archived. Destroying this resource archives the certificate before deleting it because Octopus refuses to delete a certificate that is not archived.
-- `certificate_data_format` (String) The format Octopus recognised in certificate_data, which is `Pkcs12` or `Pem`.
+- `certificate_data_format` (String) The format Octopus recognised in certificate_data, which is `Pem`, `Pkcs12` or `Der`.
 - `has_private_key` (Boolean) Indicates if the certificate supplied in certificate_data carries its private key.
 - `id` (String) The unique ID for this resource.
 - `is_expired` (Boolean) Indicates if the certificate has expired, which Octopus works out from not_after.

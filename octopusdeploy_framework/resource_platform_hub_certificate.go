@@ -3,11 +3,14 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/resources"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -154,6 +157,7 @@ type platformHubCertificate struct {
 	Slug                     string   `json:"Slug"`
 	Notes                    string   `json:"Notes"`
 	Archived                 string   `json:"Archived"`
+	ReplacedBy               string   `json:"ReplacedBy"`
 	CertificateDataFormat    string   `json:"CertificateDataFormat"`
 	HasPrivateKey            bool     `json:"HasPrivateKey"`
 	IsExpired                bool     `json:"IsExpired"`
@@ -250,28 +254,85 @@ func deletePlatformHubCertificateByID(client newclient.Client, id string) error 
 	return newclient.Delete(client.HttpSession(), platformHubCertificatePath(id))
 }
 
-// deletePlatformHubCertificate removes a certificate. Octopus refuses to delete
-// a Platform Hub certificate that has not been archived, so the certificate is
-// read first and archived when it is not archived yet; a certificate Octopus no
-// longer holds is not an error here because Terraform calls delete for a
-// resource that another process has already removed.
-func deletePlatformHubCertificate(client newclient.Client, id string) error {
-	certificate, err := getPlatformHubCertificate(client, id)
-	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			return nil
-		}
+// platformHubCertificateCopies answers the archived copies Octopus made when a
+// certificate was replaced through the replace endpoint: the ones whose
+// ReplacedBy names the live certificate. The endpoint answers archived
+// certificates only when the archived filter says so.
+func platformHubCertificateCopies(client newclient.Client, id string) ([]*platformHubCertificate, error) {
+	path := fmt.Sprintf("%s?skip=0&take=%d&archived=true", platformHubCertificatesPath(), math.MaxInt32)
 
-		return err
+	response, err := newclient.Get[resources.Resources[*platformHubCertificate]](client.HttpSession(), path)
+	if err != nil {
+		return nil, err
 	}
 
-	if certificate.Archived == "" {
-		if err := archivePlatformHubCertificate(client, id); err != nil {
+	var copies []*platformHubCertificate
+	for _, certificate := range response.Items {
+		if certificate.ReplacedBy == id || strings.HasPrefix(certificate.ID, id+"-r-") {
+			copies = append(copies, certificate)
+		}
+	}
+
+	return copies, nil
+}
+
+// deletePlatformHubCertificate removes a certificate and the archived copies it
+// left behind. Octopus refuses to delete a Platform Hub certificate that has
+// not been archived, so the certificate is read first and archived when it is
+// not archived yet; a certificate Octopus no longer holds is not an error here
+// because Terraform calls delete for a resource that another process has
+// already removed.
+//
+// The copies are deleted first: while one exists, Octopus answers a delete of
+// the live certificate by putting the replaced certificate back under the same
+// ID, which would leave the resource orphaned in Octopus. A copy that is made
+// between the two steps comes back, so the whole sequence is repeated.
+func deletePlatformHubCertificate(client newclient.Client, id string) error {
+	for attempt := 0; attempt < 3; attempt++ {
+		certificate, err := getPlatformHubCertificate(client, id)
+		if err != nil {
+			if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+				return nil
+			}
+
+			return err
+		}
+
+		copies, err := platformHubCertificateCopies(client, id)
+		if err != nil {
+			return err
+		}
+
+		for _, replaced := range copies {
+			if err := deletePlatformHubCertificateByID(client, replaced.ID); err != nil {
+				if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+					continue
+				}
+
+				return err
+			}
+		}
+
+		if certificate.Archived == "" {
+			if err := archivePlatformHubCertificate(client, id); err != nil {
+				return err
+			}
+		}
+
+		if err := deletePlatformHubCertificateByID(client, id); err != nil {
+			return err
+		}
+
+		if _, err := getPlatformHubCertificate(client, id); err != nil {
+			if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
+				return nil
+			}
+
 			return err
 		}
 	}
 
-	return deletePlatformHubCertificateByID(client, id)
+	return fmt.Errorf("Octopus still holds the certificate %s, because somebody replaces it at the same time", id)
 }
 
 func platformHubCertificateCreateRequestFromPlan(plan schemas.PlatformHubCertificateResourceModel) *platformHubCertificateCreateRequest {
@@ -295,7 +356,10 @@ func platformHubCertificateCreateRequestFromPlan(plan schemas.PlatformHubCertifi
 // one the certificate already has, while notes are always sent because Octopus
 // reads a missing notes property as "leave this alone" and an empty one as "clear
 // this", which is what a configuration that has stopped describing the
-// certificate asks for.
+// certificate asks for. An empty slug is left out for the same reason Octopus
+// keeps an unknown one: ChangeSlug ignores an empty slug, so sending one would
+// end the apply with an inconsistent result. The schema validator refuses an
+// empty slug while planning; this is the belt to those braces.
 func platformHubCertificateModifyRequestFromPlan(plan schemas.PlatformHubCertificateResourceModel) *platformHubCertificateModifyRequest {
 	notes := plan.Notes.ValueString()
 	request := &platformHubCertificateModifyRequest{
@@ -304,7 +368,7 @@ func platformHubCertificateModifyRequestFromPlan(plan schemas.PlatformHubCertifi
 		Notes: &notes,
 	}
 
-	if !plan.Slug.IsNull() && !plan.Slug.IsUnknown() {
+	if !plan.Slug.IsNull() && !plan.Slug.IsUnknown() && plan.Slug.ValueString() != "" {
 		slug := plan.Slug.ValueString()
 		request.Slug = &slug
 	}

@@ -111,7 +111,7 @@ resource "octopusdeploy_project_versioning_strategy" "using_template" {
 
 - `donor_package` (Attributes) Donor Packages. Cannot be combined with `template` or `donor_package_step_id`. (see [below for nested schema](#nestedatt--donor_package))
 - `donor_package_step_id` (String) The donor package step ID. Octopus also reports it for a `donor_package`. Cannot be combined with `donor_package` or `template`.
-- `space_id` (String) Space ID of the associated project.
+- `space_id` (String) Space ID of the associated project. When omitted, the space the project belongs to is used.
 - `template` (String) The version template, such as `#{Octopus.Version.LastMajor}.#{Octopus.Version.NextMinor}-alpha`. Cannot be combined with `donor_package` or `donor_package_step_id`.
 
 <a id="nestedatt--donor_package"></a>
