@@ -32,12 +32,16 @@ func flattenOfflinePackageDropDestination(offlineDropDestination *machines.Offli
 func getOfflinePackageDropDestinationSchema() map[string]*schema.Schema {
 	return map[string]*schema.Schema{
 		"destination_type": {
-			Optional: true,
-			Type:     schema.TypeString,
+			Description:      "Where the packages go: `Artifact` for the artifact repository of the release, or `FileSystem` for a drop folder. Octopus reads this ignoring case, but answers the canonical spelling, so use it exactly.",
+			Optional:         true,
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validateOfflinePackageDropDestinationType,
 		},
 		"drop_folder_path": {
-			Optional: true,
-			Type:     schema.TypeString,
+			Description:      "The folder that the packages are dropped into. It is required for `FileSystem`, and Octopus removes surrounding white space from it.",
+			DiffSuppressFunc: suppressSurroundingWhiteSpace,
+			Optional:         true,
+			Type:             schema.TypeString,
 		},
 	}
 }

@@ -2,12 +2,27 @@
 page_title: "octopusdeploy_offline_package_drop_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages offline package drop deployment targets in Octopus Deploy.
+  This resource manages offline package drop deployment targets in Octopus Deploy. An offline package drop target is a folder: Octopus drops the packages of a release into it instead of deploying to a machine.
+  Octopus does not health check the target: health_status is Healthy as long as it is enabled. The target counts towards the number of targets in the license.
+  sensitive_variables_encryption_password encrypts the sensitive variables of the drop and is write-only: Octopus never returns it. A create must name it. On an update, leaving it out keeps the password Octopus holds, and naming a new one changes it; Octopus refuses to remove a password.
+  The destination block names where the packages go. A write replaces it, so a target that leaves the block out keeps the destination Octopus holds, and a new one gets the Artifact default.
+  What the configuration leaves out stays as it is in Octopus.
+  Import takes the ID of the target (Machines-123), or <space-id>:<machine-id> for a target outside the space of the provider.
 ---
 
 # octopusdeploy_offline_package_drop_deployment_target (Resource)
 
-This resource manages offline package drop deployment targets in Octopus Deploy.
+This resource manages offline package drop deployment targets in Octopus Deploy. An offline package drop target is a folder: Octopus drops the packages of a release into it instead of deploying to a machine.
+
+Octopus does not health check the target: `health_status` is `Healthy` as long as it is enabled. The target counts towards the number of targets in the license.
+
+`sensitive_variables_encryption_password` encrypts the sensitive variables of the drop and is write-only: Octopus never returns it. A create must name it. On an update, leaving it out keeps the password Octopus holds, and naming a new one changes it; Octopus refuses to remove a password.
+
+The `destination` block names where the packages go. A write replaces it, so a target that leaves the block out keeps the destination Octopus holds, and a new one gets the `Artifact` default.
+
+What the configuration leaves out stays as it is in Octopus.
+
+Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.
 
 ## Example Usage
 
@@ -62,30 +77,30 @@ resource "octopusdeploy_offline_package_drop_deployment_target" "example" {
 
 ### Required
 
-- `applications_directory` (String)
-- `environments` (List of String) A list of environment IDs associated with this resource.
+- `applications_directory` (String) The directory that the applications of a release are dropped into on the target. Octopus removes surrounding white space and refuses an empty value.
+- `environments` (List of String) The IDs of the environments the target belongs to. At least one is required. The order is not significant.
 - `name` (String) The name of this resource.
-- `roles` (List of String)
-- `working_directory` (String)
+- `roles` (List of String) The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses.
+- `working_directory` (String) The working directory of the steps that run for the target. Octopus removes surrounding white space and refuses an empty value.
 
 ### Optional
 
-- `destination` (Block List, Max: 1) (see [below for nested schema](#nestedblock--destination))
-- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
+- `destination` (Block List, Max: 1) Where the packages of a release are dropped. `FileSystem` drops them into `drop_folder_path`, and `Artifact` is the default of a target that names no block. A write replaces the destination, so a target that leaves the block out keeps the destination Octopus holds, and a new one gets the `Artifact` default. (see [below for nested schema](#nestedblock--destination))
+- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
 - `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
-- `is_disabled` (Boolean)
-- `machine_policy_id` (String)
+- `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
+- `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
 - `operating_system` (String, Deprecated)
-- `sensitive_variables_encryption_password` (String, Sensitive) The password used to encrypt sensitive variables in the offline package drop. This value is write-only and cannot be read back from the server.
+- `sensitive_variables_encryption_password` (String, Sensitive) The password used to encrypt the sensitive variables of the offline package drop. This value is write-only: Octopus never returns it. A create must name it. On an update, leaving it out, or giving it as an empty value, keeps the password Octopus holds, and naming a new one changes it; Octopus refuses to remove a password.
 - `shell_name` (String, Deprecated)
 - `shell_version` (String, Deprecated)
-- `space_id` (String) The space ID associated with this resource.
+- `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
 - `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
 - `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
+- `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
 - `thumbprint` (String, Deprecated)
 - `uri` (String, Deprecated)
 
@@ -99,8 +114,8 @@ resource "octopusdeploy_offline_package_drop_deployment_target" "example" {
 
 Optional:
 
-- `destination_type` (String)
-- `drop_folder_path` (String)
+- `destination_type` (String) Where the packages go: `Artifact` for the artifact repository of the release, or `FileSystem` for a drop folder. Octopus reads this ignoring case, but answers the canonical spelling, so use it exactly.
+- `drop_folder_path` (String) The folder that the packages are dropped into. It is required for `FileSystem`, and Octopus removes surrounding white space from it.
 
 
 <a id="nestedblock--endpoint"></a>
@@ -196,8 +211,8 @@ Optional:
 
 Optional:
 
-- `destination_type` (String)
-- `drop_folder_path` (String)
+- `destination_type` (String) Where the packages go: `Artifact` for the artifact repository of the release, or `FileSystem` for a drop folder. Octopus reads this ignoring case, but answers the canonical spelling, so use it exactly.
+- `drop_folder_path` (String) The folder that the packages are dropped into. It is required for `FileSystem`, and Octopus removes surrounding white space from it.
 
 
 <a id="nestedblock--endpoint--tentacle_version_details"></a>

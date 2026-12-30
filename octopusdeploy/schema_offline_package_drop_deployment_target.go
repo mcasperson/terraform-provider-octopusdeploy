@@ -72,31 +72,50 @@ func getOfflinePackageDropDeploymentTargetSchema() map[string]*schema.Schema {
 	offlinePackageDropDeploymentTargetSchema := getDeploymentTargetSchema()
 
 	offlinePackageDropDeploymentTargetSchema["applications_directory"] = &schema.Schema{
-		Required: true,
-		Type:     schema.TypeString,
+		Description: "The directory that the applications of a release are dropped into on the target. Octopus removes surrounding white space and refuses an empty value.",
+		Required:    true,
+		Type:        schema.TypeString,
 	}
 
 	offlinePackageDropDeploymentTargetSchema["destination"] = &schema.Schema{
-		Computed: true,
-		Elem:     &schema.Resource{Schema: getOfflinePackageDropDestinationSchema()},
-		Optional: true,
-		MaxItems: 1,
-		Type:     schema.TypeList,
+		Computed:    true,
+		Description: "Where the packages of a release are dropped. `FileSystem` drops them into `drop_folder_path`, and `Artifact` is the default of a target that names no block. A write replaces the destination, so a target that leaves the block out keeps the destination Octopus holds, and a new one gets the `Artifact` default.",
+		Elem:        &schema.Resource{Schema: getOfflinePackageDropDestinationSchema()},
+		Optional:    true,
+		MaxItems:    1,
+		Type:        schema.TypeList,
 	}
 
 	offlinePackageDropDeploymentTargetSchema["working_directory"] = &schema.Schema{
-		Required: true,
-		Type:     schema.TypeString,
+		Description: "The working directory of the steps that run for the target. Octopus removes surrounding white space and refuses an empty value.",
+		Required:    true,
+		Type:        schema.TypeString,
 	}
 
 	offlinePackageDropDeploymentTargetSchema["sensitive_variables_encryption_password"] = &schema.Schema{
-		Description: "The password used to encrypt sensitive variables in the offline package drop. This value is write-only and cannot be read back from the server.",
+		Description: "The password used to encrypt the sensitive variables of the offline package drop. This value is write-only: Octopus never returns it. A create must name it. On an update, leaving it out, or giving it as an empty value, keeps the password Octopus holds, and naming a new one changes it; Octopus refuses to remove a password.",
 		Optional:    true,
 		Sensitive:   true,
 		Type:        schema.TypeString,
 	}
 
 	return offlinePackageDropDeploymentTargetSchema
+}
+
+// getOfflinePackageDropDeploymentTargetResourceSchema adds what only makes sense for a
+// configuration to the schema that the data source uses as well.
+func getOfflinePackageDropDeploymentTargetResourceSchema() map[string]*schema.Schema {
+	attributes := getOfflinePackageDropDeploymentTargetSchema()
+	guardDeploymentTargetSchema(attributes)
+
+	// Octopus trims the directories as it stores them, so a padded value would show a
+	// difference on every plan.
+	for _, name := range []string{"applications_directory", "working_directory"} {
+		attributes[name].DiffSuppressFunc = suppressSurroundingWhiteSpace
+		attributes[name].ValidateDiagFunc = refuseBlankText
+	}
+
+	return attributes
 }
 
 func setOfflinePackageDropDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
@@ -117,5 +136,5 @@ func setOfflinePackageDropDeploymentTarget(ctx context.Context, d *schema.Resour
 		return err
 	}
 
-	return setDeploymentTarget(ctx, d, deploymentTarget)
+	return setDeploymentTargetKeepingOrder(ctx, d, deploymentTarget)
 }

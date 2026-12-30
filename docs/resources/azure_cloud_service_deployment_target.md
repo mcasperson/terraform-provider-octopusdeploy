@@ -231,8 +231,8 @@ Optional:
 
 Optional:
 
-- `destination_type` (String)
-- `drop_folder_path` (String)
+- `destination_type` (String) Where the packages go: `Artifact` for the artifact repository of the release, or `FileSystem` for a drop folder. Octopus reads this ignoring case, but answers the canonical spelling, so use it exactly.
+- `drop_folder_path` (String) The folder that the packages are dropped into. It is required for `FileSystem`, and Octopus removes surrounding white space from it.
 
 
 <a id="nestedblock--endpoint--tentacle_version_details"></a>
