@@ -13,11 +13,12 @@ import (
 func resourceSSHConnectionDeploymentTarget() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceSSHConnectionDeploymentTargetCreate,
+		CustomizeDiff: planTenantScope,
 		DeleteContext: resourceSSHConnectionDeploymentTargetDelete,
-		Description:   "This resource manages SSH connection deployment targets in Octopus Deploy.",
+		Description:   "This resource manages SSH connection deployment targets in Octopus Deploy. What the configuration leaves out of `is_disabled`, `machine_policy_id`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stays as it is in Octopus. Every other attribute that is left out is cleared by the next update. Import takes the ID of the target (`Machines-123`).",
 		Importer:      getImporter(),
 		ReadContext:   resourceSSHConnectionDeploymentTargetRead,
-		Schema:        getSSHConnectionDeploymentTargetSchema(),
+		Schema:        getSSHConnectionDeploymentTargetResourceSchema(),
 		UpdateContext: resourceSSHConnectionDeploymentTargetUpdate,
 	}
 }
@@ -25,10 +26,16 @@ func resourceSSHConnectionDeploymentTarget() *schema.Resource {
 func resourceSSHConnectionDeploymentTargetCreate(ctx context.Context, d *schema.ResourceData, m interface{}) diag.Diagnostics {
 	deploymentTarget := expandSSHConnectionDeploymentTarget(d)
 
+	if err := checkConfiguredTenantedMode(d.GetRawConfig(), deploymentTarget); err != nil {
+		return diag.FromErr(err)
+	}
+
 	log.Printf("[INFO] creating SSH connection deployment target: %#v", deploymentTarget)
 
 	client := m.(*client.Client)
-	createdDeploymentTarget, err := machines.Add(client, deploymentTarget)
+	createdDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Add(client, target)
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -49,7 +56,8 @@ func resourceSSHConnectionDeploymentTargetDelete(ctx context.Context, d *schema.
 
 	client := m.(*client.Client)
 	if err := machines.DeleteByID(client, d.Get("space_id").(string), d.Id()); err != nil {
-		return diag.FromErr(err)
+		// A target that is already gone is deleted.
+		return errors.ProcessApiError(ctx, d, err, "SSH connection deployment target")
 	}
 
 	d.SetId("")
@@ -83,7 +91,19 @@ func resourceSSHConnectionDeploymentTargetUpdate(ctx context.Context, d *schema.
 
 	deploymentTarget := expandSSHConnectionDeploymentTarget(d)
 	client := m.(*client.Client)
-	updatedDeploymentTarget, err := machines.Update(client, deploymentTarget)
+
+	current, err := machines.GetByID(client, d.Get("space_id").(string), d.Id())
+	if err != nil {
+		return diag.FromErr(err)
+	}
+	keepUnnamedTargetValues(d.GetRawConfig(), deploymentTarget, current)
+	if err := checkConfiguredTenantedMode(d.GetRawConfig(), deploymentTarget); err != nil {
+		return diag.FromErr(err)
+	}
+
+	updatedDeploymentTarget, err := writeDeploymentTarget(ctx, deploymentTarget, func(target *machines.DeploymentTarget) (*machines.DeploymentTarget, error) {
+		return machines.Update(client, target)
+	})
 	if err != nil {
 		return diag.FromErr(err)
 	}

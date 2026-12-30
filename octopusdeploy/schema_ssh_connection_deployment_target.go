@@ -3,9 +3,12 @@ package octopusdeploy
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
+	"github.com/hashicorp/go-cty/cty"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
@@ -116,6 +119,68 @@ func getSSHConnectionDeploymentTargetSchema() map[string]*schema.Schema {
 	return sshConnectionDeploymentTargetSchema
 }
 
+// getSSHConnectionDeploymentTargetResourceSchema adds what only makes sense for a
+// configuration to the schema that the data source uses as well.
+func getSSHConnectionDeploymentTargetResourceSchema() map[string]*schema.Schema {
+	attributes := getSSHConnectionDeploymentTargetSchema()
+	guardDeploymentTargetSchema(attributes)
+
+	attributes["account_id"].Description = "The ID of the SSH key account used to connect to the target. Octopus refuses an account it does not hold."
+	attributes["account_id"].ValidateDiagFunc = refuseBlankOrPaddedID
+	attributes["account_id"].DiffSuppressFunc = suppressCaseDifference
+	attributes["dot_net_core_platform"].Description = "The .NET Core platform of the target, such as `linux-x64`. Octopus trims surrounding white space and stores any other text, so a padded value is refused."
+	attributes["dot_net_core_platform"].ValidateDiagFunc = refuseBlankOrPaddedText
+	attributes["dot_net_core_platform"].DiffSuppressFunc = suppressSurroundingWhiteSpace
+	attributes["fingerprint"].Description = "The fingerprint of the target's SSH host key, such as `SHA256:...` or a colon-separated hex value. Octopus trims surrounding white space and refuses a fingerprint over 50 characters, so both are refused here."
+	attributes["fingerprint"].ValidateDiagFunc = validateSSHDeploymentTargetFingerprint
+	attributes["proxy_id"].Description = "The ID of the proxy used to connect to the target. Octopus refuses a proxy it does not hold."
+	attributes["proxy_id"].ValidateDiagFunc = refuseBlankOrPaddedID
+	attributes["proxy_id"].DiffSuppressFunc = suppressCaseDifference
+	return attributes
+}
+
+// validateSSHDeploymentTargetFingerprint mirrors SshEndpointMapper and
+// SshEndpointValidator: the fingerprint is trimmed before storing and capped
+// at 50 characters, so a padded, blank or over-long value applies and then
+// diverges from the configuration, or fails only during the apply.
+func validateSSHDeploymentTargetFingerprint(value interface{}, path cty.Path) diag.Diagnostics {
+	if text, ok := value.(string); ok {
+		switch {
+		case strings.TrimSpace(text) == "":
+			return diag.Diagnostics{{Severity: diag.Error, Summary: "The fingerprint must not be blank", AttributePath: path}}
+		case strings.TrimSpace(text) != text:
+			return diag.Diagnostics{{Severity: diag.Error, Summary: "The fingerprint must not have leading or trailing white space", AttributePath: path}}
+		case len(text) > 50:
+			return diag.Diagnostics{{Severity: diag.Error, Summary: "The fingerprint must be at most 50 characters", AttributePath: path}}
+		}
+	}
+	return nil
+}
+
+func refuseBlankOrPaddedText(value interface{}, path cty.Path) diag.Diagnostics {
+	if text, ok := value.(string); ok {
+		switch {
+		case strings.TrimSpace(text) == "":
+			return diag.Diagnostics{{Severity: diag.Error, Summary: "The value must not be blank", AttributePath: path}}
+		case strings.TrimSpace(text) != text:
+			return diag.Diagnostics{{Severity: diag.Error, Summary: "The value must not have leading or trailing white space", AttributePath: path}}
+		}
+	}
+	return nil
+}
+
+func refuseBlankOrPaddedID(value interface{}, path cty.Path) diag.Diagnostics {
+	if text, ok := value.(string); ok {
+		switch {
+		case strings.TrimSpace(text) == "":
+			return diag.Diagnostics{{Severity: diag.Error, Summary: "The ID must not be blank", AttributePath: path}}
+		case strings.TrimSpace(text) != text:
+			return diag.Diagnostics{{Severity: diag.Error, Summary: "The ID must not have leading or trailing white space", AttributePath: path}}
+		}
+	}
+	return nil
+}
+
 func setSSHConnectionDeploymentTarget(ctx context.Context, d *schema.ResourceData, deploymentTarget *machines.DeploymentTarget) error {
 	endpointResource, err := deploymentTargetEndpoint[*machines.SSHEndpoint](deploymentTarget)
 	if err != nil {
@@ -133,5 +198,5 @@ func setSSHConnectionDeploymentTarget(ctx context.Context, d *schema.ResourceDat
 		return err
 	}
 
-	return setDeploymentTarget(ctx, d, deploymentTarget)
+	return setDeploymentTargetKeepingOrder(ctx, d, deploymentTarget)
 }
