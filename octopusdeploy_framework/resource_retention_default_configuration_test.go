@@ -148,7 +148,7 @@ func TestAccRetentionDefaultConfigurationRefusesANegativeNumberOfDays(t *testing
 			{
 				PreConfig:   testAccSnapshotRetentionDefaultConfiguration,
 				Config:      testAccRetentionDefaultConfigurationConfig(-1),
-				ExpectError: regexp.MustCompile(`(?i)retention_days\s+value\s+must\s+be\s+at\s+least\s+0`),
+				ExpectError: regexp.MustCompile(`(?i)retention_days\s+value\s+must\s+be\s+between\s+0\s+and\s+2147483647`),
 			},
 		},
 	})

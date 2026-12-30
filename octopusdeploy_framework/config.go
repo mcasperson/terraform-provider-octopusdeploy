@@ -72,6 +72,9 @@ type Config struct {
 	// The settings the resources of this run give to the one maintenance configuration, by attribute name.
 	maintenanceConfigurationClaims sync.Map
 
+	// The retention_days the resources of this run give to the one retention default configuration, keyed "retention_days".
+	retentionDefaultConfigurationClaims sync.Map
+
 	// The spaces whose dashboard configuration this run has written, by space ID in lower case.
 	dashboardConfigurationWrites sync.Map
 

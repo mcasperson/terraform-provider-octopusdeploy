@@ -1,6 +1,8 @@
 package schemas
 
 import (
+	"math"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -27,6 +29,11 @@ const RetentionDefaultConfigurationID = "retention-default"
 // The smallest number of days Octopus accepts for the default retention policy of
 // the instance, which it enforces itself and refuses anything below.
 const RetentionDefaultConfigurationMinimumDays = 0
+
+// The largest number of days Octopus stores for the default retention policy of
+// the instance: it keeps the count as a C# int, so a count above this is refused
+// with a JSON conversion error rather than stored.
+const RetentionDefaultConfigurationMaximumDays = math.MaxInt32
 
 type RetentionDefaultConfigurationResourceModel struct {
 	RetentionDays types.Int64 `tfsdk:"retention_days"`
@@ -58,7 +65,7 @@ func (s RetentionDefaultConfigurationSchema) GetResourceSchema() resourceSchema.
 				Description: "How many days Octopus keeps the things it retires for anything on the instance that names no retention policy of its own, which is the policy a lifecycle, a project or a space leaving retention unset falls back on. Octopus reports no default for an instance holding none, which is where it keeps everything forever, and refuses a negative count as well as a count above the limit the licence of the instance allows - a limit the provider cannot read for itself, so an instance licensed to keep less than this is refused by Octopus. Octopus replaces the whole configuration with every request it accepts and this configuration holds no setting besides this one, so leaving this attribute out is how the default is cleared rather than how the value the instance holds is kept: a default set in the web interface is adopted by naming it here.",
 				Optional:    true,
 				Validators: []validator.Int64{
-					int64validator.AtLeast(RetentionDefaultConfigurationMinimumDays),
+					int64validator.Between(RetentionDefaultConfigurationMinimumDays, RetentionDefaultConfigurationMaximumDays),
 				},
 			},
 		},
