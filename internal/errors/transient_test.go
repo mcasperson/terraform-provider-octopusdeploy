@@ -59,3 +59,9 @@ func TestRetryOnTransientFailureStopsWhenCancelled(t *testing.T) {
 	require.Error(t, err)
 	require.Equal(t, 1, calls)
 }
+
+func TestIsHiddenReferenceOnlyMatchesAReferenceThatCannotBeViewed(t *testing.T) {
+	require.True(t, IsHiddenReference(errors.New("Octopus API error: You do not have permission to perform this action. Please contact your Octopus administrator. You are attempting to modify environments that you do not have permission to view (Environments-14) []")))
+	require.False(t, IsHiddenReference(errors.New("Octopus API error: You do not have permission to perform this action. Please contact your Octopus administrator. Missing permission: ProjectDelete []")))
+	require.False(t, IsHiddenReference(nil))
+}

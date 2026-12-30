@@ -50,14 +50,30 @@ func IsOutOfDate(err error) bool {
 	return strings.Contains(message, OutOfDateMessage) || strings.Contains(message, outOfDateRowMessage)
 }
 
+// IsHiddenReference reports whether err is Octopus's refusal to write a document that
+// names something the user cannot view. A delete gets it when a parallel delete has
+// just removed the other thing: deleting a project rewrites the deployment freezes
+// that name it, and an environment in the same freeze that is already gone looks like
+// one the user may not see. A user who really lacks the permission gets the same
+// answer, so only repeat the request a few times.
+func IsHiddenReference(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "you are attempting to modify") && strings.Contains(message, "you do not have permission to view")
+}
+
 // RetryDelete repeats a delete that lost a deadlock, or a race for the entity or
 // for a document that refers to it. Octopus reads both again each time.
 func RetryDelete(ctx context.Context, description string, operation func() error) error {
-	return RetryWhile(ctx, description, isRetryableDeleteFailure, operation)
+	return RetryWhile(ctx, description, IsRetryableDeleteFailure, operation)
 }
 
-func isRetryableDeleteFailure(err error) bool {
-	return IsTransientFailure(err) || IsOutOfDate(err)
+// IsRetryableDeleteFailure reports whether a delete failed because of something else
+// that happened at the same time.
+func IsRetryableDeleteFailure(err error) bool {
+	return IsTransientFailure(err) || IsOutOfDate(err) || IsHiddenReference(err)
 }
 
 // RetryOnTransientFailure calls operation until it succeeds, fails with

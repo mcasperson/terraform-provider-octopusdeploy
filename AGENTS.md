@@ -2857,6 +2857,7 @@ older section "Certificate replacement, the archive Octopus keeps, and what the 
 * A `DELETE` of a certificate that was replaced answers 200 and puts the previous certificate and its key back under the same ID, archived, also while a
   project uses it. Deployments then succeed with the old certificate. `deleteCertificateAndCopies` deletes the copies first and checks for a 404. Without
   copies, Octopus refuses to delete a certificate that a variable uses.
+* With more than one copy, the one that comes back is arbitrary: in 16 tries on 2027.0.13668 it was the older copy 7 times and the newer one 9 times. A test that needs a certain one has to delete the others first.
 * A `PUT` ignores the certificate data and clears environments, tenants and tags that it leaves out. A certificate without environments can be used in all of them.
 * Send the `PUT` before the replacement. A refused `PUT` after it leaves the new certificate in use, while the state has the old one.
 * Octopus never returns the certificate, but it returns the thumbprint. `Read` forgets `certificate_data` when another certificate is held.
@@ -2973,6 +2974,8 @@ guards. The older section "Deployment freezes: one document, three Terraform typ
   destroy would report success and leave the project frozen.
 * Terraform does not order the resources of one freeze. `Config.freezeScopeWrites` keeps a destroy from removing a scope that the same run has written.
 * Deleting an environment or project removes it from the freezes, and an entry without environments goes away. Octopus can refuse that delete while the freeze is written.
+  A project delete also failed with `You are attempting to modify environments that you do not have permission to view` while an environment of the same freeze was deleted. `errors.IsHiddenReference` makes
+  the deletes repeat that a few times. A user who really lacks the permission gets the same message, about 5 seconds later.
 * Do not run more than one `go test` build at a time on a machine with 8 GB. Five at once made the kernel kill the database container of Octopus. `docker start octopusmssql` brings it back, and Octopus
   reconnects after about a minute.
 
