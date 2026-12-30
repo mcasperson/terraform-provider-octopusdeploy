@@ -22,11 +22,33 @@ func resourceProjectDeploymentTargetTrigger() *schema.Resource {
 		Description: "Deploys a project automatically to a deployment target when an event about that target matches the filters. " +
 			"Import takes the trigger ID (for example `ProjectTriggers-123`), which the project's triggers list in Octopus returns. " +
 			"For a trigger outside the provider's space, put the space ID in front of it (`Spaces-2:ProjectTriggers-123`).",
+		CustomizeDiff: refuseDeploymentTargetTriggerWithoutEvent,
 		Importer:      &schema.ResourceImporter{StateContext: importProjectTrigger},
 		ReadContext:   resourceProjectDeploymentTargetTriggerRead,
 		Schema:        getProjectDeploymentTargetTriggerSchema(),
 		UpdateContext: resourceProjectDeploymentTargetTriggerUpdate,
 	}
+}
+
+// refuseDeploymentTargetTriggerWithoutEvent refuses a trigger with no event
+// group and no event category: Octopus refuses it ("The trigger must have an
+// event that it applies to.") only at apply.
+func refuseDeploymentTargetTriggerWithoutEvent(_ context.Context, d *schema.ResourceDiff, _ interface{}) error {
+	config := d.GetRawConfig()
+	if config.IsNull() || !config.IsKnown() {
+		return nil
+	}
+	empty := func(key string) bool {
+		value := config.GetAttr(key)
+		if value.IsNull() || !value.IsKnown() {
+			return true
+		}
+		return len(value.AsValueSlice()) == 0
+	}
+	if empty("event_groups") && empty("event_categories") {
+		return fmt.Errorf("a deployment target trigger needs at least one event group or event category")
+	}
+	return nil
 }
 
 func expandDeploymentTargetTrigger(d *schema.ResourceData) (*actions.AutoDeployAction, *filters.DeploymentTargetFilter) {

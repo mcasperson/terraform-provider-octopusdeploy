@@ -3,6 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projectgroups"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
@@ -13,6 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
+
+var _ resource.ResourceWithImportState = &projectGroupTypeResource{}
+var _ resource.ResourceWithModifyPlan = &projectGroupTypeResource{}
 
 type projectGroupTypeResource struct {
 	*Config
@@ -40,12 +45,36 @@ func (r *projectGroupTypeResource) Configure(
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// projectGroupImportID is a project group ID, or a space ID and a project group ID.
+var projectGroupImportID = regexp.MustCompile(`^((?i:spaces)-\d+:)?(?i:projectgroups)-\d+$`)
+
+// ModifyPlan replaces a project group that moves to another space: Octopus resolves the space
+// from the request URL, so an update naming the new space 404s on the old ID.
+func (r *projectGroupTypeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || req.State.Raw.IsNull() {
+		return
+	}
+	var plan, state schemas.ProjectGroupTypeResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if state.SpaceID.ValueString() != "" && !plan.SpaceID.IsUnknown() && !strings.EqualFold(plan.SpaceID.ValueString(), state.SpaceID.ValueString()) {
+		resp.RequiresReplace = append(resp.RequiresReplace, path.Root("space_id"))
+	}
+}
+
 func (r *projectGroupTypeResource) Create(
 	ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse,
 ) {
 	var data schemas.ProjectGroupTypeResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !data.SpaceID.IsNull() && !data.SpaceID.IsUnknown() && data.SpaceID.ValueString() == "" {
+		resp.Diagnostics.AddAttributeError(path.Root("space_id"), "Invalid Space ID", "The space_id must be a space ID such as Spaces-1; leave it out to use the provider's space.")
 		return
 	}
 
@@ -98,6 +127,10 @@ func (r *projectGroupTypeResource) Update(
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if !data.SpaceID.IsNull() && !data.SpaceID.IsUnknown() && data.SpaceID.ValueString() == "" {
+		resp.Diagnostics.AddAttributeError(path.Root("space_id"), "Invalid Space ID", "The space_id must be a space ID such as Spaces-1; leave it out to use the provider's space.")
+		return
+	}
 
 	tflog.Debug(ctx, fmt.Sprintf("updating project group '%s'", data.ID.ValueString()))
 
@@ -134,16 +167,16 @@ func (r *projectGroupTypeResource) Delete(
 		return
 	}
 
-	if err := projectgroups.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := projectgroups.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete project group", err.Error())
 		return
 	}
 }
 
 func updateProjectGroup(data *schemas.ProjectGroupTypeResourceModel, group *projectgroups.ProjectGroup) {
-	data.ID = types.StringValue(group.ID)
+	data.ID = keepIDCase(data.ID, group.ID)
 	data.Name = types.StringValue(group.Name)
-	data.SpaceID = types.StringValue(group.SpaceID)
+	data.SpaceID = keepIDCase(data.SpaceID, group.SpaceID)
 	data.Description = types.StringValue(group.Description)
 	data.Slug = types.StringValue(group.Slug)
 }
@@ -151,5 +184,10 @@ func updateProjectGroup(data *schemas.ProjectGroupTypeResourceModel, group *proj
 func (r *projectGroupTypeResource) ImportState(
 	ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse,
 ) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	if !projectGroupImportID.MatchString(req.ID) {
+		resp.Diagnostics.AddError("Incorrect Import Identifier",
+			fmt.Sprintf("%q is not a project group ID, such as ProjectGroups-1, or <space-id>:<project-group-id>, such as Spaces-1:ProjectGroups-1.", req.ID))
+		return
+	}
+	importFromTriggerSpace(ctx, req, resp, "id", "ProjectGroupId", "ProjectGroups-1")
 }

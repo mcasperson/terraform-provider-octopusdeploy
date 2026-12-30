@@ -127,8 +127,8 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_project` | | | | |
 | `octopusdeploy_project_auto_create_release` | | | | |
 | `octopusdeploy_project_deployment_freeze` | | | | |
-| `octopusdeploy_project_deployment_target_trigger` | | | | |
-| `octopusdeploy_project_group` | | | | |
+| `octopusdeploy_project_deployment_target_trigger` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (direct API probes against a `dbo.Project` row seeded because the licence blocks project creation, plus PlanOnly acceptance; Octopus source checkout absent locally, so `llms.txt` + the go-octopusdeploy client were the authority; Octopus source not modified). **Fixed:** (1) both `event_groups` and `event_categories` empty was only refused at apply ("The trigger must have an event that it applies to.") — now refused at plan by `CustomizeDiff` (`refuseDeploymentTargetTriggerWithoutEvent`). (2) `name` >200 chars (counted before trimming) and blank-after-trim were only refused at apply — now plan-time validator. (3) wrong-kind/padded `space_id`, `project_id` and `environment_ids` elements (e.g. `Environments-abc`, ` Projects-1`) were only refused at apply (403) — now shape-validated `(?i)^<prefix>-[0-9]+$`. **Verified, no defect:** Octopus answers event groups/categories in enum order and dedupes roles case-insensitively (handled by `keepOrderOfEqualSet`), canonicalises lower-case `machine`/`environments-21`, trims padded names, ignores body `ProjectId`/`SpaceId` on the project-path PUT (URL wins), and update preserves `IsDisabled` by fetching first; delete-404 is success. **Not fixed:** duplicate names, unknown environment existence, and padded roles (stored verbatim, so the trigger simply never matches) are only refused/visible at apply; no version check (last-write-win); live create/update/delete acceptance tests fail only at the licence-blocked `octopusdeploy_project` prerequisite, before any trigger code runs. **Tests:** `octopusdeploy/schema_project_deployment_target_trigger_test.go` + `octopusdeploy_framework/resource_project_deployment_target_trigger_adversarial_test.go` (7 PlanOnly refusals) — all pass; `go test ./octopusdeploy/` and `go build ./...` clean. | ✓ | Judge 2026-12-30: pass — independently re-verified on the running instance at `http://localhost:8081` (32-A admin key): `go build ./...` and `go vet ./octopusdeploy/ ./octopusdeploy_framework/` clean, touched files gofmt-clean and `git diff --check` clean, no secrets/personal data in the diff (dummy IDs only). All new tests pass (`TestDeploymentTargetTriggerNameValidator`, `TestDeploymentTargetTriggerIDValidators`, `go test ./octopusdeploy/` passes, and `TestAccOctopusDeployProjectDeploymentTargetTriggerRefusesAtPlan` passes live, 7 PlanOnly cases). Existing `TestAccOctopusDeployProjectDeploymentTargetTriggerBasic` fails only at the prerequisite `octopusdeploy_project` creation (`You cannot create another project... license`), before any trigger code runs — the documented licence blocker, not a regression. Second pass: on an instance whose licence permits projects, run `TestAccOctopusDeployProjectDeploymentTargetTriggerBasic`/`Update`/`WithFilters`/`Import` plus live create/update/delete/import probes; residuals remain duplicate names, unknown environment existence and padded roles only refused/visible at apply, and no version check (last-write-win). |
+| `octopusdeploy_project_group` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (direct API probes + live acceptance; Octopus source checkout absent locally, so `llms.txt` + the go-octopusdeploy client were the authority; Octopus source not modified). **Fixed:** (1) `name` only had `LengthAtLeast(1)`: probes show Octopus trims it, then refuses blank-after-trim, `all` in any case and >200 chars (201 → 400, padded 200 → 400) — all only at apply, padded names stored trimmed → inconsistent result. Now plan-time validator (`schemas/project_group_validators.go`) refuses padded/blank/`all`/>200. (2) Padded `description` likewise trimmed server-side — now refused at plan. (3) `space_id`: `""` fell back to the provider space and was answered canonically (perpetual diff); wrong-kind/padded IDs likewise; now shape-validated (`^spaces-\d+$` case-insensitive) and `""` refused at plan/apply. (4) `space_id` change on update PUT the old ID into the new space (404, body `SpaceId` ignored, URL wins) — now `RequiresReplace` on beyond-case change, and state keeps the configured case (`keepIDCase`) so `spaces-1` no longer diffs forever. (5) Delete of an already-gone group errored on 404 — now success. (6) Import accepted any string; now only `ProjectGroups-N` or `Spaces-N:ProjectGroups-N`. **Verified, no defect:** duplicate name/slug (case-insensitive) refused by Octopus at apply (201 for `/` and `...` names; `EnvironmentIds`/`RetentionPolicyId` unmodelled, server sets them); PUT omitting `description`/`slug` resets them to `""`/derived slug (provider re-reads and keeps fetched slug when omitted); GET/PUT/DELETE IDs are case-insensitive; body `SpaceId` ignored (URL wins). **Not fixed:** duplicate name/slug, nonexistent `space_id` existence, and deleting a group holding projects are only refused at apply (no plan-time lookup); no version check (concurrent writes last-write-win). **Tests:** `schemas/project_group_validators_test.go` + `resource_project_group_adversarial_test.go` (9 plan refusals, `space_id` case) + all pre-existing `TestAccOctopusDeployProjectGroup*` and `TestAccDataSourceProjectGroups` — all pass; `go build`/`go vet` clean. | ✓ | Judge 2026-12-30: pass — independently re-verified on the running Docker instance at `http://localhost:8081` (2027.0.13669, container admin key): `go build ./...` and `go vet ./octopusdeploy_framework/...` clean, touched files gofmt-clean and `git diff --check` clean, no secrets/personal data in the new files. New tests pass (`TestProjectGroupNameValidator`, `TestProjectGroupDescriptionValidator`, `TestProjectGroupSpaceIDValidator`, `TestAccOctopusDeployProjectGroupAdversarialRefusals`, `TestAccOctopusDeployProjectGroupSpaceIDCaseKeepsConfiguredCase`) and all existing `TestAccOctopusDeployProjectGroup*` plus `TestAccDataSourceProjectGroups` pass. Second pass: regenerate `docs/resources/project_group.md` (`make docs`) for the new validator descriptions; residuals remain duplicate name/slug, nonexistent `space_id` existence and deleting a group holding projects refused only at apply, and no version check (concurrent writes last-write-win). |
 | `octopusdeploy_project_scheduled_trigger` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (32-A container key; Octopus source checkout absent locally, so `llms.txt` + go-octopusdeploy client were the authority; Octopus source not modified). **Not fixed:** create/update/delete/import acceptance (needs a project-creating licence); runbook action with `channel_id` set is ignored on write but kept in state (documented); no version check (last-write-win); `timezone` is IANA-only at plan (Windows zone names such as `GMT Standard Time` are refused). **Tests:** `octopusdeploy/schema_project_scheduled_trigger_validators_test.go` + `octopusdeploy_framework/resource_project_scheduled_trigger_adversarial_test.go` (11 PlanOnly cases) — all pass; `go test ./octopusdeploy/` passes. | ✓ | Judge 2026-12-30: pass - independently re-verified on the running instance at `http://localhost:8081` (32-A admin key): `go build ./...` and `go vet ./octopusdeploy/ ./octopusdeploy_framework/` clean, changed files gofmt-clean, `git diff --check` clean, no secrets/personal data in the diff. All new tests pass: `TestScheduledTriggerCronValidator`, `TestScheduledTriggerTimezoneValidator`, `TestScheduledTriggerOrdinalValidator`, `TestExpandCronWithoutIntervalSendsZeroInterval`, `TestExpandCronAndExplicitIntervalAreBothSent`, `go test ./octopusdeploy/` passes, and `TestAccOctopusDeployProjectScheduledTriggerRefusesAtPlan` passes live (11 PlanOnly cases). Existing `TestAccOctopusDeployProjectScheduledTriggerBasic`/`Update` fail only at the prerequisite `octopusdeploy_project` creation (`You cannot create another project... license`), before any scheduled-trigger code runs - the documented licence blocker, not a regression. Second pass: on an instance whose licence permits projects, run `TestAccOctopusDeployProjectScheduledTriggerBasic`, `Update`, the data-source tests and live create/update/delete/import probes; residuals remain runbook `channel_id` ignored on write, no version check, and IANA-only `timezone` at plan. |
 | `octopusdeploy_project_versioning_strategy` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (plan battery with a locally built provider via `dev_overrides` + unit tests; Octopus source checkout absent locally, so the go-octopusdeploy client + API were the authority … **Not fixed:** import is not implemented; two resources on one project overwrite each other (whole-project PUT, no version check — same as `built_in_trigger`); padded `template`/`package_reference` are sent verbatim (Octopus trim behaviour unprobed — no project could be created); `donor_package_step_id` naming a step of another project or a non-package step unprobed. **Tests:** `schemas/project_versioning_strategy_validators_test.go` + `resource_project_versioning_strategy_adversarial_test.go` (space resolution, cleared-strategy and unmodelled-donor mapping) — all pass; `go test ./octopusdeploy_framework/schemas/` passes; acceptance tests fail only on the licence block. | ✓ | Judge 2026-12-30: pass - independently re-verified on Docker `2027.0.13669` (32-A container admin key): `go build ./...` and `go vet ./octopusdeploy_framework/...` clean, touched files gofmt-clean, `git diff --check` clean, no secrets/personal data in the diff (new tests use dummy IDs only). All new tests pass (`TestVersioningStrategyNonBlankValidator`, `TestVersioningStrategyIDValidator`, `TestResolveVersioningStrategySpaceID`, `TestMapProjectVersioningStrategyToStateClearsClearedStrategy`, `TestMapProjectVersioningStrategyToStateIgnoresUnmodelledDonorPackage`, `TestMapStateToProjectVersioningStrategyEmptyTemplate`) and `go test ./octopusdeploy_framework/schemas/` passes. `TestProjectVersioningStrategyWithUpdate` fails only at the prerequisite `octopusdeploy_project` creation (`You cannot create another project... license`), before any versioning-strategy code runs - the documented 0-project licence blocker, not a regression. Second pass: on an instance whose licence permits projects, run `TestProjectVersioningStrategyWithUpdate` plus live create/update/delete and import probes; probe padded `template`/`package_reference` (sent verbatim) and `donor_package_step_id` naming another project's or a non-package step; residuals remain import unimplemented and two resources on one project overwriting each other (whole-project PUT, no version check). |
 | `octopusdeploy_pypi_feed` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (direct API probes + live acceptance; Octopus source checkout absent locally, so `llms.txt` + the go-octopusdeploy client were the authority; Octopus source not modified). **Not fixed:** docs not regenerated (`docs/resources/pypi_feed.md` still pre-change); no version check (concurrent writes last-write-win). **Tests:** `resource_pypi_feed_adversarial_test.go` (import-keeps-password, removed-password planned again, password-move refusal, 11 plan refusals, URI convergence, credential/URI validator unit tests) + generic `TestAccFeed*`/`TestEveryFeedResourceReportsAnotherFeedType` — all pass; `go build`/`go vet` clean. | ✓ | Judge 2026-12-30: pass - independently re-verified on Docker `2027.0.13669` (`TF_ACC_LOCAL=1` with the container admin key): `go build ./...` and `go vet` clean, changed files gofmt-clean, no secrets/personal data in the diff (test passwords are dummy values); all new tests pass (`TestAccPyPiFeedKeepsAPasswordItDoesNotKnow`, `TestAccPyPiFeedRemovedPasswordIsPlannedAgain`, `TestAccPyPiFeedRefusesMovingAnUnknownPassword`, `TestAccPyPiFeedRefusesWhatCannotWork`, `TestAccPyPiFeedFeedURIConverges`, `TestPyPiFeedCredentialDiagnostics`, `TestPyPiFeedURIValidator`) and the existing `TestAccFeedInAnotherSpace/pypi_feed` subtest passes on retry (first broad `TestAccFeed*` run hit a server rate limit on space creation/cleanup, not the resource). Second pass: regenerate `docs/resources/pypi_feed.md` (`make docs`) to reflect the new schema descriptions/validators; residuals remain no version check (concurrent writes last-write-win) and `ModifyPlan` only warns (apply refuses) on unknown-password moves. |
@@ -183,6 +183,10 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 ## Test Strategies
 
 Productive strategies to reuse:
+
+- **For a deployment-target trigger, probe the at-least-one-event rule and the name-length count before trimming** (`octopusdeploy_project_deployment_target_trigger`, probed 2026-12-30 on `2027.0.13669`): empty `EventGroups`+`EventCategories` is a 400 at apply only, and a name padded to 202 raw characters (200 trimmed) is refused — so refuse both at plan, counting the raw length. Event groups/categories answer in enum order and roles dedupe case-insensitively, so keep the configured order via `keepOrderOfEqualSet` rather than flattening; lower-case enum/environment IDs are canonicalised server-side. Seed a `dbo.Project` row when the licence blocks project creation (the trigger handler only checks existence), and probe wrong-kind ID shapes (`Environments-abc`) which surface only as a 403 at apply. (`octopusdeploy_project_deployment_target_trigger`)
+
+- **For a simple name/slug/space resource, probe the body-vs-URL `SpaceId` split and the trim rules** (`octopusdeploy_project_group`, probed 2026-12-30 on `2027.0.13669`): Octopus ignores `SpaceId` in the body and resolves the space from the URL, so a `space_id` change on update 404s and bogus/wrong-kind `space_id`s are answered with the URL space's canonical ID — shape-validate `^spaces-\d+$`, `RequiresReplace` on beyond-case `space_id` change, and keep the configured case in state via `keepIDCase` or `spaces-1` diffs forever. Names/descriptions are trimmed before validation (blank-after-trim, `all`, >200 refused; padded stored trimmed → inconsistent result), so refuse padded/blank/`all`/>200 at plan, not just at apply. Delete-404 must be success, and import should accept only `ProjectGroups-N` or `Spaces-N:ProjectGroups-N` (`importFromTriggerSpace`). Duplicate name/slug are apply-time 400s only.
 
 - **Check prefix uniqueness before testing prefix collisions** (`octopusdeploy_script_module`): Octopus refuses a second variable prefixed by `Octopus.Script.Module`, so no decoy can be built via the API; unit-test matching instead (exact name, bracketed leftovers only, duplicates updated) and probe name rules (`all`, blank-after-trim, >200) via direct `POST`s.
 
@@ -738,19 +742,17 @@ To count the entries that still need adversarial testing, run the canonical pars
 at the end of this file; `workid` is the entry the current task instruction selects.
 
 
-State as of 2026-12-30 (recounted after the `octopusdeploy_platform_hub_certificate`
-verification): 284 entries (170 resources, 114 data sources), 147 verified (143 resources,
-4 data sources; resources: 110 judged passing, 33 unjudged, 0 failed), 137 unverified. The
-data-source twins of both Jira integration configurations, of the license, and of the Octopus
-approvals configuration are still unverified (only the resource rows were ticked).
+Counts below are superseded by the latest re-run at the end of this file; re-run
+the canonical parser for current state. Data-source twins of both Jira
+integration configurations, of the license, and of the Octopus approvals
+configuration are still unverified (only the resource rows were ticked).
 
 For **resources** use the single canonical parser documented further down: it stops at
 `## Data sources`, handles escaped `\|` in Notes, reads the judge mark as documented in
 "Verdict parser selection direction", and prints `total` (the resources-table row count the
-task JSON asks for). Resources-table state (recounted 2026-12-30 23:50 UTC with the
-positional Judge-column parser): 170 entries, 27 unverified; first remaining
-`octopusdeploy_platform_hub_feed`, last
-`octopusdeploy_project_group`.
+task JSON asks for). Resources-table state (recounted 2026-12-30 after the merge with the
+positional Judge-column parser): 170 entries, 145 verified, 25 unverified; first remaining
+`octopusdeploy_platform_hub_feed`, last `octopusdeploy_project_deployment_freeze`.
 
 Consolidated 2026-12-30: the four near-identical verdict-parser copies that
 used to sit here (Both-tables, Full-list audit, Verdict JSON one-shot,
@@ -835,40 +837,7 @@ run selected from the **end**. The single canonical parser in
 `todo[0]` and `todo[-1]` to match the current instruction. Re-read the instruction and
 this paragraph each run.
 
-Todo-row enumeration (generated 2026-12-30), for seeing the whole queue in file order: the
-first row is the start-direction pick, and a row whose Judge cell is a failure mark is a
-second-pass row rather than an unverified one:
-
-```bash
-python3 - <<'PY'
-import re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip())
-    return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource':
-        continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-for c in todo:
-    print(c[0].strip('`').strip(), '| verified=', repr(c[1]), '| judge=', repr(c[3]))
-PY
-```
+(Use the canonical parser below to enumerate the todo queue; a row whose Judge cell is a failure mark is a second-pass row rather than an unverified one.)
 
 ## Canonical parser (Corrected re-run 2026-12-30)
 
@@ -901,23 +870,17 @@ print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(ro
 PY
 ```
 
-## Re-run 2026-12-30 22:18 UTC (supersedes the `pypi_feed` note above)
+## Re-runs 2026-12-30 22:18 / 22:34 UTC (superseded)
 
-`octopusdeploy_pypi_feed` is now Verified `✓`/Judge `✓`. Parser result
-(Resources only, `todo[-1]`): `{"proceed": true, "remaining": 31, "total": 170,
-"workid": "octopusdeploy_project_versioning_strategy"}`. All 31 remaining are
-unverified; no verified resource has a Judge failure. IRC `#general` checked
-(`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the
-workid; claim posted before this note. Use the canonical parser above.
+Superseded by the 22:52 and final re-runs below (`pypi_feed`, `project_versioning_strategy`, `project_scheduled_trigger` now Verified/Judge ✓). Re-run the canonical parser for current state.
 
-## Re-run 2026-12-30 22:34 UTC
+## Re-run 2026-12-30 22:52 UTC (end-of-list selection)
 
-Parser result (Resources only, canonical parser above, `todo[-1]`):
-`{"proceed": true, "remaining": 30, "total": 170,
-"workid": "octopusdeploy_project_scheduled_trigger"}`. All 30 remaining are
-unverified; no verified resource has a Judge failure. IRC `#general` checked
-(`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the
-workid; claim posted before this note. Use the canonical parser above.
+Confirmed: the canonical parser above selects `todo[0]`; for end-of-list
+selection change its last line to `todo[-1]` (as used here — the last
+remaining row, not the first). End-of-list variant = canonical parser above with `todo[-1]` instead of `todo[0]`.
+
+Parser result (Resources only, `todo[-1]`): `{"proceed": true, "remaining": 28, "total": 170, "workid": "octopusdeploy_project_group"}`. All 28 remaining are unverified; no verified resource has a Judge failure. IRC `#general` checked (`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the workid; claim posted before this note.
 
 ## Re-run 2026-12-30 22:56 UTC (start direction)
 
@@ -966,3 +929,14 @@ print('verified-with-judge-failure rows:',
        and (c[3] in ('✗', '❌') or re.search(r'fail|reject', c[3], re.I))])
 PY
 ```
+
+## Re-run 2026-12-30 (end-of-list selection, confirmed `todo[-1]`)
+
+Parser result (Resources only, end-of-list variant above, `todo[-1]`):
+`{"proceed": true, "remaining": 27, "total": 170,
+"workid": "octopusdeploy_project_deployment_target_trigger"}`. All 27
+remaining are unverified; no verified resource has a Judge failure
+(no `✗`/`❌` or `fail`/`reject` in any Judge cell). IRC `#general`
+checked (`server-time`, `CHATHISTORY LATEST #general * 200`): no prior
+claim for the workid; claim posted. The end-of-list parser used is the
+one above — it selects `todo[-1]`, the last remaining row.
