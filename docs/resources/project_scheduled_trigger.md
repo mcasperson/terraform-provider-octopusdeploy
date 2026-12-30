@@ -131,7 +131,7 @@ Optional:
 
 Required:
 
-- `cron_expression` (String) The cron expression for the schedule.
+- `cron_expression` (String) The cron expression for the schedule, with 5, 6 or 7 fields separated by single spaces.
 
 
 <a id="nestedblock--days_per_month_schedule"></a>
@@ -144,8 +144,8 @@ Required:
 
 Optional:
 
-- `date_of_month` (String) Which date of the month to run the trigger. String number between 1 - 31 Incl. or L for the last day of the month.
-- `day_number_of_month` (String) Which ordinal day of the week to run the trigger on. String number between 1 - 4 Incl. or L for the last occurrence of day_of_week for the month.
+- `date_of_month` (String) Which date of the month to run the trigger. String number between 1 - 31 Incl. or L for the last day of the month. Required when monthly_schedule_type is 'DateOfMonth'.
+- `day_number_of_month` (String) Which ordinal day of the week to run the trigger on. String number between 1 - 4 Incl. or L for the last occurrence of day_of_week for the month. Required when monthly_schedule_type is 'DayOfMonth'.
 - `day_of_week` (String) Which day of the week to run the trigger on. Required when monthly_schedule_type is set to 'DayOfMonth'.
 
 

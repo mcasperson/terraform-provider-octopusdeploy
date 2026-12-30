@@ -308,6 +308,14 @@ func TestPlatformHubCertificateModifyRequestFromPlan(t *testing.T) {
 	require.Nil(t, request.Slug)
 	require.NotNil(t, request.Notes)
 	require.Empty(t, *request.Notes)
+
+	// An empty slug is left out too: ChangeSlug keeps the stored slug when it
+	// is given an empty one, so sending it would end the apply with an
+	// inconsistent result. The schema validator refuses an empty slug while
+	// planning; this is the belt to those braces.
+	plan.Slug = types.StringValue("")
+	request = platformHubCertificateModifyRequestFromPlan(plan)
+	require.Nil(t, request.Slug)
 }
 
 func TestFlattenPlatformHubCertificate(t *testing.T) {

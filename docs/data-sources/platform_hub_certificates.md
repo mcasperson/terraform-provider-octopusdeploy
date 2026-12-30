@@ -115,7 +115,7 @@ output "partial_match_count" {
 - `archived` (Boolean) A filter to search for archived certificates when it is true and for certificates that are not archived when it is false. Leaving it out answers with the certificates that are not archived, which is all Octopus reports by default.
 - `ids` (List of String) A filter to search by a list of IDs.
 - `name` (String) A filter to search by the whole name of a certificate. The provider applies this itself because Octopus matches the name it is given as part of a name, a subject or a thumbprint.
-- `partial_name` (String) A filter to search by part of a name, which Octopus matches without regard to case. Octopus also matches it against the subject and the thumbprint of a certificate. Use `name` to match one certificate exactly.
+- `partial_name` (String) A filter to search by part of a name, which the provider matches without regard to case. Octopus's own search also matches the subject and the thumbprint of a certificate, but this data source narrows the results by name alone. Use `name` to match one certificate exactly.
 - `skip` (Number) A filter to specify the number of items to skip in the response.
 - `take` (Number) A filter to specify the number of items to take (or return) in the response.
 
@@ -130,7 +130,7 @@ output "partial_match_count" {
 Read-Only:
 
 - `archived` (String) The date and time the certificate was archived, or null while it is not archived.
-- `certificate_data_format` (String) The format of the certificate, which is `Pkcs12` or `Pem`.
+- `certificate_data_format` (String) The format of the certificate, which is `Pem`, `Pkcs12` or `Der`.
 - `has_private_key` (Boolean) Indicates if the certificate carries its private key.
 - `id` (String) The unique ID for this resource.
 - `is_expired` (Boolean) Indicates if the certificate has expired.

@@ -15,8 +15,6 @@ It is not supported, maintained, or endorsed by Octopus Deploy. It is not subjec
 
 The versioning used by this provider is not related to the official provider. It is a separate project with its own versioning.
 
-This fork makes heavy use of AI for its development and testing.
-
 Do not contact Octopus Deploy for support or assistance with this provider.
 
 This fork provides:

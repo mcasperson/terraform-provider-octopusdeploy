@@ -89,7 +89,7 @@ func (s PlatformHubCertificateSchema) GetResourceSchema() resourceSchema.Schema 
 				},
 			},
 			"certificate_data_format": resourceSchema.StringAttribute{
-				Description: "The format Octopus recognised in certificate_data, which is `Pkcs12` or `Pem`.",
+				Description: "The format Octopus recognised in certificate_data, which is `Pem`, `Pkcs12` or `Der`.",
 				Computed:    true,
 			},
 			"has_private_key": resourceSchema.BoolAttribute{
@@ -114,10 +114,11 @@ func (s PlatformHubCertificateSchema) GetResourceSchema() resourceSchema.Schema 
 				Computed:    true,
 			},
 			"name": resourceSchema.StringAttribute{
-				Description: "The name of this " + PlatformHubCertificateResourceDescription + ". Octopus trims the surrounding whitespace from it.",
+				Description: "The name of this " + PlatformHubCertificateResourceDescription + ". It can have at most 200 characters, and must not be `all`. It does not have to be unique, and Octopus keeps surrounding white space.",
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					platformHubCertificateNameValidator{},
 				},
 			},
 			"not_after": resourceSchema.StringAttribute{
@@ -156,11 +157,14 @@ func (s PlatformHubCertificateSchema) GetResourceSchema() resourceSchema.Schema 
 				Computed:    true,
 			},
 			"slug": resourceSchema.StringAttribute{
-				Description: "The slug Octopus addresses this " + PlatformHubCertificateResourceDescription + " by. Octopus derives it from the name when it is left out, and appends a number to it when another certificate already uses it.",
+				Description: "The slug Octopus addresses this " + PlatformHubCertificateResourceDescription + " by. Leave it out to let Octopus derive it from the name, and Octopus appends a number to it when another certificate already uses the derived value. Slugs are unique across the instance, which no plan can check: Octopus refuses a duplicate with \"A platform hub certificate with this slug already exists. Please choose a different slug.\".",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
+				},
+				Validators: []validator.String{
+					platformHubCertificateSlugValidator{},
 				},
 			},
 			"subject_alternative_names": resourceSchema.ListAttribute{
@@ -210,7 +214,7 @@ func (s PlatformHubCertificateSchema) GetDatasourceSchema() datasourceSchema.Sch
 				},
 			},
 			"partial_name": datasourceSchema.StringAttribute{
-				Description: "A filter to search by part of a name, which Octopus matches without regard to case. Octopus also matches it against the subject and the thumbprint of a certificate. Use `name` to match one certificate exactly.",
+				Description: "A filter to search by part of a name, which the provider matches without regard to case. Octopus's own search also matches the subject and the thumbprint of a certificate, but this data source narrows the results by name alone. Use `name` to match one certificate exactly.",
 				Optional:    true,
 			},
 			"platform_hub_certificates": datasourceSchema.ListNestedAttribute{
@@ -223,7 +227,7 @@ func (s PlatformHubCertificateSchema) GetDatasourceSchema() datasourceSchema.Sch
 							Computed:    true,
 						},
 						"certificate_data_format": datasourceSchema.StringAttribute{
-							Description: "The format of the certificate, which is `Pkcs12` or `Pem`.",
+							Description: "The format of the certificate, which is `Pem`, `Pkcs12` or `Der`.",
 							Computed:    true,
 						},
 						"has_private_key": datasourceSchema.BoolAttribute{

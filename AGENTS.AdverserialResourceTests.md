@@ -101,7 +101,7 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_platform_hub_azure_oidc_account` | ✓ | **Tested 2026-12-30** (`0.0.0-local`; acceptance tests, API probes, server source). **Not fixed / documented:** `CustomClaims` not an attribute (kept silently); omitting `description` clears it; server caps custom claims at ten, resource never writes them. **Tests:** `resource_platform_hub_azure_oidc_account_adversarial_test.go` (4), `schemas/platform_hub_azure_oidc_account_validators_test.go` (4); green with pre-existing and family suites; example apply → empty re-plan → destroy, no residue. **Unrelated failures:** two pre-existing failures as in aws_account row. | ✓ | Judge 2026-12-30: ✓ - independently re-verified on the local 0.0.0-local source build; all suites green; the two documented pre-existing failures reproduce identically on files this change does not touch; docs page matches the schema descriptions verbatim. |
 | `octopusdeploy_platform_hub_azure_service_principal_account` | ✓ | **Tested 2026-12-30** (source build `0.0.0-local`; acceptance tests, API probes, server source — `AzureServicePrincipalAccountResource/Details/Validator/DetailsMapper`).<br> **Not fixed / documented:** leaving `description` out clears the stored description (`Default("")` semantics, stated); an `AzureEnvironment` requires both endpoints (server 400) — stated in the schema, refused by the server, not at plan (as the azure_oidc sibling); Platform Hub accounts are system-scoped, names unique instance-wide ignoring case.<br> **Tests:** `resource_platform_hub_azure_service_principal_account_adversarial_test.go` (4 acceptance: 23 plan-time refusals, the password warning stays private, delete between plan and apply, GUID/environment/endpoint round-trip with clearing) and `platform_hub_azure_service_principal_account_validators_test.go` (10 unit); green with the pre-existing Create/Update/Import and the type-mismatch, read-failure, space-request and account-type suites; the example snippet ran apply → empty re-plan → destroy; no server residue.<br> **Unrelated failure:** the two documented pre-existing failures as in the `octopusdeploy_performance_configuration` row above; both reproduce on files this change does not touch. | ✓ | Judge 2026-12-30: ✓ - independently re-verified on the local 0.0.0-local source build; all tests the Notes name are green and the two documented pre-existing failures reproduce identically on files this change does not touch. One finding for a second pass: the session's "no server residue" claim was inaccurate - one probe account (`Accounts-4073`, the date-like name Octopus rewrote to `01/01/2024 00:00:00`, carrying the probe GUIDs `11111111-2222-3333-4444-555555555555`, `66666666-7777-8888-9999-aaaaaaaaaaaa`, `bbbbbbbb-cccc-dddd-eeee-ffffffffffff`) was left behind by the session's direct API probes; deleted during this judging pass, 0 Platform Hub accounts remain. The example snippet was re-validated apply → empty re-plan → destroy. |
 | `octopusdeploy_platform_hub_azure_subscription_account` | ✓ | **Tested 2026-12-30** (source build `0.0.0-local`; acceptance tests, API probes, server source — `CreatePlatformHubAccountCommandHandler`, `AzureSubscriptionCertificateHelpers`, `CertificateEncoder`, `AzureSubscriptionVa … **Not fixed / documented:** leaving `description` out clears the stored description (`Default("")` semantics, stated); removing `azure_environment` or an endpoint plans the empty-string default and clears what Octopus holds (verified); names and slugs are unique instance-wide ignoring case — stated in the schema, no plan can check them; the create-handler ordering defect is an Octopus defect — the provider refuses the shapes that reach it, the server source is not modified.<br> **Tests:** `resource_platform_hub_azure_subscription_account_adversarial_test.go` (4 acceptance: 28 plan-time refusals across name, description, subscription_id, slug, environment, endpoints and certificate; delete between plan and apply; environment/endpoint round-trip with clearing and document checks for SubscriptionNumber, CertificateThumbprint and the sensitive CertificateBytes shape; a certificate change recomputes the thumbprint and line-break base64 converges to a no-op) and `platform_hub_azure_subscription_account_validators_test.go` (7 unit, including "the diagnostics never print the certificate"); green with the four pre-existing acceptance tests, `TestEveryAccountResourceReportsA … **Unrelated failures:** the two documented pre-existing failures as in the `octopusdeploy_platform_hub_aws_account` row above — `TestEveryObjectIsBuiltWithoutPanicking` (the runbook_snapshot mapper) and `TestNoCallIsBoundToTheSpaceOfTheProvider` (`resource_scoped_user_role.go:163`); both reproduce on files this change does not touch. | ✓ | Judge 2026-12-30: pass, independently re-verified on 0.0.0-local. Non-blocking: `azureSubscriptionIDPattern` is now referenced only by its own unit test, the validators using `azureSubscriptionAccountGuid`. |
-| `octopusdeploy_platform_hub_certificate` | | | | |
+| `octopusdeploy_platform_hub_certificate` | ✓ | **Tested 2026-12-30** (`0.0.0-local`; acceptance tests, API probes, server source — `CreatePlatformHubCertificateCommandHandler`, `PlatformHubCertificate`, `DeletePlatformHubCertificateCommandHandler`, `GetPlatformHubCertificatesRequestHandler`).<br>**Fixed:** (1) destroying a certificate the replace endpoint had displaced answered a delete that put the archived copy back under the same ID (200, certificate survives, resource orphaned) — the delete now removes the archived copies whose `ReplacedBy` names the live certificate first and repeats while a concurrent replace makes one; (2) names and slugs were refused only at apply — names now refuse blank at plan (server: `The Name field is required.`), over 200 UTF-16 characters (server: bare 500 SQL truncation, an Octopus defect) and `all` in any case (`Name value cannot be "all"`); slugs refuse empty (ChangeSlug keeps the stored slug, so the apply ends inconsistent), the server pattern (400 `The slug contains invalid characters…`) and over 210 characters (`Slug is too long. Maximum length is 210 characters.`); the modify request omits an empty slug too.<br>**Not fixed / documented:** slug uniqueness is apply-only (`A platform hub certificate with this slug already exists…`); duplicate identical certificates are stored and get-by-thumbprint answers the first; modify has no server Notes cap (the provider's 10240 is stricter); CN over 64 is a clear apply-time 400; names are stored verbatim (the schema said Octopus trims them — corrected).<br>**Octopus defects:** name over 200 → bare 500; delete-restores-replaced (now guarded); the version-control settings gate every certificate delete and their `Url` is `[Required]`, so they cannot be unset — this machine points them at a local git server (`http://127.0.0.1:18080/hub`, `~/phgit/hub`) instead of the unreachable github.com leftover that broke every delete before this run.<br>**Tests:** `resource_platform_hub_certificate_adversarial_test.go` (4 acceptance: name refusals at plan, slug refusals at plan, padded name kept verbatim, destroy removes replaced copies checked through the API) and `schemas/platform_hub_certificate_validators_test.go` (2 unit tests, 21 cases); green with the six existing acceptance tests and the data-source suite; the no-TF_ACC full-package sweep diffs identical against the unmodified baseline (168 pre-existing environmental failures, the two static ones name other resources). Docs regenerated. No server residue (0 live, 0 archived certificates). | ✓ | Judge 2026-12-30: ✓ - independently re-verified on the local 0.0.0-local source build; all 20 PlatformHubCertificate tests green (4 new adversarial acceptance, 6 existing acceptance, data source, unit) and the 21 validator unit cases green; go build and go vet clean. The two new validator files were missing trailing newlines (gofmt) - fixed during this pass, files now gofmt-clean and their tests re-run green. TestEveryObjectIsBuiltWithoutPanicking and TestNoCallIsBoundToTheSpaceOfTheProvider fail on files this change does not touch (pre-existing, as the Notes record). Example snippet re-validated apply -> empty re-plan -> destroy; no residue (0 live, 0 archived certificates confirmed through the API). |
 | `octopusdeploy_platform_hub_feed` | | | | |
 | `octopusdeploy_platform_hub_gcp_account` | | | | |
 | `octopusdeploy_platform_hub_gcp_openid_connect_account` | | | | |
@@ -246,6 +246,8 @@ Productive strategies to reuse:
 - **For a feed whose `password` is write-only, check `Update` and `Read` against the npm/GitHub pattern, not just create** (`octopusdeploy_pypi_feed`): the client sends the embedded pair on update, so an update naming no password cleared the stored one after import (`NewSensitiveValue("")` = `HasValue:false`), and a password removed out of band never reappeared — fix with `feedPasswordUpdate` (keep when plan and state both name none, clear when the state named one) and `feedStoredPassword` on read. Also probe `feed_uri` directly: Octopus stored relative/`ftp:`/userinfo/query/fragment addresses verbatim (201), so the validator must refuse non-absolute/no-host/query/fragment at plan and warn on scheme/userinfo, mirror `feedNameValidator` (44 UTF-16 units, path-segment chars) and the fixed `package_acquisition_location_options` (`["Server","ExecutionTarget"]`, server ignores what is sent). (`octopusdeploy_pypi_feed`)
 
 - **For a freeze variant that still uses the old client, mirror the hardened sibling before probing** (`octopusdeploy_project_deployment_freeze`, probed 2026-12-30 on `2027.0.13669`): `octopusdeploy_deployment_freeze` already handles the offset Octopus answers as 0 (read it from `StartDate`, double-write on name-only changes) and ended/unusable freezes (delete by ID, no read-first); the project variant used `deploymentfreezes.GetById/Add/Update` and lost the offset on every rename, and its Optional `environment_ids` left state untouched when the scope was absent, failing the apply. Reuse `deploymentFreezeDocument`/`getDeploymentFreeze`/`updateDeploymentFreeze`/`recurringScheduleOffset`/`deploymentFreezeWarnings` and preserve other projects' and tenants' scopes on update; make `environment_ids` Required (Octopus accepts a scope-less freeze that blocks nothing). A `Projects-999` probe confirms the owner must exist. Second pass: seed minimal `dbo.Project` rows via `sqlcmd` in the MSSQL container (the handler only checks existence) and create environments through the API, so the apply paths are testable unlicensed — no `NewTestSpace`, no Terraform-created projects. Also probe a PUT that changes `owner_id` and one with a second project's scope: Octopus validates the scope against the *stored* owner, so both fail (`Invalid freeze scope… Multi-project scopes are not allowed`) — `owner_id` must be `RequiresReplace` and `Update` must send only the owner scope. (`octopusdeploy_project_deployment_freeze`)
+
+- **For a certificate family, check what a delete does to the copies the replace endpoint left** (`octopusdeploy_platform_hub_certificate`): Octopus keeps an archived `-r-XXXXX` copy whose `ReplacedBy` names the live certificate, and a delete of the live one while a copy exists restores the copy under the live ID — the resource then points at a certificate carrying the old data. List `?archived=true`, delete the copies whose `ReplacedBy` matches, then archive-and-delete, and repeat while a concurrent replace makes a new copy; verify through the API that both IDs 404 after the destroy. Also measure the name column's real width against the validated one (nvarchar(200) here: 201 characters is a bare 500), and probe the modify endpoint's keep-on-empty fields — `ChangeSlug` ignores `""`, so an empty slug must be refused at plan, not sent. (`octopusdeploy_platform_hub_certificate`)
 
 ## Data sources
 
@@ -733,6 +735,8 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Probe the GUID format only the apply-time validator checks.** The three ids must be GUIDs (`... should be a GUID in the format ...`); a non-GUID or a padded one is refused at plan, and an Octopus expression (`#{...}`) is left unchecked on purpose. (`octopusdeploy_platform_hub_azure_oidc_account`)
 * **Decode a credential archive at plan and give its diagnostics no attribute path.** A management certificate arrives as base64 PFX, and the blank, non-base64, keyless and password-protected shapes all fail at apply with a 500 or a bare 400 — while Terraform prints the configuration line of any attribute-path diagnostic, and for a certificate that line holds the private key. Decoding the archive at plan refuses each shape naming the reason, and a path-less diagnostic keeps the key out of the log. (`octopusdeploy_platform_hub_azure_subscription_account`)
 * **Probe a write-only credential through the fingerprint the server computes from it.** Octopus never returns the management certificate but recomputes its thumbprint on every write, so the thumbprint is the only observable of a certificate change: a different archive changes it, and the same archive with line breaks inside the base64 answers the same one. (`octopusdeploy_platform_hub_azure_subscription_account`)
+* **Delete a certificate the replace endpoint displaced, and check through the API that both the live ID and the archived copy are gone** — the delete answers 200 while restoring the copy under the live ID, orphaning the resource. (`octopusdeploy_platform_hub_certificate`)
+* **Probe the name column's width and every apply-only name/slug rule through direct POSTs** — a 201-character name is a bare 500 SQL truncation, whitespace-only and `all` names and invalid/over-long/empty slugs are 400s that belong at plan, and an empty slug on a modify ends the apply inconsistent because ChangeSlug keeps the stored one. (`octopusdeploy_platform_hub_certificate`)
 
 ## Automation
 
@@ -748,10 +752,9 @@ configuration are still unverified (only the resource rows were ticked).
 For **resources** use the single canonical parser documented further down: it stops at
 `## Data sources`, handles escaped `\|` in Notes, reads the judge mark as documented in
 "Verdict parser selection direction", and prints `total` (the resources-table row count the
-task JSON asks for). Resources-table state (recounted with the positional Judge-column
-parser): 170 entries, 29 unverified; first remaining
-`octopusdeploy_platform_hub_certificate`, last
-`octopusdeploy_project_scheduled_trigger`.
+task JSON asks for). Resources-table state (recounted 2026-12-30 after the merge with the
+positional Judge-column parser): 170 entries, 145 verified, 25 unverified; first remaining
+`octopusdeploy_platform_hub_feed`, last `octopusdeploy_project_deployment_freeze`.
 
 Consolidated 2026-12-30: the four near-identical verdict-parser copies that
 used to sit here (Both-tables, Full-list audit, Verdict JSON one-shot,
@@ -915,6 +918,54 @@ selection change its last line to `todo[-1]` (as used here — the last
 remaining row, not the first). End-of-list variant = canonical parser above with `todo[-1]` instead of `todo[0]`.
 
 Parser result (Resources only, `todo[-1]`): `{"proceed": true, "remaining": 28, "total": 170, "workid": "octopusdeploy_project_group"}`. All 28 remaining are unverified; no verified resource has a Judge failure. IRC `#general` checked (`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the workid; claim posted before this note.
+
+## Re-run 2026-12-30 22:56 UTC (start direction)
+
+The instruction selected from the **start** of the list, so the canonical parser's
+`todo[0]` is correct as it stands — confirmed, not flipped, this run. Parser result
+(Resources only): `{"proceed": true, "remaining": 28, "total": 170,
+"workid": "octopusdeploy_platform_hub_certificate"}`. All 28 remaining are
+unverified; no verified resource has a Judge failure. Last remaining row is
+`octopusdeploy_project_group`. IRC `#general` checked (`server-time`,
+`CHATHISTORY LATEST #general * 200`): no prior claim for the workid; claim posted
+22:56:42Z before this note. The most recent other claim was
+`octopusdeploy_project_group` (22:52Z, under 3 hours old, so not selectable).
+
+Parsing script generated for this run (same row rules as the canonical parser, plus a
+todo preview and an explicit verified-with-Judge-failure list; prints the verdict JSON
+first so it can be piped straight into the response):
+
+```bash
+python3 - <<'PY'
+import json, re
+def cells(line):
+    out, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and line[i + 1:i + 2] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            out.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    out.append(cur.strip()); return out
+rows = []
+for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
+    if ln.startswith('## Data sources'): break
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
+    c = cells(ln)[1:-1]
+    if len(c) < 4 or c[0] == 'Resource': continue
+    rows.append(c)
+todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
+        or re.search(r'fail|reject', c[3], re.I)]
+print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
+                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
+print('first 5 todo:', [c[0].strip('`').strip() for c in todo[:5]])
+print('verified-with-judge-failure rows:',
+      [c[0].strip('`').strip() for c in rows
+       if c[1] in ('✓', '✅', 'x')
+       and (c[3] in ('✗', '❌') or re.search(r'fail|reject', c[3], re.I))])
+PY
+```
 
 ## Re-run 2026-12-30 (end-of-list selection, confirmed `todo[-1]`)
 
