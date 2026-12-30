@@ -39,7 +39,38 @@ func (r *serverConfigurationResource) Configure(_ context.Context, req resource.
 }
 
 func (r *serverConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.ServerConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for server configuration",
+			fmt.Sprintf("There is only one server configuration per Octopus Server, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.ServerConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan refuses two resources that give the one server configuration
+// different URIs, before anything is written. The two resources would
+// otherwise undo each other in every apply, without an error: Octopus
+// replaces the whole configuration with every write. The claim is made on
+// the trimmed URI, which is what Octopus stores, so spellings differing
+// only in surrounding white space or trailing slashes do not conflict.
+func (r *serverConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var configured schemas.ServerConfigurationResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if configured.ServerUri.IsNull() || configured.ServerUri.IsUnknown() {
+		return
+	}
+	claimed, found := r.Config.serverConfigurationClaims.LoadOrStore("server_uri", trimServerURI(configured.ServerUri.ValueString()))
+	if found && claimed.(string) != trimServerURI(configured.ServerUri.ValueString()) {
+		resp.Diagnostics.AddError("conflicting server configuration settings",
+			"another resource gives server_uri a different value. There is only one server configuration per Octopus Server, so let one resource manage it")
+	}
 }
 
 func (r *serverConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

@@ -63,6 +63,9 @@ type Config struct {
 	// The settings the resources of this run give to the one signing key configuration, by attribute name.
 	signingKeyConfigurationClaims sync.Map
 
+	// The server_uri the resources of this run give to the one server configuration, keyed "server_uri".
+	serverConfigurationClaims sync.Map
+
 	// The settings the resources of this run give to the one OpenTelemetry trace file export configuration, by attribute name.
 	openTelemetryTraceFileExportClaims sync.Map
 

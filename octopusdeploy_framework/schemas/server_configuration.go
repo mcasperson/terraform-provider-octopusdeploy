@@ -6,6 +6,7 @@ import (
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -52,6 +53,9 @@ func (s ServerConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The URI at which this Octopus Deploy instance is reached from outside itself, which is the address the instance puts in front of the links it hands out, and the one external services are pointed at when they are told where the instance is. An instance installed without one holds nothing, and Octopus then answers wherever that URI is needed with the first of its own listen prefixes instead - the localhost one when it listens on localhost alone. Octopus requires a value with every request it accepts and refuses a name it cannot read as a URI, which leaves the URI of the instance alone; it stores what it is given trimmed of surrounding whitespace and of any trailing slash, so a URI named with a trailing slash is held by this resource as it was named and the trimmed URI is what the instance reports, which is what the data source of the configuration answers. Leaving this attribute out keeps the URI the instance already holds, which is what a configuration naming nothing, or one imported onto an instance already holding a URI, is left with; naming an empty string is how the URI is cleared, which is the state an instance is installed holding.",
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.String{
+					serverURIValidator{},
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
