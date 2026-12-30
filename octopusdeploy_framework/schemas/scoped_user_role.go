@@ -2,11 +2,18 @@ package schemas
 
 import (
 	"context"
+	"regexp"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/userroles"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -35,6 +42,19 @@ var ScopedUserRoleSchemaAttributeNames = struct {
 	TenantIDs:       "tenant_ids",
 }
 
+// Octopus answers SpaceId canonicalised, stores TeamId/UserRoleId and the scope
+// IDs exactly as written (a TeamId of "users-1" is accepted verbatim), and
+// only fails padded or wrong-kind IDs at apply. Shape them at plan instead.
+var (
+	scopedUserRoleSpaceID        = regexp.MustCompile(`^Spaces-[0-9]+$`)
+	scopedUserRoleTeamID         = regexp.MustCompile(`(?i)^teams-\S+$`)
+	scopedUserRoleUserRoleID     = regexp.MustCompile(`(?i)^userroles-\S+$`)
+	scopedUserRoleEnvironmentID  = regexp.MustCompile(`(?i)^Environments-[0-9]+$`)
+	scopedUserRoleProjectID      = regexp.MustCompile(`(?i)^Projects-[0-9]+$`)
+	scopedUserRoleProjectGroupID = regexp.MustCompile(`(?i)^ProjectGroups-[0-9]+$`)
+	scopedUserRoleTenantID       = regexp.MustCompile(`(?i)^Tenants-[0-9]+$`)
+)
+
 type ScopedUserRoleSchema struct{}
 
 var _ EntitySchema = ScopedUserRoleSchema{}
@@ -48,38 +68,62 @@ func (s ScopedUserRoleSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The space ID associated with this scoped user role. If not provided, the scoped user role will be created at the system level.",
 				Optional:    true,
 				Computed:    true,
+				// Octopus resolves the space from SpaceId on update, so moving
+				// a scoped user role to another space fails instead of moving it.
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(scopedUserRoleSpaceID, "must be the ID of a space, such as Spaces-1"),
+				},
 			},
 			ScopedUserRoleSchemaAttributeNames.TeamID: resourceSchema.StringAttribute{
 				Description: "The team ID that this scoped user role belongs to.",
 				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(scopedUserRoleTeamID, "must be the ID of a team, such as teams-everyone"),
+				},
 			},
 			ScopedUserRoleSchemaAttributeNames.UserRoleID: resourceSchema.StringAttribute{
 				Description: "The user role ID that defines the permissions for this scoped user role.",
 				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(scopedUserRoleUserRoleID, "must be the ID of a user role, such as userroles-environmentviewer"),
+				},
 			},
 			ScopedUserRoleSchemaAttributeNames.EnvironmentIDs: resourceSchema.SetAttribute{
 				Description: "A list of environment IDs that scope the user role. If not provided, the user role applies to all environments.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(scopedUserRoleEnvironmentID, "must be the ID of an environment, such as Environments-1. Use the id of an octopusdeploy_environment")),
+				},
 			},
 			ScopedUserRoleSchemaAttributeNames.ProjectIDs: resourceSchema.SetAttribute{
 				Description: "A list of project IDs that scope the user role. If not provided, the user role applies to all projects.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(scopedUserRoleProjectID, "must be the ID of a project, such as Projects-1. Use the id of an octopusdeploy_project")),
+				},
 			},
 			ScopedUserRoleSchemaAttributeNames.ProjectGroupIDs: resourceSchema.SetAttribute{
 				Description: "A list of project group IDs that scope the user role. If not provided, the user role applies to all project groups.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(scopedUserRoleProjectGroupID, "must be the ID of a project group, such as ProjectGroups-1. Use the id of an octopusdeploy_project_group")),
+				},
 			},
 			ScopedUserRoleSchemaAttributeNames.TenantIDs: resourceSchema.SetAttribute{
 				Description: "A list of tenant IDs that scope the user role. If not provided, the user role applies to all tenants.",
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(scopedUserRoleTenantID, "must be the ID of a tenant, such as Tenants-1. Use the id of an octopusdeploy_tenant")),
+				},
 			},
 		},
 	}
