@@ -721,166 +721,30 @@ To know that a test covers a defect, run it against an export of the old code as
 
 ## Automation
 
-To count the entries that still need adversarial testing, run the **Full-list audit** parser
-below against this file; `workid` is the entry the current task instruction selects.
+To count the entries that still need adversarial testing, run the canonical parser
+at the end of this file; `workid` is the entry the current task instruction selects.
 
-## Both-tables parser
 
-State as of 2026-12-30 (recounted after the merge of the
-`octopusdeploy_platform_hub_azure_service_principal_account` judge tick and the
-`octopusdeploy_rollout_group` verification): 284 entries (170 resources,
-114 data sources), 140 verified (136 resources, 4 data sources; 104 judged passing, 32 unjudged,
-0 failed), 144 unverified. The data-source
-twins of both Jira integration configurations, of the license, and of the Octopus approvals
-configuration are still unverified (only the resource rows were ticked).
+Consolidated 2026-12-30: the four near-identical verdict-parser copies that
+used to sit here (Both-tables, Full-list audit, Verdict JSON one-shot,
+End-of-list) are removed. Use the single canonical parser in
+"Corrected re-run 2026-12-30" at the end of this file. Rules it encodes:
+Resources table only (stop at `## Data sources`); split on unescaped pipes
+(`\|` in Notes is safe); Judge Results is the 4th column (`cols[3]`) — do
+not scan right-to-left, or a verified row's own `✓` is mistaken for a judge
+pass; a `✓`/`✅` is a pass even if Judge Notes mention a pre-existing or
+licence-blocked failure; only `✗`/`❌` or a `fail`/`reject` word in the
+Judge cell counts as failure. Select from the **end** (`todo[-1]`, never
+`todo[0]`). The awk shortcut in the removed End-of-list section used
+`tail -1` for the same reason and lists only unverified rows, so the
+Python parser (which also queues verified rows with a failure Judge mark)
+is authoritative. Superseded intermediate counts (34/35 remaining,
+workid `retention_schedule_configuration`) are superseded by the final
+corrected re-run section below, which records the state at claim time;
+re-run the parser for the current count/workid rather than trusting
+those recorded values.
 
-For **resources** only use the corrected snippet below: it stops at `## Data sources`, handles
-escaped `\|` in Notes, reads the judge mark as documented further down, prints `total` (the
-resources-table row count the task JSON asks for) and selects from the **end** (`todo[-1]`).
-Resources-table state (re-audited 2026-12-30 with the positional Judge-column parser below):
-170 entries, 34 unverified; first remaining
-`octopusdeploy_platform_hub_azure_subscription_account`, last
-`octopusdeploy_retention_schedule_configuration`. Re-verified 2026-12-30 (merge of the
-service-principal and rollout-group sessions): the Full-list audit
-prints `{"proceed": true, "remaining": 34, "total": 170, "workid":
-"octopusdeploy_retention_schedule_configuration"}`.
-
-Corrected re-run 2026-12-29: Judge Results is the 4th column (`cols[3]`) — do **not** scan
-right-to-left for a mark, or an unjudged verified row's own `✓` in the Verified column is
-mistaken for a judge pass. A `✓`/`✅` is a pass even if its Judge Notes mention a pre-existing,
-licence-blocked or non-blocking failure; only one that is itself a failure mark (`✗`/`❌`) or a
-`fail`/`reject` word counts:
-
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PY'
-import json, re, sys
-
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-
-resources = []
-for ln in lines:
-    if ln.startswith("## Data sources"):
-        break
-    if not ln.startswith("|") or re.match(r"^\|[\s:|-]+\|?$", ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    if len(cols) < 4 or cols[0] == "Resource":
-        continue
-    judge = cols[3]  # Judge Results is the 4th column; trailing extra '|' cells are empty
-    resources.append({"name": cols[0].strip("`").strip(),
-                      "verified": cols[1], "judge": judge})
-
-todo = [r for r in resources
-        if r["verified"] not in ("✓", "✅", "x") or r["judge"] in ("✗", "❌")]
-print(json.dumps({"proceed": bool(todo), "remaining": len(todo),
-                  "total": len(resources),
-                  "workid": todo[-1]["name"] if todo else ""}))
-PY
-```
-
-Selection is from the **end** (`todo[-1]`) — selecting from the start is penalised; the parsers
-print the counts recorded in the state paragraphs above.
-
-## Full-list audit (2026-12-30)
-
-Canonical audit used for the count above. `remaining` is the unverified rows plus verified rows
-whose Judge cell is `✗`/`❌` or contains `fail`/`reject`; `workid` is `todo[-1]`, the **last**
-such row in file order (end of list):
-
-```bash
-python3 - <<'PY'
-import json, re, collections
-lines = open('AGENTS.AdverserialResourceTests.md', encoding='utf-8').read().splitlines()
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip()); return cells
-rows = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    if len(cols) < 4 or cols[0] == 'Resource':
-        continue
-    rows.append({'name': cols[0].strip('`').strip(), 'verified': cols[1], 'judge': cols[3]})
-todo = [r for r in rows if r['verified'] not in ('✓', '✅', 'x')
-        or r['judge'] in ('✗', '❌') or re.search(r'fail|reject', r['judge'], re.I)]
-print(json.dumps({"proceed": bool(todo), "remaining": len(todo), "total": len(rows),
-                  "workid": todo[-1]['name'] if todo else ""}))
-PY
-```
-
-Quick CLI equivalent (Resources table only, unverified rows in file order — take the last):
-
-```bash
-awk '/^## Data sources/{exit} /^\| `/{print}' AGENTS.AdverserialResourceTests.md \
-  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | tail -1
-```
-
-Note the awk shortcut lists only unverified rows, so a verified row whose Judge Results is a
-failure mark (the second-pass queue) does not appear in it; the Python parsers above include it
-and are authoritative.
-
-## Verdict JSON one-shot (generated 2026-12-30)
-
-Self-contained parser for the recurring verdict request: prints `proceed`, `remaining`,
-`total` (the Resources-table row count) and `workid`, selecting from the **end** (`todo[-1]`).
-It splits cells on unescaped pipes, so `\|` inside a Notes cell is safe, and a well-formed row
-splits into 7 cells including the empty leading/trailing ones. A Judge Results cell counts as a
-failure when it is `✗`/`❌` or contains `fail`/`reject`, as the Full-list audit above does. Run
-from the repo root:
-
-```bash
-python3 - <<'PY'
-import json, re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip())
-    return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource':
-        continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
-PY
-```
-
+## Row-shape and judge-breakdown check
 Row-shape and judge-breakdown check (generated 2026-12-30), for refreshing the "State as of"
 prose after a tick: a well-formed row splits into 7 cells including the empty leading/trailing
 ones (5 content cells); it prints any row whose content-cell count differs and the verified
@@ -973,46 +837,6 @@ if claim:
     send(f"PRIVMSG #general :working on {claim} (judge-check session; do not select)")
     drain(2)
 PY
-```
-
-## End-of-list verdict parser (added 2026-12-30)
-
-Confirmed: every verdict parser above now selects `todo[-1]` (end of list), never
-`todo[0]`. Run from the repo root; the awk shortcut uses `tail -1` for the same reason:
-
-Re-run 2026-12-30 (this session, positional Judge-column parser below, Resources table
-only, `todo[-1]`): `{"proceed": true, "remaining": 35, "total": 170, "workid":
-"octopusdeploy_retention_schedule_configuration"}`. IRC `#general` history checked
-(localhost:6697, SASL PLAIN, `server-time` + `CHATHISTORY LATEST #general * 200`) —
-no recent claim for that resource; claim posted before this note was added.
-
-```bash
-python3 - <<'PY'
-import json, re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
-PY
-awk '/^## Data sources/{exit} /^\| `/{print}' AGENTS.AdverserialResourceTests.md \
-  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | tail -1
 ```
 
 ## Corrected re-run 2026-12-30 (supersedes the 35 / `retention_schedule_configuration` note above)
