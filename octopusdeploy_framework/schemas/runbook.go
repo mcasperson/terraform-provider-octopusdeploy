@@ -8,7 +8,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 
 	//datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"regexp"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/runbooks"
@@ -268,16 +267,16 @@ func (r RunbookSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The name of the runbook in Octopus Deploy. This name must be unique.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`\S+`),
-						"expected value to not be an empty string or whitespace",
-					),
+					runbookNameValidator{},
 				},
 			},
 			RunbookSchemaAttributeNames.Description: GetDescriptionResourceSchema(RunbookResourceDescription),
 			RunbookSchemaAttributeNames.ProjectID: resourceSchema.StringAttribute{
 				Description: "The project that this runbook belongs to.",
 				Required:    true,
+				Validators: []validator.String{
+					runbookProjectIDValidator{},
+				},
 			},
 			RunbookSchemaAttributeNames.RunbookProcessID: resourceSchema.StringAttribute{
 				Description: "The runbook process ID.",
@@ -403,7 +402,7 @@ func (data *RunbookTypeResourceModel) RefreshFromApiResponse(ctx context.Context
 	data.Environments = util.FlattenStringList(runbook.Environments)
 	data.DefaultGuidedFailureMode = types.StringValue(runbook.DefaultGuidedFailureMode)
 	data.ForcePackageDownload = types.BoolValue(runbook.ForcePackageDownload)
-	if !data.ConnectivityPolicy.IsNull() {
+	if !data.ConnectivityPolicy.IsNull() && !data.ConnectivityPolicy.IsUnknown() {
 		result, d := types.ListValueFrom(
 			ctx,
 			types.ObjectType{AttrTypes: GetConnectivityPolicyObjectType()},
@@ -411,13 +410,8 @@ func (data *RunbookTypeResourceModel) RefreshFromApiResponse(ctx context.Context
 		)
 		diags.Append(d...)
 		data.ConnectivityPolicy = result
-	} /*else {
-		data.ConnectivityPolicy = types.ListValueMust(
-			types.ObjectType{AttrTypes: GetConnectivityPolicyObjectType()},
-			[]attr.Value{MapFromConnectivityPolicy(GetDefaultConnectivityPolicy())},
-		)
-	}*/
-	if !data.RunRetentionPolicy.IsNull() {
+	}
+	if !data.RunRetentionPolicy.IsNull() && !data.RunRetentionPolicy.IsUnknown() {
 		result, d := types.ListValueFrom(
 			ctx,
 			types.ObjectType{AttrTypes: GetLegacyRunbookRetentionPolicyObjectType()},
@@ -425,6 +419,15 @@ func (data *RunbookTypeResourceModel) RefreshFromApiResponse(ctx context.Context
 		)
 		diags.Append(d...)
 		data.RunRetentionPolicy = result
+	}
+	if !data.RunRetentionPolicyWithStrategy.IsNull() && !data.RunRetentionPolicyWithStrategy.IsUnknown() {
+		result, d := types.ListValueFrom(
+			ctx,
+			types.ObjectType{AttrTypes: GetRunbookRetentionPolicyObjectType()},
+			[]attr.Value{MapFromRunbookRetentionPolicy(runbook.RunRetentionPolicy)},
+		)
+		diags.Append(d...)
+		data.RunRetentionPolicyWithStrategy = result
 	}
 
 	data.RunbookTags, _ = types.SetValueFrom(ctx, types.StringType, runbook.RunbookTags)
