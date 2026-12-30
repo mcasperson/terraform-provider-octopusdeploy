@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_platform_hub_aws_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages a Platform Hub AWS account in Octopus Deploy.
+  Manages a Platform Hub AWS account in Octopus Deploy. Platform Hub accounts belong to the whole Octopus instance rather than to a space: the name is unique across every space, ignoring case, and the account is the same whichever space the provider is configured for. Octopus trims the surrounding white space from the name, the access key and the description as it stores them and answers the trimmed value, and stores a text that is a date and time in another form, so the provider refuses such values while planning. Octopus stores a region with the account, which this resource does not manage; it keeps the region Octopus holds when it updates the account.
 ---
 
 # octopusdeploy_platform_hub_aws_account (Resource)
 
-Manages a Platform Hub AWS account in Octopus Deploy.
+Manages a Platform Hub AWS account in Octopus Deploy. Platform Hub accounts belong to the whole Octopus instance rather than to a space: the name is unique across every space, ignoring case, and the account is the same whichever space the provider is configured for. Octopus trims the surrounding white space from the name, the access key and the description as it stores them and answers the trimmed value, and stores a text that is a date and time in another form, so the provider refuses such values while planning. Octopus stores a region with the account, which this resource does not manage; it keeps the region Octopus holds when it updates the account.
 
 ## Example Usage
 
@@ -41,13 +41,13 @@ resource "octopusdeploy_platform_hub_aws_account" "example" {
 
 ### Required
 
-- `access_key` (String) The access key for the AWS account.
-- `name` (String) The name of this AWS account.
-- `secret_key` (String, Sensitive) The secret key for the AWS account.
+- `access_key` (String) The access key for the AWS account. It must not be blank; Octopus refuses a blank one with `Access Key is required.` Octopus removes surrounding white space from it, and stores a text that is a date and time in another form, so such values are refused here. Octopus does not check the key when the account is saved; it is used when a deployment or an account test signs a request with it.
+- `name` (String) The name of this AWS account. It must be unique across the whole Octopus instance, ignoring case - Platform Hub accounts are not scoped to a space - and a second account with the same name is refused with `This account name has already been used. Please choose a different name.` It cannot be blank or `all` in any case, and is limited to 200 characters counted in UTF-16 code units. Octopus removes surrounding white space from it, and stores a text that is a date and time in another form, so such values are refused here.
+- `secret_key` (String, Sensitive) The secret key for the AWS account. It must not be blank. Octopus never returns it, so a key that was changed in Octopus is not shown in a plan, and the first plan after an import writes this value. Octopus stores the key exactly as it is written, so a line break at the end, as `file()` returns it, makes the key useless; the plan warns about surrounding white space. Use `trimspace()` to remove it. A key that is a date and time is refused, because Octopus stores it in another form and no plan can show the difference.
 
 ### Optional
 
-- `description` (String) The description of this AWS account.
+- `description` (String) The description of this AWS account. Octopus removes surrounding white space from it and refuses more than 10240 characters counted in UTF-16 code units, and stores a text that is a date and time in another form, so such values are refused here. Leaving it out resets the description Octopus holds.
 
 ### Read-Only
 

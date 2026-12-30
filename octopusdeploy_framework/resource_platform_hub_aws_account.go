@@ -2,6 +2,8 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
@@ -53,9 +55,9 @@ func (a *platformHubAwsAccountResource) Create(ctx context.Context, req resource
 		"description": plan.Description.ValueString(),
 	})
 
-	account := expandPlatformHubAwsAccount(&plan)
-	if account == nil {
-		resp.Diagnostics.AddError("Error creating Platform Hub AWS account", "Failed to expand account model")
+	account, err := expandPlatformHubAwsAccount(&plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub AWS account", err.Error())
 		return
 	}
 
@@ -118,30 +120,65 @@ func (a *platformHubAwsAccountResource) Update(ctx context.Context, req resource
 		return
 	}
 
+	id := plan.ID.ValueString()
+
 	tflog.Debug(ctx, "Updating Platform Hub AWS account", map[string]interface{}{
+		"id": id,
+	})
+
+	// The modify endpoint replaces the account details whole, and the
+	// go-octopusdeploy platformhubaccounts package does not model the Region
+	// Octopus stores with an AWS account, so the stored one is read back and
+	// sent with the update; a write that leaves it out clears it (measured on
+	// the local source build: AmazonWebServicesAccountDetailsMapper.CreateModel
+	// takes the Region from the request). The account is read through the
+	// direct endpoint helpers for that reason, and the update is followed by a
+	// read so that the state holds what Octopus stored.
+	existing, err := getPlatformHubAccount[platformHubAwsAccountDocument](a.Client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub AWS account", err.Error())
+		return
+	}
+
+	if existing.AccountType != string(platformhubaccounts.AccountTypePlatformHubAwsAccount) {
+		resp.Diagnostics.AddError("Error updating Platform Hub AWS account",
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", id, existing.AccountType))
+		return
+	}
+
+	request := &platformHubAwsAccountRequest{
+		ID:          id,
+		AccountType: string(platformhubaccounts.AccountTypePlatformHubAwsAccount),
+		Name:        plan.Name.ValueString(),
+		Description: plan.Description.ValueString(),
+		AccessKey:   plan.AccessKey.ValueString(),
+		SecretKey:   core.NewSensitiveValue(plan.SecretKey.ValueString()),
+		Region:      existing.Region,
+	}
+
+	if err := modifyPlatformHubAccount(a.Client, id, request); err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub AWS account", err.Error())
+		return
+	}
+
+	updatedAccount, err := getPlatformHubAccount[platformHubAwsAccountDocument](a.Client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub AWS account",
+			fmt.Sprintf("The account was updated, but it could not be read afterwards: %s", err.Error()))
+		return
+	}
+
+	// The secret key keeps the configured value: Octopus never returns it.
+	plan.ID = types.StringValue(updatedAccount.ID)
+	plan.Name = types.StringValue(updatedAccount.Name)
+	plan.Description = types.StringValue(updatedAccount.Description)
+	plan.AccessKey = types.StringValue(updatedAccount.AccessKey)
+
+	tflog.Debug(ctx, "Platform Hub AWS account updated", map[string]interface{}{
 		"id": plan.ID.ValueString(),
 	})
 
-	account := expandPlatformHubAwsAccount(&plan)
-	if account == nil {
-		resp.Diagnostics.AddError("Error updating Platform Hub AWS account", "Failed to expand account model")
-		return
-	}
-
-	updatedAccount, err := platformhubaccounts.Update(a.Client, account)
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating Platform Hub AWS account", err.Error())
-		return
-	}
-
-	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAwsAccount](updatedAccount)
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating Platform Hub AWS account", err.Error())
-		return
-	}
-
-	setPlatformHubAwsAccount(ctx, &plan, typedAccount)
-	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (a *platformHubAwsAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -157,15 +194,20 @@ func (a *platformHubAwsAccountResource) Delete(ctx context.Context, req resource
 
 	err := platformhubaccounts.Delete(a.Client, state.ID.ValueString())
 	if err != nil {
+		// Already gone - for example deleted through the API between the refresh
+		// and this delete - is a successful delete (measured on the local source
+		// build: the endpoint answers a 404 for an account that does not exist).
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Error deleting Platform Hub AWS account", err.Error())
 		return
 	}
 }
 
-func expandPlatformHubAwsAccount(model *schemas.PlatformHubAwsAccountModel) *platformhubaccounts.PlatformHubAwsAccount {
+func expandPlatformHubAwsAccount(model *schemas.PlatformHubAwsAccountModel) (*platformhubaccounts.PlatformHubAwsAccount, error) {
 	if model == nil {
-		tflog.Error(context.Background(), "Model is nil in expandPlatformHubAwsAccount")
-		return nil
+		return nil, fmt.Errorf("model is nil")
 	}
 
 	name := model.Name.ValueString()
@@ -174,10 +216,11 @@ func expandPlatformHubAwsAccount(model *schemas.PlatformHubAwsAccountModel) *pla
 
 	account, err := platformhubaccounts.NewPlatformHubAwsAccount(name, accessKey, secretKey)
 	if err != nil {
-		tflog.Error(context.Background(), "Failed to create Platform Hub AWS account", map[string]interface{}{
-			"error": err.Error(),
-		})
-		return nil
+		// Return the reason: the client refuses a blank name or access key, and
+		// dropping the error left "Failed to expand account model" as the only
+		// message. The plan validators refuse those values first, so this is a
+		// backstop.
+		return nil, err
 	}
 
 	// Only set these if they're not empty
@@ -193,7 +236,7 @@ func expandPlatformHubAwsAccount(model *schemas.PlatformHubAwsAccountModel) *pla
 		"name": account.GetName(),
 	})
 
-	return account
+	return account, nil
 }
 
 func setPlatformHubAwsAccount(ctx context.Context, model *schemas.PlatformHubAwsAccountModel, account *platformhubaccounts.PlatformHubAwsAccount) {
@@ -213,4 +256,34 @@ func setPlatformHubAwsAccount(ctx context.Context, model *schemas.PlatformHubAws
 		"description": model.Description.ValueString(),
 		"access_key":  model.AccessKey.ValueString(),
 	})
+}
+
+// platformHubAwsAccountDocument is the flattened document the Platform Hub account
+// endpoints answer for an AmazonWebServicesAccountResource. It carries the Region,
+// which the go-octopusdeploy platformhubaccounts package does not model and its
+// decode therefore drops.
+type platformHubAwsAccountDocument struct {
+	ID          string               `json:"Id"`
+	Name        string               `json:"Name"`
+	Description string               `json:"Description"`
+	Slug        string               `json:"Slug"`
+	AccountType string               `json:"AccountType"`
+	AccessKey   string               `json:"AccessKey"`
+	SecretKey   *core.SensitiveValue `json:"SecretKey"`
+	Region      string               `json:"Region"`
+}
+
+// platformHubAwsAccountRequest is the body the create and modify endpoints accept.
+// The Description is sent only when it is not empty, as the client library sends
+// it, and a write without one clears the description Octopus holds (measured on
+// the local source build). The Region is sent with the value Octopus already
+// holds, so that an update does not clear it.
+type platformHubAwsAccountRequest struct {
+	ID          string               `json:"Id,omitempty"`
+	AccountType string               `json:"AccountType"`
+	Name        string               `json:"Name"`
+	Description string               `json:"Description,omitempty"`
+	AccessKey   string               `json:"AccessKey,omitempty"`
+	SecretKey   *core.SensitiveValue `json:"SecretKey,omitempty"`
+	Region      string               `json:"Region,omitempty"`
 }
