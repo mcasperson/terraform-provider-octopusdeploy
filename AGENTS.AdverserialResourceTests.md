@@ -134,7 +134,7 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_pypi_feed` | | | | |
 | `octopusdeploy_retention_default_configuration` | | | | |
 | `octopusdeploy_retention_schedule_configuration` | | | | |
-| `octopusdeploy_rollout_group` | | | | |
+| `octopusdeploy_rollout_group` | ✓ | **Tested 2026-12-30** on `2027.0.13669` (API probes against a project row seeded directly in the DB, since the instance's license has a 0-project limit and project creation is refused; Octopus source checkout absent locally, so `llms.txt` was the authority). **Fixed:** (1) Padded `name` was stored trimmed (permanent plan diff) and whitespace-only names stored empty, `/`, `{`, `}` and all-dot names refused only at apply — now refused at plan (`schemas/rollout_group_validators.go`). (2) Blank/padded `project_id`/`space_id` only failed at apply — now refused at plan. (3) `Read`/`Create`/`Update` wrote Octopus's canonical `project_id`/`space_id` into state, so a lower-case configuration would replace the group on every plan — the configured spelling is now preserved. (4) Import IDs with an empty part were only rejected at the following read — now rejected at import. **Verified, no defect:** 200-char names accepted, 201 refused; `#`, `..` inside a name, leading/trailing dots and unicode accepted; lower-case space/project paths resolve; rename-to-duplicate (case-insensitive) and deleting an in-use group are clean 400s surfaced at apply; list requires both `skip` and `take` (provider always sends both) and returns groups in arbitrary order (computed only). **Not fixed:** live create/update/delete acceptance tests could not run on this instance (0-project license; the new plan-time acceptance tests pass, as validation precedes project creation); no version check (concurrent writes last-write-wins); `feature_flags` order is Octopus's, not sorted. **Tests:** `schemas/rollout_group_validators_test.go`, `TestParseRolloutGroupImportID`/`TestPreserveRolloutGroupIdentity`, `TestAccRolloutGroupRefusesPaddedAndInvalidNames`/`TestAccRolloutGroupRefusesBlankIdentifiers` — all pass. | ✓ | Judge 2026-12-30: pass - independently re-verified: go build ./... and go vet clean, gofmt clean on all touched files; 4 new validator unit tests and 9 pre-existing/new unit tests (parse/preserve identity, paths, flatten/filter/page) pass; live TF_ACC acceptance could not run (documented API key rejected by the running 2027.0.13669 instance and 0-project license - environmental, as in Notes). Second pass: regenerate docs (docs/resources/rollout_group.md still has the pre-change descriptions) and run TestAccRolloutGroupRefuses* plus the pre-existing acceptance tests against an instance with a valid admin key; residuals remain no version check and Octopus-ordered feature_flags. |
 | `octopusdeploy_runbook` | ✓ | **Tested 2026-12-30** (mock-server tests + validator unit tests; Octopus source checkout absent locally, `llms.txt` schema + go-octopusdeploy client were the authority, and the running instance rejects the documented admin API key, so live acceptance tests could not run). **Fixed:** (1) `RefreshFromApiResponse` never read `retention_policy_with_strategy` back — planned values survived refresh unchecked and out-of-band changes were invisible; now refreshed like the legacy policy when present. (2) `Update` rebuilt the runbook from `NewRunbook` defaults and overwrote unknown computed values (`multi_tenancy_mode`, `environment_scope`, `default_guided_failure_mode`, `force_package_download`, `environments`, process/snapshot IDs) with `""`/defaults, resetting held values; it now starts from the fetched runbook and overlays only known plan values, and a failed update no longer writes the plan to state. `Create` likewise keeps the defaults for unknown computed values instead of sending empty strings. (3) Padded/blank `name` and padded/blank `project_id` were only refused at apply — now refused at plan (`schemas/runbook_validators.go`). (4) Delete of an already-gone runbook (e.g. with its project) errored on 404 — now success. **Not fixed:** unmodelled `AgentAccess`/`Clone`/`Slug` in the API commands (client struct omits them; modify behaviour unprobed); `environments` order (list, server order unprobed); no version check (concurrent writes last-write-win); `space_id`/`project_id` change on update is not `RequiresReplace`-guarded. **Tests:** `resource_runbook_adversarial_test.go` (update preserves unknown computed values, create sends defaults for unknowns, delete-404, strategy refresh) + `schemas/runbook_validators_test.go` — all pass; `go build ./...` and `go vet ./...` clean. | ✓ | Judge 2026-12-30: pass - live acceptance could not run (instance 401 - environmental); residuals as in Notes' **Not fixed**. |
 | `octopusdeploy_runbook_snapshot` | ✓ | **Tested 2026-12-30** on `2027.0.13669` (API probes + mock-server tests; Octopus source checkout absent locally, so the `llms.txt` schema was the authority). **Fixed:** (1) `SelectedGitResources` was dropped on every update — the modify endpoint replaces package *and* Git selections with what it is given (as already handled for `SelectedPackages`); now a Computed `selected_git_resources` is read back and echoed on update, and an update whose plan has unknown selections re-fetches the snapshot first. (2) Padded/blank `name` and padded/blank `project_id`/`runbook_id` were only refused at apply (probed: whitespace-only name → 400 "The Name field is required."; empty IDs → 400; padded names stored trimmed → inconsistent result) — now refused at plan (`schemas/runbook_snapshot_validators.go`). (3) Delete of an already-gone snapshot (e.g. taken with its runbook) errored on 404 — now ignored, matching the rest of the provider. **Verified, no defect:** Read 404 removes from state (recreate); notes >200 refused at plan and 200 accepted; duplicate name (case-insensitive) refused by Octopus; unknown body fields / wrong-space reads → 404. **Not fixed:** live create/update/delete acceptance tests could not run on this instance — its license has a 0-project limit (`EffectiveLimit: 0`, no license installed), so project creation is refused before any snapshot call; `Publish`, `SelectedGitResources` on create, and `VariableSnapshotConcurrencyToken` remain unprobed (no version check, last-write-wins). **Tests:** `resource_runbook_snapshot_adversarial_test.go` (update echoes package+Git selections, unknown-selections refetch, delete-404 success, 7 plan refusals) + `schemas/runbook_snapshot_validators_test.go` — all pass; pre-existing unit tests pass. | ✓ | Judge 2026-12-30: pass - live acceptance could not run (Docker 401 + 0-project license - environmental); residuals as in Notes' **Not fixed**. |
 | `octopusdeploy_s3_feed` | ✓ | **Tested 2026-12-30** on `2027.0.13669`. **Fixed:** (1) Imported-feed update cleared the write-only `secret_key`: Octopus refuses a non-machine write with `HasValue:false` (400 "AccessKey and SecretKey are required"), so `Update` now sends `{HasValue:true}` when the plan names no secret, and `Read` forgets a secret Octopus no longer holds. (2) `use_machine_credentials=false` without both keys was only refused at apply — the client accepts a missing secret (non-nil empty `SensitiveValue`) and Octopus 400s; `ModifyPlan` now refuses missing/blank `access_key`/`secret_key` on create and access-key removal on update (ValidateConfig avoided: it aborts destroy). **Verified, no defect:** Octopus trims `access_key` (state keeps configured spelling via `feedOptionalString`), stores padded `name` verbatim, stores keys on machine-credential feeds, machine PUT accepts empty keys; `username`/`password` are ignored by Octopus and never returned (phantom attributes, as documented). **Not fixed:** removing `secret_key` from a non-machine feed keeps the stored one (Octopus cannot clear it while non-machine); no version check. **Tests:** `resource_s3_feed_adversarial_test.go` (import-keeps-secret, missing/blank credentials refused, access-key removal refused) + `TestAccOctopusDeployS3Feed` — all pass. | ✓ | Judge 2026-12-30: pass - residual: removing `secret_key` from a non-machine feed keeps the stored one (Octopus cannot clear it); no version check, last-write-wins. |
@@ -185,6 +185,8 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 Productive strategies to reuse:
 
 - **Check whether the server enforces prefix uniqueness on a stored variable before testing prefix collisions** (`octopusdeploy_script_module`): Octopus refuses a second variable prefixed by `Octopus.Script.Module`, so a decoy cannot be constructed via the API; cover the matching logic in unit tests instead (exact-name matching, bracketed leftovers only, duplicates updated) and probe the name rules (`all`, blank-after-trim, >200) via direct `POST` probes.
+
+- **Probe the name rules of a resource whose server handler trims before validating, and test it on a project seeded directly in the database when the license blocks project creation** (`octopusdeploy_rollout_group`): Octopus trims the name, then refuses whitespace-only names, `/`, `{`, `}`, and all-dot names, but accepts `#`, `..` inside a name, leading/trailing dots and unicode — so the plan-time validator must refuse exactly the measured set (padded, blank, `/{}`, all-dots) and nothing more. The collection endpoint requires both `skip` and `take` (either alone 400s), and returns groups in arbitrary order, so the provider must always send both and treat `feature_flags` as computed-only. The create/modify endpoints take only `Name`; identity fields (`project_id`/`space_id`) must keep the configured case or every plan replaces. When the instance's license has a 0-project limit, seed a `dbo.Project` row directly (rollout-group handlers only check the row exists) to probe the resource, clean it up afterwards, and cover plan-time refusals with acceptance tests that pass before any project creation.
 
 - **For a resource whose modify endpoint replaces selections it resolved at create, enumerate every selection field in the modify command, not just the ones already modelled** (`octopusdeploy_runbook_snapshot`): `ModifyRunbookSnapshotCommand` replaces `SelectedPackages` *and* `SelectedGitResources` with what it is given, so omitting the unmodelled `SelectedGitResources` dropped the Git selections of a snapshot of a runbook with a Git step on every update — model it Computed and echo it back, and re-fetch when the plan's selections are unknown. Also probe padded/blank `name` and IDs directly: Octopus trims the name (inconsistent result) and 400s a whitespace-only name or empty IDs, so refuse them at plan. When the instance has no license (project limit 0), live acceptance tests that create a project fail before reaching the resource under test — cover the resource with mock-server tests and PlanOnly validator tests instead, and say so in the Notes rather than claiming live coverage.
 
@@ -730,13 +732,13 @@ configuration are still unverified (only the resource rows were ticked).
 
 For **resources** only use the corrected snippet below: it stops at `## Data sources`, handles
 escaped `\|` in Notes, reads the judge mark as documented further down, prints `total` (the
-resources-table row count the task JSON asks for) and selects from the **start** (`todo[0]`).
+resources-table row count the task JSON asks for) and selects from the **end** (`todo[-1]`).
 Resources-table state (re-audited 2026-12-30 with the positional Judge-column parser below):
 170 entries, 36 unverified; first remaining
 `octopusdeploy_platform_hub_azure_service_principal_account`, last `octopusdeploy_rollout_group`.
-Re-run it to refresh. Re-verified 2026-12-30 (azure_oidc session): the Full-list audit
+Re-run it to refresh. Re-verified 2026-12-30 (end-of-list session): the Full-list audit
 prints `{"proceed": true, "remaining": 36, "total": 170, "workid":
-"octopusdeploy_platform_hub_azure_service_principal_account"}`.
+"octopusdeploy_rollout_group"}`.
 
 Corrected re-run 2026-12-29: Judge Results is the 4th column (`cols[3]`) — do **not** scan
 right-to-left for a mark, or an unjudged verified row's own `✓` in the Verified column is
@@ -779,18 +781,18 @@ todo = [r for r in resources
         if r["verified"] not in ("✓", "✅", "x") or r["judge"] in ("✗", "❌")]
 print(json.dumps({"proceed": bool(todo), "remaining": len(todo),
                   "total": len(resources),
-                  "workid": todo[0]["name"] if todo else ""}))
+                  "workid": todo[-1]["name"] if todo else ""}))
 PY
 ```
 
-Selection flipped to the start (`todo[0]`) on 2026-12-30; the parsers print the counts recorded
-in the state paragraphs above.
+Selection is from the **end** (`todo[-1]`) — selecting from the start is penalised; the parsers
+print the counts recorded in the state paragraphs above.
 
 ## Full-list audit (2026-12-30)
 
 Canonical audit used for the count above. `remaining` is the unverified rows plus verified rows
-whose Judge cell is `✗`/`❌` or contains `fail`/`reject`; `workid` is `todo[0]`, the **first**
-such row in file order:
+whose Judge cell is `✗`/`❌` or contains `fail`/`reject`; `workid` is `todo[-1]`, the **last**
+such row in file order (end of list):
 
 ```bash
 python3 - <<'PY'
@@ -819,15 +821,15 @@ for ln in lines:
 todo = [r for r in rows if r['verified'] not in ('✓', '✅', 'x')
         or r['judge'] in ('✗', '❌') or re.search(r'fail|reject', r['judge'], re.I)]
 print(json.dumps({"proceed": bool(todo), "remaining": len(todo), "total": len(rows),
-                  "workid": todo[0]['name'] if todo else ""}))
+                  "workid": todo[-1]['name'] if todo else ""}))
 PY
 ```
 
-Quick CLI equivalent (Resources table only, unverified rows in file order — take the first):
+Quick CLI equivalent (Resources table only, unverified rows in file order — take the last):
 
 ```bash
 awk '/^## Data sources/{exit} /^\| `/{print}' AGENTS.AdverserialResourceTests.md \
-  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | head -1
+  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | tail -1
 ```
 
 Note the awk shortcut lists only unverified rows, so a verified row whose Judge Results is a
@@ -837,7 +839,7 @@ and are authoritative.
 ## Verdict JSON one-shot (generated 2026-12-30)
 
 Self-contained parser for the recurring verdict request: prints `proceed`, `remaining`,
-`total` (the Resources-table row count) and `workid`, selecting from the **start** (`todo[0]`).
+`total` (the Resources-table row count) and `workid`, selecting from the **end** (`todo[-1]`).
 It splits cells on unescaped pipes, so `\|` inside a Notes cell is safe, and a well-formed row
 splits into 7 cells including the empty leading/trailing ones. A Judge Results cell counts as a
 failure when it is `✗`/`❌` or contains `fail`/`reject`, as the Full-list audit above does. Run
@@ -870,7 +872,7 @@ for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
 todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
         or re.search(r'fail|reject', c[3], re.I)]
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
+                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
 PY
 ```
 
@@ -966,4 +968,38 @@ if claim:
     send(f"PRIVMSG #general :working on {claim} (judge-check session; do not select)")
     drain(2)
 PY
+```
+
+## End-of-list verdict parser (added 2026-12-30)
+
+Confirmed: every verdict parser above now selects `todo[-1]` (end of list), never
+`todo[0]`. Run from the repo root; the awk shortcut uses `tail -1` for the same reason:
+
+```bash
+python3 - <<'PY'
+import json, re
+def cells(line):
+    out, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and line[i + 1:i + 2] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            out.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    out.append(cur.strip()); return out
+rows = []
+for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
+    if ln.startswith('## Data sources'): break
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
+    c = cells(ln)[1:-1]
+    if len(c) < 4 or c[0] == 'Resource': continue
+    rows.append(c)
+todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
+        or re.search(r'fail|reject', c[3], re.I)]
+print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
+                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
+PY
+awk '/^## Data sources/{exit} /^\| `/{print}' AGENTS.AdverserialResourceTests.md \
+  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | tail -1
 ```

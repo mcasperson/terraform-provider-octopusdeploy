@@ -54,26 +54,33 @@ func (r RolloutGroupSchema) GetResourceSchema() resourceSchema.Schema {
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": GetIdResourceSchema(),
 			"space_id": resourceSchema.StringAttribute{
-				Description: "The space ID associated with this " + RolloutGroupResourceDescription + ".",
+				Description: "The space ID associated with this " + RolloutGroupResourceDescription + ". Octopus resolves it ignoring case, so the case is kept as configured; an empty or padded value is refused while planning.",
 				Optional:    true,
 				Computed:    true,
+				Validators: []validator.String{
+					rolloutGroupSpaceIDValidator{},
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
 			"project_id": resourceSchema.StringAttribute{
-				Description: "The ID of the project the rollout group belongs to. A rollout group cannot move between projects, so changing this replaces it.",
+				Description: "The ID of the project the rollout group belongs to. A rollout group cannot move between projects, so changing this replaces it. Octopus resolves it ignoring case, so the case is kept as configured; an empty or padded value is refused while planning.",
 				Required:    true,
+				Validators: []validator.String{
+					rolloutGroupProjectIDValidator{},
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"name": resourceSchema.StringAttribute{
-				Description: "The name of the rollout group. Octopus compares names case-insensitively within a project, and refuses a second group whose name matches one the project already holds.",
+				Description: "The name of the rollout group. Octopus compares names case-insensitively within a project, and refuses a second group whose name matches one the project already holds. Octopus trims the name as it stores it and refuses names containing `/`, `{` or `}` or made only of dots; padded, blank and such names are refused while planning.",
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthBetween(1, RolloutGroupMaxLength),
+					rolloutGroupNameValidator{},
 				},
 			},
 			"feature_flags": resourceSchema.ListNestedAttribute{
