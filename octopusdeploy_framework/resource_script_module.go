@@ -300,8 +300,17 @@ func scriptChange(moduleName string, body string, syntax string) variableSetChan
 
 	holds := func(set *variables.VariableSet) bool {
 		for _, want := range wanted {
-			variable := findVariableByPrefix(set.Variables, want.prefix)
-			if variable == nil || variable.Name != want.prefix+moduleName+"]" || variable.Value != want.value {
+			found := false
+			for _, variable := range set.Variables {
+				if variable.Name != want.prefix+moduleName+"]" {
+					continue
+				}
+				if variable.Value != want.value {
+					return false
+				}
+				found = true
+			}
+			if !found {
 				return false
 			}
 		}
@@ -314,13 +323,25 @@ func scriptChange(moduleName string, body string, syntax string) variableSetChan
 				return false, nil
 			}
 			for _, want := range wanted {
-				variable := findVariableByPrefix(set.Variables, want.prefix)
-				if variable == nil {
-					variable = variables.NewVariable("")
-					set.Variables = append(set.Variables, variable)
+				// Update every variable already named for this module, and reuse the first
+				// bracketed one left over from an earlier name. A variable that only shares
+				// the prefix (no closing bracket) belongs to somebody else and must not be renamed.
+				updated := false
+				for _, variable := range set.Variables {
+					if variable.Name == want.prefix+moduleName+"]" {
+						variable.Value = want.value
+						updated = true
+					}
 				}
-				variable.Name = want.prefix + moduleName + "]"
-				variable.Value = want.value
+				if !updated {
+					variable := findScriptVariable(set.Variables, want.prefix)
+					if variable == nil {
+						variable = variables.NewVariable("")
+						set.Variables = append(set.Variables, variable)
+					}
+					variable.Name = want.prefix + moduleName + "]"
+					variable.Value = want.value
+				}
 			}
 			return true, nil
 		},
@@ -330,12 +351,28 @@ func scriptChange(moduleName string, body string, syntax string) variableSetChan
 }
 
 func setScriptFromVariables(scriptModule *variables.ScriptModule, set *variables.VariableSet) {
-	if body := findVariableByPrefix(set.Variables, scriptModuleBodyPrefix); body != nil {
-		scriptModule.ScriptBody = body.Value
+	// Only the variable named for this module is the script. A variable that merely shares
+	// the prefix belongs to somebody else and must not be read as the script.
+	for _, variable := range set.Variables {
+		switch variable.Name {
+		case scriptModuleBodyPrefix + scriptModule.Name + "]":
+			scriptModule.ScriptBody = variable.Value
+		case scriptModuleLanguagePrefix + scriptModule.Name + "]":
+			scriptModule.Syntax = variable.Value
+		}
 	}
-	if language := findVariableByPrefix(set.Variables, scriptModuleLanguagePrefix); language != nil {
-		scriptModule.Syntax = language.Value
+}
+
+// findScriptVariable returns the first variable that looks like a script variable left over
+// from an earlier name of the module: the prefix plus a closing bracket. A variable with
+// only the prefix is not a script variable.
+func findScriptVariable(all []*variables.Variable, prefix string) *variables.Variable {
+	for _, variable := range all {
+		if strings.HasPrefix(variable.Name, prefix) && strings.HasSuffix(variable.Name, "]") {
+			return variable
+		}
 	}
+	return nil
 }
 
 func findVariableByPrefix(all []*variables.Variable, prefix string) *variables.Variable {

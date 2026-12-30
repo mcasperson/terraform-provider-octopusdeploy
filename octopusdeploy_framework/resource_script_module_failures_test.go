@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/client"
@@ -76,7 +77,8 @@ func checkStoredScript(name, body string) resource.TestCheckFunc {
 		if err != nil {
 			return err
 		}
-		if len(set.Variables) != 2 || findVariableByPrefix(set.Variables, scriptModuleBodyPrefix).Name != scriptModuleBodyPrefix+name+"]" {
+		body := findScriptVariable(set.Variables, scriptModuleBodyPrefix)
+		if body == nil || body.Name != scriptModuleBodyPrefix+name+"]" || body.Value != module.ScriptBody {
 			return fmt.Errorf("the script of %q is not stored in the two variables Octopus expects", name)
 		}
 		return nil
@@ -261,6 +263,50 @@ func TestScriptChange(t *testing.T) {
 	changed, err = change.edit(set)
 	require.NoError(t, err)
 	require.False(t, changed, "a set that holds the script must not be written again")
+}
+
+func TestAccScriptModuleAdversarialNames(t *testing.T) {
+	long := strings.Repeat("x", 201)
+	for _, name := range []string{"all", "ALL", "   ", long} {
+		runScriptModuleTest(t, resource.TestStep{
+			Config:      scriptModuleConfig("test", name, "a", ""),
+			ExpectError: regexp.MustCompile(`Invalid\s+name`),
+		})
+	}
+}
+
+// A variable that only shares the script prefix must not be renamed into the script.
+func TestScriptChangeLeavesDecoyAlone(t *testing.T) {
+	decoy := &variables.Variable{Name: "Octopus.Script.Module[decoy", Value: "keep me"}
+	decoy.ID = "decoy-id"
+	old := &variables.Variable{Name: "Octopus.Script.Module[old]", Value: "old"}
+	old.ID = "old-id"
+	set := &variables.VariableSet{Variables: []*variables.Variable{decoy, old}}
+	change := scriptChange("new", "body", "Bash")
+
+	require.False(t, change.holds(set))
+	changed, err := change.edit(set)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.Equal(t, "Octopus.Script.Module[decoy", decoy.Name)
+	require.Equal(t, "keep me", decoy.Value)
+	require.Equal(t, "Octopus.Script.Module[new]", old.Name)
+	require.Equal(t, "body", old.Value)
+	require.True(t, change.holds(set))
+}
+
+// Duplicate variables named for the module must all be updated, not just the first.
+func TestScriptChangeUpdatesDuplicates(t *testing.T) {
+	first := &variables.Variable{Name: "Octopus.Script.Module[new]", Value: "stale"}
+	second := &variables.Variable{Name: "Octopus.Script.Module[new]", Value: "stale"}
+	set := &variables.VariableSet{Variables: []*variables.Variable{first, second}}
+	change := scriptChange("new", "body", "Bash")
+	require.False(t, change.holds(set))
+	_, err := change.edit(set)
+	require.NoError(t, err)
+	require.Equal(t, "body", first.Value)
+	require.Equal(t, "body", second.Value)
+	require.True(t, change.holds(set))
 }
 
 func TestCheckScriptModuleVariableSetID(t *testing.T) {
