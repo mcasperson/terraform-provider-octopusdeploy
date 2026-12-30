@@ -86,6 +86,7 @@ func (r *projectVersioningStrategyResource) Create(ctx context.Context, req reso
 		resp.Diagnostics.AddError("Octopus did not store the versioning strategy", "Octopus answered project "+updatedProject.GetID()+" without a versioning strategy.")
 		return
 	}
+	resolveVersioningStrategySpaceID(&plan, updatedProject)
 	mapProjectVersioningStrategyToState(updatedProject.VersioningStrategy, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
@@ -114,9 +115,19 @@ func (r *projectVersioningStrategyResource) Read(ctx context.Context, req resour
 		resp.State.RemoveResource(ctx)
 		return
 	}
+	resolveVersioningStrategySpaceID(&state, project)
 	mapProjectVersioningStrategyToState(project.VersioningStrategy, &state)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+}
+
+// resolveVersioningStrategySpaceID fills an omitted space_id from the project Octopus answered,
+// so a project in a space other than the provider default is still found on refresh. A
+// configured space_id is kept as written.
+func resolveVersioningStrategySpaceID(model *schemas.ProjectVersioningStrategyModel, project *projects.Project) {
+	if (model.SpaceID.IsNull() || model.SpaceID.IsUnknown()) && project.SpaceID != "" {
+		model.SpaceID = types.StringValue(project.SpaceID)
+	}
 }
 
 func (r *projectVersioningStrategyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -162,6 +173,7 @@ func (r *projectVersioningStrategyResource) Update(ctx context.Context, req reso
 		resp.Diagnostics.AddError("Octopus did not store the versioning strategy", "Octopus answered project "+updatedProject.GetID()+" without a versioning strategy.")
 		return
 	}
+	resolveVersioningStrategySpaceID(&plan, updatedProject)
 	mapProjectVersioningStrategyToState(updatedProject.VersioningStrategy, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }

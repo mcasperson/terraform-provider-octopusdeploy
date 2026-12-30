@@ -130,7 +130,7 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_project_deployment_target_trigger` | | | | |
 | `octopusdeploy_project_group` | | | | |
 | `octopusdeploy_project_scheduled_trigger` | | | | |
-| `octopusdeploy_project_versioning_strategy` | | | | |
+| `octopusdeploy_project_versioning_strategy` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (plan battery with a locally built provider via `dev_overrides` + unit tests; Octopus source checkout absent locally, so the go-octopusdeploy client + API were the authority; Octopus source not modified). Live create/update acceptance could not run: the instance's licence refuses every project creation (`You cannot create another project…`), confirmed by direct `POST /api/Spaces-1/projects` and by `TestProjectVersioningStrategyWithUpdate` failing at the `octopusdeploy_project` step. **Fixed:** (1) omitted `space_id` fell back to the provider default space on every read, so a project in another space 404'd on refresh and was dropped from state — `space_id` is now Optional+Computed (`UseStateForUnknown`) and Create/Update/Read store the space Octopus answered for the project when it is omitted (configured spelling kept). (2) No plan validation: blank/whitespace-only `template` and `donor_package.deployment_action`, and blank/padded `project_id`/`space_id`/`donor_package_step_id` all passed `tofu plan` and only failed (or stored nothing) at apply — now refused at plan (`schemas/project_versioning_strategy_validators.go`). **Verified, no defect:** all three conflict pairs (`template`/`donor_package`, `template`/`donor_package_step_id`, `donor_package`/`donor_package_step_id`) already refused at plan; empty `package_reference` is legitimate (existing test); read ignores an Octopus-filled `DonorPackage` when the configuration names none; empty strategy on read clears all three attributes. **Not fixed:** import is not implemented; two resources on one project overwrite each other (whole-project PUT, no version check — same as `built_in_trigger`); padded `template`/`package_reference` are sent verbatim (Octopus trim behaviour unprobed — no project could be created); `donor_package_step_id` naming a step of another project or a non-package step unprobed. **Tests:** `schemas/project_versioning_strategy_validators_test.go` + `resource_project_versioning_strategy_adversarial_test.go` (space resolution, cleared-strategy and unmodelled-donor mapping) — all pass; `go test ./octopusdeploy_framework/schemas/` passes; acceptance tests fail only on the licence block. | ✓ | Judge 2026-12-30: pass - independently re-verified on Docker `2027.0.13669` (32-A container admin key): `go build ./...` and `go vet ./octopusdeploy_framework/...` clean, touched files gofmt-clean, `git diff --check` clean, no secrets/personal data in the diff (new tests use dummy IDs only). All new tests pass (`TestVersioningStrategyNonBlankValidator`, `TestVersioningStrategyIDValidator`, `TestResolveVersioningStrategySpaceID`, `TestMapProjectVersioningStrategyToStateClearsClearedStrategy`, `TestMapProjectVersioningStrategyToStateIgnoresUnmodelledDonorPackage`, `TestMapStateToProjectVersioningStrategyEmptyTemplate`) and `go test ./octopusdeploy_framework/schemas/` passes. `TestProjectVersioningStrategyWithUpdate` fails only at the prerequisite `octopusdeploy_project` creation (`You cannot create another project... license`), before any versioning-strategy code runs - the documented 0-project licence blocker, not a regression. Second pass: on an instance whose licence permits projects, run `TestProjectVersioningStrategyWithUpdate` plus live create/update/delete and import probes; probe padded `template`/`package_reference` (sent verbatim) and `donor_package_step_id` naming another project's or a non-package step; residuals remain import unimplemented and two resources on one project overwriting each other (whole-project PUT, no version check). |
 | `octopusdeploy_pypi_feed` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (direct API probes + live acceptance; Octopus source checkout absent locally, so `llms.txt` + the go-octopusdeploy client were the authority; Octopus source not modified). **Fixed:** (1) Imported-feed update cleared the write-only `password` — `Update` sent `NewSensitiveValue("")` (`HasValue:false`) when the plan named none, and `Read` never forgot a password Octopus no longer held; now `feedPasswordUpdate`/`feedStoredPassword`, as for npm/GitHub feeds. (2) Moving an imported feed to another server or username sent the unknown stored password there — `ModifyPlan` warns and `Update` refuses (`pyPiPasswordMove`/`isSameFeedServer`). (3) No plan validation: `feed_uri` was accepted verbatim (`/simple/` relative, `ftp:`, userinfo, query/fragment all stored 201; only blank/no-host refused), `name` >44/`/`/all-dot refused only at apply, and any `package_acquisition_location_options` was ignored (server fixes `["Server","ExecutionTarget"]`) — now `pyPiFeedURIValidator`, `feedNameValidator`, `fixedAcquisitionLocationsValidator`, plus `octopusDateSecretValidator` on credentials and `ValidateConfig` warnings (username without password, non-ASCII credentials). **Verified, no defect:** padded `name`/`username` stored verbatim (state keeps spelling), padded `feed_uri` trimmed, `download_attempts`/`download_retry_backoff_seconds` ranges already matched Octopus Int32 bounds, duplicate names 400, `Password` with `NewValue` stored (`HasValue:true`), username-only/password-only accepted. **Not fixed:** docs not regenerated (`docs/resources/pypi_feed.md` still pre-change); no version check (concurrent writes last-write-win). **Tests:** `resource_pypi_feed_adversarial_test.go` (import-keeps-password, removed-password planned again, password-move refusal, 11 plan refusals, URI convergence, credential/URI validator unit tests) + generic `TestAccFeed*`/`TestEveryFeedResourceReportsAnotherFeedType` — all pass; `go build`/`go vet` clean. | ✓ | Judge 2026-12-30: pass - independently re-verified on Docker `2027.0.13669` (`TF_ACC_LOCAL=1` with the container admin key): `go build ./...` and `go vet` clean, changed files gofmt-clean, no secrets/personal data in the diff (test passwords are dummy values); all new tests pass (`TestAccPyPiFeedKeepsAPasswordItDoesNotKnow`, `TestAccPyPiFeedRemovedPasswordIsPlannedAgain`, `TestAccPyPiFeedRefusesMovingAnUnknownPassword`, `TestAccPyPiFeedRefusesWhatCannotWork`, `TestAccPyPiFeedFeedURIConverges`, `TestPyPiFeedCredentialDiagnostics`, `TestPyPiFeedURIValidator`) and the existing `TestAccFeedInAnotherSpace/pypi_feed` subtest passes on retry (first broad `TestAccFeed*` run hit a server rate limit on space creation/cleanup, not the resource). Second pass: regenerate `docs/resources/pypi_feed.md` (`make docs`) to reflect the new schema descriptions/validators; residuals remain no version check (concurrent writes last-write-win) and `ModifyPlan` only warns (apply refuses) on unknown-password moves. |
 | `octopusdeploy_retention_default_configuration` | ✓ | 2026-12-30, local Docker server `2027.0.13669` (direct PUT probes + live acceptance; Octopus source checkout absent locally, so `llms.txt` + server logs were the authority; Octopus source not modified). **Fixed:** (1) `retention_days` was `AtLeast(0)` over Int64; probes show Octopus stores a C# `int` (`2147483648`/`9223372036854775807` → 400 "JSON integer … is too large or small for an Int32", `1.5` → 400 "not a valid integer"), so values >`math.MaxInt32` passed plan and failed at apply — now `Between(0, math.MaxInt32)`. (2) Import was bare-ID passthrough: Read ignores the ID and fetches the singleton, so `bogus` silently adopted the instance's configuration — now only `retention-default` accepted. (3) Two resources for the one singleton undid each other every apply (whole-document PUT, no version) — `ModifyPlan` now claims `retention_days` per run (omitted = no default) and refuses conflicts. **Octopus defect (not fixable provider-side):** `PUT /api/configuration/retention-default` returns 404 `EntityNotFoundException` from `ModifyRetentionDefaultConfigurationCommandHandler` line 30 for *every* payload (30, 0, null, `{}`, extra `Id`/`SpaceId` fields, space header) on a fresh instance holding `RetentionDays: null` — so create/update acceptance tests fail at apply; GET and the data source work. `retention_days=0` vs null, licence caps and negative-value server behaviour are therefore unprobed (provider refuses negatives at plan). **Not fixed:** two separate runs/aliases last-write-win (no version check); destroy is a documented no-op. **Tests:** `resource_retention_default_configuration_adversarial_test.go` (import refusal, Int32 overflow, conflicting resources — all pass, plan-time) + `TestAccRetentionDefaultConfigurationRefusesANegativeNumberOfDays` + unit tests pass; `TestAccRetentionDefaultConfigurationDataSourceAlone` passes; write-dependent acceptance tests fail only on the Octopus PUT 404 above. | ✓ | Judge 2026-12-30: pass - independently re-verified on Docker `2027.0.13669` (container admin key, `TF_ACC_LOCAL=1`): `go build ./...` and `go vet` clean, `gofmt`/`diff --check` clean, no secrets in diff; all new plan-time tests pass (`TestRetentionDefaultConfigurationImportStateRefusesWrongID`, `TestAccRetentionDefaultConfigurationRefusesCountAboveInt32`, `TestAccRetentionDefaultConfigurationConflictingResourcesRefused`, `TestAccRetentionDefaultConfigurationRefusesANegativeNumberOfDays`) plus unit tests and `TestAccRetentionDefaultConfigurationDataSourceAlone`. Write-dependent existing tests (e.g. `TestAccRetentionDefaultConfiguration`) fail at apply, but direct `PUT {"RetentionDays":30}` reproduced the same 404 with `RetentionDays: null` unchanged on GET, confirming the documented Octopus defect, not a provider regression. Second pass: when Octopus fixes the PUT, run the write-dependent acceptance tests (`TestAccRetentionDefaultConfiguration`, `ClearsTheDefault`, `CorrectsAChangeMadeOutsideTerraform`, data-source dependent) and probe `retention_days=0` vs null and licence caps; residuals remain no version check (separate runs/aliases last-write-wins) and destroy being a documented no-op. |
 | `octopusdeploy_retention_schedule_configuration` | ✓ | **Tested 2026-12-30** on `2027.0.13669` (direct PUT probes + live acceptance; Octopus source checkout absent locally, so the API was the authority; Octopus source not modified). **Fixed:** (1) invalid cron was refused only at apply with a 500 — now refused at plan (`schemas/retention_schedule_validators.go`): 5–7 fields, single-space separation, per-field ranges/names, step 0 or > max, empty items, junk after `*`, steps on named ranges (Octopus drops them), Feb 30/31, empty/padded values. (2) Octopus canonicalises (numeric weekday/month → names, `0/5` → `*/5`, white space collapsed) and the state kept the canonical form, so a non-canonical config diffed forever — `NormalizeKey` now keeps the configured spelling. **Verified, no defect:** 6/7-field forms, reversed ranges, `*x` junk acceptance (now refused at plan), null/missing `CronExpression` keeps the held value, wrong `Id`/unknown fields ignored, DELETE/POST/PATCH 405, out-of-band change shown and rewritten, destroy leaves the setting. **Not fixed:** two runs/aliases last-write-win (no version check); `""` via raw PUT keeps the held value (plan now refuses `""`, so unreachable via Terraform). **Tests:** `schemas/retention_schedule_validators_test.go` + `resource_retention_schedule_configuration_adversarial_test.go` (15 plan refusals, spelling preservation, out-of-band, import) + `TestAccRetentionScheduleConfiguration` — all pass; server restored to `0 */4 * * *`. | ✓ | Judge 2026-12-30: pass - independently re-verified: `go build ./...` and `go vet ./octopusdeploy_framework/...` clean, new files gofmt-clean (the `gofmt -l` hits in `configuration_sections.go` are pre-existing unrelated lines); `TestRetentionCronProblem`/`TestRetentionCronNormalizeKey` and `TestRetentionScheduleImport` pass. Live acceptance could not be re-run: server answers 200 unauthenticated but the documented admin API key is rejected (401), as recorded in the Notes - environmental. Second pass: re-run the acceptance tests against an instance accepting the admin key; residuals: `0/n` normalisation is only handled for day-of-week (minute/hour `0/n` vs Octopus `*/n` untested), step `> max` refusal unverified against Octopus, and no version check (last-write-wins, as in Notes). |
@@ -221,6 +221,7 @@ Productive strategies to reuse:
 - **For SSH key git credentials, decompile `SshKeyGitCredentialValidator` and probe each restriction shape separately** (`octopusdeploy_ssh_key_git_credential`): the handler accepts only `ssh://`/`ScpGitRemoteUrl` entries and rejects hosts missing from the known-hosts store, while the shared username/password repository validator accepts any absolute URI — so SSH credentials need their own URL validator, not the shared one. Also probe enabled-with-empty (400) vs disabled-with-list (201, list silently discarded → perpetual diff) and padded names (trimmed → inconsistent result, >200 chars → 500); mirror the git-credential name/description validators and `ValidateConfig` restriction check, and give `space_id` `RequiresReplace` because the modify handler is space-scoped. The known-host check itself is server-only, so unknown hosts stay apply-time failures.
 - **For a configuration section with two secrets sent to one address, guard both secrets, not just one** (`octopusdeploy_servicenow_integration_configuration`, probed 2026-12-30 on `2027.0.13669`): the section had no validators at all — `not-a-url`, credentials in `base_url`, padded/blank names, duplicate names and whitespace secrets all stored verbatim — and moving `base_url` without naming the secrets sent both the stored OAuth client secret and the stored user password to the new server. Mirror the JSM validators (absolute http/https, no userinfo/query/fragment, port 1–65535, http warns; blank/padded/control names; visible-ASCII secrets), add a `ListSecretAddresses` entry per secret with origin comparison, and fix any pre-existing update test that moved the address without re-naming the secrets.
 - **For a fixed-ID singleton, probe import with a wrong ID and two conflicting resources, not just the happy path** (`octopusdeploy_signing_key_configuration`, probed 2026-12-30 on `2027.0.13669`): Read ignores the ID and fetches the singleton, so any import ID silently adopts it; and a whole-document PUT means two resources with different values undo each other every apply with no error. Refuse non-canonical import IDs in `ImportState` and claim configured attributes in `ModifyPlan` per run (the telemetry pattern). Also probe case canonicalisation of enums: Octopus accepts `internal`/`InTeRnAl` but answers `Internal`, so exact-spelling `OneOf` must stay (a non-canonical spelling can never be planned into the canonical state), and probe missing/empty/null fields separately — a missing day count is a 400 but a missing/empty/null hosting location silently defaults to `Internal`, so Create/Update must fall back to held/state values rather than writing `0`/`""`. (`octopusdeploy_signing_key_configuration`)
+- **For a resource stored inside another entity's document with an omitted parent `space_id`, probe the refresh, not just the create** (`octopusdeploy_project_versioning_strategy`, probed 2026-12-30 on `2027.0.13669`): an Optional-only `space_id` stayed null in state, so every read fell back to the provider default space and a project in another space 404'd on refresh and was dropped from state. Make `space_id` Optional+Computed and store the space Octopus answered for the parent when it is omitted (keep a configured spelling). Also run the plan battery without a server: blank/whitespace-only `template`/`deployment_action` and blank/padded IDs all passed `tofu plan` and only failed at apply, so refuse them at plan; and check every conflict pair, not just the documented one (`donor_package` + `donor_package_step_id` was already refused). With a 0-project licence, live PUT probes are impossible — say so, and cover mapping/space resolution with unit tests instead.
 - **For an optional+computed nested object the API always answers with a default, plan its omission as that default, not as unknown.** An unknown plan value marks the object "known after apply" on every plan, so a configuration that never names it shows a change that does nothing and never converges; omit the object on a create and on an update, read the value Octopus stores, and plan that (`octopusdeploy_parent_environment`).
 - **For a resource that adopts a self-registered entity, probe the adoption lookup the same way the single-entity GET behaves** (`octopusdeploy_server_node`, probed 2026-12-30 on `2027.0.13669`): `GET /api/octopusservernodes/{id}` answers case-insensitively (lower/upper-case IDs → 200, bare name → 404) while the provider's exact-match lookup failed lower-case import IDs/names, and the list endpoint's `partialName` filter 500s ("Parameter count mismatch") so filtering must stay local. Probe PUT with `Name`/wrong `Id` in the body (both ignored — URL wins) and null/omitted fields (held value kept), and cap any `int` attribute at `math.MaxInt32` at plan (Octopus 400s above it, yet accepts negatives — refuse those at plan too). Destroy is a no-op by design, so verify with `CheckDestroy` that settings are unchanged. (`octopusdeploy_server_node`)
 - **For a feed with a write-only `SensitiveValue` secret, probe `HasValue:false` on update, not just on create** (`octopusdeploy_s3_feed`, probed 2026-12-30 on `2027.0.13669`): Octopus refuses a non-machine PUT with an empty secret (400 "AccessKey and SecretKey are required") while a machine-credential PUT accepts it, and the client accepts a missing secret on create (non-nil empty `SensitiveValue`), so both holes surface only at apply. `Update` must send `{HasValue:true}` when the plan names no secret (the `feedPasswordUpdate` shape), `Read` must forget a secret Octopus no longer holds, and `ModifyPlan` must refuse missing/blank credentials on create and access-key removal on update — `ValidateConfig` must not be used, because it runs on the destroy plan and blocks destroy after a refused removal. Probe `username`/`password` separately: Octopus ignores them for S3 feeds (never returned), so they are phantom attributes the provider must not claim to manage. (`octopusdeploy_s3_feed`)
@@ -733,10 +734,11 @@ at the end of this file; `workid` is the entry the current task instruction sele
 
 State as of 2026-12-30 (recounted after the merge of the
 `octopusdeploy_platform_hub_azure_subscription_account` judge tick and the
-`octopusdeploy_pypi_feed`, `octopusdeploy_retention_default_configuration` and
-`octopusdeploy_retention_schedule_configuration` verifications): 284 entries (170 resources,
-114 data sources), 144 verified (140 resources, 4 data sources; 108 judged passing, 32 unjudged,
-0 failed), 140 unverified. The data-source
+`octopusdeploy_pypi_feed`, `octopusdeploy_retention_default_configuration`,
+`octopusdeploy_retention_schedule_configuration` and
+`octopusdeploy_project_versioning_strategy` verifications): 284 entries (170 resources,
+114 data sources), 145 verified (141 resources, 4 data sources; resources: 109 judged passing,
+32 unjudged, 0 failed), 139 unverified. The data-source
 twins of both Jira integration configurations, of the license, and of the Octopus approvals
 configuration are still unverified (only the resource rows were ticked).
 
@@ -744,9 +746,9 @@ For **resources** use the single canonical parser documented further down: it st
 `## Data sources`, handles escaped `\|` in Notes, reads the judge mark as documented in
 "Verdict parser selection direction", and prints `total` (the resources-table row count the
 task JSON asks for). Resources-table state (recounted with the positional Judge-column
-parser): 170 entries, 30 unverified; first remaining
+parser): 170 entries, 29 unverified; first remaining
 `octopusdeploy_platform_hub_certificate`, last
-`octopusdeploy_project_versioning_strategy`.
+`octopusdeploy_project_scheduled_trigger`.
 
 Consolidated 2026-12-30: the four near-identical verdict-parser copies that
 used to sit here (Both-tables, Full-list audit, Verdict JSON one-shot,
@@ -769,50 +771,6 @@ with a failure Judge mark) is authoritative. Superseded intermediate counts
 the final corrected re-run section below, which records the state at claim
 time; re-run the parser for the current count/workid rather than trusting
 those recorded values.
-
-## Row-shape and judge-breakdown check
-Row-shape and judge-breakdown check (generated 2026-12-30), for refreshing the "State as of"
-prose after a tick: a well-formed row splits into 7 cells including the empty leading/trailing
-ones (5 content cells); it prints any row whose content-cell count differs and the verified
-rows' judge-cell breakdown (an empty judge cell inherits the Verified `✓`). Rows carrying
-surplus trailing empty cells appear in the flagged list; they are harmless to positional reads,
-so the flag reports them rather than marking a defect.
-
-```bash
-python3 - <<'PY'
-import re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip())
-    return out
-rows, empty, passing = [], 0, 0
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    full = cells(ln)
-    if len(full) - 2 != 5:
-        rows.append((full[1].strip('`').strip(), len(full) - 2))
-    c = full[1:-1]
-    if len(c) < 4 or c[0] == 'Resource':
-        continue
-    if c[1] in ('✓', '✅', 'x'):
-        if c[3] == '':
-            empty += 1
-        else:
-            passing += 1
-print('rows without 5 content cells:', rows)
-print('verified resources:', passing + empty, '| judge cell filled:', passing, '| empty (inherit ✓):', empty)
-PY
-```
 
 ## IRC coordination
 
@@ -910,19 +868,9 @@ for c in todo:
 PY
 ```
 
-## Corrected re-run 2026-12-30 (supersedes the 35 / `retention_schedule_configuration` note above)
+## Canonical parser (Corrected re-run 2026-12-30)
 
-`octopusdeploy_retention_schedule_configuration` is now Verified `✓` with Judge
-Results `✓`, so it is not remaining. Positional Judge-column parse (Resources
-table only, `todo[-1]` — end of list, never `todo[0]`):
-`{"proceed": true, "remaining": 33, "total": 170, "workid":
-"octopusdeploy_retention_default_configuration"}`. IRC `#general` history
-checked (localhost:6697, SASL PLAIN, `server-time` +
-`CHATHISTORY LATEST #general * 200`): no claim for
-`octopusdeploy_retention_default_configuration` (recent claims were only for
-`retention_schedule_configuration` and
-`platform_hub_azure_subscription_account`); claim posted for
-`octopusdeploy_retention_default_configuration` before this note was added.
+Superseded states: `retention_schedule_configuration` then `retention_default_configuration` (remaining 33, then 32) are now Verified `✓`/Judge `✓`. Re-run the parser below for the current count/workid; do not trust those recorded values.
 
 ```bash
 python3 - <<'PY'
@@ -951,19 +899,11 @@ print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(ro
 PY
 ```
 
-## Re-run 2026-12-30 21:41 UTC (supersedes the `retention_default_configuration` note above)
+## Re-run 2026-12-30 22:18 UTC (supersedes the `pypi_feed` note above)
 
-`octopusdeploy_retention_default_configuration` is now Verified `✓` with Judge
-Results `✓`, so it is not remaining. Positional Judge-column parse (Resources
-table only, `todo[-1]` — end of list, never `todo[0]`):
-`{"proceed": true, "remaining": 32, "total": 170, "workid":
-"octopusdeploy_pypi_feed"}`. All 32 remaining are unverified; no verified
-resource has a Judge Result failure/rejection. IRC `#general` history checked
-(localhost:6697, SASL PLAIN, `server-time` +
-`CHATHISTORY LATEST #general * 200`): no claim for
-`octopusdeploy_pypi_feed` (recent claims were only for
-`retention_schedule_configuration`, `platform_hub_azure_subscription_account`
-and `retention_default_configuration`); claim posted for
-`octopusdeploy_pypi_feed` before this note was added.
-
-(Use the identical canonical parser in the Corrected re-run section above.)
+`octopusdeploy_pypi_feed` is now Verified `✓`/Judge `✓`. Parser result
+(Resources only, `todo[-1]`): `{"proceed": true, "remaining": 31, "total": 170,
+"workid": "octopusdeploy_project_versioning_strategy"}`. All 31 remaining are
+unverified; no verified resource has a Judge failure. IRC `#general` checked
+(`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the
+workid; claim posted before this note. Use the canonical parser above.

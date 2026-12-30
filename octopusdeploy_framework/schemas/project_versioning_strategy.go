@@ -27,11 +27,15 @@ func (p ProjectVersioningStrategySchema) GetResourceSchema() resourceSchema.Sche
 			"project_id": util.ResourceString().
 				Description("The associated project ID.").
 				PlanModifiers(stringplanmodifier.RequiresReplace()).
+				Validators(versioningStrategyIDValidator{}).
 				Required().
 				Build(),
 			"space_id": util.ResourceString().
-				Description("Space ID of the associated project.").
+				Description("Space ID of the associated project. When omitted, the space the project belongs to is used.").
 				Optional().
+				Computed().
+				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				Validators(versioningStrategyIDValidator{}).
 				Build(),
 			"donor_package_step_id": util.ResourceString().
 				Description("The donor package step ID. Octopus also reports it for a `donor_package`. Cannot be combined with `donor_package` or `template`.").
@@ -41,10 +45,12 @@ func (p ProjectVersioningStrategySchema) GetResourceSchema() resourceSchema.Sche
 					keepStateWhenOmitted{},
 					stringplanmodifier.RequiresReplace(),
 				).
+				Validators(versioningStrategyIDValidator{}).
 				Build(),
 			"template": util.ResourceString().
 				Description("The version template, such as `#{Octopus.Version.LastMajor}.#{Octopus.Version.NextMinor}-alpha`. Cannot be combined with `donor_package` or `donor_package_step_id`.").
 				Optional().
+				Validators(versioningStrategyNonBlankValidator{}).
 				Build(),
 			"donor_package": resourceSchema.SingleNestedAttribute{
 				Optional:    true,
@@ -52,6 +58,7 @@ func (p ProjectVersioningStrategySchema) GetResourceSchema() resourceSchema.Sche
 				Attributes: map[string]resourceSchema.Attribute{
 					"deployment_action": util.ResourceString().
 						Description("Deployment action.").
+						Validators(versioningStrategyNonBlankValidator{}).
 						Required().
 						Build(),
 					"package_reference": util.ResourceString().
