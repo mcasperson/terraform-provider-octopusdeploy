@@ -3,6 +3,7 @@ package schemas
 import (
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -43,13 +44,19 @@ func (p ProjectGroupSchema) GetDatasourceSchema() datasourceSchema.Schema {
 }
 
 func (p ProjectGroupSchema) GetResourceSchema() resourceSchema.Schema {
+	name := GetNameResourceSchema(true).(resourceSchema.StringAttribute)
+	name.Validators = append(name.Validators, projectGroupNameValidator{})
+	description := GetDescriptionResourceSchema(projectGroupDescription).(resourceSchema.StringAttribute)
+	description.Validators = []validator.String{projectGroupDescriptionValidator{}}
+	spaceID := GetSpaceIdResourceSchema(projectGroupDescription).(resourceSchema.StringAttribute)
+	spaceID.Validators = []validator.String{projectGroupSpaceIDValidator{}}
 	return resourceSchema.Schema{
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":          GetIdResourceSchema(),
 			"slug":        GetSlugResourceSchema(projectGroupDescription),
-			"space_id":    GetSpaceIdResourceSchema(projectGroupDescription),
-			"name":        GetNameResourceSchema(true),
-			"description": GetDescriptionResourceSchema(projectGroupDescription),
+			"space_id":    spaceID,
+			"name":        name,
+			"description": description,
 		},
 	}
 }
