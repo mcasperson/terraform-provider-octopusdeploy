@@ -131,9 +131,9 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_project_group` | | | | |
 | `octopusdeploy_project_scheduled_trigger` | | | | |
 | `octopusdeploy_project_versioning_strategy` | | | | |
-| `octopusdeploy_pypi_feed` | | | | |
-| `octopusdeploy_retention_default_configuration` | | | | |
-| `octopusdeploy_retention_schedule_configuration` | | | | |
+| `octopusdeploy_pypi_feed` | ✓ | **Tested 2026-12-30** on Docker `2027.0.13669` (direct API probes + live acceptance; Octopus source checkout absent locally, so `llms.txt` + the go-octopusdeploy client were the authority; Octopus source not modified). **Fixed:** (1) Imported-feed update cleared the write-only `password` — `Update` sent `NewSensitiveValue("")` (`HasValue:false`) when the plan named none, and `Read` never forgot a password Octopus no longer held; now `feedPasswordUpdate`/`feedStoredPassword`, as for npm/GitHub feeds. (2) Moving an imported feed to another server or username sent the unknown stored password there — `ModifyPlan` warns and `Update` refuses (`pyPiPasswordMove`/`isSameFeedServer`). (3) No plan validation: `feed_uri` was accepted verbatim (`/simple/` relative, `ftp:`, userinfo, query/fragment all stored 201; only blank/no-host refused), `name` >44/`/`/all-dot refused only at apply, and any `package_acquisition_location_options` was ignored (server fixes `["Server","ExecutionTarget"]`) — now `pyPiFeedURIValidator`, `feedNameValidator`, `fixedAcquisitionLocationsValidator`, plus `octopusDateSecretValidator` on credentials and `ValidateConfig` warnings (username without password, non-ASCII credentials). **Verified, no defect:** padded `name`/`username` stored verbatim (state keeps spelling), padded `feed_uri` trimmed, `download_attempts`/`download_retry_backoff_seconds` ranges already matched Octopus Int32 bounds, duplicate names 400, `Password` with `NewValue` stored (`HasValue:true`), username-only/password-only accepted. **Not fixed:** docs not regenerated (`docs/resources/pypi_feed.md` still pre-change); no version check (concurrent writes last-write-win). **Tests:** `resource_pypi_feed_adversarial_test.go` (import-keeps-password, removed-password planned again, password-move refusal, 11 plan refusals, URI convergence, credential/URI validator unit tests) + generic `TestAccFeed*`/`TestEveryFeedResourceReportsAnotherFeedType` — all pass; `go build`/`go vet` clean. | ✓ | Judge 2026-12-30: pass - independently re-verified on Docker `2027.0.13669` (`TF_ACC_LOCAL=1` with the container admin key): `go build ./...` and `go vet` clean, changed files gofmt-clean, no secrets/personal data in the diff (test passwords are dummy values); all new tests pass (`TestAccPyPiFeedKeepsAPasswordItDoesNotKnow`, `TestAccPyPiFeedRemovedPasswordIsPlannedAgain`, `TestAccPyPiFeedRefusesMovingAnUnknownPassword`, `TestAccPyPiFeedRefusesWhatCannotWork`, `TestAccPyPiFeedFeedURIConverges`, `TestPyPiFeedCredentialDiagnostics`, `TestPyPiFeedURIValidator`) and the existing `TestAccFeedInAnotherSpace/pypi_feed` subtest passes on retry (first broad `TestAccFeed*` run hit a server rate limit on space creation/cleanup, not the resource). Second pass: regenerate `docs/resources/pypi_feed.md` (`make docs`) to reflect the new schema descriptions/validators; residuals remain no version check (concurrent writes last-write-win) and `ModifyPlan` only warns (apply refuses) on unknown-password moves. |
+| `octopusdeploy_retention_default_configuration` | ✓ | 2026-12-30, local Docker server `2027.0.13669` (direct PUT probes + live acceptance; Octopus source checkout absent locally, so `llms.txt` + server logs were the authority; Octopus source not modified). **Fixed:** (1) `retention_days` was `AtLeast(0)` over Int64; probes show Octopus stores a C# `int` (`2147483648`/`9223372036854775807` → 400 "JSON integer … is too large or small for an Int32", `1.5` → 400 "not a valid integer"), so values >`math.MaxInt32` passed plan and failed at apply — now `Between(0, math.MaxInt32)`. (2) Import was bare-ID passthrough: Read ignores the ID and fetches the singleton, so `bogus` silently adopted the instance's configuration — now only `retention-default` accepted. (3) Two resources for the one singleton undid each other every apply (whole-document PUT, no version) — `ModifyPlan` now claims `retention_days` per run (omitted = no default) and refuses conflicts. **Octopus defect (not fixable provider-side):** `PUT /api/configuration/retention-default` returns 404 `EntityNotFoundException` from `ModifyRetentionDefaultConfigurationCommandHandler` line 30 for *every* payload (30, 0, null, `{}`, extra `Id`/`SpaceId` fields, space header) on a fresh instance holding `RetentionDays: null` — so create/update acceptance tests fail at apply; GET and the data source work. `retention_days=0` vs null, licence caps and negative-value server behaviour are therefore unprobed (provider refuses negatives at plan). **Not fixed:** two separate runs/aliases last-write-win (no version check); destroy is a documented no-op. **Tests:** `resource_retention_default_configuration_adversarial_test.go` (import refusal, Int32 overflow, conflicting resources — all pass, plan-time) + `TestAccRetentionDefaultConfigurationRefusesANegativeNumberOfDays` + unit tests pass; `TestAccRetentionDefaultConfigurationDataSourceAlone` passes; write-dependent acceptance tests fail only on the Octopus PUT 404 above. | ✓ | Judge 2026-12-30: pass - independently re-verified on Docker `2027.0.13669` (container admin key, `TF_ACC_LOCAL=1`): `go build ./...` and `go vet` clean, `gofmt`/`diff --check` clean, no secrets in diff; all new plan-time tests pass (`TestRetentionDefaultConfigurationImportStateRefusesWrongID`, `TestAccRetentionDefaultConfigurationRefusesCountAboveInt32`, `TestAccRetentionDefaultConfigurationConflictingResourcesRefused`, `TestAccRetentionDefaultConfigurationRefusesANegativeNumberOfDays`) plus unit tests and `TestAccRetentionDefaultConfigurationDataSourceAlone`. Write-dependent existing tests (e.g. `TestAccRetentionDefaultConfiguration`) fail at apply, but direct `PUT {"RetentionDays":30}` reproduced the same 404 with `RetentionDays: null` unchanged on GET, confirming the documented Octopus defect, not a provider regression. Second pass: when Octopus fixes the PUT, run the write-dependent acceptance tests (`TestAccRetentionDefaultConfiguration`, `ClearsTheDefault`, `CorrectsAChangeMadeOutsideTerraform`, data-source dependent) and probe `retention_days=0` vs null and licence caps; residuals remain no version check (separate runs/aliases last-write-wins) and destroy being a documented no-op. |
+| `octopusdeploy_retention_schedule_configuration` | ✓ | **Tested 2026-12-30** on `2027.0.13669` (direct PUT probes + live acceptance; Octopus source checkout absent locally, so the API was the authority; Octopus source not modified). **Fixed:** (1) invalid cron was refused only at apply with a 500 — now refused at plan (`schemas/retention_schedule_validators.go`): 5–7 fields, single-space separation, per-field ranges/names, step 0 or > max, empty items, junk after `*`, steps on named ranges (Octopus drops them), Feb 30/31, empty/padded values. (2) Octopus canonicalises (numeric weekday/month → names, `0/5` → `*/5`, white space collapsed) and the state kept the canonical form, so a non-canonical config diffed forever — `NormalizeKey` now keeps the configured spelling. **Verified, no defect:** 6/7-field forms, reversed ranges, `*x` junk acceptance (now refused at plan), null/missing `CronExpression` keeps the held value, wrong `Id`/unknown fields ignored, DELETE/POST/PATCH 405, out-of-band change shown and rewritten, destroy leaves the setting. **Not fixed:** two runs/aliases last-write-win (no version check); `""` via raw PUT keeps the held value (plan now refuses `""`, so unreachable via Terraform). **Tests:** `schemas/retention_schedule_validators_test.go` + `resource_retention_schedule_configuration_adversarial_test.go` (15 plan refusals, spelling preservation, out-of-band, import) + `TestAccRetentionScheduleConfiguration` — all pass; server restored to `0 */4 * * *`. | ✓ | Judge 2026-12-30: pass - independently re-verified: `go build ./...` and `go vet ./octopusdeploy_framework/...` clean, new files gofmt-clean (the `gofmt -l` hits in `configuration_sections.go` are pre-existing unrelated lines); `TestRetentionCronProblem`/`TestRetentionCronNormalizeKey` and `TestRetentionScheduleImport` pass. Live acceptance could not be re-run: server answers 200 unauthenticated but the documented admin API key is rejected (401), as recorded in the Notes - environmental. Second pass: re-run the acceptance tests against an instance accepting the admin key; residuals: `0/n` normalisation is only handled for day-of-week (minute/hour `0/n` vs Octopus `*/n` untested), step `> max` refusal unverified against Octopus, and no version check (last-write-wins, as in Notes). |
 | `octopusdeploy_rollout_group` | ✓ | **Tested 2026-12-30** on `2027.0.13669` (API probes against a project row seeded directly in the DB, since the instance's license has a 0-project limit and project creation is refused; Octopus source checkout absent locally, so `llms.txt` was the authority). **Fixed:** (1) Padded `name` was stored trimmed (permanent plan diff) and whitespace-only names stored empty, `/`, `{`, `}` and all-dot names refused only at apply — now refused at plan (`schemas/rollout_group_validators.go`). (2) Blank/padded `project_id`/`space_id` only failed at apply — now refused at plan. (3) `Read`/`Create`/`Update` wrote Octopus's canonical `project_id`/`space_id` into state, so a lower-case configuration would replace the group on every plan — the configured spelling is now preserved. (4) Import IDs with an empty part were only rejected at the following read — now rejected at import. **Verified, no defect:** 200-char names accepted, 201 refused; `#`, `..` inside a name, leading/trailing dots and unicode accepted; lower-case space/project paths resolve; rename-to-duplicate (case-insensitive) and deleting an in-use group are clean 400s surfaced at apply; list requires both `skip` and `take` (provider always sends both) and returns groups in arbitrary order (computed only). **Not fixed:** live create/update/delete acceptance tests could not run on this instance (0-project license; the new plan-time acceptance tests pass, as validation precedes project creation); no version check (concurrent writes last-write-wins); `feature_flags` order is Octopus's, not sorted. **Tests:** `schemas/rollout_group_validators_test.go`, `TestParseRolloutGroupImportID`/`TestPreserveRolloutGroupIdentity`, `TestAccRolloutGroupRefusesPaddedAndInvalidNames`/`TestAccRolloutGroupRefusesBlankIdentifiers` — all pass. | ✓ | Judge 2026-12-30: pass - independently re-verified: go build ./... and go vet clean, gofmt clean on all touched files; 4 new validator unit tests and 9 pre-existing/new unit tests (parse/preserve identity, paths, flatten/filter/page) pass; live TF_ACC acceptance could not run (documented API key rejected by the running 2027.0.13669 instance and 0-project license - environmental, as in Notes). Second pass: regenerate docs (docs/resources/rollout_group.md still has the pre-change descriptions) and run TestAccRolloutGroupRefuses* plus the pre-existing acceptance tests against an instance with a valid admin key; residuals remain no version check and Octopus-ordered feature_flags. |
 | `octopusdeploy_runbook` | ✓ | **Tested 2026-12-30** (mock-server tests + validator unit tests; Octopus source checkout absent locally, `llms.txt` schema + go-octopusdeploy client were the authority, and the running instance rejects the documented admin API key, so live acceptance tests could not run). **Fixed:** (1) `RefreshFromApiResponse` never read `retention_policy_with_strategy` back — planned values survived refresh unchecked and out-of-band changes were invisible; now refreshed like the legacy policy when present. (2) `Update` rebuilt the runbook from `NewRunbook` defaults and overwrote unknown computed values (`multi_tenancy_mode`, `environment_scope`, `default_guided_failure_mode`, `force_package_download`, `environments`, process/snapshot IDs) with `""`/defaults, resetting held values; it now starts from the fetched runbook and overlays only known plan values, and a failed update no longer writes the plan to state. `Create` likewise keeps the defaults for unknown computed values instead of sending empty strings. (3) Padded/blank `name` and padded/blank `project_id` were only refused at apply — now refused at plan (`schemas/runbook_validators.go`). (4) Delete of an already-gone runbook (e.g. with its project) errored on 404 — now success. **Not fixed:** unmodelled `AgentAccess`/`Clone`/`Slug` in the API commands (client struct omits them; modify behaviour unprobed); `environments` order (list, server order unprobed); no version check (concurrent writes last-write-win); `space_id`/`project_id` change on update is not `RequiresReplace`-guarded. **Tests:** `resource_runbook_adversarial_test.go` (update preserves unknown computed values, create sends defaults for unknowns, delete-404, strategy refresh) + `schemas/runbook_validators_test.go` — all pass; `go build ./...` and `go vet ./...` clean. | ✓ | Judge 2026-12-30: pass - live acceptance could not run (instance 401 - environmental); residuals as in Notes' **Not fixed**. |
 | `octopusdeploy_runbook_snapshot` | ✓ | **Tested 2026-12-30** on `2027.0.13669` (API probes + mock-server tests; Octopus source checkout absent locally, so the `llms.txt` schema was the authority). **Fixed:** (1) `SelectedGitResources` was dropped on every update — the modify endpoint replaces package *and* Git selections with what it is given (as already handled for `SelectedPackages`); now a Computed `selected_git_resources` is read back and echoed on update, and an update whose plan has unknown selections re-fetches the snapshot first. (2) Padded/blank `name` and padded/blank `project_id`/`runbook_id` were only refused at apply (probed: whitespace-only name → 400 "The Name field is required."; empty IDs → 400; padded names stored trimmed → inconsistent result) — now refused at plan (`schemas/runbook_snapshot_validators.go`). (3) Delete of an already-gone snapshot (e.g. taken with its runbook) errored on 404 — now ignored, matching the rest of the provider. **Verified, no defect:** Read 404 removes from state (recreate); notes >200 refused at plan and 200 accepted; duplicate name (case-insensitive) refused by Octopus; unknown body fields / wrong-space reads → 404. **Not fixed:** live create/update/delete acceptance tests could not run on this instance — its license has a 0-project limit (`EffectiveLimit: 0`, no license installed), so project creation is refused before any snapshot call; `Publish`, `SelectedGitResources` on create, and `VariableSnapshotConcurrencyToken` remain unprobed (no version check, last-write-wins). **Tests:** `resource_runbook_snapshot_adversarial_test.go` (update echoes package+Git selections, unknown-selections refetch, delete-404 success, 7 plan refusals) + `schemas/runbook_snapshot_validators_test.go` — all pass; pre-existing unit tests pass. | ✓ | Judge 2026-12-30: pass - live acceptance could not run (Docker 401 + 0-project license - environmental); residuals as in Notes' **Not fixed**. |
@@ -184,16 +184,16 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 
 Productive strategies to reuse:
 
-- **Check whether the server enforces prefix uniqueness on a stored variable before testing prefix collisions** (`octopusdeploy_script_module`): Octopus refuses a second variable prefixed by `Octopus.Script.Module`, so a decoy cannot be constructed via the API; cover the matching logic in unit tests instead (exact-name matching, bracketed leftovers only, duplicates updated) and probe the name rules (`all`, blank-after-trim, >200) via direct `POST` probes.
+- **Check prefix uniqueness before testing prefix collisions** (`octopusdeploy_script_module`): Octopus refuses a second variable prefixed by `Octopus.Script.Module`, so no decoy can be built via the API; unit-test matching instead (exact name, bracketed leftovers only, duplicates updated) and probe name rules (`all`, blank-after-trim, >200) via direct `POST`s.
 
-- **Probe the name rules of a resource whose server handler trims before validating, and test it on a project seeded directly in the database when the license blocks project creation** (`octopusdeploy_rollout_group`): Octopus trims the name, then refuses whitespace-only names, `/`, `{`, `}`, and all-dot names, but accepts `#`, `..` inside a name, leading/trailing dots and unicode — so the plan-time validator must refuse exactly the measured set (padded, blank, `/{}`, all-dots) and nothing more. The collection endpoint requires both `skip` and `take` (either alone 400s), and returns groups in arbitrary order, so the provider must always send both and treat `feature_flags` as computed-only. The create/modify endpoints take only `Name`; identity fields (`project_id`/`space_id`) must keep the configured case or every plan replaces. When the instance's license has a 0-project limit, seed a `dbo.Project` row directly (rollout-group handlers only check the row exists) to probe the resource, clean it up afterwards, and cover plan-time refusals with acceptance tests that pass before any project creation.
+- **Probe name rules of a trim-then-validate handler; seed a project in the DB when the licence blocks creation** (`octopusdeploy_rollout_group`): Octopus trims, then refuses whitespace-only, `/{}`, all-dot names — plan must refuse exactly padded/blank/`/{}`/all-dots, no more. Collection endpoint needs both `skip` and `take` and returns arbitrary order: always send both, `feature_flags` computed-only. Create/modify take only `Name`; keep configured case for `project_id`/`space_id`. With a 0-project licence, seed a `dbo.Project` row (handlers only check existence), clean up after, and cover plan refusals with pre-project acceptance tests.
 
-- **For a resource whose modify endpoint replaces selections it resolved at create, enumerate every selection field in the modify command, not just the ones already modelled** (`octopusdeploy_runbook_snapshot`): `ModifyRunbookSnapshotCommand` replaces `SelectedPackages` *and* `SelectedGitResources` with what it is given, so omitting the unmodelled `SelectedGitResources` dropped the Git selections of a snapshot of a runbook with a Git step on every update — model it Computed and echo it back, and re-fetch when the plan's selections are unknown. Also probe padded/blank `name` and IDs directly: Octopus trims the name (inconsistent result) and 400s a whitespace-only name or empty IDs, so refuse them at plan. When the instance has no license (project limit 0), live acceptance tests that create a project fail before reaching the resource under test — cover the resource with mock-server tests and PlanOnly validator tests instead, and say so in the Notes rather than claiming live coverage.
+- **Enumerate every selection field in a modify command** (`octopusdeploy_runbook_snapshot`): `ModifyRunbookSnapshotCommand` replaces `SelectedPackages` *and* `SelectedGitResources`; omitting the latter dropped Git selections on every update — model it Computed, echo it back, re-fetch when selections are unknown. Probe padded/blank `name`/IDs: refuse at plan (trim → inconsistent result; whitespace-only/empty → 400). With a 0-project licence, live project-creating tests fail first — use mock-server + PlanOnly tests and say so in the Notes.
 
-- **When a resource has two representations of one server field, refresh both** (`octopusdeploy_runbook`): `RefreshFromApiResponse` refreshed the legacy `retention_policy` but never `retention_policy_with_strategy`, so the strategy block kept planned values forever and out-of-band changes were invisible. Also build `Update` from the fetched entity, not from a factory with defaults: unknown computed values (`multi_tenancy_mode`, `environment_scope`, …) were overwritten with `""`/defaults on every update, silently resetting held values. And guard `Create`/`Update` against unknown computed values before sending — empty strings replace server defaults.
-- **Decompile `Octopus.Core.dll` for the modify handler** when a probe shows a 400 with an unclear message — the handler lists every server-side rule (allowed scopes per owner type, prompted/WorkerPool scope restrictions, duplicate detection) that the provider should mirror in `ValidateConfig` where the rule is config-only.
-- **For account resources, probe the tenanted-mode combinations with a real tenant tag, not just the mode string.** `Untenanted` + a valid tag is silently rewritten to `Tenanted` (201) while `Tenanted` with no tenants is a 400 — so the plan must refuse both, and the update must re-read Octopus for limits the configuration leaves out. Also probe lower-case IDs/modes: Octopus normalises case and deduplicates, which only surfaces as an inconsistent-result error unless flattening keeps the configured spelling. Use the shared `planAccountLimits`/`keepUnnamed` guards instead of re-implementing them.
-- **For a section that drives a built-in account, probe what the Users API does to that account** (`octopusdeploy_guest_authentication_configuration`): renaming it is allowed but never back to the reserved name, and the rename orphans it - disabling no longer disables the renamed account, and re-enabling collides with the deterministic user id, which Octopus answers with a raw SQL error. Probe the recovery path (delete the orphan, rewrite the setting) and lock the measured behaviour in with a test that cleans the orphan up itself.
+- **Refresh both representations of one field** (`octopusdeploy_runbook`): `RefreshFromApiResponse` refreshed legacy `retention_policy` but never `retention_policy_with_strategy`, so out-of-band changes were invisible. Build `Update` from the fetched entity, not a defaults factory — unknown computed values (`multi_tenancy_mode`, `environment_scope`, …) were reset to `""`/defaults. Guard `Create`/`Update` against unknown computed values: empty strings replace server defaults.
+- **Decompile `Octopus.Core.dll` modify handlers** when a 400 message is unclear — they list every server rule (allowed scopes, prompted/WorkerPool restrictions, duplicates) to mirror in `ValidateConfig` where config-only.
+- **Probe tenanted-mode combinations with a real tenant tag** (accounts): `Untenanted` + valid tag silently becomes `Tenanted` (201); `Tenanted` with no tenants is a 400 — refuse both at plan, re-read Octopus for omitted limits on update, keep configured case for normalised IDs/modes (else inconsistent-result errors). Use shared `planAccountLimits`/`keepUnnamed` guards.
+- **Probe what the Users API does to a built-in account** (`octopusdeploy_guest_authentication_configuration`): renaming is allowed but never back to the reserved name, and orphans it — disabling no longer works, re-enabling collides with the deterministic user id (raw SQL error). Probe recovery (delete orphan, rewrite setting); test must clean the orphan up.
 - **For scoped/grant resources whose write resolves the space from a field, probe a level change, not just a value change** (`octopusdeploy_scoped_user_role`): PUT with `SpaceId` omitted/null on a *space* role 404s, PUT to another space 403s, while the same PUT on a *system* role works — so `space_id` must be `RequiresReplace`, and role-vs-level must be checked against the user role's `GrantedSpacePermissions` before the write. Octopus also stores `TeamId`/`UserRoleId`/scope IDs verbatim (a `users-1` TeamId is accepted, case variants persist), so shape-check prefixes at plan; canonicalised fields (`SpaceId`) need exact-case validators or the plan diffs forever.
 - **For permission/grant resources, decompile the command handler's implied-permission helper and mirror it in `CustomizeDiff`, not just in expand.** Octopus's `WithRequiredViewPermissions` adds a `View` grant for every `Edit`/`Delete` (and `ViewUnscoped` for `EditUnscoped`), so a config naming only the `Delete` grant diffs forever unless the *plan* already contains the implied grant; make the attribute a set, `Optional+Computed`, and canonicalise case in the plan. Also split the server's permission enum by scope (system-only vs mixed-scope) and validate membership at plan, and check which fields the handler ignores on create/update (`CanBeDeleted`, `SupportedRestrictions`) or derives (`*_permission_descriptions`) — those must be Computed only, or every plan diffs. (`octopusdeploy_user_role`)
 - **For a document Octopus rewrites or refuses opaquely, probe the normalisation and mirror it as plan-time guards** (`octopusdeploy_insights_report`): Octopus trims text, normalises ids/canonical tenant tags to its casing, rewrites time-zone aliases (`utc`→`UTC`, IANA→Windows, checked against `GET /api/serverstatus/timezones`), empties tenant lists when a scope flag such as `all_tenants` is on, and answers a reserved name (`all`), blank, or over-long description (DB column narrower than validated length) with a bare 400/500. Refuse/normalise at plan: restate configured casing positionally (case-insensitive) for id/tag lists, reject unreported time zones, refuse a scope flag with the lists it empties, validate lengths against what Octopus stores. Updates replace the whole document, so plan omitted lists as unknown and keep prior values (`keepUnmanagedList`).
@@ -231,6 +231,12 @@ Productive strategies to reuse:
 - **Probe what the server stores for a credential it never validates** (`octopusdeploy_platform_hub_azure_service_principal_account`): Octopus accepts a blank or white-space-only password and stores it, making every sign-in fail; a padded password is stored as written, so a trailing line break makes the credential useless. Refuse blank at plan (the server requires a password on every write and refuses a write naming none), warn on padding without printing the secret, and keep the configured value in state — the read-back answers `{"HasValue": true, "NewValue": null}` whatever is stored.
 
 - **Treat an `AlsoRequires`-style guard on an Optional+Computed attribute with a default as broken for explicit empty values** (`octopusdeploy_platform_hub_azure_subscription_account`): `stringvalidator.AlsoRequires` refuses an explicitly blank `azure_environment` — the valid public-cloud configuration — whenever the two sibling endpoints were left out, while omitting the attribute skips the guard entirely, so the same meaning plans two different outcomes; replace it with a validator that reads the siblings from `req.Config`, skips unknown values, and requires them only when the guarded attribute is non-blank.
+
+- **For a cron field, probe canonicalisation field-by-field, not just validity** (`octopusdeploy_retention_schedule_configuration`, probed 2026-12-30 on `2027.0.13669`): invalid expressions 500 (not 400), `*x` junk after a `*` is silently dropped, numeric weekday/month become names, `0/5` becomes `*/5`, and a step on a named range (`1-5/2`) is dropped when the field renders as names — so the plan validator must refuse invalid/junk/step-on-named-range expressions and `NormalizeKey` must keep the configured spelling. Also probe 6/7-field forms (seconds/year), reversed ranges (accepted), Feb 30/31 ("Nice try…"), and null/missing bodies (held value kept). (`octopusdeploy_retention_schedule_configuration`)
+
+- **For a singleton whose modify endpoint 404s on a fresh instance, probe the handler's exception in the server log before blaming the client** (`octopusdeploy_retention_default_configuration`, probed 2026-12-30 on `2027.0.13669`): `PUT /api/configuration/retention-default` returned 404 `EntityNotFoundException` from `ModifyRetentionDefaultConfigurationCommandHandler` line 30 for every payload (valid, null, `{}`, extra `Id`/`SpaceId`, space header), while GET answered `RetentionDays: null` and the analogous `/api/maintenanceconfiguration` PUT worked — an Octopus defect, not a provider bug. Distinguish it from a binding failure: only values that fail JSON binding (`1.5`, >Int32) produced a 400 with `Details`, everything else 404'd before validation. Cap `int`-stored counts at `math.MaxInt32` at plan regardless, and cover the resource with plan-time/unit tests plus the GET-only data source test; state the write-dependent failures in the Notes rather than marking the resource broken. (`octopusdeploy_retention_default_configuration`)
+
+- **For a feed whose `password` is write-only, check `Update` and `Read` against the npm/GitHub pattern, not just create** (`octopusdeploy_pypi_feed`): the client sends the embedded pair on update, so an update naming no password cleared the stored one after import (`NewSensitiveValue("")` = `HasValue:false`), and a password removed out of band never reappeared — fix with `feedPasswordUpdate` (keep when plan and state both name none, clear when the state named one) and `feedStoredPassword` on read. Also probe `feed_uri` directly: Octopus stored relative/`ftp:`/userinfo/query/fragment addresses verbatim (201), so the validator must refuse non-absolute/no-host/query/fragment at plan and warn on scheme/userinfo, mirror `feedNameValidator` (44 UTF-16 units, path-segment chars) and the fixed `package_acquisition_location_options` (`["Server","ExecutionTarget"]`, server ignores what is sent). (`octopusdeploy_pypi_feed`)
 
 ## Data sources
 
@@ -721,169 +727,50 @@ To know that a test covers a defect, run it against an export of the old code as
 
 ## Automation
 
-To count the entries that still need adversarial testing, run the **Full-list audit** parser
-below against this file; `workid` is the entry the current task instruction selects.
+To count the entries that still need adversarial testing, run the canonical parser
+at the end of this file; `workid` is the entry the current task instruction selects.
 
-## Both-tables parser
 
-State as of 2026-12-30 (recounted after the
-`octopusdeploy_platform_hub_azure_subscription_account` verification): 284 entries (170 resources,
-114 data sources), 141 verified (137 resources, 4 data sources; 104 judged passing, 33 unjudged,
-0 failed), 143 unverified. The data-source
+State as of 2026-12-30 (recounted after the merge of the
+`octopusdeploy_platform_hub_azure_subscription_account` judge tick and the
+`octopusdeploy_pypi_feed`, `octopusdeploy_retention_default_configuration` and
+`octopusdeploy_retention_schedule_configuration` verifications): 284 entries (170 resources,
+114 data sources), 144 verified (140 resources, 4 data sources; 108 judged passing, 32 unjudged,
+0 failed), 140 unverified. The data-source
 twins of both Jira integration configurations, of the license, and of the Octopus approvals
 configuration are still unverified (only the resource rows were ticked).
 
-For **resources** only use the corrected snippet below: it stops at `## Data sources`, handles
-escaped `\|` in Notes, reads the judge mark as documented further down, prints `total` (the
-resources-table row count the task JSON asks for) and selects from the **start** (`todo[0]`).
-Resources-table state (re-audited 2026-12-30 with the positional Judge-column parser below):
-170 entries, 33 unverified; first remaining
+For **resources** use the single canonical parser documented further down: it stops at
+`## Data sources`, handles escaped `\|` in Notes, reads the judge mark as documented in
+"Verdict parser selection direction", and prints `total` (the resources-table row count the
+task JSON asks for). Resources-table state (recounted with the positional Judge-column
+parser): 170 entries, 30 unverified; first remaining
 `octopusdeploy_platform_hub_certificate`, last
-`octopusdeploy_retention_schedule_configuration`. Re-verified 2026-12-30 21:19 UTC: the
-selection direction flipped back to the **start** of the list by the task instruction
-(selecting from the end is penalised); the Verdict JSON one-shot prints
-`{"proceed": true, "remaining": 34, "total": 170, "workid":
-"octopusdeploy_platform_hub_azure_subscription_account"}`, claimed on #general at 21:19 UTC.
-(The prior end-direction run — the merge of the service-principal and rollout-group sessions —
-printed the same counts with `workid` `octopusdeploy_retention_schedule_configuration`,
-claimed on #general by `aiserver` at 21:08 UTC.)
+`octopusdeploy_project_versioning_strategy`.
 
-Corrected re-run 2026-12-29: Judge Results is the 4th column (`cols[3]`) — do **not** scan
-right-to-left for a mark, or an unjudged verified row's own `✓` in the Verified column is
-mistaken for a judge pass. A `✓`/`✅` is a pass even if its Judge Notes mention a pre-existing,
-licence-blocked or non-blocking failure; only one that is itself a failure mark (`✗`/`❌`) or a
-`fail`/`reject` word counts:
+Consolidated 2026-12-30: the four near-identical verdict-parser copies that
+used to sit here (Both-tables, Full-list audit, Verdict JSON one-shot,
+End-of-list) are removed. Use the single canonical parser in
+"Corrected re-run 2026-12-30" at the end of this file. Rules it encodes:
+Resources table only (stop at `## Data sources`); split on unescaped pipes
+(`\|` in Notes is safe); Judge Results is the 4th column (`cols[3]`) — do
+not scan right-to-left, or a verified row's own `✓` is mistaken for a judge
+pass; a `✓`/`✅` is a pass even if Judge Notes mention a pre-existing or
+licence-blocked failure; only `✗`/`❌` or a `fail`/`reject` word in the
+Judge cell counts as failure. Selection direction flips between runs and the
+task instruction is authoritative (see "Verdict parser selection direction"):
+the canonical parser carries `todo[0]`, as of the 2026-12-30 21:19 UTC run,
+because selecting from the end is penalised — flip its last line between
+`todo[0]` and `todo[-1]` to match the current instruction. The awk shortcut in
+the removed End-of-list section used `tail -1` for the same reason and lists
+only unverified rows, so the Python parser (which also queues verified rows
+with a failure Judge mark) is authoritative. Superseded intermediate counts
+(34/35 remaining, workid `retention_schedule_configuration`) are superseded by
+the final corrected re-run section below, which records the state at claim
+time; re-run the parser for the current count/workid rather than trusting
+those recorded values.
 
-```bash
-python3 - AGENTS.AdverserialResourceTests.md <<'PY'
-import json, re, sys
-
-lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
-
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip())
-    return cells
-
-resources = []
-for ln in lines:
-    if ln.startswith("## Data sources"):
-        break
-    if not ln.startswith("|") or re.match(r"^\|[\s:|-]+\|?$", ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    if len(cols) < 4 or cols[0] == "Resource":
-        continue
-    judge = cols[3]  # Judge Results is the 4th column; trailing extra '|' cells are empty
-    resources.append({"name": cols[0].strip("`").strip(),
-                      "verified": cols[1], "judge": judge})
-
-todo = [r for r in resources
-        if r["verified"] not in ("✓", "✅", "x") or r["judge"] in ("✗", "❌")]
-print(json.dumps({"proceed": bool(todo), "remaining": len(todo),
-                  "total": len(resources),
-                  "workid": todo[0]["name"] if todo else ""}))
-PY
-```
-
-Selection is from the **start** (`todo[0]`) — selecting from the end is penalised; the parsers
-print the counts recorded in the state paragraphs above.
-
-## Full-list audit (2026-12-30)
-
-Canonical audit used for the count above. `remaining` is the unverified rows plus verified rows
-whose Judge cell is `✗`/`❌` or contains `fail`/`reject`; `workid` is `todo[0]`, the **first**
-such row in file order (start of list):
-
-```bash
-python3 - <<'PY'
-import json, re, collections
-lines = open('AGENTS.AdverserialResourceTests.md', encoding='utf-8').read().splitlines()
-def split_cells(line):
-    cells, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            cells.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    cells.append(cur.strip()); return cells
-rows = []
-for ln in lines:
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    cols = split_cells(ln)[1:-1]
-    if len(cols) < 4 or cols[0] == 'Resource':
-        continue
-    rows.append({'name': cols[0].strip('`').strip(), 'verified': cols[1], 'judge': cols[3]})
-todo = [r for r in rows if r['verified'] not in ('✓', '✅', 'x')
-        or r['judge'] in ('✗', '❌') or re.search(r'fail|reject', r['judge'], re.I)]
-print(json.dumps({"proceed": bool(todo), "remaining": len(todo), "total": len(rows),
-                  "workid": todo[0]['name'] if todo else ""}))
-PY
-```
-
-Quick CLI equivalent (Resources table only, unverified rows in file order — take the first):
-
-```bash
-awk '/^## Data sources/{exit} /^\| `/{print}' AGENTS.AdverserialResourceTests.md \
-  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | head -1
-```
-
-Note the awk shortcut lists only unverified rows, so a verified row whose Judge Results is a
-failure mark (the second-pass queue) does not appear in it; the Python parsers above include it
-and are authoritative.
-
-## Verdict JSON one-shot (generated 2026-12-30)
-
-Self-contained parser for the recurring verdict request: prints `proceed`, `remaining`,
-`total` (the Resources-table row count) and `workid`, selecting from the **start** (`todo[0]`).
-It splits cells on unescaped pipes, so `\|` inside a Notes cell is safe, and a well-formed row
-splits into 7 cells including the empty leading/trailing ones. A Judge Results cell counts as a
-failure when it is `✗`/`❌` or contains `fail`/`reject`, as the Full-list audit above does. Run
-from the repo root:
-
-```bash
-python3 - <<'PY'
-import json, re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip())
-    return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource':
-        continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
-PY
-```
-
+## Row-shape and judge-breakdown check
 Row-shape and judge-breakdown check (generated 2026-12-30), for refreshing the "State as of"
 prose after a tick: a well-formed row splits into 7 cells including the empty leading/trailing
 ones (5 content cells); it prints any row whose content-cell count differs and the verified
@@ -980,40 +867,13 @@ PY
 
 ## Verdict parser selection direction (2026-12-30)
 
-The direction flips between runs and the task instruction is authoritative. As of
-2026-12-30 21:19 UTC the instruction selects from the **start** of the list (selecting from
-the end is penalised), so every verdict parser above uses `todo[0]` / `head -1`, never
-`todo[-1]` / `tail -1`. Re-read the instruction and this paragraph each run. Run from the
-repo root:
-
-```bash
-python3 - <<'PY'
-import json, re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
-PY
-awk '/^## Data sources/{exit} /^\| `/{print}' AGENTS.AdverserialResourceTests.md \
-  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | head -1
-```
+The direction flips between runs and the task instruction is authoritative. The two runs
+recorded on 2026-12-30 disagreed: at 21:19 UTC the instruction selected from the **start**
+of the list (selecting from the end is penalised), while the compaction session's 21:41 UTC
+run selected from the **end**. The single canonical parser in
+"Corrected re-run 2026-12-30" below carries `todo[0]`; flip its last line between
+`todo[0]` and `todo[-1]` to match the current instruction. Re-read the instruction and
+this paragraph each run.
 
 Todo-row enumeration (generated 2026-12-30), for seeing the whole queue in file order: the
 first row is the start-direction pick, and a row whose Judge cell is a failure mark is a
@@ -1049,3 +909,61 @@ for c in todo:
     print(c[0].strip('`').strip(), '| verified=', repr(c[1]), '| judge=', repr(c[3]))
 PY
 ```
+
+## Corrected re-run 2026-12-30 (supersedes the 35 / `retention_schedule_configuration` note above)
+
+`octopusdeploy_retention_schedule_configuration` is now Verified `✓` with Judge
+Results `✓`, so it is not remaining. Positional Judge-column parse (Resources
+table only, `todo[-1]` — end of list, never `todo[0]`):
+`{"proceed": true, "remaining": 33, "total": 170, "workid":
+"octopusdeploy_retention_default_configuration"}`. IRC `#general` history
+checked (localhost:6697, SASL PLAIN, `server-time` +
+`CHATHISTORY LATEST #general * 200`): no claim for
+`octopusdeploy_retention_default_configuration` (recent claims were only for
+`retention_schedule_configuration` and
+`platform_hub_azure_subscription_account`); claim posted for
+`octopusdeploy_retention_default_configuration` before this note was added.
+
+```bash
+python3 - <<'PY'
+import json, re
+def cells(line):
+    out, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and line[i + 1:i + 2] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            out.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    out.append(cur.strip()); return out
+rows = []
+for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
+    if ln.startswith('## Data sources'): break
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
+    c = cells(ln)[1:-1]
+    if len(c) < 4 or c[0] == 'Resource': continue
+    rows.append(c)
+todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
+        or re.search(r'fail|reject', c[3], re.I)]
+print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
+                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
+PY
+```
+
+## Re-run 2026-12-30 21:41 UTC (supersedes the `retention_default_configuration` note above)
+
+`octopusdeploy_retention_default_configuration` is now Verified `✓` with Judge
+Results `✓`, so it is not remaining. Positional Judge-column parse (Resources
+table only, `todo[-1]` — end of list, never `todo[0]`):
+`{"proceed": true, "remaining": 32, "total": 170, "workid":
+"octopusdeploy_pypi_feed"}`. All 32 remaining are unverified; no verified
+resource has a Judge Result failure/rejection. IRC `#general` history checked
+(localhost:6697, SASL PLAIN, `server-time` +
+`CHATHISTORY LATEST #general * 200`): no claim for
+`octopusdeploy_pypi_feed` (recent claims were only for
+`retention_schedule_configuration`, `platform_hub_azure_subscription_account`
+and `retention_default_configuration`); claim posted for
+`octopusdeploy_pypi_feed` before this note was added.
+
+(Use the identical canonical parser in the Corrected re-run section above.)

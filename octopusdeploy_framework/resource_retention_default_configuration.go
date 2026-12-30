@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -19,6 +20,7 @@ type retentionDefaultConfigurationResource struct {
 
 var _ resource.Resource = &retentionDefaultConfigurationResource{}
 var _ resource.ResourceWithImportState = &retentionDefaultConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &retentionDefaultConfigurationResource{}
 
 func NewRetentionDefaultConfigurationResource() resource.Resource {
 	return &retentionDefaultConfigurationResource{}
@@ -36,8 +38,45 @@ func (r *retentionDefaultConfigurationResource) Configure(_ context.Context, req
 	r.Config = ResourceConfiguration(req, resp)
 }
 
+// ImportState refuses any ID but the fixed one the instance's single retention
+// default configuration carries. The read ignores the ID and fetches the
+// configuration whatever ID it is given, so any other ID would silently adopt
+// the instance's configuration and rewrite the ID in the state.
 func (r *retentionDefaultConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.RetentionDefaultConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for retention default configuration",
+			fmt.Sprintf("There is only one retention default configuration per Octopus Deploy instance, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.RetentionDefaultConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan refuses two resources that give the one retention default
+// configuration different retention_days. The two resources would otherwise undo
+// each other in every apply, without an error: Octopus replaces the whole
+// configuration with every write, and holds no version of it to refuse a stale
+// one. Omitting the attribute is a claim of no default, distinct from any count.
+func (r *retentionDefaultConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var configured schemas.RetentionDefaultConfigurationResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	value := "<no default>"
+	if !configured.RetentionDays.IsNull() && !configured.RetentionDays.IsUnknown() {
+		value = fmt.Sprintf("%d", configured.RetentionDays.ValueInt64())
+	}
+
+	claimed, found := r.Config.retentionDefaultConfigurationClaims.LoadOrStore("retention_days", value)
+	if found && claimed.(string) != value {
+		resp.Diagnostics.AddError("conflicting retention default configuration settings",
+			"another resource gives retention_days a different value. There is only one retention default configuration per Octopus Deploy instance, so let one resource manage it")
+	}
 }
 
 func (r *retentionDefaultConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

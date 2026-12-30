@@ -40,5 +40,5 @@ output "retention_schedule_configuration" {
 
 ### Read-Only
 
-- `cron_expression` (String) Enter the cron expression to configure when the trigger should execute (Note this expression will run on UTC time). For information about cron expressions, see our docs: [Constructing a cron expression in Octopus.](https://oc.to/CronExpressions).
+- `cron_expression` (String) The cron expression that schedules when the retention policies run, in UTC. Octopus accepts 5, 6 or 7 fields separated by single spaces (minute, hour, day, month, day of week, optionally preceded by second and followed by year), and refuses anything else with a 500, so invalid expressions are refused while planning. Octopus answers a canonical spelling — white space collapsed, month and day-of-week names in three letters, and numeric month or day-of-week values as names — and the configured spelling is kept in the state when it means the same. For information about cron expressions, see our docs: [Constructing a cron expression in Octopus.](https://oc.to/CronExpressions).
 - `id` (String) The ID of the settings, which is always `retentionpolicies`.

@@ -3,6 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
@@ -24,7 +26,98 @@ func NewPyPiFeedResource() resource.Resource {
 	return &pyPiFeedTypeResource{}
 }
 
-var _ resource.ResourceWithImportState = &pyPiFeedTypeResource{}
+var (
+	_ resource.ResourceWithImportState    = &pyPiFeedTypeResource{}
+	_ resource.ResourceWithModifyPlan     = &pyPiFeedTypeResource{}
+	_ resource.ResourceWithValidateConfig = &pyPiFeedTypeResource{}
+)
+
+// ValidateConfig warns about credentials Octopus stores and sends to a PyPI index in a shape it refuses,
+// or corrupts on the wire, so the feed can never download a package.
+func (r *pyPiFeedTypeResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var data schemas.PyPiFeedTypeResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if !data.Username.IsUnknown() && !data.Password.IsUnknown() &&
+		strings.TrimSpace(data.Username.ValueString()) != "" &&
+		(data.Password.IsNull() || strings.TrimSpace(data.Password.ValueString()) == "") {
+		resp.Diagnostics.AddWarning("The username has no password",
+			"username is set without a password. Octopus authenticates with it as Basic authentication with an empty "+
+				"password, which a PyPI index that requires authentication refuses, so the feed never downloads a package. "+
+				"Set the password, or remove the username for an index served anonymously.")
+	}
+
+	for _, credential := range []struct {
+		label string
+		value types.String
+	}{{"username", data.Username}, {"password", data.Password}} {
+		if credential.value.IsUnknown() || credential.value.IsNull() {
+			continue
+		}
+		if strings.ContainsFunc(credential.value.ValueString(), func(r rune) bool { return r > unicode.MaxASCII }) {
+			resp.Diagnostics.AddWarning("The "+credential.label+" carries characters outside ASCII",
+				"Octopus encodes the credentials of the feed as ASCII when it authenticates with the index, and replaces "+
+					"every character it does not know with a question mark, so the index receives a different credential "+
+					"than the one configured.")
+		}
+	}
+}
+
+// ModifyPlan warns about an update that would send a password only Octopus knows somewhere else. The update refuses it.
+// An error here would also block a destroy, which starts with a normal plan.
+func (r *pyPiFeedTypeResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var plan, state *schemas.PyPiFeedTypeResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !strings.EqualFold(plan.SpaceID.ValueString(), state.SpaceID.ValueString()) {
+		return
+	}
+	if problem, err := r.pyPiPasswordProblem(plan, state); err == nil && problem != "" {
+		resp.Diagnostics.AddWarning("The apply is going to refuse this change", problem)
+	}
+}
+
+// pyPiPasswordProblem says why an update must not keep the password that Octopus holds. Neither the plan nor the
+// state has it after an import, when the configuration leaves it out or ignores changes to it.
+func (r *pyPiFeedTypeResource) pyPiPasswordProblem(plan, state *schemas.PyPiFeedTypeResourceModel) (string, error) {
+	changed := pyPiPasswordMove(plan, state)
+	if changed == "" {
+		return "", nil
+	}
+
+	feed, err := feeds.GetByID(r.Config.Client, state.SpaceID.ValueString(), state.ID.ValueString())
+	if err != nil {
+		return "", err
+	}
+	if password := feed.GetPassword(); password == nil || !password.HasValue {
+		return "", nil
+	}
+	return fmt.Sprintf("Octopus holds a password for the feed %s that Terraform does not know, and would use it with the new %s. "+
+		"Set password, and remove it from ignore_changes, for this change.", state.ID.ValueString(), changed), nil
+}
+
+// pyPiPasswordMove names the attribute that would give an unknown password to another server or user.
+func pyPiPasswordMove(plan, state *schemas.PyPiFeedTypeResourceModel) string {
+	if !plan.Password.IsNull() || !state.Password.IsNull() || plan.Username.IsNull() || plan.FeedUri.IsNull() {
+		return ""
+	}
+	switch {
+	case !plan.Username.IsUnknown() && strings.TrimSpace(plan.Username.ValueString()) != strings.TrimSpace(state.Username.ValueString()):
+		return "username"
+	case plan.FeedUri.IsUnknown():
+		return ""
+	case !isSameFeedServer(plan.FeedUri.ValueString(), state.FeedUri.ValueString()):
+		return "feed_uri"
+	}
+	return ""
+}
 
 func (r *pyPiFeedTypeResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = util.GetTypeName("pypi_feed")
@@ -95,6 +188,8 @@ func (r *pyPiFeedTypeResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 	updateDataFromPyPiFeed(data, feedSpaceID(data.SpaceID, feed.GetSpaceID()), pyPiFeed)
+	// Octopus only says whether it holds a password, so a password removed there is invisible unless the state forgets it.
+	data.Password = feedStoredPassword(data.Password, pyPiFeed.GetPassword())
 
 	tflog.Info(ctx, fmt.Sprintf("PyPI feed read (%s)", pyPiFeed.GetID()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -110,12 +205,24 @@ func (r *pyPiFeedTypeResource) Update(ctx context.Context, req resource.UpdateRe
 
 	tflog.Debug(ctx, fmt.Sprintf("updating PyPI feed '%s'", data.ID.ValueString()))
 
+	if problem, err := r.pyPiPasswordProblem(data, state); err != nil {
+		resp.Diagnostics.AddError("unable to load PyPI feed", err.Error())
+		return
+	} else if problem != "" {
+		resp.Diagnostics.AddError("unable to update PyPI feed", problem)
+		return
+	}
+
 	feed, err := createPyPiResourceFromData(data)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to load PyPI feed", err.Error())
 		return
 	}
 	feed.ID = state.ID.ValueString()
+	// The password is write-only: an update that names none keeps the one Octopus holds, as after an import, and one
+	// removed from a configuration that the state still names is cleared.
+	feed.Password = feedPasswordUpdate(data.Password, state.Password)
+	feed.SetPassword(feed.Password)
 
 	tflog.Info(ctx, fmt.Sprintf("updating PyPI feed (%s)", data.ID))
 
