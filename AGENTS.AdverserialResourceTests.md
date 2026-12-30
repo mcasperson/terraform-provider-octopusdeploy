@@ -747,50 +747,6 @@ corrected re-run section below, which records the state at claim time;
 re-run the parser for the current count/workid rather than trusting
 those recorded values.
 
-## Row-shape and judge-breakdown check
-Row-shape and judge-breakdown check (generated 2026-12-30), for refreshing the "State as of"
-prose after a tick: a well-formed row splits into 7 cells including the empty leading/trailing
-ones (5 content cells); it prints any row whose content-cell count differs and the verified
-rows' judge-cell breakdown (an empty judge cell inherits the Verified `✓`). Rows carrying
-surplus trailing empty cells appear in the flagged list; they are harmless to positional reads,
-so the flag reports them rather than marking a defect.
-
-```bash
-python3 - <<'PY'
-import re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip())
-    return out
-rows, empty, passing = [], 0, 0
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    full = cells(ln)
-    if len(full) - 2 != 5:
-        rows.append((full[1].strip('`').strip(), len(full) - 2))
-    c = full[1:-1]
-    if len(c) < 4 or c[0] == 'Resource':
-        continue
-    if c[1] in ('✓', '✅', 'x'):
-        if c[3] == '':
-            empty += 1
-        else:
-            passing += 1
-print('rows without 5 content cells:', rows)
-print('verified resources:', passing + empty, '| judge cell filled:', passing, '| empty (inherit ✓):', empty)
-PY
-```
-
 ## IRC coordination
 
 IRC coordination (TLS, localhost:6697, SASL PLAIN two-step: `AUTHENTICATE PLAIN`,
@@ -842,19 +798,9 @@ if claim:
 PY
 ```
 
-## Corrected re-run 2026-12-30 (supersedes the 35 / `retention_schedule_configuration` note above)
+## Canonical parser (Corrected re-run 2026-12-30)
 
-`octopusdeploy_retention_schedule_configuration` is now Verified `✓` with Judge
-Results `✓`, so it is not remaining. Positional Judge-column parse (Resources
-table only, `todo[-1]` — end of list, never `todo[0]`):
-`{"proceed": true, "remaining": 33, "total": 170, "workid":
-"octopusdeploy_retention_default_configuration"}`. IRC `#general` history
-checked (localhost:6697, SASL PLAIN, `server-time` +
-`CHATHISTORY LATEST #general * 200`): no claim for
-`octopusdeploy_retention_default_configuration` (recent claims were only for
-`retention_schedule_configuration` and
-`platform_hub_azure_subscription_account`); claim posted for
-`octopusdeploy_retention_default_configuration` before this note was added.
+Superseded states: `retention_schedule_configuration` then `retention_default_configuration` (remaining 33, then 32) are now Verified `✓`/Judge `✓`. Re-run the parser below for the current count/workid; do not trust those recorded values.
 
 ```bash
 python3 - <<'PY'
@@ -883,37 +829,11 @@ print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(ro
 PY
 ```
 
-## Re-run 2026-12-30 21:41 UTC (supersedes the `retention_default_configuration` note above)
-
-`octopusdeploy_retention_default_configuration` is now Verified `✓` with Judge
-Results `✓`, so it is not remaining. Positional Judge-column parse (Resources
-table only, `todo[-1]` — end of list, never `todo[0]`):
-`{"proceed": true, "remaining": 32, "total": 170, "workid":
-"octopusdeploy_pypi_feed"}`. All 32 remaining are unverified; no verified
-resource has a Judge Result failure/rejection. IRC `#general` history checked
-(localhost:6697, SASL PLAIN, `server-time` +
-`CHATHISTORY LATEST #general * 200`): no claim for
-`octopusdeploy_pypi_feed` (recent claims were only for
-`retention_schedule_configuration`, `platform_hub_azure_subscription_account`
-and `retention_default_configuration`); claim posted for
-`octopusdeploy_pypi_feed` before this note was added.
-
-(Use the identical canonical parser in the Corrected re-run section above.)
-
 ## Re-run 2026-12-30 22:18 UTC (supersedes the `pypi_feed` note above)
 
-`octopusdeploy_pypi_feed` is now Verified `✓` with Judge Results `✓`, so it is
-not remaining. Positional Judge-column parse (Resources table only,
-`todo[-1]` — end of list, never `todo[0]`):
-`{"proceed": true, "remaining": 31, "total": 170, "workid":
-"octopusdeploy_project_versioning_strategy"}`. All 31 remaining are
-unverified; no verified resource has a Judge Result failure/rejection. IRC
-`#general` history checked (localhost:6697, SASL PLAIN, `server-time` +
-`CHATHISTORY LATEST #general * 200`): no claim for
-`octopusdeploy_project_versioning_strategy` (recent claims were only for
-`retention_schedule_configuration`, `platform_hub_azure_subscription_account`,
-`retention_default_configuration` and `pypi_feed`); claim posted for
-`octopusdeploy_project_versioning_strategy` before this note was added.
-
-(Use the identical canonical parser in the Corrected re-run section above — it
-already selects from the end of the list, so no new parser was added.)
+`octopusdeploy_pypi_feed` is now Verified `✓`/Judge `✓`. Parser result
+(Resources only, `todo[-1]`): `{"proceed": true, "remaining": 31, "total": 170,
+"workid": "octopusdeploy_project_versioning_strategy"}`. All 31 remaining are
+unverified; no verified resource has a Judge failure. IRC `#general` checked
+(`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the
+workid; claim posted before this note. Use the canonical parser above.
