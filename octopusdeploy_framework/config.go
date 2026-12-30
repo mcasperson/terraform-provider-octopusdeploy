@@ -63,6 +63,9 @@ type Config struct {
 	// The settings the resources of this run give to the one signing key configuration, by attribute name.
 	signingKeyConfigurationClaims sync.Map
 
+	// The settings the resources of this run give to the one OpenTelemetry trace file export configuration, by attribute name.
+	openTelemetryTraceFileExportClaims sync.Map
+
 	// The settings the resources of this run give to the one maintenance configuration, by attribute name.
 	maintenanceConfigurationClaims sync.Map
 
