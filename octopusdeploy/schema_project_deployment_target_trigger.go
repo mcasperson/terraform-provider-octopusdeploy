@@ -1,9 +1,42 @@
 package octopusdeploy
 
 import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/hashicorp/go-cty/cty"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/validation"
 )
+
+var deploymentTargetTriggerSpaceIDPattern = regexp.MustCompile(`(?i)^spaces-[0-9]+$`)
+var deploymentTargetTriggerProjectIDPattern = regexp.MustCompile(`(?i)^projects-[0-9]+$`)
+var deploymentTargetTriggerEnvironmentIDPattern = regexp.MustCompile(`(?i)^environments-[0-9]+$`)
+
+// validateDeploymentTargetTriggerName mirrors Octopus, which refuses a name that
+// is blank after trimming or longer than 200 characters (counted before trimming).
+func validateDeploymentTargetTriggerName(value interface{}, path cty.Path) diag.Diagnostics {
+	text, ok := value.(string)
+	if !ok || strings.TrimSpace(text) == "" {
+		return diag.Diagnostics{{Severity: diag.Error, Summary: "The name must not be blank", AttributePath: path, Detail: "Octopus refuses a name that is blank after trimming."}}
+	}
+	if len(text) > 200 {
+		return diag.Diagnostics{{Severity: diag.Error, Summary: fmt.Sprintf("The name is longer than 200 characters: %q", text), AttributePath: path, Detail: "Octopus refuses a project trigger name longer than 200 characters."}}
+	}
+	return nil
+}
+
+func validateDeploymentTargetTriggerID(pattern *regexp.Regexp, label string) func(interface{}, cty.Path) diag.Diagnostics {
+	return func(value interface{}, path cty.Path) diag.Diagnostics {
+		text, ok := value.(string)
+		if !ok || text == "" || pattern.MatchString(text) {
+			return nil
+		}
+		return diag.Diagnostics{{Severity: diag.Error, Summary: fmt.Sprintf("The %s is not an ID: %q", label, text), AttributePath: path, Detail: "Octopus identifies this as <prefix>-<number>, in any case."}}
+	}
+}
 
 func getProjectDeploymentTargetTriggerSchema() map[string]*schema.Schema {
 	return map[string]*schema.Schema{
@@ -12,7 +45,7 @@ func getProjectDeploymentTargetTriggerSchema() map[string]*schema.Schema {
 			DiffSuppressFunc: suppressSurroundingWhiteSpace,
 			Required:         true,
 			Type:             schema.TypeString,
-			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
+			ValidateDiagFunc: validateDeploymentTargetTriggerName,
 		},
 		"space_id": {
 			Computed:         true,
@@ -21,7 +54,7 @@ func getProjectDeploymentTargetTriggerSchema() map[string]*schema.Schema {
 			ForceNew:         true,
 			Optional:         true,
 			Type:             schema.TypeString,
-			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
+			ValidateDiagFunc: validateDeploymentTargetTriggerID(deploymentTargetTriggerSpaceIDPattern, "space_id"),
 		},
 		"project_id": {
 			Description:      "The ID of the project to attach the trigger. Changing it replaces the trigger, because Octopus can't move a trigger to another project.",
@@ -29,7 +62,7 @@ func getProjectDeploymentTargetTriggerSchema() map[string]*schema.Schema {
 			ForceNew:         true,
 			Required:         true,
 			Type:             schema.TypeString,
-			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
+			ValidateDiagFunc: validateDeploymentTargetTriggerID(deploymentTargetTriggerProjectIDPattern, "project_id"),
 		},
 		"should_redeploy": {
 			Default:     false,
@@ -86,7 +119,7 @@ func getProjectDeploymentTargetTriggerSchema() map[string]*schema.Schema {
 			Elem: &schema.Schema{
 				Type: schema.TypeString,
 				// Octopus drops an empty entry, which would be a change on every plan.
-				ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
+				ValidateDiagFunc: validateDeploymentTargetTriggerID(deploymentTargetTriggerEnvironmentIDPattern, "environment_id"),
 			},
 			Optional: true,
 			Type:     schema.TypeList,
