@@ -85,8 +85,8 @@ resource "octopusdeploy_smtp_configuration" "alerts" {
 ### Required
 
 - `enable_ssl` (Boolean) Whether Octopus secures its connection to the SMTP server with TLS. Octopus requires a value for this whenever an SMTP host is given, so it is always written.
-- `send_email_from` (String) The address mail is sent from, which Octopus requires whenever an SMTP host is given.
-- `smtp_host` (String) The host of the SMTP server Octopus sends mail through. Octopus does not trim it, so surrounding whitespace is stored as it is given.
+- `send_email_from` (String) The address mail is sent from, which Octopus requires whenever an SMTP host is given. Octopus stores it verbatim, so it must be a plain address with no whitespace or control characters.
+- `smtp_host` (String) The host of the SMTP server Octopus sends mail through. Octopus stores it verbatim, so it must be a bare host with no whitespace, `@` or `/`.
 - `smtp_port` (Number) The port of the SMTP server Octopus connects to, which it requires whenever an SMTP host is given.
 
 ### Optional

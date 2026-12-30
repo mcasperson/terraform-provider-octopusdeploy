@@ -149,12 +149,12 @@ output "checkout_cohort_flags" {
 
 ### Required
 
-- `name` (String) The name of the rollout group. Octopus compares names case-insensitively within a project, and refuses a second group whose name matches one the project already holds.
-- `project_id` (String) The ID of the project the rollout group belongs to. A rollout group cannot move between projects, so changing this replaces it.
+- `name` (String) The name of the rollout group. Octopus compares names case-insensitively within a project, and refuses a second group whose name matches one the project already holds. Octopus trims the name as it stores it and refuses names containing `/`, `{` or `}` or made only of dots; padded, blank and such names are refused while planning.
+- `project_id` (String) The ID of the project the rollout group belongs to. A rollout group cannot move between projects, so changing this replaces it. Octopus resolves it ignoring case, so the case is kept as configured; an empty or padded value is refused while planning.
 
 ### Optional
 
-- `space_id` (String) The space ID associated with this rollout group.
+- `space_id` (String) The space ID associated with this rollout group. Octopus resolves it ignoring case, so the case is kept as configured; an empty or padded value is refused while planning.
 
 ### Read-Only
 
