@@ -1,9 +1,14 @@
 package schemas
 
 import (
+	"regexp"
+
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -15,16 +20,33 @@ func (d ProjectDeploymentFreezeSchema) GetResourceSchema() resourceSchema.Schema
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": GetIdResourceSchema(),
 			"owner_id": resourceSchema.StringAttribute{
-				Description: "The ID of the project the freeze belongs to. The freeze covers only this project.",
+				Description: "The ID of the project the freeze belongs to. The freeze covers only this project. Octopus validates the scope against the stored owner, so changing it replaces the freeze.",
 				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(regexp.MustCompile(`^(?i:projects)-\d+$`), "must be a project ID such as Projects-1"),
+				},
 			},
-			"name":  GetNameResourceSchema(true),
-			"start": GetDateTimeResourceSchema("The start time of the freeze, must be RFC3339 format", true),
-			"end":   GetDateTimeResourceSchema("The end time of the freeze, must be RFC3339 format", true),
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of the freeze, up to 200 characters. It is shown when a deployment is refused, and cannot be `all`.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.UTF8LengthAtMost(200),
+					stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be blank"),
+					stringvalidator.NoneOfCaseInsensitive("all"),
+				},
+			},
+			"start": GetDateTimeResourceSchema("The start time of the freeze, must be RFC3339 format. Octopus stores it as an instant and reports it in UTC; this resource keeps the offset it is written with. A recurring freeze repeats in that offset unless utc_offset_in_minutes is set, and cannot start before the year 1900. Must be earlier than end.", true),
+			"end":   GetDateTimeResourceSchema("The end time of the freeze, must be RFC3339 format, and must be after start. When there is no recurring_schedule it must also be in the future. With a recurring_schedule it is the end of the first freeze, not of the schedule, and may have passed.", true),
 			"environment_ids": resourceSchema.ListAttribute{
-				Description: "The environment IDs the freeze covers for the owner project. Set at least one: Octopus accepts a freeze without them, but the apply then fails with an inconsistent result. Octopus keeps them in the order written, so reordering them is an update in place.",
-				Optional:    true,
+				Description: "The environment IDs the freeze covers for the owner project. At least one is required: Octopus accepts a freeze without them, but it then blocks nothing and the apply fails with an inconsistent result. Octopus keeps them in the order written, so reordering them is an update in place.",
+				Required:    true,
 				ElementType: types.StringType,
+				Validators: []validator.List{
+					NewEnvironmentIDsValidator(),
+				},
 			},
 			"recurring_schedule": resourceSchema.SingleNestedAttribute{
 				Optional: true,
@@ -40,13 +62,19 @@ func (d ProjectDeploymentFreezeSchema) GetResourceSchema() resourceSchema.Schema
 						},
 					},
 					"unit": resourceSchema.Int64Attribute{
-						Description: "The unit value for the schedule",
+						Description: "How many days, weeks, months or years between occurrences: 1 to 31 for Daily, 1 to 12 for Monthly.",
 						Required:    true,
+						Validators: []validator.Int64{
+							int64validator.AtLeast(1),
+						},
 					},
 					"utc_offset_in_minutes": resourceSchema.Int64Attribute{
-						Description: "The UTC offset in minutes of the timezone the schedule should run in, will use offset from freeze start date if not specified.",
+						Description: "The UTC offset in minutes in which the schedule repeats, from -840 to 840. It defaults to the offset written in start. Octopus does not follow daylight saving time, and answers the offset only as part of the next occurrence, so this resource keeps the configured value.",
 						Optional:    true,
 						Computed:    true,
+						Validators: []validator.Int64{
+							int64validator.Between(-maxFreezeOffsetMinutes, maxFreezeOffsetMinutes),
+						},
 					},
 					"end_type": resourceSchema.StringAttribute{
 						Description: "When the recurring schedule should end (Never, OnDate, AfterOccurrences)",
@@ -57,8 +85,11 @@ func (d ProjectDeploymentFreezeSchema) GetResourceSchema() resourceSchema.Schema
 					},
 					"end_on_date": GetDateTimeResourceSchema("The date when the recurring schedule should end", false),
 					"end_after_occurrences": resourceSchema.Int64Attribute{
-						Description: "Number of occurrences after which the schedule should end",
+						Description: "Number of occurrences after which the schedule should end. Required when end_type is AfterOccurrences.",
 						Optional:    true,
+						Validators: []validator.Int64{
+							int64validator.AtLeast(1),
+						},
 					},
 					"monthly_schedule_type": resourceSchema.StringAttribute{
 						Description: "Type of monthly schedule (DayOfMonth, DateOfMonth)",
