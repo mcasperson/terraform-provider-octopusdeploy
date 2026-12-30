@@ -150,7 +150,7 @@ Registered schema: 170 resources, 114 data sources (tested separately). Rows tes
 | `octopusdeploy_space_default_lifecycle_release_retention_policy` | | | | |
 | `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | | | |
 | `octopusdeploy_space_default_runbook_retention_policy` | | | | |
-| `octopusdeploy_ssh_connection_deployment_target` | | | | |
+| `octopusdeploy_ssh_connection_deployment_target` | ✓ | 2026-12-29, local server `2027.0.13664` (unlicensed), API probes + decompilation of `SshEndpointMapper`/`SshEndpointValidator`. **Fixed:** (1) The resource used none of the shared deployment-target guards: an update replaced the whole target from the plan, dropping `is_disabled`, `machine_policy_id`, `tenants`, `tenant_tags` and the mode the configuration leaves out, and lists were written back in Octopus's order. Now `CustomizeDiff: planTenantScope`, update re-reads and `keepUnnamedTargetValues`, `setDeploymentTargetKeepingOrder`, `writeDeploymentTarget` retry, and delete tolerates 404. (2) `SshEndpointMapper` trims host/fingerprint/`dot_net_core_platform` and `SshEndpointValidator` caps the fingerprint at 50; padded/blank/>50 fingerprints, blank/padded platform and blank/padded `account_id`/`proxy_id` are now refused at plan (unknown account/proxy still 404 at apply — probed, checked before the licence limit). **Not fixed:** the unlicensed server refuses to create any target, so apply/keep-unnamed/order behaviour is verified only by the guarded code shared with the other targets, not by a live apply; `dot_net_core_platform` accepts any text in Octopus (no enum check in the mapper), so only blank/padded is refused; import stays bare-ID passthrough. **Tests:** `resource_ssh_connection_deployment_target_adversarial_test.go` — 16 plan refusals (all pass); `schema_ssh_connection_deployment_target_test.go` — guard/validator unit tests. Pre-existing apply tests fail on this server only on the licence limit (pre-existing). Probe account deleted (0 left). | ✓ | Judge 2026-12-30: re-verified on local server (200 at http://localhost:8081) — `GOFLAGS=-buildvcs=false go build ./...` clean, `gofmt -l` clean on changed files; unit tests `TestSSHConnectionDeploymentTargetSchemaIsGuarded` and `TestSSHDeploymentTargetFingerprintValidation` pass; adversarial acceptance `TestAccSSHConnectionDeploymentTargetAdversarialRefusals` passes 16/16. Existing `TestAccOctopusDeploySSHConnectionDeploymentTargetBasic` fails only with Octopus licence refusal ("You cannot create another target…exceed the limits of your current license"), pre-existing on this unlicensed server, so live apply/keep-unnamed/order behaviour remains unverified — second pass should re-run Basic/Update/WithAccount/Import on a licensed server. Style matches shared deployment-target guards; no secrets/personal data in changed files. |
 | `octopusdeploy_ssh_connection_worker` | ✓ | 2026-12-29, local server `2027.0.13664` (unlicensed), API probes + decompilation of `SshEndpointMapper`/`SshEndpointValidator`. **Fixed:** (1) Octopus trims name/host/fingerprint and canonicalises space/policy/pool IDs — padded/blank/>200/`all` names, non-plain hosts (path, user, port, IPv6, whitespace; the old URL-parse validator accepted slash/`@`/`host:22`), and padded/blank/>50 fingerprints are now refused at plan; read keeps a configured ID spelling that names the same ID and stores the answered space when none was configured. (2) `space_id` now `RequiresReplace` (Octopus cannot move a worker). (3) `proxy_id` is always written from the read answer, so an out-of-band removal is no longer hidden. (4) Delete tolerates 404; blank/padded `worker_pool_ids` members refused at plan (server 500s on blank); `osx-arm64` added to `dotnet_platform`. **Not fixed:** Octopus accepts any `dotnet_platform`/fingerprint text and unknown account/policy/pool/proxy IDs fail only at apply (404); import is bare-ID passthrough (provider-space only). **Tests:** `resource_ssh_connection_worker_adversarial_test.go` — 16 plan refusals, space converge/replace; plus pre-existing `TestAccOctopusDeploySSHConnectionWorker`. Probe workers/accounts cleaned up (0 left). | ✓ | Judge 2026-12-29: re-verified on local server `2027.0.13664` — `GOFLAGS=-buildvcs=false go build ./...` and `go vet ./octopusdeploy_framework/` clean; all new tests pass (`TestSSHConnectionWorkerSpaceIDRequiresReplace`, `TestAccSSHConnectionWorkerAdversarialRefusals` 16/16 subtests, `TestAccSSHConnectionWorkerSpaceIDConvergesAndReplaces`) plus pre-existing `TestAccOctopusDeploySSHConnectionWorker`; 0 workers/spaces left (only `Spaces-1`). Style matches Framework codebase; dummy fixtures only, no secrets/personal data. Second-pass cleanup only: `gofmt -l` flags `resource_ssh_connection_worker.go` (import grouping) and `resource_ssh_connection_worker_adversarial_test.go` (map alignment) — run `gofmt -w` on both. Non-blocking known limits remain as noted (unknown account/policy/pool/proxy IDs fail only at apply; bare-ID import provider-space only). |
 | `octopusdeploy_ssh_key_account` | ✓ | 2026-12-29, local server `2027.0.13664` (unlicensed), API probes + decompilation of `ModifyAccountCommandHandler`/`SpaceAccount.ChangeTenantedDeploymentContext`/`SshKeyPairAccountDetailsMapper`. **Fixed:** (1) schema used unguarded per-resource helpers with no `CustomizeDiff` — updates replaced the whole account and cleared `environments`/`tenants`/`tenant_tags` the configuration left out; now on `getScopedAccountSchema` + `planAccountScope` + `keepUnnamedAccountScope` (re-read on update) and `warnAboutOpenedAccount`. (2) `Tenanted` without tenants/tags was a 400 and `Untenanted` with tenants/tags was silently rewritten to `Tenanted` — both refused at plan and at apply via `checkAccountTenantedMode`. (3) Octopus trims `name`/`username`/`description`, refuses `all` and names >200 — name now 1–200/not-`all` with white-space `DiffSuppressFunc`s on name/username/description; blank `private_key_file`/whitespace-only `username` refused at plan. (4) Duplicate members (case-insensitive) are deduped by Octopus and blank members 400 — both refused at plan; flattening keeps configured order/casing (`keepOrderOfEqualSet`). (5) Import was bare-ID passthrough — now accepts `Spaces-N:Accounts-M`; delete tolerates 404. **Not fixed:** Octopus accepts any text as the private key (garbage stored, 201) and unknown environment/tenant IDs only fail at apply (404); key/passphrase are write-only so out-of-band changes are invisible; removing `private_key_passphrase` clears the stored one (intended). **Tests:** `resource_ssh_key_account_adversarial_test.go` — 7 plan refusals, unnamed-environments kept on update, composite import; all pass, plus pre-existing `TestAccOctopusDeploySSHKeyAccountBasic/Update/WithDescription/Import`. `TestAccOctopusDeploySSHKeyAccountTenanted` fails only on unlicensed tenant creation (pre-existing). Probe accounts cleaned up (0 left). | ✓ | 2026-12-29 judge: `go build ./...` passes; all 3 new adversarial tests and pre-existing Basic/Update/WithDescription/Import pass on local `2027.0.13664`. `TestAccOctopusDeploySSHKeyAccountTenanted` fails only on unlicensed tenant creation (pre-existing, not this resource); 0 accounts left. Not fixed (second pass): unknown environment/tenant IDs fail only at apply; garbage private key accepted by Octopus; write-only key/passphrase drift invisible. |
 | `octopusdeploy_ssh_key_git_credential` | ✓ | 2026-12-29, local server `2027.0.13664` (unlicensed), API probes + decompilation of `SshKeyGitCredentialValidator`/`CreateGitCredentialCommandV2Handler`. **Fixed:** (1) `allowed_repositories` reused the username/password validator, which accepts any absolute URI — `https://`/`ftp://` entries only failed at apply; SSH-specific validator now requires `ssh://` or SCP `user@host:path` at plan. (2) No `ValidateConfig`: enabled-with-empty and disabled-with-list only failed at apply / silently discarded the list (perpetual diff) — both refused at plan, same as `octopusdeploy_git_credential`. (3) Padded names were trimmed by Octopus (inconsistent result) and >200-char names 500'd — name/description now use the shared git-credential validators. (4) `space_id` had no `RequiresReplace`/blank check — a space change PUT to the wrong space (404); now replaces. (5) Import was bare-ID passthrough only — now accepts `Spaces-N:GitCredentials-M`. Same `ValidateConfig` added to the Platform Hub variant. **Not fixed:** unknown-host restrictions and invalid keys/passphrases only fail at apply (server-side known-host check); key changed out-of-band is invisible except via `private_key_fingerprint` drift (key is write-only); a passphrase on an unencrypted key is accepted and ignored. **Tests:** new `TestAccSshKeyGitCredentialRejectsPaddedName`, `…RejectsUnusableRestrictions`, `…ImportCompositeID` + `TestSshKeyGitCredentialRepositoryURLProblem`; all `TestAccSshKeyGitCredential*`, `TestAccPlatformHubSshKeyGitCredential*`, data-source and unit tests pass; probe credentials cleaned up (0 left). | ✓ | Judge 2026-12-29: re-verified on local server `2027.0.13664` — `GOFLAGS=-buildvcs=false go build ./...` clean; all 13 `TestAccSshKeyGitCredential*`/`TestAccPlatformHubSshKeyGitCredential*`/data-source acceptance tests and 15 unit tests (`TestSshKeyGitCredential*`, `TestFlattenSshKeyGitCredential*`, `TestRequireSshKeyGitCredentialRejectsOtherTypes`, `TestSshKeyGitCredentialRepositoryURLProblem`) pass; space and Platform Hub git-credential counts are 0 after the run. Style matches the Framework codebase; test keys are dummy fixtures like neighbouring SSH tests, no secrets/personal data. Non-blocking known limits remain as noted (unknown-host/invalid-key failures are apply-only; out-of-band key change visible only via fingerprint). |
@@ -212,6 +212,7 @@ Productive strategies to reuse:
 - **For step templates, probe PUT with a changed `action_type` and duplicate parameter IDs before trusting update semantics** (`octopusdeploy_step_template`): the modify handler ignores `ActionType` entirely (200, version bumped, type unchanged) so the attribute must be `RequiresReplace`, and duplicate parameter IDs are accepted (201) while duplicate names are a 400 — both refused at plan, exact-match only, because case-variant names are distinct. Also probe the git-dependency credential-type enum (`Anonymous`/`Library`/`GitHub` only) and missing `Octopus.ControlType` — server 400s that belong at plan.
 - **For known_hosts-style resources, decode the key blob and probe dedup casing** (`octopusdeploy_ssh_known_host`): `AddSshKnownHostsCommandHandler` dedupes host/key-type case-insensitively but public-key exactly and keeps the first casing, `SshKnownHostsParser` splits on single spaces only, and `SshKnownHostsCertificateCheck` hashes the decoded `public_key` alone — so validate the wire-format blob's embedded algorithm against `key_type` at plan, refuse wildcard/comma/hashed hosts and unrecognised types, and keep configured casing with `replaceUnlessEqualFold` rather than flattening the stored spelling.
 - **For SSH workers, decompile `SshEndpointMapper` before trusting the host validator** (`octopusdeploy_ssh_connection_worker`): the mapper only rejects `://` and `:[0-9]+` and trims host/fingerprint, while `SshEndpointValidator` caps the fingerprint at 50 and checks nothing about `DotNetCorePlatform` — so a URL-parse host check accepts slash/`@`/`host:22` shapes Octopus stores verbatim, and padded values apply then diff forever. Validate the host as a plain hostname/IPv4 at plan, cap/trim-check the fingerprint, keep configured casing for canonicalised IDs in the read, and make `space_id` replace (workers cannot move spaces).
+- **For SDK deployment targets, check whether the resource uses the shared guards at all** (`octopusdeploy_ssh_connection_deployment_target`): several targets predate `guardDeploymentTargetSchema`/`planTenantScope`/`keepUnnamedTargetValues`/`setDeploymentTargetKeepingOrder`, so an update silently drops unnamed `is_disabled`/policy/tenant limits and lists diff in Octopus's order. Probe endpoint validation *before* the licence limit (unknown account/proxy 404 and `host:22` 400 surface even when target creation is licence-blocked), decompile the endpoint mapper for trim/cap rules, then wire the resource into the shared guards and refuse padded/blank/>50 fingerprints at plan; on an unlicensed server only plan-only refusals can run, so say so rather than claiming an apply pass.
 - **For SSH key git credentials, decompile `SshKeyGitCredentialValidator` and probe each restriction shape separately** (`octopusdeploy_ssh_key_git_credential`): the handler accepts only `ssh://`/`ScpGitRemoteUrl` entries and rejects hosts missing from the known-hosts store, while the shared username/password repository validator accepts any absolute URI — so SSH credentials need their own URL validator, not the shared one. Also probe enabled-with-empty (400) vs disabled-with-list (201, list silently discarded → perpetual diff) and padded names (trimmed → inconsistent result, >200 chars → 500); mirror the git-credential name/description validators and `ValidateConfig` restriction check, and give `space_id` `RequiresReplace` because the modify handler is space-scoped. The known-host check itself is server-only, so unknown hosts stay apply-time failures.
 - **For SSH key accounts, decompile `SshKeyPairAccountDetailsMapper` and `SpaceAccount.ChangeTenantedDeploymentContext` before trusting the key fields** (`octopusdeploy_ssh_key_account`): the mapper keeps the stored key/passphrase only when the write names the field, so omitting `PrivateKeyPassphrase` on update clears it, and the key itself is stored unchecked — garbage is 201 and only fails when a deployment uses it, so validate only non-blank at plan and document it. `ChangeTenantedDeploymentContext` silently upgrades `Untenanted`+tenants to `Tenanted` (and keeps the previous mode on update) while `Tenanted` with no tenants/tags is a 400, and `ModifyAccountCommandHandler` replaces environments/tenants/tags wholesale (omitted = empty) — so reuse the scoped-account guards (`planAccountScope`, `keepUnnamedAccountScope`, `checkAccountTenantedMode`) and refuse duplicate/blank list members, since Octopus dedupes and canonicalises IDs.
 - **For tags, decompile `TagSetHelper.ApplyTagsToModel` and probe the whole-tag-set PUT, not just `Tag.ChangeName`** (`octopusdeploy_tag`): the write path trims name/description/colour and accepts characters `ChangeName` refuses (comma, backslash, &, ?, " all stored), uniqueness is case-sensitive (`Alpha`/`ALPHA` coexist), and when *every* tag has `SortOrder == 0` Octopus rewrites each tag's sort order to its position in the array — so an omitted sort order is fine (Computed) but an explicit `0` for a non-first tag can never round-trip. Also `ModifyTagSetCommandHandler` refuses in-use deletions *before* applying the write, so a transfer's source removal is safe for in-use tags, but a FreeText destination fails only after the removal — pre-check `Type` before touching the source. (`octopusdeploy_tag`)
@@ -715,18 +716,18 @@ data-source twins of both Jira integration configurations and of the license are
 unverified (only the resource rows were ticked).
 
 For **resources** only use the corrected snippet below: it stops at `## Data sources`, prints
-`total`, and selects from the start (`todo[0]`). Resources-table state: 170 entries, 107
+`total`, and selects from the **end** of the list (`todo[-1]`, confirmed). Resources-table state: 170 entries, 107
 verified (75 judged `✓`, 32 unjudged, 0 failed), 63 unverified; first unverified
 `octopusdeploy_oci_registry_feed`, last `octopusdeploy_ssh_connection_deployment_target`
 (every row after it is verified). Re-run it to refresh; it printed
-`{"proceed": true, "remaining": 63, "total": 170, "workid": "octopusdeploy_oci_registry_feed"}`.
+`{"proceed": true, "remaining": 63, "total": 170, "workid": "octopusdeploy_ssh_connection_deployment_target"}`.
 
 Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
 exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged (the old positional `cols[-3]`
 reading misread rows with trailing empty cells and falsely flagged a pass). A `✓`/`✅` is a pass
 even if its Judge Notes mention a pre-existing, licence-blocked or non-blocking failure; only one
 that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word counts. The snippet below
-selects from the **start** of the list (`todo[0]`):
+selects from the **end** of the list (`todo[-1]`, confirmed):
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -768,7 +769,7 @@ judge_fail = [e for e in resources if e['verified'] in TEST_MARKS
               and (e['judge'].strip().lower() in FAIL_MARKS
                    or any(m in e['judge'].lower() for m in FAIL_MARKS))]
 todo = sorted(unverified + judge_fail, key=resources.index)  # keep file order
-workid = todo[0]['name'] if todo else ''                     # select from the start of the list
+workid = todo[-1]['name'] if todo else ''                    # select from the end of the list
 
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(resources), 'workid': workid}))
 PY
@@ -784,3 +785,51 @@ This selects from the **end** of the todo list (`todo[-1]`, confirmed) and print
 `{"proceed": true, "remaining": 63, "total": 170, "workid": "octopusdeploy_ssh_connection_deployment_target"}`
 
 *(Identical to the corrected snippet above except `todo[-1]` selects from the end.)*
+
+## End-of-list parser (confirmed, Resources table only)
+
+Self-contained parser used for the count above. It stops at `## Data sources`, handles
+escaped `\|` in Notes, reads the judge mark as the rightmost cell that is exactly
+`✓`/`✅`/`✗`/`❌` (empty = unjudged, not a failure), treats `✗`/`❌` on a verified row as
+remaining, and selects the **last** remaining row in file order (`todo[-1]`):
+
+```bash
+python3 - <<'PY'
+import json, re
+path = "AGENTS.AdverserialResourceTests.md"
+lines = open(path, encoding="utf-8").read().splitlines()
+
+def split_cells(line):
+    cells, cur, i = [], "", 0
+    while i < len(line):
+        if line[i] == "\\" and i + 1 < len(line) and line[i + 1] == "|":
+            cur += "|"; i += 2; continue
+        if line[i] == "|":
+            cells.append(cur.strip()); cur = ""; i += 1; continue
+        cur += line[i]; i += 1
+    cells.append(cur.strip())
+    return cells
+
+resources = []
+for ln in lines:
+    if ln.startswith("## Data sources"):
+        break
+    if not ln.startswith("|") or re.match(r"^\|[\s:|-]+\|?$", ln):
+        continue
+    cols = split_cells(ln)[1:-1]
+    if len(cols) < 2 or cols[0] == "Resource":
+        continue
+    judge = next((c for c in reversed(cols) if c in ("✓", "✅", "✗", "❌")), "")
+    resources.append({"name": cols[0].strip("`").strip(),
+                      "verified": cols[1], "judge": judge})
+
+todo = [r for r in resources
+        if r["verified"] not in ("✓", "✅", "x") or r["judge"] in ("✗", "❌")]
+print(json.dumps({"proceed": bool(todo), "remaining": len(todo),
+                  "total": len(resources),
+                  "workid": todo[-1]["name"] if todo else ""}))
+PY
+```
+
+Verified 2026-12-29: prints
+`{"proceed": true, "remaining": 63, "total": 170, "workid": "octopusdeploy_ssh_connection_deployment_target"}`.

@@ -98,10 +98,10 @@ resource "octopusdeploy_ssh_connection_worker" "optionals" {
 
 - `account_id` (String) Connection account
 - `dotnet_platform` (String) NET Core platform of self-contained version of Calamari
-- `fingerprint` (String) The host fingerprint to be verified
-- `host` (String) The hostname or IP address of the deployment target to connect to
+- `fingerprint` (String) The host fingerprint to be verified, at most 50 characters. Octopus trims it before storing, so surrounding whitespace is refused.
+- `host` (String) The hostname or IP address of the deployment target to connect to. It must not contain a protocol, port, path or surrounding whitespace; Octopus trims the host and stores hosts with a path or user name verbatim, so the provider refuses those while planning.
 - `machine_policy_id` (String) Select the machine policy
-- `name` (String) The name of this resource.
+- `name` (String) The name of this resource. Octopus trims the surrounding whitespace from it and refuses a blank, over-long or reserved (`all`) name, and names are unique within a space ignoring case, so the provider refuses a padded, blank, over-long or reserved name while planning.
 - `port` (Number) The port number of the host to connect to (usually 22)
 - `worker_pool_ids` (Set of String) Select at least one worker pool for the worker
 
@@ -109,7 +109,7 @@ resource "octopusdeploy_ssh_connection_worker" "optionals" {
 
 - `is_disabled` (Boolean) When disabled, worker will not be included in any deployments
 - `proxy_id` (String) Specify the connection type for the Tentacle: direct(when not set) or via a proxy server.
-- `space_id` (String) The space ID associated with this SSH connection worker.
+- `space_id` (String) The space ID associated with this SSH connection worker. Octopus cannot move a worker to another space, so changing it replaces the worker.
 
 ### Read-Only
 
