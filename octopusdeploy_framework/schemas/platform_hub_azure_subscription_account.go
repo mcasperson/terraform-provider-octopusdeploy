@@ -4,10 +4,8 @@ import (
 	"regexp"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -65,31 +63,34 @@ func (s PlatformHubAzureSubscriptionAccountSchema) GetResourceSchema() resourceS
 			"id": GetIdResourceSchema(),
 			"name": util.ResourceString().
 				Required().
-				Description("The name of this Azure Subscription account.").
-				Validators(stringvalidator.LengthAtLeast(1)).
+				Description("The name of this Azure Subscription account. It must be unique across the whole Octopus instance, ignoring case - Platform Hub accounts are not scoped to a space - and a second account with the same name is refused with `This account name has already been used. Please choose a different name.` " +
+					"It cannot be blank or `all` in any case, and is limited to 200 characters counted in UTF-16 code units. Octopus removes surrounding white space from it, and stores a text that is a date and time in another form, so such values are refused here.").
+				Validators(platformHubAzureSubscriptionAccountNameValidator{}).
 				Build(),
 			"description": util.ResourceString().
 				Optional().
 				Computed().
 				Default("").
-				Description("The description of this Azure Subscription account.").
+				Description("The description of this Azure Subscription account. Octopus removes surrounding white space from it and refuses more than 10240 characters counted in UTF-16 code units, and stores a text that is a date and time in another form, so such values are refused here. Leaving it out resets the description Octopus holds.").
+				Validators(platformHubAzureSubscriptionAccountDescriptionValidator{}).
 				Build(),
 			"slug": util.ResourceString().
 				Optional().
 				Computed().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
-				Description("The slug of this Azure Subscription account, which Platform Hub templates use to refer to it. Octopus derives one from the name when none is given, and keeps it when the account is renamed.").
+				Description("The slug of this Azure Subscription account, which Platform Hub templates use to refer to it. Octopus derives one from the name when none is given, and keeps it when the account is renamed. A configured slug must contain only lower-case letters, numbers and dashes between them; slugs are unique across the whole instance.").
+				Validators(platformHubAzureSubscriptionAccountSlugValidator{}).
 				Build(),
 			"subscription_id": util.ResourceString().
 				Required().
-				Description("The Azure subscription ID, a GUID in the format `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`.").
-				Validators(stringvalidator.RegexMatches(azureSubscriptionIDPattern, "must be a GUID in the format xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")).
+				Description("The Azure subscription ID. It must be a GUID in the format `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`; Octopus refuses any other value. Octopus removes surrounding white space from it as it stores it, so a padded value is refused here.").
+				Validators(platformHubAzureSubscriptionAccountSubscriptionIDValidator{}).
 				Build(),
 			"certificate": util.ResourceString().
 				Required().
 				Sensitive().
-				Description("The management certificate, as a base64 encoded PFX file that includes the private key and has no password. Octopus never returns it. Unlike a space account, a Platform Hub account cannot be created without one: Octopus fails to generate a certificate for it.").
-				Validators(stringvalidator.LengthAtLeast(1)).
+				Description("The management certificate, as a base64 encoded PFX file that includes the private key and has no password. Octopus never returns it. Unlike a space account, a Platform Hub account cannot be created without one: Octopus fails to generate a certificate for it, and the create answers a NullReferenceException for a blank certificate, a 500 for a value that is not base64, a 400 for a PFX without a private key and a 500 for a password-protected PFX, so all of those are refused here. Line breaks inside the base64 are allowed - Octopus ignores white space.").
+				Validators(platformHubAzureSubscriptionAccountCertificateValidator{}).
 				Build(),
 			"certificate_thumbprint": util.ResourceString().
 				Computed().
@@ -99,20 +100,22 @@ func (s PlatformHubAzureSubscriptionAccountSchema) GetResourceSchema() resourceS
 				Optional().
 				Computed().
 				Default("").
-				Description("The isolated Azure environment, such as `AzureChinaCloud`, `AzureGermanCloud` or `AzureUSGovernment`. Leave it unset for the public Azure cloud. When it is set, Octopus requires `management_endpoint` and `storage_endpoint_suffix` as well.").
-				Validators(stringvalidator.AlsoRequires(path.MatchRoot("management_endpoint"), path.MatchRoot("storage_endpoint_suffix"))).
+				Description("The isolated Azure environment, such as `AzureChinaCloud`, `AzureGermanCloud` or `AzureUSGovernment`. Leave it unset or blank for the public Azure cloud. When a named environment is set, Octopus requires `management_endpoint` and `storage_endpoint_suffix` to be set to a non-blank value as well, and refuses the account with a 400 when either is blank; both are refused here while planning. Octopus removes surrounding white space from the value and stores a text that is a date and time in another form, so such values are refused here.").
+				Validators(platformHubAzureSubscriptionAccountEnvironmentEndpointsValidator{}, platformHubAzureSubscriptionAccountAzureEnvironmentValidator).
 				Build(),
 			"management_endpoint": util.ResourceString().
 				Optional().
 				Computed().
 				Default("").
-				Description("The service management endpoint base URI of the isolated Azure environment.").
+				Description("The service management endpoint base URI of the isolated Azure environment. Octopus removes surrounding white space from it and stores a text that is a date and time in another form, so such values are refused here.").
+				Validators(platformHubAzureSubscriptionAccountManagementEndpointValidator).
 				Build(),
 			"storage_endpoint_suffix": util.ResourceString().
 				Optional().
 				Computed().
 				Default("").
-				Description("The storage endpoint suffix of the isolated Azure environment.").
+				Description("The storage endpoint suffix of the isolated Azure environment. Octopus removes surrounding white space from it and stores a text that is a date and time in another form, so such values are refused here.").
+				Validators(platformHubAzureSubscriptionAccountStorageSuffixValidator).
 				Build(),
 		},
 	}

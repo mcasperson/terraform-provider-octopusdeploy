@@ -3,10 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"net/http"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -77,9 +77,20 @@ func (r *platformHubAzureSubscriptionAccountResource) Create(ctx context.Context
 		return
 	}
 
+	// The account exists in Octopus from here on, so it stays in the state even if the read
+	// below fails; otherwise nothing would remove it and the next apply would fail because
+	// the name is taken. Platform Hub accounts belong to no space.
+	recordCreatedEntity(ctx, resp, id, "")
+
 	account, err := getPlatformHubAccount[platformHubAzureSubscriptionAccount](r.Client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to read "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription+" after creating it", err.Error())
+		return
+	}
+
+	if account.AccountType != schemas.PlatformHubAzureSubscriptionAccountType {
+		resp.Diagnostics.AddError("unable to create "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription,
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
 		return
 	}
 
@@ -96,11 +107,9 @@ func (r *platformHubAzureSubscriptionAccountResource) Read(ctx context.Context, 
 
 	account, err := getPlatformHubAccount[platformHubAzureSubscriptionAccount](r.Client, state.ID.ValueString())
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
-			return
+		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, schemas.PlatformHubAzureSubscriptionAccountResourceName); err != nil {
+			resp.Diagnostics.AddError("unable to load "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription, err.Error())
 		}
-		resp.Diagnostics.AddError("unable to load "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription, err.Error())
 		return
 	}
 
@@ -122,6 +131,21 @@ func (r *platformHubAzureSubscriptionAccountResource) Update(ctx context.Context
 	}
 
 	id := plan.ID.ValueString()
+
+	// The account is read before the write so the update refuses an id naming another kind
+	// of Platform Hub account rather than overwriting it.
+	existing, err := getPlatformHubAccount[platformHubAzureSubscriptionAccount](r.Client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("unable to update "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription, err.Error())
+		return
+	}
+
+	if existing.AccountType != schemas.PlatformHubAzureSubscriptionAccountType {
+		resp.Diagnostics.AddError("unable to update "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription,
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", id, existing.AccountType))
+		return
+	}
+
 	if err := modifyPlatformHubAccount(r.Client, id, expandPlatformHubAzureSubscriptionAccount(plan, true)); err != nil {
 		resp.Diagnostics.AddError("unable to update "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription, err.Error())
 		return
@@ -147,6 +171,12 @@ func (r *platformHubAzureSubscriptionAccountResource) Delete(ctx context.Context
 	}
 
 	if err := deletePlatformHubAccount(r.Client, state.ID.ValueString()); err != nil {
+		// Already gone - for example deleted through the API between the refresh and
+		// this delete - is a successful delete (measured on the local source build: the
+		// endpoint answers a 404 for an account that does not exist).
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("unable to delete "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription, err.Error())
 	}
 }
@@ -164,8 +194,11 @@ func (r *platformHubAzureSubscriptionAccountResource) ImportState(ctx context.Co
 	}
 
 	if account.AccountType != schemas.PlatformHubAzureSubscriptionAccountType {
+		// The shared type-mismatch wording: the cross-cutting
+		// TestAccImportRefusesAnotherPlatformHubAccountType asserts the
+		// "is a <type> account" phrase across every Platform Hub account resource.
 		resp.Diagnostics.AddError("unable to import "+schemas.PlatformHubAzureSubscriptionAccountResourceDescription,
-			fmt.Sprintf("the Platform Hub account '%s' is an %s rather than an %s, so it belongs to another resource", account.ID, account.AccountType, schemas.PlatformHubAzureSubscriptionAccountType))
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
 		return
 	}
 
