@@ -184,11 +184,11 @@ func TestAccSmtpConfigurationValidatesAttributes(t *testing.T) {
 			// would silently empty the configuration instead of saving it.
 			{
 				Config:      testAccSmtpConfigurationUsernamePasswordConfig("   ", "octopus@example.com", 587, true, 1000, "octopus", testAccSmtpConfigurationPassword),
-				ExpectError: regexp.MustCompile(`(?i)must\s+contain\s+something\s+other\s+than\s+whitespace`),
+				ExpectError: regexp.MustCompile(`(?i)bare\s+host`),
 			},
 			{
 				Config:      testAccSmtpConfigurationUsernamePasswordConfig(host, "   ", 587, true, 1000, "octopus", testAccSmtpConfigurationPassword),
-				ExpectError: regexp.MustCompile(`(?i)must\s+contain\s+something\s+other\s+than\s+whitespace`),
+				ExpectError: regexp.MustCompile(`(?i)no\s+whitespace\s+or\s+control\s+characters`),
 			},
 			// Octopus addresses port 0 in no request and refuses any port above
 			// the last one a connection can name.
@@ -202,7 +202,7 @@ func TestAccSmtpConfigurationValidatesAttributes(t *testing.T) {
 			},
 			{
 				Config:      testAccSmtpConfigurationUsernamePasswordConfig(host, "octopus@example.com", 587, true, -1, "octopus", testAccSmtpConfigurationPassword),
-				ExpectError: regexp.MustCompile(`(?i)attribute\s+timeout\s+value\s+must\s+be\s+at\s+least`),
+				ExpectError: regexp.MustCompile(`(?i)attribute\s+timeout\s+value\s+must\s+be\s+between`),
 			},
 			// The converter behind the credentials of a configuration maps only
 			// these three names onto a credential type.
@@ -219,6 +219,45 @@ func TestAccSmtpConfigurationValidatesAttributes(t *testing.T) {
 			{
 				Config:      testAccSmtpConfigurationIncompleteAzureConfig(host),
 				ExpectError: regexp.MustCompile(`(?i)incomplete\s+AzureOAuth\s+credentials`),
+			},
+			// A timeout above the C# int Octopus stores fails only at apply.
+			{
+				Config:      testAccSmtpConfigurationUsernamePasswordConfig(host, "octopus@example.com", 587, true, 2147483648, "octopus", testAccSmtpConfigurationPassword),
+				ExpectError: regexp.MustCompile(`(?i)attribute\s+timeout\s+value\s+must\s+be\s+between`),
+			},
+			// Whitespace-only required OAuth fields are blank to Octopus: it
+			// discards a Google credential and refuses an Azure one.
+			{
+				Config:      testAccSmtpConfigurationGoogleWhitespaceConfig(host),
+				ExpectError: regexp.MustCompile(`(?i)incomplete\s+GoogleOAuth\s+credentials`),
+			},
+			{
+				Config:      testAccSmtpConfigurationAzureWhitespaceConfig(host),
+				ExpectError: regexp.MustCompile(`(?i)incomplete\s+AzureOAuth\s+credentials`),
+			},
+			// Octopus stores a padded host or userinfo host verbatim, and a
+			// CRLF sender verbatim (mail-header injection).
+			{
+				Config:      testAccSmtpConfigurationUsernamePasswordConfig("  "+host+"  ", "octopus@example.com", 587, true, 1000, "octopus", testAccSmtpConfigurationPassword),
+				ExpectError: regexp.MustCompile(`(?i)bare\s+host`),
+			},
+			{
+				Config:      testAccSmtpConfigurationUsernamePasswordConfig("user:secret@"+host, "octopus@example.com", 587, true, 1000, "octopus", testAccSmtpConfigurationPassword),
+				ExpectError: regexp.MustCompile(`(?i)bare\s+host`),
+			},
+			{
+				Config:      testAccSmtpConfigurationUsernamePasswordConfig(host, "octopus@example.com\\r\\nBcc: evil@example.com", 587, true, 1000, "octopus", testAccSmtpConfigurationPassword),
+				ExpectError: regexp.MustCompile(`(?i)no\s+whitespace\s+or\s+control\s+characters`),
+			},
+			{
+				Config:      testAccSmtpConfigurationUsernamePasswordConfig(host, "not-an-email", 587, true, 1000, "octopus", testAccSmtpConfigurationPassword),
+				ExpectError: regexp.MustCompile(`(?i)local\s+part\s+and\s+a\s+domain`),
+			},
+			// A username and password credential naming neither is refused
+			// by Octopus on create.
+			{
+				Config:      testAccSmtpConfigurationUsernamePasswordEmptyConfig(host),
+				ExpectError: regexp.MustCompile(`(?i)username\s+and\s+password\s+credentials\s+need\s+a\s+user\s+or\s+a\s+password`),
 			},
 		},
 	})
@@ -277,6 +316,19 @@ func TestSmtpConfigurationRequest(t *testing.T) {
 	require.Nil(t, request.Details.SmtpPassword)
 	require.Equal(t, "https://mail.google.com/", *request.Details.GoogleAudience)
 
+	// Cross-type fields are not sent: Octopus drops them, so sending them
+	// would leave the state disagreeing with the configuration.
+	model.Credentials = &schemas.SmtpCredentialsResourceModel{
+		CredentialType: types.StringValue(schemas.SmtpCredentialTypeUsernamePassword),
+		Username:       types.StringValue("octopus"),
+		Password:       types.StringValue("a password"),
+		GoogleAudience: types.StringValue("https://mail.google.com/"),
+		AzureClientID:  types.StringValue("client"),
+	}
+	request = smtpConfigurationRequest(model)
+	require.Nil(t, request.Details.GoogleAudience)
+	require.Nil(t, request.Details.AzureClientID)
+
 	// A username and password credential with no password leaves the password
 	// Octopus holds alone, because Octopus refuses to clear it.
 	model.Credentials = &schemas.SmtpCredentialsResourceModel{
@@ -324,6 +376,14 @@ func TestFlattenSmtpConfiguration(t *testing.T) {
 	require.Equal(t, login, model.Credentials.Username.ValueString())
 	// The password Octopus never reports is the one the state already held.
 	require.Equal(t, "a password", model.Credentials.Password.ValueString())
+
+	// A credential type change drops the password: the previous one belongs
+	// to the username and password credential alone.
+	flattenSmtpConfiguration(&smtpConfiguration{
+		ID: "smtp", SMTPHost: &host, SMTPPort: 587, SendEmailFrom: &from, EnableSsl: true,
+		Details: &smtpCredentialDetails{CredentialType: schemas.SmtpCredentialTypeGoogleOAuth},
+	}, model)
+	require.True(t, model.Credentials.Password.IsNull())
 
 	// A configuration with no mail server reports no host, no sender and no
 	// credentials.
@@ -543,6 +603,56 @@ resource "octopusdeploy_smtp_configuration" "acceptance" {
   }
 }
 `, host, testAccSmtpConfigurationAzureClient, testAccSmtpConfigurationAzureTenant)
+}
+
+func testAccSmtpConfigurationGoogleWhitespaceConfig(host string) string {
+	return fmt.Sprintf(`
+resource "octopusdeploy_smtp_configuration" "acceptance" {
+  smtp_host       = "%[1]s"
+  smtp_port       = 465
+  send_email_from = "octopus@example.com"
+  enable_ssl      = true
+
+  credentials = {
+    credential_type        = "GoogleOAuth"
+    google_audience        = "   "
+    google_service_account = "%[2]s"
+  }
+}
+`, host, testAccSmtpConfigurationGoogleSA)
+}
+
+func testAccSmtpConfigurationAzureWhitespaceConfig(host string) string {
+	return fmt.Sprintf(`
+resource "octopusdeploy_smtp_configuration" "acceptance" {
+  smtp_host       = "%[1]s"
+  smtp_port       = 587
+  send_email_from = "octopus@example.com"
+  enable_ssl      = true
+
+  credentials = {
+    credential_type = "AzureOAuth"
+    azure_audience  = "   "
+    azure_client_id = "%[2]s"
+    azure_tenant_id = "%[3]s"
+  }
+}
+`, host, testAccSmtpConfigurationAzureClient, testAccSmtpConfigurationAzureTenant)
+}
+
+func testAccSmtpConfigurationUsernamePasswordEmptyConfig(host string) string {
+	return fmt.Sprintf(`
+resource "octopusdeploy_smtp_configuration" "acceptance" {
+  smtp_host       = "%[1]s"
+  smtp_port       = 587
+  send_email_from = "octopus@example.com"
+  enable_ssl      = true
+
+  credentials = {
+    credential_type = "UsernamePassword"
+  }
+}
+`, host)
 }
 
 func testAccSmtpConfigurationIncompleteAzureConfig(host string) string {

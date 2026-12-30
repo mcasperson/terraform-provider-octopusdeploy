@@ -49,6 +49,16 @@ func (r *smtpConfigurationResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
+	// Octopus refuses a username and password credential naming neither a
+	// user nor a password. Updates need no such check: they re-apply the
+	// password the state already holds when the plan names none.
+	if plan.Credentials != nil && plan.Credentials.CredentialType.ValueString() == schemas.SmtpCredentialTypeUsernamePassword &&
+		passwordIsBlank(plan.Credentials.Username) && passwordIsBlank(plan.Credentials.Password) {
+		resp.Diagnostics.AddError("username and password credentials need a user or a password",
+			"Octopus refuses a username and password credential naming neither a username nor a password.")
+		return
+	}
+
 	configuration, err := modifySmtpConfiguration(r.Client, smtpConfigurationRequest(&plan))
 	if err != nil {
 		resp.Diagnostics.AddError("unable to create SMTP configuration", err.Error())
@@ -225,14 +235,21 @@ func smtpConfigurationRequest(model *schemas.SmtpConfigurationResourceModel) *sm
 		return configuration
 	}
 
+	// Only the fields of the credential type named are sent: Octopus drops
+	// the others, so sending them would leave the state disagreeing with
+	// the configuration on every plan.
 	credentials := &smtpCredentialDetails{
-		CredentialType:       model.Credentials.CredentialType.ValueString(),
-		GoogleAudience:       smtpStringValue(model.Credentials.GoogleAudience),
-		GoogleServiceAccount: smtpStringValue(model.Credentials.GoogleServiceAccount),
-		AzureAudience:        smtpStringValue(model.Credentials.AzureAudience),
-		AzureScopes:          smtpStringValue(model.Credentials.AzureScopes),
-		AzureClientID:        smtpStringValue(model.Credentials.AzureClientID),
-		AzureTenantID:        smtpStringValue(model.Credentials.AzureTenantID),
+		CredentialType: model.Credentials.CredentialType.ValueString(),
+	}
+	switch model.Credentials.CredentialType.ValueString() {
+	case schemas.SmtpCredentialTypeGoogleOAuth:
+		credentials.GoogleAudience = smtpStringValue(model.Credentials.GoogleAudience)
+		credentials.GoogleServiceAccount = smtpStringValue(model.Credentials.GoogleServiceAccount)
+	case schemas.SmtpCredentialTypeAzureOAuth:
+		credentials.AzureAudience = smtpStringValue(model.Credentials.AzureAudience)
+		credentials.AzureScopes = smtpStringValue(model.Credentials.AzureScopes)
+		credentials.AzureClientID = smtpStringValue(model.Credentials.AzureClientID)
+		credentials.AzureTenantID = smtpStringValue(model.Credentials.AzureTenantID)
 	}
 
 	// An unknown user is sent as no user at all, which is what Octopus stores for
@@ -287,7 +304,7 @@ func flattenSmtpConfiguration(configuration *smtpConfiguration, model *schemas.S
 		Password:             types.StringNull(),
 	}
 
-	if previous != nil && !passwordIsBlank(previous.Password) {
+	if previous != nil && configuration.Details.CredentialType == schemas.SmtpCredentialTypeUsernamePassword && !passwordIsBlank(previous.Password) {
 		credentials.Password = previous.Password
 	}
 
