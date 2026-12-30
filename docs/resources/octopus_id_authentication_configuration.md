@@ -40,19 +40,19 @@ resource "octopusdeploy_octopus_id_authentication_configuration" "example" {
 
 ### Optional
 
-- `allow_auto_user_creation` (Boolean) Tell Octopus to automatically create a user account when a person signs in for the first time with this identity provider.
-- `allow_dynamic_registration` (Boolean) Allow Octopus Server to register itself automatically as a client for Octopus ID.
-- `client_id` (String) Octopus instances unique authentication id, as provided by your Octopus account.
-- `client_secret` (String, Sensitive) Shared secret for validating the authentication tokens. Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
-- `issuer` (String) Follow our documentation to find the Issuer for your identity provider.
-- `m2m_client_id` (String) The client ID issued by Octopus ID via the M2M dynamic-registration flow.
-- `m2m_resource_server_identifier` (String) The resource server identifier issued by Octopus ID via the M2M dynamic-registration flow.
+- `allow_auto_user_creation` (Boolean) Tell Octopus to automatically create a user account when a person signs in for the first time with this identity provider. On by default.
+- `allow_dynamic_registration` (Boolean) Let Octopus Server register itself as a client for Octopus ID instead of being supplied client credentials. While this is on and the extension is enabled with no client credentials, Octopus contacts Octopus ID to register itself at startup and after every change to these settings, and the server status reports the Octopus ID configuration as incomplete until registration succeeds, so a server that cannot reach Octopus ID stays in that state. The M2M settings below are only filled in by this registration.
+- `client_id` (String) The client ID of the Octopus ID application, as provided by your Octopus account. Octopus compares it with the audience of a token character by character, and adds it to the address of the sign-in page without escaping it, so white space or an `&` or `#` in it breaks the sign-in or sends people somewhere else after they sign in; both are refused while planning. An empty string clears it.
+- `client_secret` (String, Sensitive) The client secret of the Octopus ID application. Octopus ID signs in through the authorization code flow with PKCE, which needs this secret, and Octopus sends it to the token endpoint of `issuer` to exchange a token, converting it for Auth0 on the way by stripping the characters Auth0 does not allow and padding the result, so a secret that holds white space, such as the line break at the end of a file, is presented as a different secret and the sign-in fails; one is refused while planning. Without one, Octopus does not offer the sign-in. **When `issuer` changes to another server and the configuration does not name this, the apply is refused, because Octopus would send the stored one to the new server.** Octopus never returns this value, so the provider cannot detect that it was changed outside Terraform, only that it was removed, or added where the configuration has an empty string. Leaving it out keeps the stored value, and setting it to an empty string clears it.
+- `is_enabled` (Boolean) Whether or not this extension is enabled. Octopus only offers the sign-in when `issuer`, `client_id` and `client_secret` are set too.
+- `issuer` (String) The URL of Octopus ID, the identity provider behind octopus.com accounts, which is https://account.octopus.com. Octopus reads the sign-in addresses and the signing keys from the well-known document below it, adding /.well-known/openid-configuration to this text, and compares the issuer of a token with the one that document names. Octopus stores any text without checking it, so a value that is not a URL is refused while planning; an http address is warned about. An empty string clears it. **When this changes to another server and the configuration does not name `client_secret`, the apply is refused, because Octopus would send the stored secret to the new server's token endpoint.**
+- `m2m_client_id` (String) The client ID issued by Octopus ID via the M2M dynamic-registration flow, which Octopus writes itself when `allow_dynamic_registration` is on. Setting it by hand replaces the credential Octopus ID issued and can leave the server believing M2M registration is complete when it is not.
+- `m2m_resource_server_identifier` (String) The resource server identifier issued by Octopus ID via the M2M dynamic-registration flow, which Octopus writes itself when `allow_dynamic_registration` is on. Setting it by hand can leave the server believing M2M registration is complete when it is not.
 
 ### Read-Only
 
 - `id` (String) The ID of the settings, which is always `authentication-octopusid`.
-- `m2m_registered_at` (String) The timestamp at which Octopus Server was registered as an M2M client with Octopus ID. Octopus sets this value itself.
+- `m2m_registered_at` (String) The timestamp at which Octopus Server was registered as an M2M client with Octopus ID, which Octopus answers in the server's own time zone. Octopus sets this value itself.
 
 ## Import
 
