@@ -89,7 +89,7 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_npm_feed` | ✓ | **Tested 2026-12-29** (source build; Terraform, API probes, a mock npm registry, server source).<br>**Fixed:** (1) every update cleared the stored password (write-only-secret class): update sends `feedPasswordUpdate`, Read applies `feedStoredPassword`, so a password removed in Octopus is planned again. (2) a date-like credential was stored rewritten, ending the apply with "Provider produced inconsistent result after apply"; `npmFeedSecretDateValidator` refuses it while planning. (3) npm lagged the hardened maven/docker feed guards: name capped at 44 UTF-16 units and path-validated; `feed_uri` must be absolute http(s) without query/fragment/userinfo; `fixedAcquisitionLocationsValidator` refuses anything but `Server, ExecutionTarget`.<br>**Added:** plan-time warnings for credential shapes Octopus mishandles (username without password = empty Basic; whitespace-only username; non-ASCII credentials sent as `?`); a password alone is a Bearer token npm registries accept, so it is not warned about.<br>**Tests:** `resource_npm_feed_adversarial_test.go` (new) - 5 acceptance tests (3 fail on the old code) + 4 unit tables; `TestAccOctopusDeployNpmFeed` un-skipped, passing; npm added to the shared feed fixtures. | ✓ | Judge 2026-12-29: pass - verified on the live source build; all new and existing npm/maven/feed tests pass (the maven environmental failure as noted in the maven row); no fixtures left; docs match; no secrets. Non-blocking for a second pass: (1) `npmFeedURIValidator` lacks the `var _ validator.String` assertion its siblings carry; (2) `npmFeedSecretDateValidator` duplicates `octopusDateSecretValidator` (docker feed validators) except its error wording. |
 | `octopusdeploy_nuget_feed` | ✓ | **Tested 2026-12-29** (source build; Terraform, API probes, server source).<br>**Fixed:** (1) every update cleared the stored password (write-only-secret class): update sends `feedPasswordUpdate`, Read applies `feedStoredPassword`, so a password removed in Octopus is planned again. (2) a date-like credential was stored rewritten, ending the apply with "Provider produced inconsistent result after apply"; `nugetFeedSecretDateValidator` refuses it while planning. (3) no name/URI/acquisition-location validation: name capped at 44 UTF-16 code units and path-validated (`feedNameValidator`); `nugetFeedURIValidator` refuses an empty, padded or unparseable address and warns about a local/SMB path and about userinfo in the address; `fixedAcquisitionLocationsValidator` refuses anything but the hard-coded `Server, ExecutionTarget` (order-sensitive compare).<br>**Added:** plan-time warnings for the credential shapes Octopus mishandles (a password without a username is never sent; a whitespace-only username is ignored with the password; a username without a password sends empty Basic); credentials with a non-HTTP address are refused at plan, which the server always refuses.<br>**Not fixed:** concurrent runs can lose a write (no version check), as every other feed.<br>**Tests:** `resource_nuget_feed_adversarial_test.go` (new) - 5 acceptance tests + 4 unit tables. | ✓ | Judge 2026-12-29: pass - verified on the live source build; all 4 new unit tables and 5 new acceptance tests pass, as do every existing test touching this resource and the shared feed/unit harnesses (the `TestNugetFeed_UpgradeFromSDK_ToPluginFramework` environmental failure, as noted in the maven row); docs and example match; no secrets. Minor, non-blocking: 3 changed files miss a trailing newline and one map is misaligned for gofmt (go1.26), as many committed repo files are. |
 | `octopusdeploy_oci_registry_feed` | ✓ | **Tested 2026-12-29** (source build `0.0.0-local`; Terraform, API probes, server source).<br>**Fixed:** (1) every update cleared the stored password (write-only-secret class): the provider always sent `core.NewSensitiveValue`, which names no value as `{"HasValue":false}` and Octopus maps that to null (measured: `{"HasValue":false}`/omitted clears, `{"HasValue":true}` keeps); update now sends `feedPasswordUpdate` and Read applies `feedStoredPassword`, so a password removed in Octopus is planned again. (2) `feed_uri` had no validator: the server checks only non-empty + absolute (`[FeedUri]`) and the trimmed `oci://` prefix (`ChangeFeedUri`), then `OciRegistryPackageFeed.FeedUri` builds the request URL by a global case-sensitive `Replace` of `oci://` - it ignores the scheme (https unless the host is the literal `localhost`, so a loopback IP such as `127.0.0.1` is unreachable without TLS), inserts `/v2` in front of any path not already starting with `v2` (the reverse of where a proxy-prefixed registry answers), and drops userinfo, query and fragment; a missing host is stored and then every request throws `UriFormatException: Invalid URI: The hostname could not be parsed.` `ociRegistryFeedURIValidator` now refuses non-absolute, non-`oci`, hostless, userinfo- or query/fragment-carrying addresses at plan and warns about a misplaced path and a loopback-IP host. (3) name was not capped: Octopus enforces `[StringLength(44)]` counted in UTF-16 code units (𠮷 counts as 2); `maxUTF16LengthValidator{44}`. (4) a date-like credential was stored rewritten and timezone-converted (`2024-01-01T00:00:00Z` → `01/01/2024 00:00:00`); `octopusDateValidator`/`octopusDateSecretValidator` refuse it at plan. (5) this feed type neither trims credentials nor is ASCII-safe - Octopus stores them verbatim and sends them as ASCII, replacing unknown characters with `?`; ValidateConfig warns about a username without a password (empty Basic), a password without a username, non-ASCII and padded credentials, with no diagnostic path (sensitive). (6) an update could send a password only Octopus knows to a different registry; ModifyPlan warns and Update refuses it (`passwordProblem`).<br>**Not fixed (Octopus):** names are unique per space ignoring case and stored untrimmed (the configured spelling converges through `feedOptionalString`); the name charset is platform-dependent - Linux refuses only blank, `.`-only, `/`, `{` and `}` while the refusal message is Windows-oriented; `oci://oci://host` is stored and then builds `https://https/v2/host` (the global `Replace` rewrites an embedded `oci://` too); upper-case `OCI://` is stored and works.<br>**Tests:** `resource_oci_registry_feed_adversarial_test.go` (new) - 7 acceptance tests (password kept after import, removed password planned again, unknown password not moved to another registry, 7 unusable addresses refused + 2 warned addresses converge, UTF-16 name boundary incl. 𠮷, configured address kept across 6 spellings, date-like credential refused) + 3 unit tables (URI validator 23 cases, credential diagnostics 11 cases, schema limits); `TestAccOctopusDeployOCIRegistryFeed`, the 8 shared feed acceptance suites and `go vet` green; docs regenerated; no fixtures left. | ✓ | Judge 2026-12-29: pass - re-verified on the live source build; the 7 acceptance + 3 unit tables, the 8 shared feed suites and the cross-cutting meta tests pass; the example snippet applied, re-planned empty and destroyed; the name cap, credential and /v2, literal-localhost and ASCII claims re-probed; no fixtures left, no secrets. Non-blocking: docs/resources/ssh_key_account.md is modified too - a docs regeneration matching its schema, unrelated here. |
-| `octopusdeploy_octopus_approvals_configuration` | | | | |
+| `octopusdeploy_octopus_approvals_configuration` | ✓ | **Tested 2026-12-29** (source build `0.0.0-local`; API probes, Terraform, server source).<br>**Fixed:** (1) `is_enabled = true` was a silent no-op while the server listed the `octopus-approvals` feature toggle as disabled - Octopus gates approvals only while the toggle and the setting are both on (`OctopusApprovalsEnabledProvider.IsEnabled = toggle && settings`); the engine gained a `RequiresToggle` field property and `ModifyPlan` warns when a named `true` has its toggle listed-but-disabled (a server that no longer lists the toggle stays quiet). Live-verified with the server restarted toggle-off. (2) the plan never said what switching approvals off does: every approval-rule handler throws `EntityNotFoundException` while disabled (source, Get/List/Create/Modify/Delete V1+V2), so `octopusdeploy_approval_rule` reads 404, and the task precondition's enabled check runs before its existing-change-request guard, so tasks already waiting are released; a new `Review` (`reviewOctopusApprovalsSettings`) warns whenever the effective `is_enabled` is a known false. Live-verified via `terraform plan`.<br>**No defect found:** the engine covers the section - whole-section write, omitted attribute keeps the server value, out-of-band change shown then rewritten, import refuses every ID but the exact `octopus-approvals` (case-sensitive: `Octopus-Approvals` refused), conflicting second resource refused at plan.<br>**Octopus quirks (measured):** `DELETE` -> 405 (destroy leaves the setting); the settings URL id is case-insensitive (`GET .../Octopus-Approvals/values` -> 200) while the import id is exact; `PUT {}` -> 500 without mutating; `"true"`/`1` coerce (200); upgrade script `Script0794` sets `IsEnabled=1`, so an upgrade re-enables approvals Terraform had off; concurrent writes race with no version check, as the other configuration singletons.<br>**Tests:** new `resource_octopus_approvals_configuration_adversarial_test.go` (9 toggle-warning cases, 4 import refusals) and `schemas/octopus_approvals_configuration_validators_test.go` (review); `TestAccOctopusApprovalsConfiguration` passes; docs regenerated. | ✓ | Judge 2026-12-29: pass - re-verified on the live source build (`0.0.0-local`). `go build` and `go vet` clean; the new `TestReviewOctopusApprovalsSettings`, `TestOctopusApprovalsConfigurationToggleWarning` (9 cases) and `TestOctopusApprovalsConfigurationImport` (4 refusals) pass; every test touching the changed engine passes - all `octopusdeploy_framework` unit tests (`-skip 'TestAcc\|UpgradeFromSDK'`), every `Configuration` acceptance test (dashboard ones in a second run to stay off the burst limit), `TestAccOctopusApprovalsConfiguration` included, which restores `IsEnabled` to true and checks it in `CheckDestroy`. Claims re-checked in the server source: `OctopusApprovalsEnabledProvider.IsEnabled` is `toggle && store`; Get/List/Create/Modify/Delete V1+V2 in `Octopus.Core/Features/ApprovalRules/` throw `EntityNotFoundException` while disabled; `OctopusApprovalsTaskPrecondition.AppliesToInternal` answers on the enabled check *before* the existing-change-request guard, which is what releases a waiting task; `OctopusApprovalsConfigurationSettingsProvider` is registered unconditionally, so the endpoint is not toggle-gated and `RequiresToggle` (a plan warning) rather than `FeatureToggle` (a hidden endpoint) is the right mechanism. Measured: the toggle is listed and enabled here (210 toggles keyed `Name`/`IsEnabled`, as `Config.SetFeatureToggles` reads them; a nil map stays quiet), `DELETE .../values` -> 405, `GET .../Octopus-Approvals/values` -> 200, and a live `terraform plan` through a dev override prints the Review warning for `is_enabled = false` and none for `true`. Non-blocking for a second pass: (1) the toggle-**off** branch was not reproduced here - toggles are read-only over the API (`PUT`/`POST`/`PATCH /api/configuration/feature-toggles` all 405), so it needs the `OCTOPUS__FeatureToggles__octopus-approvals=false` restart and rests on the unit test plus the source; (2) `gofmt -l` flags `schemas/configuration_section.go` and `schemas/configuration_sections.go`, but only in blocks unrelated to this change (the `ConfigurationSecretAddress.Address` alignment, the LDAP and Jira entries) and ~85 committed repo files are gofmt-dirty - pre-existing drift; (3) `docs/resources/ssh_connection_worker.md` is modified too, a docs regeneration matching its schema, unrelated here; (4) the Data-sources-table row of the same name is untouched - its data source did pass inside `TestAccOctopusApprovalsConfiguration`, but that row was not part of this judgment. |
 | `octopusdeploy_octopus_id_authentication_configuration` | | | | |
 | `octopusdeploy_offline_package_drop_deployment_target` | | | | |
 | `octopusdeploy_okta_authentication_configuration` | | | | |
@@ -698,6 +698,8 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Check every credential-shaped attribute for the date-rewriting shape.** A username or password that looks like a date is read as a date by `JObject` and stored rewritten, ending the apply with an inconsistent result; both attributes of every feed need the refusal, not only the ones a probe happened to try. (`octopusdeploy_nuget_feed`)
 * **One feed type at a time exposes a shared defect.** The write-only-secret password bug (update clears the stored password, read cannot see a removed one) was found on helm/gcs, maven, npm and nuget feeds and again on the oci registry feed; each feed resource needs the fix and each new feed belongs in the shared feed fixtures. (`octopusdeploy_nuget_feed`)
 * **The address a feed stores is not the address it requests - build the runtime URL with the server's compiled code.** An OCI registry feed stores the address verbatim (after a trim) but requests it differently: a global case-sensitive `Replace` swaps the `oci://` prefix, the scheme is ignored (https unless the host is the literal `localhost`), `/v2` is inserted in front of any path that does not start with `v2`, and userinfo, query and fragment are dropped - so an address can be accepted, stored and still unreachable, or reach a different endpoint than written. Refuse what can never work; warn what lands in the wrong place. (`octopusdeploy_oci_registry_feed`)
+* **Check whether a settings flag is gated by a feature toggle the plan cannot see.** Octopus enables approvals only while the `octopus-approvals` toggle and the `is_enabled` setting are both on, so a plan naming `true` while the server lists the toggle as disabled expects gating the server does not do; the new `RequiresToggle` field property warns for exactly that case, and a server that no longer lists the toggle (the feature gone generally available) stays quiet. (`octopusdeploy_octopus_approvals_configuration`)
+* **For a section that is the master switch for other resources, trace the off state through the server source, not only the store.** Disabling approvals makes every approval-rule handler throw `EntityNotFoundException`, so `octopusdeploy_approval_rule` reads 404, and the task precondition's enabled check runs before its existing-change-request guard, so tasks already waiting are released; a `Review` warning on the effective `false` says so, and the rules themselves are kept. (`octopusdeploy_octopus_approvals_configuration`)
 
 ## Automation
 
@@ -730,6 +732,91 @@ def split_cells(line):
     cells.append(cur.strip())
     return cells
 
+def is_sep(line):
+    return re.match(r'^\|[\s:|-]+\|?$', line) is not None
+
+TEST_MARKS = {'✓', '✅', 'x'}          # x is a verification record, not a failure
+FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
+
+in_ds = False
+entries = []
+for ln in lines:
+    if ln.startswith('## Data sources'):
+        in_ds = True
+    if not ln.startswith('|') or is_sep(ln):
+        continue
+    # rows start and end with '|', so the first and last cells are empty.
+    cols = split_cells(ln)[1:-1]
+    name, verified = cols[0], cols[1]
+    # Judge Results is the rightmost cell that is exactly a judge mark; see "Corrected re-run".
+    judge = next((c for c in reversed(cols) if c in ('✓', '✅', '✗', '❌')), '')
+    if name in ('Resource', 'Data source'):
+        continue
+    name = name.strip('`').strip()
+    if not name:
+        continue
+    entries.append({'name': name, 'table': 'data_source' if in_ds else 'resource',
+                    'verified': verified, 'judge': judge})
+
+unverified = [e for e in entries if e['verified'] not in TEST_MARKS]
+judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
+              and e['judge'].strip().lower() not in ('', '✓', '✅')
+              and (e['judge'].strip().lower() in FAIL_MARKS
+                   or any(m in e['judge'].lower() for m in FAIL_MARKS))]
+
+todo = unverified + judge_fail
+todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
+PICK = 'first' # select from the start of the list; 'last' selects from the end
+workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
+
+print(json.dumps({
+    'proceed': bool(todo),
+    'remaining': len(todo),
+    'workid': workid,
+}))
+PY
+```
+
+State as of 2026-12-30 (after merging the `octopusdeploy_ssh_connection_deployment_target`
+verification): 284 entries (170 resources, 114 data sources), 114 verified (110 resources,
+4 data sources; 82 judged passing, 32 unjudged, none failed), 170 unverified. The data-source
+twins of both Jira integration configurations, of the license, and of the Octopus approvals
+configuration are still unverified (only the resource rows were ticked).
+
+For **resources** only use the corrected snippet below: it stops at `## Data sources`, prints
+`total`, and selects from the start (`todo[0]`). Resources-table state: 170 entries, 110
+verified (78 judged `✓`, 32 unjudged, 0 failed), 60 unverified; first unverified
+`octopusdeploy_octopus_id_authentication_configuration`, last `octopusdeploy_space_default_runbook_retention_policy`
+(every row after it is verified). Re-run it to refresh.
+The task JSON asks for `total`, the resources-table row count (170 here).
+
+Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
+exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged. A `✓`/`✅` is a pass
+even if its Judge Notes mention a pre-existing, licence-blocked or non-blocking failure; only one
+that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word counts. The snippet below
+selects from the **start**:
+
+```bash
+python3 - AGENTS.AdverserialResourceTests.md <<'PY'
+import json, re, sys
+
+lines = open(sys.argv[1], encoding='utf-8').read().splitlines()
+
+def split_cells(line):
+    cells, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            cells.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    cells.append(cur.strip())
+    return cells
+
+TEST_MARKS = {'✓', '✅', 'x'}   # x is a verification record, not a failure
+FAIL_MARKS = {'✗', '❌', 'fail', 'failed', 'failure', 'reject', 'rejected'}
+
 resources = []
 for ln in lines:
     if ln.startswith("## Data sources"):
@@ -751,6 +838,7 @@ print(json.dumps({"proceed": bool(todo), "remaining": len(todo),
 PY
 ```
 
-Re-verified 2026-12-30 after merging the `octopusdeploy_oci_registry_feed` and
-`octopusdeploy_ssh_connection_deployment_target` verifications: prints
-`{"proceed": true, "remaining": 61, "total": 170, "workid": "octopusdeploy_space_default_runbook_retention_policy"}`.
+Re-verified 2026-12-30 after merging the `octopusdeploy_oci_registry_feed`,
+`octopusdeploy_ssh_connection_deployment_target` and `octopusdeploy_octopus_approvals_configuration`
+verifications: prints
+`{"proceed": true, "remaining": 60, "total": 170, "workid": "octopusdeploy_space_default_runbook_retention_policy"}`.

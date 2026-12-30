@@ -90,6 +90,12 @@ type ConfigurationField struct {
 	// the value of the setting does nothing. The plan warns about the setting being true while the server lists the
 	// toggle as enabled. A toggle the server does not list, and a server whose toggles could not be read, say nothing.
 	DisabledByToggle string
+	// RequiresToggle is a feature toggle which must be enabled on the server for a ConfigurationBool to have any
+	// effect: the feature runs only while the toggle and the setting are both on. The plan warns about the setting
+	// being true while the server lists the toggle as disabled. A toggle the server does not list, and a server whose
+	// toggles could not be read, say nothing: Octopus stops listing a toggle once the feature is generally available,
+	// and by then the feature no longer depends on the toggle.
+	RequiresToggle string
 	// Fields are the fields of a ConfigurationObject or of the elements of a
 	// ConfigurationObjectList.
 	Fields []ConfigurationField

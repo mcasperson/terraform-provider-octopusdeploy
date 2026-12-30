@@ -336,12 +336,13 @@ var ConfigurationSections = []ConfigurationSection{
 	{
 		ResourceName: "octopus_approvals_configuration",
 		Title:        "Octopus approvals",
-		Description:  "Manages whether Octopus approvals are enabled on the Octopus Server.",
+		Description:  "Manages whether Octopus approvals are enabled on the Octopus Server, which gates deployments and runbook runs on approval rules: a run that matches an enabled rule waits until the approvals the rule requires are given.",
 		ID:           "octopus-approvals",
 		Path:         ConfigurationValuesPath("octopus-approvals"),
 		Example:      "  is_enabled = true",
+		Review:       reviewOctopusApprovalsSettings,
 		Fields: []ConfigurationField{
-			{Name: "is_enabled", JSON: "IsEnabled", Kind: ConfigurationBool, Description: "Whether or not this extension is enabled."},
+			{Name: "is_enabled", JSON: "IsEnabled", Kind: ConfigurationBool, RequiresToggle: "octopus-approvals", Description: "Whether Octopus gates deployments and runbook runs on approval rules. Octopus requires the feature toggle 'octopus-approvals' to be enabled as well, so while the server lists the toggle as disabled, true has no effect and the plan warns about it; a server that no longer lists the toggle has the feature without it. Setting this to false switches approvals off for the whole server: deployments and runbook runs proceed without approval even where a rule matches, tasks that are already waiting for approval are released, and every approval rule API answers 404, so octopusdeploy_approval_rule resources cannot be read or changed until this is true again. The approval rules themselves are kept, and come back with the gating when this is true again."},
 		},
 	},
 	{

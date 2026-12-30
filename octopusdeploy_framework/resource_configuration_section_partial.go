@@ -165,3 +165,23 @@ func (r *configurationSectionResource) warnAboutToggleDisabledSettings(configure
 			fmt.Sprintf("The feature toggle '%s' is enabled in Octopus and overrides this setting, so its value does nothing. Set it to false, or remove it.", field.DisabledByToggle))
 	}
 }
+
+// warnAboutToggleRequiredSettings says that a setting does nothing, because the feature toggle the feature runs behind
+// is disabled on the server: the feature needs the toggle and the setting both on. The toggle is not a setting of the
+// section, so nothing else in the plan shows it.
+func (r *configurationSectionResource) warnAboutToggleRequiredSettings(configured map[string]tftypes.Value, diags *diag.Diagnostics) {
+	if r.Config == nil {
+		return
+	}
+	for _, field := range r.section.Fields {
+		value, named := configured[field.Name]
+		if field.RequiresToggle == "" || !named || !value.Equal(tftypes.NewValue(tftypes.Bool, true)) {
+			continue
+		}
+		if enabled, listed := r.Config.FeatureToggles[field.RequiresToggle]; !listed || enabled {
+			continue
+		}
+		diags.AddWarning(fmt.Sprintf("%s has no effect", field.Name),
+			fmt.Sprintf("The feature toggle '%s' is disabled in Octopus, and the feature runs only while its toggle and this setting are both on, so the setting does nothing. Enable the toggle, or set %s to false.", field.RequiresToggle, field.Name))
+	}
+}
