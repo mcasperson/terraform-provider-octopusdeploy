@@ -65,7 +65,7 @@ output "runbook_runs_are_retired_by_default" {
 
 ### Required
 
-- `space_id` (String) The ID of the space.
+- `space_id` (String) The ID of the space, in the shape Octopus gives it: Spaces-<number>, in any case.
 
 ### Read-Only
 
