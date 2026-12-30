@@ -46,18 +46,30 @@ func (r *rolloutGroupResource) Configure(_ context.Context, req resource.Configu
 // because every rollout group endpoint is scoped to a project; the group ID
 // alone cannot be resolved.
 func (r *rolloutGroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	identifiers := strings.Split(req.ID, ":")
-
-	if len(identifiers) != 2 {
+	projectID, groupID, ok := parseRolloutGroupImportID(req.ID)
+	if !ok {
 		resp.Diagnostics.AddError(
 			"Incorrect Import Identifier",
-			fmt.Sprintf("Expected import identifier with format: ProjectId:RolloutGroupId (e.g. Projects-123:RolloutGroups-1). Got: %q", req.ID),
+			fmt.Sprintf("Expected import identifier with format: ProjectId:RolloutGroupId (e.g. Projects-123:RolloutGroups-1), with neither part empty. Got: %q", req.ID),
 		)
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), identifiers[0])...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), identifiers[1])...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), groupID)...)
+}
+
+// parseRolloutGroupImportID splits the ProjectId:RolloutGroupId import
+// identifier. An empty part would only fail later, when the read asks Octopus
+// for a group of a project that does not exist.
+func parseRolloutGroupImportID(id string) (string, string, bool) {
+	identifiers := strings.Split(id, ":")
+
+	if len(identifiers) != 2 || identifiers[0] == "" || identifiers[1] == "" {
+		return "", "", false
+	}
+
+	return identifiers[0], identifiers[1], true
 }
 
 func (r *rolloutGroupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -79,6 +91,7 @@ func (r *rolloutGroupResource) Create(ctx context.Context, req resource.CreateRe
 
 	var state schemas.RolloutGroupResourceModel
 	flattenRolloutGroup(group, &state)
+	preserveRolloutGroupIdentity(&state, plan.ProjectID, plan.SpaceID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -100,6 +113,7 @@ func (r *rolloutGroupResource) Read(ctx context.Context, req resource.ReadReques
 
 	var refreshed schemas.RolloutGroupResourceModel
 	flattenRolloutGroup(group, &refreshed)
+	preserveRolloutGroupIdentity(&refreshed, state.ProjectID, state.SpaceID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &refreshed)...)
 }
@@ -129,6 +143,7 @@ func (r *rolloutGroupResource) Update(ctx context.Context, req resource.UpdateRe
 
 	var updated schemas.RolloutGroupResourceModel
 	flattenRolloutGroup(group, &updated)
+	preserveRolloutGroupIdentity(&updated, plan.ProjectID, plan.SpaceID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &updated)...)
 }
@@ -240,6 +255,19 @@ func flattenRolloutGroupFeatureFlags(usages []rolloutGroupFeatureUsage) types.Li
 	}
 
 	return types.ListValueMust(types.ObjectType{AttrTypes: schemas.RolloutGroupFeatureFlagObjectType()}, flags)
+}
+
+// preserveRolloutGroupIdentity keeps the configured spelling of the project
+// and space identifiers. Octopus resolves them ignoring case and answers the
+// canonical spelling, so writing the answer into state would make every
+// later plan replace the group when the configuration names another case.
+func preserveRolloutGroupIdentity(model *schemas.RolloutGroupResourceModel, projectID types.String, spaceID types.String) {
+	if !projectID.IsNull() && !projectID.IsUnknown() && projectID.ValueString() != "" {
+		model.ProjectID = projectID
+	}
+	if !spaceID.IsNull() && !spaceID.IsUnknown() && spaceID.ValueString() != "" {
+		model.SpaceID = spaceID
+	}
 }
 
 func flattenRolloutGroup(group *rolloutGroup, model *schemas.RolloutGroupResourceModel) {

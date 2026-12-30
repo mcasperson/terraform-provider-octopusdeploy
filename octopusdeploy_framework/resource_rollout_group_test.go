@@ -182,6 +182,57 @@ func TestAccRolloutGroupValidatesName(t *testing.T) {
 	})
 }
 
+// Octopus trims a padded name as it stores it, so a padded name would never
+// match the state, and it refuses names with `/`, `{` or `}` or made only of
+// dots; all of these are refused while planning rather than at apply.
+func TestAccRolloutGroupRefusesPaddedAndInvalidNames(t *testing.T) {
+	resourceID := testAccRolloutGroupResourceID()
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccRolloutGroupConfig(resourceID, "  "+resourceID+" padded  "),
+				ExpectError: regexp.MustCompile(`(?s)starts\s+or\s+ends\s+with\s+white\s+space`),
+			},
+			{
+				Config:      testAccRolloutGroupConfig(resourceID, "   "),
+				ExpectError: regexp.MustCompile(`(?s)empty\s+or\s+nothing\s+but\s+white\s+space`),
+			},
+			{
+				Config:      testAccRolloutGroupConfig(resourceID, resourceID+"/slash"),
+				ExpectError: regexp.MustCompile(`(?s)contains\s+` + "`" + `/` + "`" + `, ` + "`" + `{` + "`" + ` or ` + "`" + `}` + "`"),
+			},
+			{
+				Config:      testAccRolloutGroupConfig(resourceID, "..."),
+				ExpectError: regexp.MustCompile(`(?s)made\s+only\s+of\s+dots`),
+			},
+		},
+	})
+}
+
+// A blank or padded identifier fails every request it is used in, so it is
+// refused while planning rather than at apply.
+func TestAccRolloutGroupRefusesBlankIdentifiers(t *testing.T) {
+	resourceID := testAccRolloutGroupResourceID()
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      testAccRolloutGroupConfigWithProjectID(resourceID, resourceID+" cohort", ""),
+				ExpectError: regexp.MustCompile(`(?s)empty\s+or\s+nothing\s+but\s+white\s+space`),
+			},
+			{
+				Config:      testAccRolloutGroupConfigWithSpaceID(resourceID, resourceID+" cohort", " Spaces-1"),
+				ExpectError: regexp.MustCompile(`(?s)starts\s+or\s+ends\s+with\s+white\s+space`),
+			},
+		},
+	})
+}
+
 // Octopus derives a group's membership from the flags that name it, so the
 // group reports the flags that use it; that is also what makes an in-use group
 // undeletable, which is why the flag is destroyed before the group.
@@ -218,6 +269,36 @@ func TestAccRolloutGroupReportsTheFlagsThatUseIt(t *testing.T) {
 			},
 		},
 	})
+}
+
+func TestParseRolloutGroupImportID(t *testing.T) {
+	projectID, groupID, ok := parseRolloutGroupImportID("Projects-123:RolloutGroups-1")
+	require.True(t, ok)
+	require.Equal(t, "Projects-123", projectID)
+	require.Equal(t, "RolloutGroups-1", groupID)
+
+	for _, invalid := range []string{"", "Projects-123", "Projects-123:RolloutGroups-1:extra", ":RolloutGroups-1", "Projects-123:", ":"} {
+		_, _, ok := parseRolloutGroupImportID(invalid)
+		require.False(t, ok, invalid)
+	}
+}
+
+func TestPreserveRolloutGroupIdentity(t *testing.T) {
+	model := schemas.RolloutGroupResourceModel{
+		ProjectID: types.StringValue("Projects-2"),
+		SpaceID:   types.StringValue("Spaces-1"),
+	}
+
+	// The server answers the canonical spelling; a configuration in another
+	// case must keep its own spelling, or every plan would replace the group.
+	preserveRolloutGroupIdentity(&model, types.StringValue("projects-2"), types.StringValue("spaces-1"))
+	require.Equal(t, "projects-2", model.ProjectID.ValueString())
+	require.Equal(t, "spaces-1", model.SpaceID.ValueString())
+
+	// Unknown or empty values keep the answer Octopus gave.
+	preserveRolloutGroupIdentity(&model, types.StringUnknown(), types.StringValue(""))
+	require.Equal(t, "projects-2", model.ProjectID.ValueString())
+	require.Equal(t, "spaces-1", model.SpaceID.ValueString())
 }
 
 func TestResolveRolloutGroupSpaceID(t *testing.T) {
@@ -505,6 +586,29 @@ resource "octopusdeploy_rollout_group" "%[1]s" {
 
 // testAccRolloutGroupInProjectConfig places one group in one of the two fixture
 // projects, so a later step can move it to the other.
+// testAccRolloutGroupConfigWithProjectID names the project by a literal
+// identifier, so a blank or padded one can be sent to the validator.
+func testAccRolloutGroupConfigWithProjectID(resourceID string, name string, projectID string) string {
+	return testAccRolloutGroupFixtures(resourceID) + fmt.Sprintf(`
+resource "octopusdeploy_rollout_group" "%[1]s" {
+  project_id = "%[3]s"
+  name       = "%[2]s"
+}
+`, resourceID, name, projectID)
+}
+
+// testAccRolloutGroupConfigWithSpaceID names the space by a literal
+// identifier, so a padded one can be sent to the validator.
+func testAccRolloutGroupConfigWithSpaceID(resourceID string, name string, spaceID string) string {
+	return testAccRolloutGroupFixtures(resourceID) + fmt.Sprintf(`
+resource "octopusdeploy_rollout_group" "%[1]s" {
+  project_id = octopusdeploy_project.%[1]s.id
+  space_id   = "%[3]s"
+  name       = "%[2]s"
+}
+`, resourceID, name, spaceID)
+}
+
 func testAccRolloutGroupInProjectConfig(resourceID string, name string, projectResourceName string) string {
 	return testAccRolloutGroupFixtures(resourceID) + fmt.Sprintf(`
 resource "octopusdeploy_rollout_group" "%[1]s" {
