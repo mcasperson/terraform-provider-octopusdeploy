@@ -2,6 +2,8 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
+	"math"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/retention"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
@@ -55,15 +57,9 @@ func (s *spaceDefaultLifecycleTentacleRetentionPolicyResource) Create(ctx contex
 		resp.Diagnostics.AddError("Failed to read existing retention policy", err.Error())
 		return
 	}
-	var newPolicy retention.ISpaceDefaultRetentionPolicy
-
-	switch strategy := data.Strategy.ValueString(); {
-	case strategy == "Forever":
-		newPolicy = retention.NewKeepForeverLifecycleTentacleRetentionPolicy(data.SpaceID.ValueString(), existingPolicy.GetID())
-	case strategy == "Count":
-		newPolicy = retention.NewCountBasedLifecycleTentacleRetentionPolicy(int(data.QuantityToKeep.ValueInt64()), data.Unit.ValueString(), data.SpaceID.ValueString(), existingPolicy.GetID())
-	default:
-		resp.Diagnostics.AddError("Invalid strategy", "The strategy must be either 'Forever' or 'Count'.")
+	newPolicy, err := buildLifecycleTentacleRetentionPolicy(data, existingPolicy.GetID())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid retention policy", err.Error())
 		return
 	}
 
@@ -96,7 +92,8 @@ func (s *spaceDefaultLifecycleTentacleRetentionPolicyResource) Read(ctx context.
 		RetentionType: retention.LifecycleTentacleRetentionType,
 	}
 	policy, err := retention.Get(s.Client, query)
-	if err != nil {		if errors.IsNotFound(err) {
+	if err != nil {
+		if errors.IsNotFound(err) {
 			// The policy belongs to the space, so it is only missing when the space is
 			resp.State.RemoveResource(ctx)
 			return
@@ -120,15 +117,9 @@ func (s *spaceDefaultLifecycleTentacleRetentionPolicyResource) Update(ctx contex
 		return
 	}
 
-	var newPolicy retention.ISpaceDefaultRetentionPolicy
-
-	switch strategy := data.Strategy.ValueString(); {
-	case strategy == "Forever":
-		newPolicy = retention.NewKeepForeverLifecycleTentacleRetentionPolicy(data.SpaceID.ValueString(), state.ID.ValueString())
-	case strategy == "Count":
-		newPolicy = retention.NewCountBasedLifecycleTentacleRetentionPolicy(int(data.QuantityToKeep.ValueInt64()), data.Unit.ValueString(), data.SpaceID.ValueString(), state.ID.ValueString())
-	default:
-		resp.Diagnostics.AddError("Invalid strategy", "The strategy must be either 'Forever' or 'Count'.")
+	newPolicy, err := buildLifecycleTentacleRetentionPolicy(data, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid retention policy", err.Error())
 		return
 	}
 
@@ -141,6 +132,34 @@ func (s *spaceDefaultLifecycleTentacleRetentionPolicyResource) Update(ctx contex
 	updateLifecycleTentaclePolicyModelFromResource(&data, updatedPolicy)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+}
+
+// buildLifecycleTentacleRetentionPolicy validates a planned policy before it is sent.
+// The schema validators run at plan, but a value that was unknown then (for
+// example a reference to a computed attribute) reaches Create/Update as null
+// or out of range; sending it would make Octopus reject the write, or worse,
+// store a quantity the plan never showed.
+func buildLifecycleTentacleRetentionPolicy(data schemas.SpaceDefaultLifecycleTentacleRetentionPoliciesResourceModel, policyID string) (retention.ISpaceDefaultRetentionPolicy, error) {
+	switch data.Strategy.ValueString() {
+	case "Forever":
+		return retention.NewKeepForeverLifecycleTentacleRetentionPolicy(data.SpaceID.ValueString(), policyID), nil
+	case "Count":
+		if data.QuantityToKeep.IsNull() || data.QuantityToKeep.IsUnknown() {
+			return nil, fmt.Errorf("quantity_to_keep is required when the strategy is 'Count'")
+		}
+		if data.QuantityToKeep.ValueInt64() < 1 || data.QuantityToKeep.ValueInt64() > math.MaxInt32 {
+			return nil, fmt.Errorf("quantity_to_keep must be between 1 and %d, got %d", math.MaxInt32, data.QuantityToKeep.ValueInt64())
+		}
+		if data.Unit.IsNull() || data.Unit.IsUnknown() {
+			return nil, fmt.Errorf("unit is required when the strategy is 'Count'")
+		}
+		if data.Unit.ValueString() != "Days" && data.Unit.ValueString() != "Items" {
+			return nil, fmt.Errorf("unit must be either 'Days' or 'Items', got %q", data.Unit.ValueString())
+		}
+		return retention.NewCountBasedLifecycleTentacleRetentionPolicy(int(data.QuantityToKeep.ValueInt64()), data.Unit.ValueString(), data.SpaceID.ValueString(), policyID), nil
+	default:
+		return nil, fmt.Errorf("the strategy must be either 'Forever' or 'Count', got %q", data.Strategy.ValueString())
+	}
 }
 
 func updateLifecycleTentaclePolicyModelFromResource(data *schemas.SpaceDefaultLifecycleTentacleRetentionPoliciesResourceModel, resource *retention.SpaceDefaultRetentionPolicyResource) {

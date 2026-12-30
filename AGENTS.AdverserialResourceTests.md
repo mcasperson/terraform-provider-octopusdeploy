@@ -148,7 +148,7 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_smtp_configuration` | | | | |
 | `octopusdeploy_space` | | | | |
 | `octopusdeploy_space_default_lifecycle_release_retention_policy` | | | | |
-| `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | | | | |
+| `octopusdeploy_space_default_lifecycle_tentacle_retention_policy` | ✓ | 2026-12-30, local server `2027.0.13664` (unlicensed), API probes + decompilation of `ModifyDefaultRetentionPolicyCommandHandler` (routes tentacle to its own command). **Fixed:** (1) `quantity_to_keep` was only `AtLeast(1)`; probes show Octopus stores a C# `int` (0/negative → 400 "at least 1", `2147483648`/`9223372036854775807` → 400 "Could not convert to integer"), so values >`math.MaxInt32` passed plan and failed at apply — now `Between(1, math.MaxInt32)`, plus a shared `buildLifecycleTentacleRetentionPolicy` guard in Create/Update so a null/unknown/out-of-range `Count` never sends `0`. (2) `space_id` had no shape check and no `RequiresReplace`; a change PUT the old policy ID (`LifecycleTentacleRetentionDefault-Spaces-N`) into the new space (404), and `""`/`foo`/`Spaces-1/extra` reached the URL. Now `(?i)^spaces-[0-9]+$` (resource and data source) and `RequiresReplace`. **Verified, no defect:** `Forever` nulls quantity/unit server-side (flatten maps 0/`""` to null correctly); lowercase strategy/unit are accepted by Octopus but canonicalised (`count`→`Count`, `days`→`Days`), already refused at plan by `OneOf`; `Default` is 400 ("may not have a policy of type Default"); `Count` with only one of quantity/unit is refused by `NewStrategyAttributeValidator`; a wrong `Id` in the body is ignored (URL wins). **Not fixed:** destroy is a documented no-op (settings stay); two resources for one space last-write-win; a space deleted out-of-band drops the resource on refresh via the 404 path. **Tests:** `resource_space_default_lifecycle_tentacle_policy_adversarial_test.go` — overflow (incl. `0`), single-field `Count`, 7 bad `space_id` shapes, space-change replacement, lowercase `space_id` round-trip; all 14 tests (9 pre-existing + data source) pass; only `Spaces-1` left, its policy restored to `Forever`. | ✓ | Judge 2026-12-30: re-verified on local server `2027.0.13664` (200 at http://localhost:8081) — `GOFLAGS=-buildvcs=false go build ./...` and `go vet ./octopusdeploy_framework/` clean, `gofmt -l` clean on resource/schema/data-source/test files; all 14 relevant acceptance tests pass (5 adversarial incl. 7 bad `space_id` subtests, space-change replacement and lowercase `space_id`, 8 pre-existing resource tests, data source). Only `Spaces-1` remained afterwards; no secrets/personal data in changed files; style matches framework (`buildLifecycleTentacleRetentionPolicy`, `Between(1, math.MaxInt32)`, `(?i)^spaces-[0-9]+$` + `RequiresReplace`). Second pass only needs to re-check the documented non-fixes if desired: destroy is a no-op (settings stay), two resources for one space are last-write-win, and an out-of-band space deletion drops the resource on refresh via the 404 path — none block this verdict. |
 | `octopusdeploy_space_default_runbook_retention_policy` | ✓ | 2026-12-30, local server `2027.0.13664` (unlicensed), API probes + decompilation of `SpaceDefaultRunbookRetentionPolicy`/`GetDefaultRetentionPolicyByTypeRequestHandler`. **Fixed:** (1) `quantity_to_keep` was only `AtLeast(1)`; Octopus stores a C# `int` (`Ensure.IsGreaterThan(..., 0)`), so `2147483648`/`9223372036854775807` passed plan and failed at apply — now `Between(1, math.MaxInt32)`, plus a shared `buildRunbookRetentionPolicy` guard in Create/Update so a null/unknown/out-of-range `Count` never sends `0`. (2) `space_id` had no shape check and no `RequiresReplace`; a change PUT the old policy ID (`RunbookRetentionDefault-Spaces-N`) into the new space, which 404s, and `""`/`foo`/`Spaces-1/extra` reached the URL. Now `(?i)^spaces-[0-9]+$` (resource and data source) and `RequiresReplace`. **Verified, no defect:** `Forever` nulls quantity/unit server-side (flatten maps 0/`""` to null correctly); lowercase strategy/unit and `Default` are 400s already refused by `OneOf`; `Count` with only one of quantity/unit is refused by `NewStrategyAttributeValidator` (the old test's two helpers both sent neither). **Not fixed:** destroy is a documented no-op (settings stay); two resources for one space last-write-win; a space deleted out-of-band drops the resource on refresh via the 404 path. **Tests:** `resource_space_default_runbook_policy_adversarial_test.go` — overflow, single-field `Count`, 7 bad `space_id` shapes, space-change replacement; all 13 tests (9 pre-existing + data source) pass; only `Spaces-1` left, default restored to Count/100/Items. | ✓ | Judge 2026-12-30: re-verified on local server `2027.0.13664` (200 at http://localhost:8081) — `GOFLAGS=-buildvcs=false go build ./...` and `go vet ./octopusdeploy_framework/` clean, `gofmt -l` clean on the resource/schema/data-source/adversarial-test files; all 13 relevant acceptance tests pass (4 new adversarial incl. 7 `space_id` subtests + space-change replacement, 8 pre-existing resource tests, data source). Only `Spaces-1` remained after the run; no secrets/personal data in changed files; style matches the framework codebase (`buildRunbookRetentionPolicy`, `Between(1, math.MaxInt32)`, `(?i)^spaces-[0-9]+$` + `RequiresReplace`). Second pass only needs to re-check the documented non-fixes if desired: destroy is a no-op (settings stay), two resources for one space are last-write-win, and an out-of-band space deletion drops the resource on refresh via the 404 path — none block this verdict. |
 | `octopusdeploy_ssh_connection_deployment_target` | ✓ | 2026-12-29, local server `2027.0.13664` (unlicensed), API probes + decompilation of `SshEndpointMapper`/`SshEndpointValidator`. **Fixed:** (1) The resource used none of the shared deployment-target guards: an update replaced the whole target from the plan, dropping `is_disabled`, `machine_policy_id`, `tenants`, `tenant_tags` and the mode the configuration leaves out, and lists were written back in Octopus's order. Now `CustomizeDiff: planTenantScope`, update re-reads and `keepUnnamedTargetValues`, `setDeploymentTargetKeepingOrder`, `writeDeploymentTarget` retry, and delete tolerates 404. (2) `SshEndpointMapper` trims host/fingerprint/`dot_net_core_platform` and `SshEndpointValidator` caps the fingerprint at 50; padded/blank/>50 fingerprints, blank/padded platform and blank/padded `account_id`/`proxy_id` are now refused at plan (unknown account/proxy still 404 at apply — probed, checked before the licence limit). **Not fixed:** the unlicensed server refuses to create any target, so apply/keep-unnamed/order behaviour is verified only by the guarded code shared with the other targets, not by a live apply; `dot_net_core_platform` accepts any text in Octopus (no enum check in the mapper), so only blank/padded is refused; import stays bare-ID passthrough. **Tests:** `resource_ssh_connection_deployment_target_adversarial_test.go` — 16 plan refusals (all pass); `schema_ssh_connection_deployment_target_test.go` — guard/validator unit tests. Pre-existing apply tests fail on this server only on the licence limit (pre-existing). Probe account deleted (0 left). | ✓ | Judge 2026-12-30: re-verified on local server (200 at http://localhost:8081) — `GOFLAGS=-buildvcs=false go build ./...` clean, `gofmt -l` clean on changed files; unit tests `TestSSHConnectionDeploymentTargetSchemaIsGuarded` and `TestSSHDeploymentTargetFingerprintValidation` pass; adversarial acceptance `TestAccSSHConnectionDeploymentTargetAdversarialRefusals` passes 16/16. Existing `TestAccOctopusDeploySSHConnectionDeploymentTargetBasic` fails only with Octopus licence refusal ("You cannot create another target…exceed the limits of your current license"), pre-existing on this unlicensed server, so live apply/keep-unnamed/order behaviour remains unverified — second pass should re-run Basic/Update/WithAccount/Import on a licensed server. Style matches shared deployment-target guards; no secrets/personal data in changed files. |
 | `octopusdeploy_ssh_connection_worker` | ✓ | 2026-12-29, local server `2027.0.13664` (unlicensed), API probes + decompilation. **Fixed:** (1) Octopus trims name/host/fingerprint and canonicalises space/policy/pool IDs — padded/blank/>200/`all` names, non-plain hosts (path, user, port, IPv6, whitespace; the old URL-parse validator accepted slash/`@`/`host:22`), and padded/blank/>50 fingerprints are now refused at plan; read keeps a configured ID spelling that names the same ID and stores the answered space when none was configured. (2) `space_id` now `RequiresReplace` (Octopus cannot move a worker). (3) `proxy_id` is always written from the read answer, so an out-of-band removal is no longer hidden. (4) Delete tolerates 404; blank/padded `worker_pool_ids` members refused at plan (server 500s on blank); `osx-arm64` added to `dotnet_platform`. **Not fixed:** Octopus accepts any `dotnet_platform`/fingerprint text and unknown account/policy/pool/proxy IDs fail only at apply (404); import is bare-ID passthrough (provider-space only). **Tests:** `resource_ssh_connection_worker_adversarial_test.go` — 16 plan refusals, space converge/replace; plus pre-existing `TestAccOctopusDeploySSHConnectionWorker`. Probe workers/accounts cleaned up (0 left). | ✓ | Judge 2026-12-29: re-verified on local `2027.0.13664` — build/vet clean; all new tests pass (`TestSSHConnectionWorkerSpaceIDRequiresReplace`, `TestAccSSHConnectionWorkerAdversarialRefusals` 16/16 subtests, `TestAccSSHConnectionWorkerSpaceIDConvergesAndReplaces`) plus pre-existing `TestAccOctopusDeploySSHConnectionWorker`; 0 workers/spaces left (only `Spaces-1`). Second-pass cleanup only: `gofmt -l` flags `resource_ssh_connection_worker.go` (import grouping) and `resource_ssh_connection_worker_adversarial_test.go` (map alignment) — run `gofmt -w` on both. Non-blocking known limits remain as noted. |
@@ -211,7 +211,7 @@ Productive strategies to reuse:
 
 - **For step templates, probe PUT with a changed `action_type` and duplicate parameter IDs before trusting update semantics** (`octopusdeploy_step_template`): the modify handler ignores `ActionType` entirely (200, version bumped, type unchanged) so the attribute must be `RequiresReplace`, and duplicate parameter IDs are accepted (201) while duplicate names are a 400 — both refused at plan, exact-match only, because case-variant names are distinct. Also probe the git-dependency credential-type enum (`Anonymous`/`Library`/`GitHub` only) and missing `Octopus.ControlType` — server 400s that belong at plan.
 - **For known_hosts-style resources, decode the key blob and probe dedup casing** (`octopusdeploy_ssh_known_host`): `AddSshKnownHostsCommandHandler` dedupes host/key-type case-insensitively but public-key exactly and keeps the first casing, `SshKnownHostsParser` splits on single spaces only, and `SshKnownHostsCertificateCheck` hashes the decoded `public_key` alone — so validate the wire-format blob's embedded algorithm against `key_type` at plan, refuse wildcard/comma/hashed hosts and unrecognised types, and keep configured casing with `replaceUnlessEqualFold` rather than flattening the stored spelling.
-- **For space-default retention policies, probe the int32 bound and the deterministic policy ID** (`octopusdeploy_space_default_runbook_retention_policy`): `SpaceDefaultRunbookRetentionPolicy.QuantityToKeep` is a C# `int` with `Ensure.IsGreaterThan(..., 0)`, so an int64-only `AtLeast(1)` lets `2147483648` through plan to a 400 at apply; cap at `math.MaxInt32`. The ID is `RunbookRetentionDefault-Spaces-N`, so a `space_id` change without `RequiresReplace` PUTs the old ID into the new space (404) — validate `(?i)^spaces-[0-9]+$` and replace on change. `Forever` nulls quantity/unit server-side, so flattening must map 0/`""` to null.
+- **For space-default retention policies, probe the int32 bound and the deterministic policy ID** (`octopusdeploy_space_default_runbook_retention_policy`, `octopusdeploy_space_default_lifecycle_tentacle_retention_policy`): `QuantityToKeep` is a C# `int` (≥1), so an int64-only `AtLeast(1)` lets `2147483648` through plan to a 400 "Could not convert to integer" at apply; cap at `math.MaxInt32` and guard Create/Update against null/unknown values from computed references. The ID is `<Type>RetentionDefault-Spaces-N`, so a `space_id` change without `RequiresReplace` PUTs the old ID into the new space (404) — validate `(?i)^spaces-[0-9]+$` and replace on change. `Forever` nulls quantity/unit server-side, so flattening must map 0/`""` to null; Octopus canonicalises lowercase enums (`count`→`Count`, `days`→`Days`), so keep the exact-spelling `OneOf` and a wrong `Id` in the body is ignored (URL wins).
 - **For SSH workers, decompile `SshEndpointMapper` before trusting the host validator** (`octopusdeploy_ssh_connection_worker`): the mapper only rejects `://` and `:[0-9]+` and trims host/fingerprint, while `SshEndpointValidator` caps the fingerprint at 50 and checks nothing about `DotNetCorePlatform` — so a URL-parse host check accepts slash/`@`/`host:22` shapes Octopus stores verbatim, and padded values apply then diff forever. Validate the host as a plain hostname/IPv4 at plan, cap/trim-check the fingerprint, keep configured casing for canonicalised IDs in the read, and make `space_id` replace (workers cannot move spaces).
 - **For SDK deployment targets, check whether the resource uses the shared guards at all** (`octopusdeploy_ssh_connection_deployment_target`): several targets predate `guardDeploymentTargetSchema`/`planTenantScope`/`keepUnnamedTargetValues`/`setDeploymentTargetKeepingOrder`, so an update silently drops unnamed `is_disabled`/policy/tenant limits and lists diff in Octopus's order. Probe endpoint validation *before* the licence limit (unknown account/proxy 404 and `host:22` 400 surface even when target creation is licence-blocked), decompile the endpoint mapper for trim/cap rules, then wire the resource into the shared guards and refuse padded/blank/>50 fingerprints at plan; on an unlicensed server only plan-only refusals can run, so say so rather than claiming an apply pass.
 - **For SSH key git credentials, decompile `SshKeyGitCredentialValidator` and probe each restriction shape separately** (`octopusdeploy_ssh_key_git_credential`): the handler accepts only `ssh://`/`ScpGitRemoteUrl` entries and rejects hosts missing from the known-hosts store, while the shared username/password repository validator accepts any absolute URI — so SSH credentials need their own URL validator, not the shared one. Also probe enabled-with-empty (400) vs disabled-with-list (201, list silently discarded → perpetual diff) and padded names (trimmed → inconsistent result, >200 chars → 500); mirror the git-credential name/description validators and `ValidateConfig` restriction check, and give `space_id` `RequiresReplace` because the modify handler is space-scoped. The known-host check itself is server-only, so unknown hosts stay apply-time failures.
@@ -766,7 +766,7 @@ judge_fail = [e for e in entries if e['verified'] in TEST_MARKS
 
 todo = unverified + judge_fail
 todo.sort(key=lambda e: [i for i, x in enumerate(entries) if x is e])
-PICK = 'first' # select from the start of the list; 'last' selects from the end
+PICK = 'last' # select from the end of the list; 'first' selects from the start
 workid = (todo[0] if PICK == 'first' else todo[-1])['name'] if todo else ''
 
 print(json.dumps({
@@ -784,17 +784,19 @@ twins of both Jira integration configurations, of the license, and of the Octopu
 configuration are still unverified (only the resource rows were ticked).
 
 For **resources** only use the corrected snippet below: it stops at `## Data sources`, prints
-`total`, and selects from the start (`todo[0]`). Resources-table state: 170 entries, 110
-verified (78 judged `✓`, 32 unjudged, 0 failed), 60 unverified; first unverified
-`octopusdeploy_octopus_id_authentication_configuration`, last `octopusdeploy_space_default_runbook_retention_policy`
-(every row after it is verified). Re-run it to refresh.
-The task JSON asks for `total`, the resources-table row count (170 here).
+`total`, and selects from the **end** (`todo[-1]`). Resources-table state (re-audited
+2026-12-30 with the positional Judge-column parser at the end of this section): 170 entries,
+111 verified (79 judged `✓`, 32 unjudged, 0 failed), 59 unverified; first unverified
+`octopusdeploy_octopus_id_authentication_configuration`, last
+`octopusdeploy_space_default_lifecycle_tentacle_retention_policy`
+(the next row, `octopusdeploy_space_default_runbook_retention_policy`, is verified).
+Re-run it to refresh. The task JSON asks for `total`, the resources-table row count (170 here).
 
-Corrected re-run 2026-12-29: both parsers read Judge Results as the rightmost cell that is
-exactly a judge mark (`✓`/`✅`/`✗`/`❌`); no such cell means unjudged. A `✓`/`✅` is a pass
-even if its Judge Notes mention a pre-existing, licence-blocked or non-blocking failure; only one
-that is itself a failure mark (`✗`/`❌`) or a `fail`/`reject` word counts. The snippet below
-selects from the **start**:
+Corrected re-run 2026-12-29: Judge Results is the 4th column (`cols[3]`) — do **not** scan
+right-to-left for a mark, or an unjudged verified row's own `✓` in the Verified column is
+mistaken for a judge pass. A `✓`/`✅` is a pass even if its Judge Notes mention a pre-existing,
+licence-blocked or non-blocking failure; only one that is itself a failure mark (`✗`/`❌`) or a
+`fail`/`reject` word counts. The snippet below selects from the **end** (`todo[-1]`):
 
 ```bash
 python3 - AGENTS.AdverserialResourceTests.md <<'PY'
@@ -824,9 +826,9 @@ for ln in lines:
     if not ln.startswith("|") or re.match(r"^\|[\s:|-]+\|?$", ln):
         continue
     cols = split_cells(ln)[1:-1]
-    if len(cols) < 2 or cols[0] == "Resource":
+    if len(cols) < 4 or cols[0] == "Resource":
         continue
-    judge = next((c for c in reversed(cols) if c in ("✓", "✅", "✗", "❌")), "")
+    judge = cols[3]  # Judge Results is the 4th column; trailing extra '|' cells are empty
     resources.append({"name": cols[0].strip("`").strip(),
                       "verified": cols[1], "judge": judge})
 
@@ -839,6 +841,51 @@ PY
 ```
 
 Re-verified 2026-12-30 after merging the `octopusdeploy_oci_registry_feed`,
-`octopusdeploy_ssh_connection_deployment_target` and `octopusdeploy_octopus_approvals_configuration`
-verifications: prints
-`{"proceed": true, "remaining": 60, "total": 170, "workid": "octopusdeploy_space_default_runbook_retention_policy"}`.
+`octopusdeploy_ssh_connection_deployment_target`, `octopusdeploy_octopus_approvals_configuration`
+and `octopusdeploy_space_default_runbook_retention_policy` verifications: prints
+`{"proceed": true, "remaining": 59, "total": 170, "workid": "octopusdeploy_space_default_lifecycle_tentacle_retention_policy"}` (re-run 2026-12-30 after this verification: `remaining: 58`, `workid: "octopusdeploy_space_default_lifecycle_release_retention_policy"`).
+
+## End-of-list audit (2026-12-30, generated)
+
+Canonical audit used for the count above. Judge Results is read positionally (`cols[3]`);
+remaining = unverified rows plus verified rows whose Judge cell is `✗`/`❌` or contains
+`fail`/`reject`; `workid` is `todo[-1]`, i.e. the **last** remaining row in file order
+(confirmed end-of-list selection):
+
+```bash
+python3 - <<'PY'
+import json, re, collections
+lines = open('AGENTS.AdverserialResourceTests.md', encoding='utf-8').read().splitlines()
+def split_cells(line):
+    cells, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and i + 1 < len(line) and line[i + 1] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            cells.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    cells.append(cur.strip()); return cells
+rows = []
+for ln in lines:
+    if ln.startswith('## Data sources'):
+        break
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
+        continue
+    cols = split_cells(ln)[1:-1]
+    if len(cols) < 4 or cols[0] == 'Resource':
+        continue
+    rows.append({'name': cols[0].strip('`').strip(), 'verified': cols[1], 'judge': cols[3]})
+todo = [r for r in rows if r['verified'] not in ('✓', '✅', 'x')
+        or r['judge'] in ('✗', '❌') or re.search(r'fail|reject', r['judge'], re.I)]
+print(json.dumps({"proceed": bool(todo), "remaining": len(todo), "total": len(rows),
+                  "workid": todo[-1]['name'] if todo else ""}))
+PY
+```
+
+Quick CLI equivalent (Resources table only, unverified rows in file order — take the last):
+
+```bash
+awk '/^## Data sources/{exit} /^\| `/{print}' AGENTS.AdverserialResourceTests.md \
+  | awk -F'|' '$3 ~ /^[[:space:]]*$/ {print $2}' | tail -1
+```

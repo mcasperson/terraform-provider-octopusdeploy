@@ -62,7 +62,7 @@ output "tentacle_files_are_cleaned_up_by_default" {
 
 ### Required
 
-- `space_id` (String) The ID of the space.
+- `space_id` (String) The ID of the space, in the shape Octopus gives it: Spaces-<number>, in any case.
 
 ### Read-Only
 

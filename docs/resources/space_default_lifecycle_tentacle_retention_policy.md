@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_space_default_lifecycle_tentacle_retention_policy Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages a space's default retention policy for how files on tentacles are retained.
+  Manages a space's default retention policy for how files on tentacles are retained. The policy belongs to the space, so destroying this resource leaves the last policy in place; changing space_id replaces the resource.
 ---
 
 # octopusdeploy_space_default_lifecycle_tentacle_retention_policy (Resource)
 
-Manages a space's default retention policy for how files on tentacles are retained.
+Manages a space's default retention policy for how files on tentacles are retained. The policy belongs to the space, so destroying this resource leaves the last policy in place; changing `space_id` replaces the resource.
 
 ## Example Usage
 
@@ -51,14 +51,14 @@ resource "octopusdeploy_space_default_lifecycle_tentacle_retention_policy" "exam
 
 ### Required
 
-- `space_id` (String) The ID of the space.
+- `space_id` (String) The ID of the space, in the shape Octopus gives it: Spaces-<number>, in any case. Changing it replaces the resource, because the policy ID belongs to the old space.
 - `strategy` (String) How retention will be set. Valid strategies are `Forever`, and `Count`.
   - `strategy = "Forever"`, is used if files on tentacles should never be deleted.
   - `strategy = "Count"`, is used if a specific number of days/releases files on tentacles should be kept for.
 
 ### Optional
 
-- `quantity_to_keep` (Number) The number of days/releases to keep files on tentacles.
+- `quantity_to_keep` (Number) The number of days/releases to keep files on tentacles. Octopus stores it as a 32-bit integer, so it must be between 1 and 2147483647.
 - `unit` (String) The unit of quantity to keep. Valid Units are `Days` or `Items`.
 
 ### Read-Only
