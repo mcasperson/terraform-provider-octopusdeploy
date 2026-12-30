@@ -75,6 +75,12 @@ func runOIDCIdentityTest(t *testing.T, steps ...resource.TestStep) {
 
 // An identity made outside Terraform is imported with every value it holds, and the import plans no change.
 func TestAccServiceAccountOIDCIdentityImportOfAnExistingIdentity(t *testing.T) {
+	configuration := Config{Client: octoClient}
+	configuration.SetFeatureToggles(context.Background())
+	if !configuration.FeatureToggleEnabled("oidc-claim-conditions") {
+		t.Skip("oidc-claim-conditions is not enabled on this Octopus Server")
+	}
+
 	user := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var userID, identityID string
 	config := testOIDCIdentityConfig(user, testOIDCIdentityAttributes("imported", "octopusdeploy_user.test.id", "https://import.example.com", `
@@ -188,6 +194,12 @@ func TestAccServiceAccountOIDCIdentityDestroyOfADeletedIdentity(t *testing.T) {
 // The claim conditions the configuration leaves out were changed in Octopus after the plan was made. The update must keep
 // them and must not fail.
 func TestAccServiceAccountOIDCIdentityConditionsChangedAfterThePlan(t *testing.T) {
+	configuration := Config{Client: octoClient}
+	configuration.SetFeatureToggles(context.Background())
+	if !configuration.FeatureToggleEnabled("oidc-claim-conditions") {
+		t.Skip("oidc-claim-conditions is not enabled on this Octopus Server")
+	}
+
 	user := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var userID, identityID string
 	config := func(name string) string {

@@ -1,6 +1,7 @@
 package octopusdeploy_framework
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"testing"
@@ -102,6 +103,12 @@ func testServiceAccountIdentityUpdate(localName string, localUserName string, da
 }
 
 func TestAccOctopusDeployServiceAccountOIDCIdentityClaimConditions(t *testing.T) {
+	TestAccPreCheck(t)
+	configuration := Config{Client: octoClient}
+	configuration.SetFeatureToggles(context.Background())
+	if !configuration.FeatureToggleEnabled("oidc-claim-conditions") {
+		t.Skip("oidc-claim-conditions is not enabled on this Octopus Server")
+	}
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_service_account_oidc_identity." + localName
 	localUserName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

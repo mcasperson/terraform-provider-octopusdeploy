@@ -54,8 +54,15 @@ var _ EntitySchema = ServiceAccountOIDCIdentitySchema{}
 func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":   GetIdResourceSchema(),
-			"name": GetNameResourceSchema(true),
+			"id": GetIdResourceSchema(),
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of this resource. Octopus refuses a blank name and one of more than 200 characters.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthBetween(1, 200),
+					stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be blank"),
+				},
+			},
 			"service_account_id": util.ResourceString().
 				Description("ID of the service account to associate this identity to. Changing it replaces the identity.").
 				Required().
@@ -64,20 +71,27 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 			"issuer": util.ResourceString().
 				Description("URL of the OIDC issuer. It must use HTTPS.").
 				Required().
+				Validators(oidcIssuerValidator{}).
 				Build(),
 			"subject": util.ResourceString().
 				Description("OIDC subject claims").
 				Required().
+				Validators(oidcSubjectValidator{}).
 				Build(),
 			"audience": util.ResourceString().
 				Description("OIDC audience").
 				Optional().
+				Validators(oidcAudienceValidator{}).
 				Build(),
 			"claim_conditions": resourceSchema.ListNestedAttribute{
 				Description: claimConditionsDescription,
 				Optional:    true,
 				// Computed keeps conditions set outside Terraform, such as in the Octopus UI, when the config leaves this out.
-				Computed:      true,
+				Computed: true,
+				Validators: []validator.List{
+					listvalidator.SizeAtMost(20),
+					oidcClaimConditionsValidator{},
+				},
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 				NestedObject: resourceSchema.NestedAttributeObject{
 					Attributes: map[string]resourceSchema.Attribute{
@@ -85,8 +99,7 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 							Description: "The name of the token claim to check.",
 							Required:    true,
 							Validators: []validator.String{
-								stringvalidator.LengthAtLeast(1),
-								stringvalidator.NoneOf(claimConditionReservedClaims...),
+								oidcClaimValidator{},
 							},
 						},
 						"values": resourceSchema.ListAttribute{
@@ -96,6 +109,7 @@ func (d ServiceAccountOIDCIdentitySchema) GetResourceSchema() resourceSchema.Sch
 							Validators: []validator.List{
 								listvalidator.SizeBetween(1, claimConditionMaxValues),
 								noNullListElementsValidator{},
+								oidcClaimValuesValidator{},
 								listvalidator.ValueStringsAre(
 									stringvalidator.LengthBetween(1, claimConditionMaxValueLength),
 									stringvalidator.RegexMatches(regexp.MustCompile(`[^*]`), "can't be made only of * characters"),
