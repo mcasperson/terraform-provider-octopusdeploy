@@ -1,14 +1,65 @@
 package schemas
 
 import (
+	"context"
+	"strings"
+
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+// spaceNameValidator mirrors Octopus: names are capped at 50 characters and a
+// whitespace-only name is refused ("The Name field is required."). A padded
+// name is stored verbatim, so only the blank case needs refusing here.
+type spaceNameValidator struct{}
+
+var _ validator.String = spaceNameValidator{}
+
+func (spaceNameValidator) Description(context.Context) string {
+	return "must be 1-50 characters and not whitespace only"
+}
+
+func (spaceNameValidator) MarkdownDescription(ctx context.Context) string {
+	return spaceNameValidator{}.Description(ctx)
+}
+
+func (spaceNameValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if strings.TrimSpace(req.ConfigValue.ValueString()) == "" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Blank Space Name", "Space name must not be blank or whitespace only.")
+	}
+}
+
+// spaceDescriptionValidator refuses padded descriptions: Octopus trims the
+// stored description, so a padded value would show a permanent diff.
+type spaceDescriptionValidator struct{}
+
+var _ validator.String = spaceDescriptionValidator{}
+
+func (spaceDescriptionValidator) Description(context.Context) string {
+	return "must not have leading or trailing whitespace"
+}
+
+func (spaceDescriptionValidator) MarkdownDescription(ctx context.Context) string {
+	return spaceDescriptionValidator{}.Description(ctx)
+}
+
+func (spaceDescriptionValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if strings.TrimSpace(req.ConfigValue.ValueString()) != req.ConfigValue.ValueString() {
+		resp.Diagnostics.AddAttributeError(req.Path, "Padded Space Description", "Space description must not have leading or trailing whitespace; Octopus trims it, so the stored value would differ from the configuration. Use trimspace() to remove it.")
+	}
+}
 
 const spaceDescription = "space"
 
@@ -32,10 +83,34 @@ func (s SpaceSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: "This resource manages spaces in Octopus Deploy.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":          GetIdResourceSchema(),
-			"description": GetDescriptionResourceSchema(spaceDescription),
-			"name":        GetNameResourceSchema(true),
-			"slug":        GetSlugResourceSchema(spaceDescription),
+			"id": GetIdResourceSchema(),
+			"description": resourceSchema.StringAttribute{
+				Description: "The description of this " + spaceDescription + ".",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Validators: []validator.String{
+					spaceDescriptionValidator{},
+				},
+			},
+			"name": resourceSchema.StringAttribute{
+				Description: "The name of this resource.",
+				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					stringvalidator.LengthAtMost(50),
+					spaceNameValidator{},
+				},
+			},
+			"slug": resourceSchema.StringAttribute{
+				Description: "The unique slug of this " + spaceDescription,
+				Optional:    true,
+				Computed:    true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(slugPattern, "must contain only lowercase letters, numbers and single dashes between them; leave it out to have Octopus choose one"),
+					stringvalidator.LengthAtMost(50),
+				},
+			},
 			"space_managers_teams": resourceSchema.SetAttribute{
 				ElementType: types.StringType,
 				Description: "A list of team IDs designated to be managers of this space.",

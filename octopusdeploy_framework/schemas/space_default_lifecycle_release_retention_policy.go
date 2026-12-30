@@ -1,14 +1,20 @@
 package schemas
 
 import (
+	"math"
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	ds "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rs "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+var spaceDefaultLifecycleReleaseRetentionPolicySpaceIDPattern = regexp.MustCompile(`(?i)^spaces-[0-9]+$`)
 
 type SpaceDefaultLifecycleReleaseRetentionPolicySchema struct{}
 
@@ -18,8 +24,11 @@ func (s SpaceDefaultLifecycleReleaseRetentionPolicySchema) GetDatasourceSchema()
 		Attributes: map[string]ds.Attribute{
 			// request
 			"space_id": ds.StringAttribute{
-				Description: "The ID of the space.",
+				Description: "The ID of the space, in the shape Octopus gives it: Spaces-<number>, in any case.",
 				Required:    true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(spaceDefaultLifecycleReleaseRetentionPolicySpaceIDPattern, "must be of the shape Octopus gives a space ID: Spaces-<number>, in any case"),
+				},
 			},
 
 			// response
@@ -40,18 +49,19 @@ func (s SpaceDefaultLifecycleReleaseRetentionPolicySchema) GetResourceSchema() r
 		Description: "Manages a space's default retention policy for how releases are retained.",
 		Attributes: map[string]rs.Attribute{
 			"id": GetIdResourceSchema(),
-			"space_id": rs.StringAttribute{
-				Description: "The ID of the space.",
-				Required:    true,
-			},
+			"space_id": util.ResourceString().Required().
+				Description("The ID of the space, in the shape Octopus gives it: Spaces-<number>, in any case. Changing it replaces the resource, because the policy ID belongs to the old space.").
+				PlanModifiers(stringplanmodifier.RequiresReplace()).
+				Validators(stringvalidator.RegexMatches(spaceDefaultLifecycleReleaseRetentionPolicySpaceIDPattern, "must be of the shape Octopus gives a space ID: Spaces-<number>, in any case")).
+				Build(),
 			"strategy": util.ResourceString().Description("How retention will be set. Valid strategies are `Forever`, and `Count`." +
 				"\n  - `strategy = \"Forever\"`, is used if releases should never be deleted." +
 				"\n  - `strategy = \"Count\"`, is used if a specific number of days/releases should be kept.").Required().Validators(stringvalidator.OneOf("Forever", "Count")).Build(),
 			// Optional
 			"quantity_to_keep": rs.Int64Attribute{
-				Description: "The number of days/releases to keep.",
+				Description: "The number of days/releases to keep. Octopus stores it as a 32-bit integer, so it must be between 1 and 2147483647.",
 				Validators: []validator.Int64{
-					int64validator.AtLeast(1),
+					int64validator.Between(1, math.MaxInt32),
 					NewStrategyAttributeValidator("Count"),
 				},
 				Optional: true,

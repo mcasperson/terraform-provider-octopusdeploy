@@ -2,7 +2,9 @@ package schemas
 
 import (
 	"context"
+	"math"
 	"regexp"
+	"strings"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -142,7 +144,7 @@ func (s SmtpConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 			},
 			"id": GetIdResourceSchema(),
 			"send_email_from": resourceSchema.StringAttribute{
-				Description: "The address mail is sent from, which Octopus requires whenever an SMTP host is given.",
+				Description: "The address mail is sent from, which Octopus requires whenever an SMTP host is given. Octopus stores it verbatim, so it must be a plain address with no whitespace or control characters.",
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
@@ -150,13 +152,13 @@ func (s SmtpConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 					// address at all and refuses the configuration, so the
 					// provider says so before sending it.
 					stringvalidator.RegexMatches(
-						regexp.MustCompile(`\S`),
-						"must contain something other than whitespace, which Octopus treats as no address at all",
+						regexp.MustCompile(`^[^\s\x00-\x1f\x7f]+@[^\s\x00-\x1f\x7f]+$`),
+						"must be an address with a local part and a domain, with no whitespace or control characters",
 					),
 				},
 			},
 			"smtp_host": resourceSchema.StringAttribute{
-				Description: "The host of the SMTP server Octopus sends mail through. Octopus does not trim it, so surrounding whitespace is stored as it is given.",
+				Description: "The host of the SMTP server Octopus sends mail through. Octopus stores it verbatim, so it must be a bare host with no whitespace, `@` or `/`.",
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
@@ -164,8 +166,8 @@ func (s SmtpConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 					// which clears the whole configuration rather than saving a
 					// host it can never reach.
 					stringvalidator.RegexMatches(
-						regexp.MustCompile(`\S`),
-						"must contain something other than whitespace, which Octopus reads as no host at all",
+						regexp.MustCompile(`^[^\s\x00-\x1f\x7f@\/\\]+$`),
+						"must be a bare host with no whitespace, control characters, `@` or `/`",
 					),
 				},
 			},
@@ -180,7 +182,7 @@ func (s SmtpConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "How long, in milliseconds, Octopus waits for the SMTP server to accept a message. Leaving it out lets Octopus use the timeout of the SMTP library it sends mail with, which it reports as null. A value that is too small is not reported when the configuration is saved; the mail step that needs longer fails when it runs.",
 				Optional:    true,
 				Validators: []validator.Int64{
-					int64validator.AtLeast(0),
+					int64validator.Between(0, math.MaxInt32),
 				},
 			},
 		},
@@ -296,7 +298,7 @@ func (v smtpCredentialsValidator) ValidateObject(ctx context.Context, req valida
 	}
 
 	isBlank := func(value types.String) bool {
-		return value.IsNull() || value.IsUnknown() || value.ValueString() == ""
+		return value.IsNull() || value.IsUnknown() || strings.TrimSpace(value.ValueString()) == ""
 	}
 
 	switch credentials.CredentialType.ValueString() {
