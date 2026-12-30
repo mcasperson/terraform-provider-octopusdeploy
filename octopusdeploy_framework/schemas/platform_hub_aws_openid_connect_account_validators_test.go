@@ -155,7 +155,7 @@ func TestPlatformHubAwsOIDCAccountSessionDurationValidator(t *testing.T) {
 }
 
 func TestPlatformHubSubjectKeyValidator(t *testing.T) {
-	execution := newPlatformHubSubjectKeyValidator("execution_subject_keys", awsOIDCExecutionSubjectKeys, "defaults")
+	execution := newPlatformHubSubjectKeyValidator("execution_subject_keys", platformHubOIDCExecutionSubjectKeys, "defaults")
 
 	runSetValidator := func(v validator.Set, values ...string) (warnings int, summaries []string) {
 		elements := make([]attr.Value, 0, len(values))
@@ -178,7 +178,7 @@ func TestPlatformHubSubjectKeyValidator(t *testing.T) {
 	}{
 		{name: "a recognised key is accepted", values: []string{"space"}},
 		{name: "project-group is recognised for execution", values: []string{"project-group"}},
-		{name: "every recognised key is accepted", values: awsOIDCExecutionSubjectKeys},
+		{name: "every recognised key is accepted", values: platformHubOIDCExecutionSubjectKeys},
 		{name: "an unrecognised key warns", values: []string{"projct"}, wantWarnings: 1, wantIn: "Octopus ignores the subject key"},
 		{name: "a key in upper case warns", values: []string{"SPACE"}, wantWarnings: 1, wantIn: "Octopus ignores the subject key"},
 		{name: "each unrecognised key warns once", values: []string{"space", "projct", "PROJECT"}, wantWarnings: 2},
@@ -193,7 +193,7 @@ func TestPlatformHubSubjectKeyValidator(t *testing.T) {
 	}
 
 	t.Run("the health check keys differ from the execution keys", func(t *testing.T) {
-		health := newPlatformHubSubjectKeyValidator("health_subject_keys", awsOIDCHealthSubjectKeys, "defaults")
+		health := newPlatformHubSubjectKeyValidator("health_subject_keys", platformHubOIDCHealthSubjectKeys, "defaults")
 		// target is valid for a health check but not for an execution.
 		warnings, _ := runSetValidator(health, "target")
 		require.Zero(t, warnings)

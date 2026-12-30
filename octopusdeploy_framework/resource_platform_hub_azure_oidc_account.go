@@ -2,13 +2,12 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
-	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
@@ -38,7 +37,25 @@ func (a *platformHubAzureOidcAccountResource) Configure(_ context.Context, req r
 }
 
 func (a *platformHubAzureOidcAccountResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	account, err := getPlatformHubAccount[platformHubAzureOidcAccountDocument](a.Client, req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error importing Platform Hub Azure OIDC account",
+			fmt.Sprintf("unable to read the Platform Hub account '%s': %s", req.ID, err.Error()))
+		return
+	}
+
+	if account.AccountType != string(platformhubaccounts.AccountTypePlatformHubAzureOidcAccount) {
+		// The shared type-mismatch wording (internal.AsPlatformHubAccount): the
+		// cross-cutting TestAccImportRefusesAnotherPlatformHubAccountType asserts the
+		// "is a <type> account" phrase across every Platform Hub account resource.
+		resp.Diagnostics.AddError("Error importing Platform Hub Azure OIDC account",
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
+		return
+	}
+
+	state := schemas.PlatformHubAzureOidcAccountModel{}
+	flattenPlatformHubAzureOidcAccount(ctx, account, &state)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 func (a *platformHubAzureOidcAccountResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -52,25 +69,27 @@ func (a *platformHubAzureOidcAccountResource) Create(ctx context.Context, req re
 		"name": plan.Name.ValueString(),
 	})
 
-	account, diags := expandPlatformHubAzureOidcAccount(ctx, &plan)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	// A new account holds no custom claims, so the request leaves them out.
+	request := expandPlatformHubAzureOidcAccountRequest(&plan, "")
 
-	createdAccount, err := platformhubaccounts.Add(a.Client, account)
+	createdID, err := createPlatformHubAccount(a.Client, request)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating Platform Hub Azure OIDC account", err.Error())
 		return
 	}
 
-	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureOidcAccount](createdAccount)
+	// The account exists in Octopus from here on, so it stays in the state even if the
+	// read below fails; otherwise nothing would remove it and the next apply would fail
+	// because the name is taken.
+	recordCreatedEntity(ctx, resp, createdID, "")
+
+	createdAccount, err := getPlatformHubAccount[platformHubAzureOidcAccountDocument](a.Client, createdID)
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating Platform Hub Azure OIDC account", err.Error())
+		resp.Diagnostics.AddError("Error reading Platform Hub Azure OIDC account after creating it", err.Error())
 		return
 	}
 
-	setPlatformHubAzureOidcAccount(ctx, &plan, typedAccount)
+	flattenPlatformHubAzureOidcAccount(ctx, createdAccount, &plan)
 
 	tflog.Debug(ctx, "Platform Hub Azure OIDC account created", map[string]interface{}{
 		"id":   plan.ID.ValueString(),
@@ -91,7 +110,7 @@ func (a *platformHubAzureOidcAccountResource) Read(ctx context.Context, req reso
 		"id": state.ID.ValueString(),
 	})
 
-	account, err := platformhubaccounts.GetByID(a.Client, state.ID.ValueString())
+	account, err := getPlatformHubAccount[platformHubAzureOidcAccountDocument](a.Client, state.ID.ValueString())
 	if err != nil {
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "platform hub azure oidc account"); err != nil {
 			resp.Diagnostics.AddError("Error reading Platform Hub Azure OIDC account", err.Error())
@@ -99,13 +118,13 @@ func (a *platformHubAzureOidcAccountResource) Read(ctx context.Context, req reso
 		return
 	}
 
-	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureOidcAccount](account)
-	if err != nil {
-		resp.Diagnostics.AddError("Error reading Platform Hub Azure OIDC account", err.Error())
+	if account.AccountType != string(platformhubaccounts.AccountTypePlatformHubAzureOidcAccount) {
+		resp.Diagnostics.AddError("Error reading Platform Hub Azure OIDC account",
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
 		return
 	}
 
-	setPlatformHubAzureOidcAccount(ctx, &state, typedAccount)
+	flattenPlatformHubAzureOidcAccount(ctx, account, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -116,30 +135,54 @@ func (a *platformHubAzureOidcAccountResource) Update(ctx context.Context, req re
 		return
 	}
 
+	id := plan.ID.ValueString()
+
 	tflog.Debug(ctx, "Updating Platform Hub Azure OIDC account", map[string]interface{}{
+		"id": id,
+	})
+
+	// The modify endpoint replaces the account details whole, and the
+	// go-octopusdeploy platformhubaccounts package does not model the custom claims
+	// Octopus stores with an Azure OpenID Connect account, so the stored ones are read
+	// back and sent with the update; a write that leaves them out clears them (measured
+	// on the local source build: AzureOidcAccountDetailsMapper.CreateModel takes the
+	// CustomClaims from the request, and a PUT without them answered {}). The account is
+	// read through the direct endpoint helpers for that reason, and the update is
+	// followed by a read so that the state holds what Octopus stored.
+	existing, err := getPlatformHubAccount[platformHubAzureOidcAccountDocument](a.Client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub Azure OIDC account", err.Error())
+		return
+	}
+
+	if existing.AccountType != string(platformhubaccounts.AccountTypePlatformHubAzureOidcAccount) {
+		resp.Diagnostics.AddError("Error updating Platform Hub Azure OIDC account",
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", id, existing.AccountType))
+		return
+	}
+
+	request := expandPlatformHubAzureOidcAccountRequest(&plan, id)
+	request.CustomClaims = existing.CustomClaims
+
+	if err := modifyPlatformHubAccount(a.Client, id, request); err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub Azure OIDC account", err.Error())
+		return
+	}
+
+	updatedAccount, err := getPlatformHubAccount[platformHubAzureOidcAccountDocument](a.Client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub Azure OIDC account",
+			fmt.Sprintf("The account was updated, but it could not be read afterwards: %s", err.Error()))
+		return
+	}
+
+	flattenPlatformHubAzureOidcAccount(ctx, updatedAccount, &plan)
+
+	tflog.Debug(ctx, "Platform Hub Azure OIDC account updated", map[string]interface{}{
 		"id": plan.ID.ValueString(),
 	})
 
-	account, diags := expandPlatformHubAzureOidcAccount(ctx, &plan)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	updatedAccount, err := platformhubaccounts.Update(a.Client, account)
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating Platform Hub Azure OIDC account", err.Error())
-		return
-	}
-
-	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubAzureOidcAccount](updatedAccount)
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating Platform Hub Azure OIDC account", err.Error())
-		return
-	}
-
-	setPlatformHubAzureOidcAccount(ctx, &plan, typedAccount)
-	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
 func (a *platformHubAzureOidcAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -153,112 +196,119 @@ func (a *platformHubAzureOidcAccountResource) Delete(ctx context.Context, req re
 		"id": state.ID.ValueString(),
 	})
 
-	err := platformhubaccounts.Delete(a.Client, state.ID.ValueString())
+	err := deletePlatformHubAccount(a.Client, state.ID.ValueString())
 	if err != nil {
+		// Already gone - for example deleted through the API between the refresh and
+		// this delete - is a successful delete (measured on the local source build: the
+		// endpoint answers a 404 for an account that does not exist).
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Error deleting Platform Hub Azure OIDC account", err.Error())
 		return
 	}
 }
 
-func expandPlatformHubAzureOidcAccount(ctx context.Context, model *schemas.PlatformHubAzureOidcAccountModel) (*platformhubaccounts.PlatformHubAzureOidcAccount, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	if model == nil {
-		tflog.Error(ctx, "Model is nil in expandPlatformHubAzureOidcAccount")
-		diags.AddError("Invalid input", "Model is nil")
-		return nil, diags
-	}
-
-	name := model.Name.ValueString()
-	subscriptionID := model.SubscriptionID.ValueString()
-	applicationID := model.ApplicationID.ValueString()
-	tenantID := model.TenantID.ValueString()
-
-	account, err := platformhubaccounts.NewPlatformHubAzureOidcAccount(name, subscriptionID, applicationID, tenantID)
-	if err != nil {
-		tflog.Error(ctx, "Failed to create Platform Hub Azure OIDC account", map[string]interface{}{
-			"error": err.Error(),
-		})
-		diags.AddError("Failed to create account", err.Error())
-		return nil, diags
-	}
-
-	if !model.ID.IsNull() {
-		account.SetID(model.ID.ValueString())
-	}
-	if !model.Description.IsNull() {
-		account.SetDescription(model.Description.ValueString())
-	}
-	if !model.ExecutionSubjectKeys.IsNull() {
-		var executionSubjectKeys []string
-		diags.Append(model.ExecutionSubjectKeys.ElementsAs(ctx, &executionSubjectKeys, false)...)
-		if !diags.HasError() {
-			account.ExecutionSubjectKeys = executionSubjectKeys
-		}
-	}
-	if !model.HealthSubjectKeys.IsNull() {
-		var healthSubjectKeys []string
-		diags.Append(model.HealthSubjectKeys.ElementsAs(ctx, &healthSubjectKeys, false)...)
-		if !diags.HasError() {
-			account.HealthSubjectKeys = healthSubjectKeys
-		}
-	}
-	if !model.AccountTestSubjectKeys.IsNull() {
-		var accountTestSubjectKeys []string
-		diags.Append(model.AccountTestSubjectKeys.ElementsAs(ctx, &accountTestSubjectKeys, false)...)
-		if !diags.HasError() {
-			account.AccountTestSubjectKeys = accountTestSubjectKeys
-		}
-	}
-	if !model.Audience.IsNull() {
-		account.Audience = model.Audience.ValueString()
-	}
-	if !model.AzureEnvironment.IsNull() {
-		account.AzureEnvironment = model.AzureEnvironment.ValueString()
-	}
-	if !model.AuthenticationEndpoint.IsNull() {
-		account.AuthenticationEndpoint = model.AuthenticationEndpoint.ValueString()
-	}
-	if !model.ResourceManagementEndpoint.IsNull() {
-		account.ResourceManagementEndpoint = model.ResourceManagementEndpoint.ValueString()
-	}
-
-	return account, diags
+// platformHubAzureOidcAccountDocument is the document the Platform Hub account endpoints
+// answer for an AzureOidcAccountResource. It carries the CustomClaims, which the
+// go-octopusdeploy platformhubaccounts package does not model and its decode therefore
+// drops.
+type platformHubAzureOidcAccountDocument struct {
+	ID                                string            `json:"Id"`
+	Name                              string            `json:"Name"`
+	Description                       string            `json:"Description"`
+	AccountType                       string            `json:"AccountType"`
+	SubscriptionNumber                string            `json:"SubscriptionNumber"`
+	ClientId                          string            `json:"ClientId"`
+	TenantId                          string            `json:"TenantId"`
+	Audience                          string            `json:"Audience"`
+	AzureEnvironment                  string            `json:"AzureEnvironment"`
+	ActiveDirectoryEndpointBaseUri    string            `json:"ActiveDirectoryEndpointBaseUri"`
+	ResourceManagementEndpointBaseUri string            `json:"ResourceManagementEndpointBaseUri"`
+	DeploymentSubjectKeys             []string          `json:"DeploymentSubjectKeys"`
+	HealthCheckSubjectKeys            []string          `json:"HealthCheckSubjectKeys"`
+	AccountTestSubjectKeys            []string          `json:"AccountTestSubjectKeys"`
+	CustomClaims                      map[string]string `json:"CustomClaims"`
 }
 
-func setPlatformHubAzureOidcAccount(ctx context.Context, model *schemas.PlatformHubAzureOidcAccountModel, account *platformhubaccounts.PlatformHubAzureOidcAccount) {
+// platformHubAzureOidcAccountRequest is the body the create and modify endpoints accept.
+// The Description is sent only when it is not empty, as the client library sends it, and a
+// write without one clears the description Octopus holds. The CustomClaims are sent with the
+// values Octopus already holds on an update, so that an update does not clear them.
+type platformHubAzureOidcAccountRequest struct {
+	ID                                string            `json:"Id,omitempty"`
+	AccountType                       string            `json:"AccountType"`
+	Name                              string            `json:"Name"`
+	Description                       string            `json:"Description,omitempty"`
+	SubscriptionNumber                string            `json:"SubscriptionNumber"`
+	ClientId                          string            `json:"ClientId"`
+	TenantId                          string            `json:"TenantId"`
+	Audience                          string            `json:"Audience,omitempty"`
+	AzureEnvironment                  string            `json:"AzureEnvironment,omitempty"`
+	ActiveDirectoryEndpointBaseUri    string            `json:"ActiveDirectoryEndpointBaseUri,omitempty"`
+	ResourceManagementEndpointBaseUri string            `json:"ResourceManagementEndpointBaseUri,omitempty"`
+	DeploymentSubjectKeys             []string          `json:"DeploymentSubjectKeys,omitempty"`
+	HealthCheckSubjectKeys            []string          `json:"HealthCheckSubjectKeys,omitempty"`
+	AccountTestSubjectKeys            []string          `json:"AccountTestSubjectKeys,omitempty"`
+	CustomClaims                      map[string]string `json:"CustomClaims,omitempty"`
+}
+
+func expandPlatformHubAzureOidcAccountRequest(model *schemas.PlatformHubAzureOidcAccountModel, id string) *platformHubAzureOidcAccountRequest {
+	return &platformHubAzureOidcAccountRequest{
+		ID:                                id,
+		AccountType:                       string(platformhubaccounts.AccountTypePlatformHubAzureOidcAccount),
+		Name:                              model.Name.ValueString(),
+		Description:                       model.Description.ValueString(),
+		SubscriptionNumber:                model.SubscriptionID.ValueString(),
+		ClientId:                          model.ApplicationID.ValueString(),
+		TenantId:                          model.TenantID.ValueString(),
+		Audience:                          model.Audience.ValueString(),
+		AzureEnvironment:                  model.AzureEnvironment.ValueString(),
+		ActiveDirectoryEndpointBaseUri:    model.AuthenticationEndpoint.ValueString(),
+		ResourceManagementEndpointBaseUri: model.ResourceManagementEndpoint.ValueString(),
+		DeploymentSubjectKeys:             util.StringElements(model.ExecutionSubjectKeys),
+		HealthCheckSubjectKeys:            util.StringElements(model.HealthSubjectKeys),
+		AccountTestSubjectKeys:            util.StringElements(model.AccountTestSubjectKeys),
+	}
+}
+
+func flattenPlatformHubAzureOidcAccount(ctx context.Context, account *platformHubAzureOidcAccountDocument, model *schemas.PlatformHubAzureOidcAccountModel) {
 	if account == nil {
-		tflog.Warn(ctx, "Account is nil in setPlatformHubAzureOidcAccount")
+		tflog.Warn(ctx, "Account is nil in flattenPlatformHubAzureOidcAccount")
 		return
 	}
 
-	model.ID = types.StringValue(account.GetID())
-	model.Name = types.StringValue(account.GetName())
-	model.Description = types.StringValue(account.GetDescription())
-	model.SubscriptionID = types.StringValue(account.SubscriptionID)
-	model.ApplicationID = types.StringValue(account.ApplicationID)
-	model.TenantID = types.StringValue(account.TenantID)
+	model.ID = types.StringValue(account.ID)
+	model.Name = types.StringValue(account.Name)
+	model.Description = types.StringValue(account.Description)
+	model.SubscriptionID = types.StringValue(account.SubscriptionNumber)
+	model.ApplicationID = types.StringValue(account.ClientId)
+	model.TenantID = types.StringValue(account.TenantId)
 
-	if account.ExecutionSubjectKeys != nil {
-		executionSubjectKeys, _ := types.SetValueFrom(ctx, types.StringType, account.ExecutionSubjectKeys)
-		model.ExecutionSubjectKeys = executionSubjectKeys
-	}
-	if account.HealthSubjectKeys != nil {
-		healthSubjectKeys, _ := types.SetValueFrom(ctx, types.StringType, account.HealthSubjectKeys)
-		model.HealthSubjectKeys = healthSubjectKeys
-	}
-	if account.AccountTestSubjectKeys != nil {
-		accountTestSubjectKeys, _ := types.SetValueFrom(ctx, types.StringType, account.AccountTestSubjectKeys)
-		model.AccountTestSubjectKeys = accountTestSubjectKeys
-	}
-
+	// Octopus answers the default audience whenever the account stores none, so the
+	// audience is never empty in a read. The environment and the two endpoints are
+	// optional: an empty answer is a null, which keeps a configuration that leaves them
+	// out at null instead of planning a change on every later run.
 	model.Audience = types.StringValue(account.Audience)
-	model.AzureEnvironment = types.StringValue(account.AzureEnvironment)
-	model.AuthenticationEndpoint = types.StringValue(account.AuthenticationEndpoint)
-	model.ResourceManagementEndpoint = types.StringValue(account.ResourceManagementEndpoint)
+	model.AzureEnvironment = optionalStringValue(account.AzureEnvironment)
+	model.AuthenticationEndpoint = optionalStringValue(account.ActiveDirectoryEndpointBaseUri)
+	model.ResourceManagementEndpoint = optionalStringValue(account.ResourceManagementEndpointBaseUri)
+
+	// Use FlattenStringSet to preserve user intent: null stays null, [] stays []
+	model.ExecutionSubjectKeys = util.FlattenStringSet(account.DeploymentSubjectKeys, model.ExecutionSubjectKeys)
+	model.HealthSubjectKeys = util.FlattenStringSet(account.HealthCheckSubjectKeys, model.HealthSubjectKeys)
+	model.AccountTestSubjectKeys = util.FlattenStringSet(account.AccountTestSubjectKeys, model.AccountTestSubjectKeys)
 
 	tflog.Debug(ctx, "Platform Hub Azure OIDC account state set", map[string]interface{}{
-		"id":   model.ID.ValueString(),
-		"name": model.Name.ValueString(),
+		"id":          model.ID.ValueString(),
+		"name":        model.Name.ValueString(),
+		"description": model.Description.ValueString(),
 	})
+}
+
+func optionalStringValue(value string) types.String {
+	if value == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(value)
 }

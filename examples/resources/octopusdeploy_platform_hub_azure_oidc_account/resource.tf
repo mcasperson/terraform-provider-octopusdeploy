@@ -15,9 +15,11 @@ provider "octopusdeploy" {
 
 # Octopus mints an OpenID Connect token for the Azure subscription named here, so
 # the account stores no client secret. The subject keys say which claims go into
-# that token: `space`, `environment`, `project`, `tenant`, `runbook`, `account`
-# and `type` when it is used, `space`, `account`, `target` and `type` for a health
-# check, and `space`, `account` and `type` for an account test.
+# that token: `space`, `project-group`, `environment`, `project`, `tenant`,
+# `runbook`, `account` and `type` when it is used, `space`, `account`, `target`
+# and `type` for a health check, and `space`, `account` and `type` for an account
+# test. Octopus ignores a key it does not know, so a misspelled one narrows the
+# token without an error.
 #
 # Naming an `azure_environment` means the endpoints of that cloud, because Octopus
 # keeps an account that names one as an isolated environment and refuses it

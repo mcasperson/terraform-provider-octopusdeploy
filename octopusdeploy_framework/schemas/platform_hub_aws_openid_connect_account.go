@@ -58,17 +58,17 @@ func (a PlatformHubAwsOpenIDConnectAccountSchema) GetResourceSchema() resourceSc
 				Build(),
 			"execution_subject_keys": util.ResourceSet(types.StringType).
 				Optional().
-				Validators(noNullElementsValidator{}, newPlatformHubSubjectKeyValidator("execution_subject_keys", awsOIDCExecutionSubjectKeys, "`space`, `project`, `environment` and `tenant`")).
+				Validators(noNullElementsValidator{}, newPlatformHubSubjectKeyValidator("execution_subject_keys", platformHubOIDCExecutionSubjectKeys, "`space`, `project`, `environment` and `tenant`")).
 				Description("Keys to include in the subject of the token for a deployment or runbook run. Valid keys are `space`, `project`, `project-group`, `environment`, `tenant`, `account`, `runbook` and `type`. Octopus leaves out `tenant` without a tenant and `runbook` for a deployment. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a recognised key it uses `space`, `project`, `environment` and `tenant`. The order is not significant.").
 				Build(),
 			"health_subject_keys": util.ResourceSet(types.StringType).
 				Optional().
-				Validators(noNullElementsValidator{}, newPlatformHubSubjectKeyValidator("health_subject_keys", awsOIDCHealthSubjectKeys, "`space`, `account` and `target`")).
+				Validators(noNullElementsValidator{}, newPlatformHubSubjectKeyValidator("health_subject_keys", platformHubOIDCHealthSubjectKeys, "`space`, `account` and `target`")).
 				Description("Keys to include in the subject of the token for a health check. Valid keys are `space`, `account`, `target` and `type`. Octopus leaves out `target` while it discovers targets in the cloud. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a recognised key it uses `space`, `account` and `target`. The order is not significant.").
 				Build(),
 			"account_test_subject_keys": util.ResourceSet(types.StringType).
 				Optional().
-				Validators(noNullElementsValidator{}, newPlatformHubSubjectKeyValidator("account_test_subject_keys", awsOIDCAccountTestKeys, "`space` and `account`")).
+				Validators(noNullElementsValidator{}, newPlatformHubSubjectKeyValidator("account_test_subject_keys", platformHubOIDCAccountTestKeys, "`space` and `account`")).
 				Description("Keys to include in the subject of the token for an account test. Valid keys are `space`, `account` and `type`. Octopus stores any other key, also one in upper case, and leaves it out of the subject, so the plan warns about it. Without a recognised key it uses `space` and `account`. The order is not significant.").
 				Build(),
 		},

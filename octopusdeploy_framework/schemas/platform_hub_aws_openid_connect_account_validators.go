@@ -224,13 +224,15 @@ func (platformHubAwsOIDCAccountSessionDurationValidator) ValidateString(_ contex
 	}
 }
 
-// The subject keys Octopus uses in the subject of the token it mints for this account
-// (OidcSubjectGenerator). The comparison is case-sensitive, and a key that is not allowed is
-// left out of the subject; when no key of a list is allowed, Octopus uses the defaults.
+// The subject keys Octopus uses in the subject of the token it mints for an OpenID Connect
+// account (OidcSubjectGenerator). The comparison is case-sensitive, and a key that is not
+// allowed is left out of the subject; when no key of a list is allowed, Octopus uses the
+// defaults. The generator is shared by every OpenID Connect account type, so the Platform Hub
+// Azure OpenID Connect account reuses these lists as well.
 var (
-	awsOIDCExecutionSubjectKeys = []string{"space", "project", "project-group", "environment", "tenant", "account", "runbook", "type"}
-	awsOIDCHealthSubjectKeys    = []string{"space", "account", "target", "type"}
-	awsOIDCAccountTestKeys      = []string{"space", "account", "type"}
+	platformHubOIDCExecutionSubjectKeys = []string{"space", "project", "project-group", "environment", "tenant", "account", "runbook", "type"}
+	platformHubOIDCHealthSubjectKeys    = []string{"space", "account", "target", "type"}
+	platformHubOIDCAccountTestKeys      = []string{"space", "account", "type"}
 )
 
 // platformHubSubjectKeyValidator warns about a subject key Octopus leaves out of the subject of
