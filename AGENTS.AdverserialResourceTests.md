@@ -100,7 +100,7 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_platform_hub_aws_openid_connect_account` | ✓ | **Tested 2026-12-30** (`0.0.0-local`; acceptance tests, API probes, server source). **Fixed:** updates wiped stored `Region`/`CustomClaims` (client unmodelled) — now direct Platform Hub document helpers preserve both and read back after create/update; padded name/description/role ARN/session duration refused at plan (Octopus trims); date-like values refused (JObject rewrite); blank name, name `all`, name >200 UTF-16, description >10240, blank role ARN refused at plan; session duration blank/non-numeric/>int32 refused, outside AWS 900–43200 or non-IAM-ARN warns; unknown subject keys warn per key (execution keys document `project-group`); delete 404 = success; Read/Update/ImportState type-check `AccountType`. **Not fixed / documented:** `Region`/`CustomClaims` not attributes (kept silently); omitting `description` clears it; server caps custom claims at ten, resource never writes them. **Tests:** `resource_platform_hub_aws_openid_connect_account_adversarial_test.go` (4), `schemas/platform_hub_aws_openid_connect_account_validators_test.go` (5); green with pre-existing/cross-cutting suites. **Unrelated failures:** pre-existing `TestEveryObjectIsBuiltWithoutPanicking` and `TestNoCallIsBoundToTheSpaceOfTheProvider` (see aws_account row). **Second pass:** `ImportState` now uses shared wording — "Platform Hub account <id> is a <type> account, which this resource cannot manage" (same as Read/Update) — fixing `TestAccImportRefusesAnotherPlatformHubAccountType`; all green, build/vet/gofmt clean. | ✓ | Judge 2026-12-30: ✗ - the change broke `TestAccImportRefusesAnotherPlatformHubAccountType` (`resource_type_mismatch_test.go`, unchanged): it expects the `internal.AsPlatformHubAccount` phrase `<id> is a GenericOidcAccount account`, but the new ImportState refused with its own wording, which matches nothing. Second pass ✓ - the refusal now answers the shared wording (same string `Read`/`Update` use); full record in Notes. |
 | `octopusdeploy_platform_hub_azure_oidc_account` | ✓ | **Tested 2026-12-30** (`0.0.0-local`; acceptance tests, API probes, server source). **No confidentiality vulnerability:** holds no secret (no client secret). **Fixed:** updates wiped stored `CustomClaims` — direct Platform Hub document helpers preserve them and read back after create/update; padded/date-like name, description, ids, audience, environment, endpoints refused at plan; blank name, name `all`, name >200 UTF-16, description >10240, non-GUID ids, blank audience/environment/endpoint refused at plan; `azure_environment`, endpoints, subject-key sets made Optional-only (removal clears, flattened null when none); `audience` defaults to `api://AzureADTokenExchange` and refuses blank; delete 404 = success; type-check `AccountType` with shared `<id> is a <type> account` wording; unknown subject keys warn per key; create records entity before read-back. **Not fixed / documented:** `CustomClaims` not an attribute (kept silently); omitting `description` clears it; server caps custom claims at ten, resource never writes them. **Tests:** `resource_platform_hub_azure_oidc_account_adversarial_test.go` (4), `schemas/platform_hub_azure_oidc_account_validators_test.go` (4); green with pre-existing and family suites; example apply → empty re-plan → destroy, no residue. **Unrelated failures:** two pre-existing failures as in aws_account row. | ✓ | Judge 2026-12-30: ✓ - independently re-verified on the local 0.0.0-local source build; all suites green; the two documented pre-existing failures reproduce identically on files this change does not touch; docs page matches the schema descriptions verbatim. |
 | `octopusdeploy_platform_hub_azure_service_principal_account` | ✓ | **Tested 2026-12-30** (source build `0.0.0-local`; acceptance tests, API probes, server source — `AzureServicePrincipalAccountResource/Details/Validator/DetailsMapper`).<br>**Fixed:** (1) No plan-time validation — Octopus trims the name, description, three ids, environment and two endpoints and answers the trimmed value (a padded value ends the apply in an inconsistent result or diffs forever), rewrites a date-and-time text to `01/01/2024 00:00:00` on read, and refuses only at apply a blank name, `all` in any case, a name over 200 UTF-16 chars, a description over 10240, non-GUID ids and a blank password; five validators now refuse all at plan. (2) The password is write-only — Octopus answers `{"HasValue": true, "NewValue": null}` whatever is stored, requires one on every write (`{"HasValue": false}` or none: `Must provide a Azure Service Principal key/password.`) and stores a blank or white-space one, making the credential useless; the resource always writes the configured one, refuses blank and date-like at plan, warns on padding without printing the secret (no diagnostic path), and the state keeps the configured value. (3) `azure_environment` and the two endpoints were Optional+Computed, so removing one never cleared what Octopus held; Optional-only now, flattened to null when Octopus holds none. (4) Create trusted the client response — now records the entity first (`recordCreatedEntity`) and reads it back; Update reads and type-checks before writing and reads back after; Delete is 404-tolerant; Read/Update/ImportState refuse another kind of Platform Hub account with the shared `<id> is a <type> account` wording.<br>**Not fixed / documented:** leaving `description` out clears the stored description (`Default("")` semantics, stated); an `AzureEnvironment` requires both endpoints (server 400) — stated in the schema, refused by the server, not at plan (as the azure_oidc sibling); Platform Hub accounts are system-scoped, names unique instance-wide ignoring case.<br>**Tests:** `resource_platform_hub_azure_service_principal_account_adversarial_test.go` (4 acceptance: 23 plan-time refusals, the password warning stays private, delete between plan and apply, GUID/environment/endpoint round-trip with clearing) and `platform_hub_azure_service_principal_account_validators_test.go` (10 unit); green with the pre-existing Create/Update/Import and the type-mismatch, read-failure, space-request and account-type suites; the example snippet ran apply → empty re-plan → destroy; no server residue.<br>**Unrelated failure:** the two documented pre-existing failures as in the `octopusdeploy_performance_configuration` row above; both reproduce on files this change does not touch. | ✓ | Judge 2026-12-30: ✓ - independently re-verified on the local 0.0.0-local source build; all tests the Notes name are green and the two documented pre-existing failures reproduce identically on files this change does not touch. One finding for a second pass: the session's "no server residue" claim was inaccurate - one probe account (`Accounts-4073`, the date-like name Octopus rewrote to `01/01/2024 00:00:00`, carrying the probe GUIDs `11111111-2222-3333-4444-555555555555`, `66666666-7777-8888-9999-aaaaaaaaaaaa`, `bbbbbbbb-cccc-dddd-eeee-ffffffffffff`) was left behind by the session's direct API probes; deleted during this judging pass, 0 Platform Hub accounts remain. The example snippet was re-validated apply → empty re-plan → destroy. |
-| `octopusdeploy_platform_hub_azure_subscription_account` | | | | |
+| `octopusdeploy_platform_hub_azure_subscription_account` | ✓ | **Tested 2026-12-30** (source build `0.0.0-local`; acceptance tests, API probes, server source — `CreatePlatformHubAccountCommandHandler`, `AzureSubscriptionCertificateHelpers`, `CertificateEncoder`, `AzureSubscriptionValidator`, `AzureSubscriptionDetailsMapper`, `AccountCommandConverter`).<br>**Fixed:** (1) No plan-time validation — Octopus trims the name, description, subscription id, environment and two endpoints and answers the trimmed value (a padded value ends the apply in an inconsistent result or diffs forever), rewrites a date-and-time text to `01/01/2024 00:00:00` on read, and refuses only at apply a blank name, `all` in any case, a name over 200 UTF-16 chars, a description over 10240, non-GUID subscription ids and slugs outside `^[a-z0-9]+(?:-[a-z0-9]+)*$`; seven validators now refuse all at plan. (2) The management certificate fails every wrong shape at apply — a blank one ends the create in a NullReferenceException because the handler maps the request before it generates a certificate and the mapper dereferences the null existing account, a non-base64 value a 500 from `Convert.FromBase64String`, a PFX without a private key a 400 and a password-protected PFX a 500 because `CertificateEncoder` loads with a null password; the certificate validator decodes the PFX at plan and refuses each shape naming the reason, with no diagnostic path so Terraform never prints the configuration line holding the private key. Octopus computes the thumbprint and never returns the certificate (`{"HasValue": true, "NewValue": null}`), so the resource always writes the configured certificate and never the thumbprint, and a certificate change is observable only through `certificate_thumbprint`; line breaks inside the base64 are allowed. (3) `stringvalidator.AlsoRequires` on `azure_environment` refused an explicitly blank environment — the valid public-cloud configuration — whenever the two endpoints were left out, and let a named environment with blank endpoints through to the server 400; replaced with a validator reading the siblings from `req.Config`, skipping unknown values, that requires them only for a non-blank environment. (4) Create records the entity before its read-back (`recordCreatedEntity`, no space — Platform Hub accounts are system-scoped) and type-checks it; Update reads and type-checks before writing; Delete is 404-tolerant; Read uses `errors.ProcessApiErrorV2`; ImportState refuses another kind of Platform Hub account with the shared `<id> is a <type> account` wording.<br>**Not fixed / documented:** leaving `description` out clears the stored description (`Default("")` semantics, stated); removing `azure_environment` or an endpoint plans the empty-string default and clears what Octopus holds (verified); names and slugs are unique instance-wide ignoring case — stated in the schema, no plan can check them; the create-handler ordering defect is an Octopus defect — the provider refuses the shapes that reach it, the server source is not modified.<br>**Tests:** `resource_platform_hub_azure_subscription_account_adversarial_test.go` (4 acceptance: 28 plan-time refusals across name, description, subscription_id, slug, environment, endpoints and certificate; delete between plan and apply; environment/endpoint round-trip with clearing and document checks for SubscriptionNumber, CertificateThumbprint and the sensitive CertificateBytes shape; a certificate change recomputes the thumbprint and line-break base64 converges to a no-op) and `platform_hub_azure_subscription_account_validators_test.go` (7 unit, including "the diagnostics never print the certificate"); green with the four pre-existing acceptance tests, `TestEveryAccountResourceReportsAnotherAccountType` (the resource added to `mismatchArguments`) and `TestAccImportRefusesAnotherPlatformHubAccountType`; the example snippet ran apply → empty re-plan → destroy; no server residue (0 Platform Hub accounts after).<br>**Unrelated failures:** the two documented pre-existing failures as in the `octopusdeploy_platform_hub_aws_account` row above — `TestEveryObjectIsBuiltWithoutPanicking` (the runbook_snapshot mapper) and `TestNoCallIsBoundToTheSpaceOfTheProvider` (`resource_scoped_user_role.go:163`); both reproduce on files this change does not touch. | ✓ | Judge 2026-12-30: pass, independently re-verified on 0.0.0-local. Non-blocking: `azureSubscriptionIDPattern` is now referenced only by its own unit test, the validators using `azureSubscriptionAccountGuid`. |
 | `octopusdeploy_platform_hub_certificate` | | | | |
 | `octopusdeploy_platform_hub_feed` | | | | |
 | `octopusdeploy_platform_hub_gcp_account` | | | | |
@@ -232,6 +232,8 @@ Productive strategies to reuse:
 - **Keep a reworded diagnostic on the wording a cross-cutting test asserts** (`octopusdeploy_platform_hub_aws_openid_connect_account`, second pass after the judge ✗): the import refusal invented its own sentence and broke `TestAccImportRefusesAnotherPlatformHubAccountType`, which matches the `internal.AsPlatformHubAccount` phrase `<id> is a <type> account` across every Platform Hub account resource; grep the test tree for the asserted phrase (and for the old wording) before changing any diagnostic, and reuse the shared `internal.As*` wording rather than composing a new sentence.
 - **Choose Optional+Computed or Optional-only per attribute, in both directions** (`octopusdeploy_platform_hub_azure_oidc_account`): an attribute whose field Octopus always answers with a default needs the provider default, or the plan is never empty — Octopus answers `api://AzureADTokenExchange` whenever the account stores no audience, so `audience` now carries `Default("api://AzureADTokenExchange")` — while an attribute the author may remove (the environment, the endpoints, the subject keys) must not be Computed, or removing it from the configuration plans nothing and the value Octopus holds stays forever; those are Optional-only now, flattened to null when Octopus holds none. Check both directions on every Platform Hub account resource: the client library's struct can miss a field the server stores (here `CustomClaims`, as for the AWS OIDC sibling above), and the server can answer a default for a field nobody stored.
 - **Probe what the server stores for a credential it never validates** (`octopusdeploy_platform_hub_azure_service_principal_account`): Octopus accepts a blank or white-space-only password and stores it, making every sign-in fail; a padded password is stored as written, so a trailing line break makes the credential useless. Refuse blank at plan (the server requires a password on every write and refuses a write naming none), warn on padding without printing the secret, and keep the configured value in state — the read-back answers `{"HasValue": true, "NewValue": null}` whatever is stored.
+
+- **Treat an `AlsoRequires`-style guard on an Optional+Computed attribute with a default as broken for explicit empty values** (`octopusdeploy_platform_hub_azure_subscription_account`): `stringvalidator.AlsoRequires` refuses an explicitly blank `azure_environment` — the valid public-cloud configuration — whenever the two sibling endpoints were left out, while omitting the attribute skips the guard entirely, so the same meaning plans two different outcomes; replace it with a validator that reads the siblings from `req.Config`, skips unknown values, and requires them only when the guarded attribute is non-blank.
 
 - **For a cron field, probe canonicalisation field-by-field, not just validity** (`octopusdeploy_retention_schedule_configuration`, probed 2026-12-30 on `2027.0.13669`): invalid expressions 500 (not 400), `*x` junk after a `*` is silently dropped, numeric weekday/month become names, `0/5` becomes `*/5`, and a step on a named range (`1-5/2`) is dropped when the field renders as names — so the plan validator must refuse invalid/junk/step-on-named-range expressions and `NormalizeKey` must keep the configured spelling. Also probe 6/7-field forms (seconds/year), reversed ranges (accepted), Feb 30/31 ("Nice try…"), and null/missing bodies (held value kept). (`octopusdeploy_retention_schedule_configuration`)
 
@@ -723,12 +725,32 @@ To know that a test covers a defect, run it against an export of the old code as
 * **Refuse a padded or empty claim name at plan.** Octopus looks a role or username claim up exactly, so `groups ` never matches and users lose the teams that come from their groups; the Okta mapper replaces an empty `username_claim_type` with `preferred_username` and a null `allow_auto_user_creation` with `false`, so the configured value silently is not what runs. (`octopusdeploy_okta_authentication_configuration`)
 * **Compare the issuer with the well-known document, not the stored text.** Octopus reads the sign-in addresses and the signing keys from `<issuer>/.well-known/openid-configuration`, appending that path to whatever is stored, and compares a token's issuer with the one the document names; a stored issuer that is not an absolute URI hides the provider from the login page, and a value that already names the path is refused because the path is appended again. Serve a mock document to measure what discovery uses. (`octopusdeploy_okta_authentication_configuration`)
 * **Probe the GUID format only the apply-time validator checks.** The three ids must be GUIDs (`... should be a GUID in the format ...`); a non-GUID or a padded one is refused at plan, and an Octopus expression (`#{...}`) is left unchecked on purpose. (`octopusdeploy_platform_hub_azure_oidc_account`)
+* **Decode a credential archive at plan and give its diagnostics no attribute path.** A management certificate arrives as base64 PFX, and the blank, non-base64, keyless and password-protected shapes all fail at apply with a 500 or a bare 400 — while Terraform prints the configuration line of any attribute-path diagnostic, and for a certificate that line holds the private key. Decoding the archive at plan refuses each shape naming the reason, and a path-less diagnostic keeps the key out of the log. (`octopusdeploy_platform_hub_azure_subscription_account`)
+* **Probe a write-only credential through the fingerprint the server computes from it.** Octopus never returns the management certificate but recomputes its thumbprint on every write, so the thumbprint is the only observable of a certificate change: a different archive changes it, and the same archive with line breaks inside the base64 answers the same one. (`octopusdeploy_platform_hub_azure_subscription_account`)
 
 ## Automation
 
 To count the entries that still need adversarial testing, run the canonical parser
 at the end of this file; `workid` is the entry the current task instruction selects.
 
+
+State as of 2026-12-30 (recounted after the merge of the
+`octopusdeploy_platform_hub_azure_subscription_account` judge tick and the
+`octopusdeploy_pypi_feed`, `octopusdeploy_retention_default_configuration`,
+`octopusdeploy_retention_schedule_configuration` and
+`octopusdeploy_project_versioning_strategy` verifications): 284 entries (170 resources,
+114 data sources), 145 verified (141 resources, 4 data sources; resources: 109 judged passing,
+32 unjudged, 0 failed), 139 unverified. The data-source
+twins of both Jira integration configurations, of the license, and of the Octopus approvals
+configuration are still unverified (only the resource rows were ticked).
+
+For **resources** use the single canonical parser documented further down: it stops at
+`## Data sources`, handles escaped `\|` in Notes, reads the judge mark as documented in
+"Verdict parser selection direction", and prints `total` (the resources-table row count the
+task JSON asks for). Resources-table state (recounted with the positional Judge-column
+parser): 170 entries, 29 unverified; first remaining
+`octopusdeploy_platform_hub_certificate`, last
+`octopusdeploy_project_scheduled_trigger`.
 
 Consolidated 2026-12-30: the four near-identical verdict-parser copies that
 used to sit here (Both-tables, Full-list audit, Verdict JSON one-shot,
@@ -739,14 +761,17 @@ Resources table only (stop at `## Data sources`); split on unescaped pipes
 not scan right-to-left, or a verified row's own `✓` is mistaken for a judge
 pass; a `✓`/`✅` is a pass even if Judge Notes mention a pre-existing or
 licence-blocked failure; only `✗`/`❌` or a `fail`/`reject` word in the
-Judge cell counts as failure. Select from the **end** (`todo[-1]`, never
-`todo[0]`). The awk shortcut in the removed End-of-list section used
-`tail -1` for the same reason and lists only unverified rows, so the
-Python parser (which also queues verified rows with a failure Judge mark)
-is authoritative. Superseded intermediate counts (34/35 remaining,
-workid `retention_schedule_configuration`) are superseded by the final
-corrected re-run section below, which records the state at claim time;
-re-run the parser for the current count/workid rather than trusting
+Judge cell counts as failure. Selection direction flips between runs and the
+task instruction is authoritative (see "Verdict parser selection direction"):
+the canonical parser carries `todo[0]`, as of the 2026-12-30 21:19 UTC run,
+because selecting from the end is penalised — flip its last line between
+`todo[0]` and `todo[-1]` to match the current instruction. The awk shortcut in
+the removed End-of-list section used `tail -1` for the same reason and lists
+only unverified rows, so the Python parser (which also queues verified rows
+with a failure Judge mark) is authoritative. Superseded intermediate counts
+(34/35 remaining, workid `retention_schedule_configuration`) are superseded by
+the final corrected re-run section below, which records the state at claim
+time; re-run the parser for the current count/workid rather than trusting
 those recorded values.
 
 ## IRC coordination
@@ -800,6 +825,51 @@ if claim:
 PY
 ```
 
+## Verdict parser selection direction (2026-12-30)
+
+The direction flips between runs and the task instruction is authoritative. The two runs
+recorded on 2026-12-30 disagreed: at 21:19 UTC the instruction selected from the **start**
+of the list (selecting from the end is penalised), while the compaction session's 21:41 UTC
+run selected from the **end**. The single canonical parser in
+"Corrected re-run 2026-12-30" below carries `todo[0]`; flip its last line between
+`todo[0]` and `todo[-1]` to match the current instruction. Re-read the instruction and
+this paragraph each run.
+
+Todo-row enumeration (generated 2026-12-30), for seeing the whole queue in file order: the
+first row is the start-direction pick, and a row whose Judge cell is a failure mark is a
+second-pass row rather than an unverified one:
+
+```bash
+python3 - <<'PY'
+import re
+def cells(line):
+    out, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and line[i + 1:i + 2] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            out.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    out.append(cur.strip())
+    return out
+rows = []
+for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
+    if ln.startswith('## Data sources'):
+        break
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
+        continue
+    c = cells(ln)[1:-1]
+    if len(c) < 4 or c[0] == 'Resource':
+        continue
+    rows.append(c)
+todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
+        or re.search(r'fail|reject', c[3], re.I)]
+for c in todo:
+    print(c[0].strip('`').strip(), '| verified=', repr(c[1]), '| judge=', repr(c[3]))
+PY
+```
+
 ## Canonical parser (Corrected re-run 2026-12-30)
 
 Superseded states: `retention_schedule_configuration` then `retention_default_configuration` (remaining 33, then 32) are now Verified `✓`/Judge `✓`. Re-run the parser below for the current count/workid; do not trust those recorded values.
@@ -827,7 +897,7 @@ for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
 todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
         or re.search(r'fail|reject', c[3], re.I)]
 print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
+                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
 PY
 ```
 

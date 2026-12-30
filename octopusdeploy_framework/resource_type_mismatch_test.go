@@ -120,6 +120,7 @@ var mismatchArguments = map[string]string{
 	"octopusdeploy_platform_hub_aws_openid_connect_account":      `role_arn = "arn"`,
 	"octopusdeploy_platform_hub_azure_oidc_account":              mismatchAzureIDs,
 	"octopusdeploy_platform_hub_azure_service_principal_account": mismatchAzureIDs + "\npassword = \"a\"",
+	"octopusdeploy_platform_hub_azure_subscription_account":      "subscription_id = \"" + mismatchGUID + "\"\ncertificate = \"" + platformHubAzureSubscriptionTestCertificate + "\"",
 	"octopusdeploy_platform_hub_username_password_account":       "username = \"u\"\npassword = \"a\"",
 	"octopusdeploy_platform_hub_gcp_account":                     `json_key = "a"`,
 }
