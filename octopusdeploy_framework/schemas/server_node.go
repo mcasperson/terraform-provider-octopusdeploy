@@ -1,7 +1,12 @@
 package schemas
 
 import (
+	"math"
+	"regexp"
+
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -12,6 +17,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+var serverNodeNotBlank = regexp.MustCompile(`\S`)
 
 const (
 	ServerNodeResourceName    = "server_node"
@@ -35,13 +42,15 @@ func ServerNodeResourceSchema() resourceSchema.Schema {
 			"name": resourceSchema.StringAttribute{
 				Description:   "The name the node registered with. Octopus does not allow a node to be renamed, so changing this adopts a different node.",
 				Required:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(serverNodeNotBlank, "must not be blank")},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"max_concurrent_tasks": resourceSchema.Int64Attribute{
-				Description:   "The number of tasks the node runs at the same time. `0` stops the node picking up new tasks.",
-				Optional:      true,
-				Computed:      true,
-				Validators:    []validator.Int64{int64validator.AtLeast(0)},
+				Description: "The number of tasks the node runs at the same time. `0` stops the node picking up new tasks.",
+				Optional:    true,
+				Computed:    true,
+				// Octopus stores this as a C# int; larger values are refused at apply.
+				Validators:    []validator.Int64{int64validator.Between(0, math.MaxInt32)},
 				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 			},
 			"is_in_maintenance_mode": resourceSchema.BoolAttribute{
@@ -64,8 +73,13 @@ func ServerNodesDataSourceSchema() dsSchema.Schema {
 				Description: "A filter to search by a list of node IDs.",
 				ElementType: types.StringType,
 				Optional:    true,
+				Validators:  []validator.List{listvalidator.ValueStringsAre(stringvalidator.RegexMatches(serverNodeNotBlank, "must not be blank"))},
 			},
-			"partial_name": dsSchema.StringAttribute{Description: "A filter to search by part of a node name.", Optional: true},
+			"partial_name": dsSchema.StringAttribute{
+				Description: "A filter to search by part of a node name.",
+				Optional:    true,
+				Validators:  []validator.String{stringvalidator.RegexMatches(serverNodeNotBlank, "must not be blank")},
+			},
 			"server_nodes": dsSchema.ListNestedAttribute{
 				Description: "The nodes that match the filters, ordered as Octopus answers them.",
 				Computed:    true,
