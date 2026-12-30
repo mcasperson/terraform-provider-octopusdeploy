@@ -215,7 +215,7 @@ func expandScheduledTriggerWeekdays(names interface{}) ([]filters.Weekday, error
 
 func expandScheduledTriggerAction(d *schema.ResourceData) (actions.ITriggerAction, error) {
 	channel := d.Get("channel_id").(string)
-	tenants := getSliceFromTerraformTypeList(d.Get("tenant_ids"))
+	tenants := dedupeTriggerIDs(getSliceFromTerraformTypeList(d.Get("tenant_ids")))
 	if tenants == nil {
 		tenants = []string{}
 	}
@@ -246,7 +246,7 @@ func expandScheduledTriggerAction(d *schema.ResourceData) (actions.ITriggerActio
 	if block := scheduledTriggerBlock(d, "run_runbook_action"); block != nil {
 		action := actions.NewRunRunbookAction()
 		action.Runbook = block["runbook_id"].(string)
-		action.Environments = getSliceFromTerraformTypeList(block["target_environment_ids"])
+		action.Environments = dedupeTriggerIDs(getSliceFromTerraformTypeList(block["target_environment_ids"]))
 		action.Tenants = tenants
 		return action, nil
 	}
@@ -472,7 +472,7 @@ func getProjectScheduledTriggerSchema() map[string]*schema.Schema {
 			Optional:         true,
 			Default:          "UTC",
 			Type:             schema.TypeString,
-			ValidateDiagFunc: validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
+			ValidateDiagFunc: validation.ToDiagFunc(validateScheduledTriggerTimezone),
 		},
 		"once_daily_schedule": {
 			Description:  "Runs the trigger once a day, on the given days of the week. Exactly one schedule is required.",
@@ -583,7 +583,6 @@ func getContinuousDailyScheduleSchema() map[string]*schema.Schema {
 			Description: "How often to run the trigger: `OnceHourly` with `hour_interval`, or `OnceEveryMinute` with `minute_interval`. Octopus refuses `OnceDaily` here; use `once_daily_schedule` instead.",
 			Type:        schema.TypeString,
 			ValidateDiagFunc: validation.ToDiagFunc(validation.StringInSlice([]string{
-				"OnceDaily",
 				"OnceHourly",
 				"OnceEveryMinute",
 			}, true)),
@@ -622,14 +621,16 @@ func getDaysPerMonthScheduleSchema() map[string]*schema.Schema {
 			}, true)),
 		},
 		"date_of_month": {
-			Optional:    true,
-			Description: "Which date of the month to run the trigger. String number between 1 - 31 Incl. or L for the last day of the month.",
-			Type:        schema.TypeString,
+			Optional:         true,
+			Description:      "Which date of the month to run the trigger. String number between 1 - 31 Incl. or L for the last day of the month. Required when monthly_schedule_type is 'DateOfMonth'.",
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validation.ToDiagFunc(validateScheduledTriggerOrdinal(31)),
 		},
 		"day_number_of_month": {
-			Optional:    true,
-			Description: "Which ordinal day of the week to run the trigger on. String number between 1 - 4 Incl. or L for the last occurrence of day_of_week for the month.",
-			Type:        schema.TypeString,
+			Optional:         true,
+			Description:      "Which ordinal day of the week to run the trigger on. String number between 1 - 4 Incl. or L for the last occurrence of day_of_week for the month. Required when monthly_schedule_type is 'DayOfMonth'.",
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validation.ToDiagFunc(validateScheduledTriggerOrdinal(4)),
 		},
 		"day_of_week": {
 			// API defaults to Sunday which will cause this resource to have a diff if it is not set in state
@@ -646,9 +647,10 @@ func getDaysPerMonthScheduleSchema() map[string]*schema.Schema {
 func getCronExpressionScheduleSchema() map[string]*schema.Schema {
 	return map[string]*schema.Schema{
 		"cron_expression": {
-			Description: "The cron expression for the schedule.",
-			Required:    true,
-			Type:        schema.TypeString,
+			Description:      "The cron expression for the schedule, with 5, 6 or 7 fields separated by single spaces.",
+			Required:         true,
+			Type:             schema.TypeString,
+			ValidateDiagFunc: validation.ToDiagFunc(validateScheduledTriggerCron),
 		},
 	}
 }

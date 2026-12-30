@@ -15,6 +15,7 @@ import (
 func resourceProjectScheduledTrigger() *schema.Resource {
 	return &schema.Resource{
 		CreateContext: resourceProjectScheduledTriggerCreate,
+		CustomizeDiff: planProjectScheduledTrigger,
 		DeleteContext: resourceProjectScheduledTriggerDelete,
 		Description:   "This resource manages a scheduled trigger for a project or runbook in Octopus Deploy.",
 		Importer:      &schema.ResourceImporter{StateContext: importProjectTrigger},
