@@ -14,5 +14,5 @@ provider "octopusdeploy" {
 }
 
 resource "octopusdeploy_performance_configuration" "example" {
-  default_dashboard_render_mode = "VirtualizeRowsAndColumns"
+  default_dashboard_render_mode = "VirtualizeColumns"
 }

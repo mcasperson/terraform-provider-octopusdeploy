@@ -86,10 +86,13 @@ type ConfigurationField struct {
 	// RemovedIn is the first Octopus version in which a ConfigurationBool no longer does anything when it is true, because
 	// the feature it turns on is gone. The plan warns about it.
 	RemovedIn string
-	// DisabledByToggle is a feature toggle which, while the server has it enabled, overrides a ConfigurationBool, so
-	// the value of the setting does nothing. The plan warns about the setting being true while the server lists the
+	// DisabledByToggle is a feature toggle which, while the server has it enabled, overrides a setting, so the value of
+	// the setting does nothing. The plan warns about the setting holding the overridden value while the server lists the
 	// toggle as enabled. A toggle the server does not list, and a server whose toggles could not be read, say nothing.
 	DisabledByToggle string
+	// DisabledByToggleValue names the value of a ConfigurationString that DisabledByToggle overrides. A
+	// ConfigurationBool is overridden while it is true, and no other kind names a single value.
+	DisabledByToggleValue string
 	// RequiresToggle is a feature toggle which must be enabled on the server for a ConfigurationBool to have any
 	// effect: the feature runs only while the toggle and the setting are both on. The plan warns about the setting
 	// being true while the server lists the toggle as disabled. A toggle the server does not list, and a server whose

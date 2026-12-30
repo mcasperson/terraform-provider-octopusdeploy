@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_performance_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages how the Octopus Server's dashboard renders. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+  Manages how the Octopus Server's legacy project dashboard renders. Only that dashboard reads the setting, and the portal ignores it entirely while the dashboard-refresh feature toggle is enabled, which it is by default on every Octopus Server, so the plan warns about a value that has no effect. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_performance_configuration (Resource)
 
-Manages how the Octopus Server's dashboard renders. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+Manages how the Octopus Server's legacy project dashboard renders. Only that dashboard reads the setting, and the portal ignores it entirely while the `dashboard-refresh` feature toggle is enabled, which it is by default on every Octopus Server, so the plan warns about a value that has no effect. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 
@@ -29,7 +29,7 @@ provider "octopusdeploy" {
 }
 
 resource "octopusdeploy_performance_configuration" "example" {
-  default_dashboard_render_mode = "VirtualizeRowsAndColumns"
+  default_dashboard_render_mode = "VirtualizeColumns"
 }
 ```
 
@@ -38,7 +38,7 @@ resource "octopusdeploy_performance_configuration" "example" {
 
 ### Optional
 
-- `default_dashboard_render_mode` (String) How the dashboard renders: `VirtualizeColumns` renders only the visible columns, `VirtualizeRowsAndColumns` also renders only the visible rows, which suits very large dashboards. One of `VirtualizeColumns`, `VirtualizeRowsAndColumns`.
+- `default_dashboard_render_mode` (String) How the legacy project dashboard renders: `VirtualizeColumns` renders only the visible columns, `VirtualizeRowsAndColumns` also renders only the visible rows, which suits very large dashboards. Only that dashboard reads it, and every user can override it for themselves in their own browser, so this is a default rather than a rule. Writing it needs the `ConfigureServer` system permission; reading it needs none. Octopus compares the text case-insensitively and ignores white space around it, and answers its own spelling, so another client can write `virtualizecolumns`; it also accepts a number for it and stores one whatever its range, answering `0` as `VirtualizeColumns` and any other integer as that integer, which this provider then reports as its text and no configuration can name. Applying a legal value puts the setting back. One of `VirtualizeColumns`, `VirtualizeRowsAndColumns`.
 
 ### Read-Only
 

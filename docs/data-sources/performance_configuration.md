@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_performance_configuration Data Source - octopusdeploy"
 subcategory: ""
 description: |-
-  Reads the Performance settings of the Octopus Server. Manages how the Octopus Server's dashboard renders.
+  Reads the Performance settings of the Octopus Server. Manages how the Octopus Server's legacy project dashboard renders. Only that dashboard reads the setting, and the portal ignores it entirely while the dashboard-refresh feature toggle is enabled, which it is by default on every Octopus Server, so the plan warns about a value that has no effect.
 ---
 
 # octopusdeploy_performance_configuration (Data Source)
 
-Reads the Performance settings of the Octopus Server. Manages how the Octopus Server's dashboard renders.
+Reads the Performance settings of the Octopus Server. Manages how the Octopus Server's legacy project dashboard renders. Only that dashboard reads the setting, and the portal ignores it entirely while the `dashboard-refresh` feature toggle is enabled, which it is by default on every Octopus Server, so the plan warns about a value that has no effect.
 
 ## Example Usage
 
@@ -40,5 +40,5 @@ output "performance_configuration" {
 
 ### Read-Only
 
-- `default_dashboard_render_mode` (String) How the dashboard renders: `VirtualizeColumns` renders only the visible columns, `VirtualizeRowsAndColumns` also renders only the visible rows, which suits very large dashboards.
+- `default_dashboard_render_mode` (String) How the legacy project dashboard renders: `VirtualizeColumns` renders only the visible columns, `VirtualizeRowsAndColumns` also renders only the visible rows, which suits very large dashboards. Only that dashboard reads it, and every user can override it for themselves in their own browser, so this is a default rather than a rule. Writing it needs the `ConfigureServer` system permission; reading it needs none. Octopus compares the text case-insensitively and ignores white space around it, and answers its own spelling, so another client can write `virtualizecolumns`; it also accepts a number for it and stores one whatever its range, answering `0` as `VirtualizeColumns` and any other integer as that integer, which this provider then reports as its text and no configuration can name. Applying a legal value puts the setting back.
 - `id` (String) The ID of the settings, which is always `performance`.

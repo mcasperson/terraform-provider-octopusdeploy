@@ -442,12 +442,12 @@ var ConfigurationSections = []ConfigurationSection{
 	{
 		ResourceName: "performance_configuration",
 		Title:        "Performance",
-		Description:  "Manages how the Octopus Server's dashboard renders.",
+		Description:  "Manages how the Octopus Server's legacy project dashboard renders. Only that dashboard reads the setting, and the portal ignores it entirely while the `dashboard-refresh` feature toggle is enabled, which it is by default on every Octopus Server, so the plan warns about a value that has no effect.",
 		ID:           "performance",
 		Path:         "/api/performanceconfiguration",
-		Example:      "  default_dashboard_render_mode = \"VirtualizeRowsAndColumns\"",
+		Example:      "  default_dashboard_render_mode = \"VirtualizeColumns\"",
 		Fields: []ConfigurationField{
-			{Name: "default_dashboard_render_mode", JSON: "DefaultDashboardRenderMode", Kind: ConfigurationString, OneOf: []string{"VirtualizeColumns", "VirtualizeRowsAndColumns"}, Description: "How the dashboard renders: `VirtualizeColumns` renders only the visible columns, `VirtualizeRowsAndColumns` also renders only the visible rows, which suits very large dashboards."},
+			{Name: "default_dashboard_render_mode", JSON: "DefaultDashboardRenderMode", Kind: ConfigurationString, OneOf: []string{"VirtualizeColumns", "VirtualizeRowsAndColumns"}, DisabledByToggle: "dashboard-refresh", DisabledByToggleValue: "VirtualizeRowsAndColumns", Description: "How the legacy project dashboard renders: `VirtualizeColumns` renders only the visible columns, `VirtualizeRowsAndColumns` also renders only the visible rows, which suits very large dashboards. Only that dashboard reads it, and every user can override it for themselves in their own browser, so this is a default rather than a rule. Writing it needs the `ConfigureServer` system permission; reading it needs none. Octopus compares the text case-insensitively and ignores white space around it, and answers its own spelling, so another client can write `virtualizecolumns`; it also accepts a number for it and stores one whatever its range, answering `0` as `VirtualizeColumns` and any other integer as that integer, which this provider then reports as its text and no configuration can name. Applying a legal value puts the setting back."},
 		},
 	},
 	{

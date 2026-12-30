@@ -155,15 +155,47 @@ func (r *configurationSectionResource) warnAboutToggleDisabledSettings(configure
 	}
 	for _, field := range r.section.Fields {
 		value, named := configured[field.Name]
-		if field.DisabledByToggle == "" || !named || !value.Equal(tftypes.NewValue(tftypes.Bool, true)) {
+		if field.DisabledByToggle == "" || !named || !configurationToggleOverridesValue(field, value) {
 			continue
 		}
 		if enabled, listed := r.Config.FeatureToggles[field.DisabledByToggle]; !listed || !enabled {
 			continue
 		}
 		diags.AddWarning(fmt.Sprintf("%s has no effect", field.Name),
-			fmt.Sprintf("The feature toggle '%s' is enabled in Octopus and overrides this setting, so its value does nothing. Set it to false, or remove it.", field.DisabledByToggle))
+			fmt.Sprintf("The feature toggle '%s' is enabled in Octopus and overrides this setting, so its value does nothing. %s",
+				field.DisabledByToggle, configurationToggleOverrideAdvice(field)))
 	}
+}
+
+// configurationToggleOverridesValue says whether a configured value is the one that the field's DisabledByToggle feature
+// toggle overrides. A ConfigurationBool is overridden while it is true; a ConfigurationString by the value
+// DisabledByToggleValue names, so a setting that holds the value the toggle forces itself is not reported.
+func configurationToggleOverridesValue(field schemas.ConfigurationField, value tftypes.Value) bool {
+	if field.Kind == schemas.ConfigurationString {
+		return field.DisabledByToggleValue != "" && value.Equal(tftypes.NewValue(tftypes.String, field.DisabledByToggleValue))
+	}
+	return value.Equal(tftypes.NewValue(tftypes.Bool, true))
+}
+
+// configurationToggleOverrideAdvice answers what to do instead of the overridden value.
+func configurationToggleOverrideAdvice(field schemas.ConfigurationField) string {
+	if field.Kind != schemas.ConfigurationString {
+		return "Set it to false, or remove it."
+	}
+	var others []string
+	for _, value := range field.OneOf {
+		if value != field.DisabledByToggleValue {
+			others = append(others, value)
+		}
+	}
+	if len(others) == 0 {
+		return "Remove it from the configuration."
+	}
+	quoted := make([]string, len(others))
+	for index, value := range others {
+		quoted[index] = "`" + value + "`"
+	}
+	return "Set it to " + strings.Join(quoted, ", ") + ", or remove it."
 }
 
 // warnAboutToggleRequiredSettings says that a setting does nothing, because the feature toggle the feature runs behind

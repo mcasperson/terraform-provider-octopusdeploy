@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
@@ -652,7 +653,7 @@ func flattenConfigurationValue(field schemas.ConfigurationField, attributeType t
 			return tftypes.NewValue(attributeType, nil), nil
 		}
 		if _, ok := raw.(string); !ok {
-			return tftypes.NewValue(attributeType, fmt.Sprint(raw)), nil
+			return tftypes.NewValue(attributeType, configurationText(raw)), nil
 		}
 		// Keep the spelling of the author when Octopus rewrote a key into one that means the same.
 		if field.NormalizeKey != nil && priorKnown && !prior.IsNull() {
@@ -688,7 +689,7 @@ func flattenConfigurationValue(field schemas.ConfigurationField, attributeType t
 		}
 		elements := []tftypes.Value{}
 		for _, item := range items {
-			elements = append(elements, tftypes.NewValue(tftypes.String, fmt.Sprint(item)))
+			elements = append(elements, tftypes.NewValue(tftypes.String, configurationText(item)))
 		}
 		return tftypes.NewValue(attributeType, elements), nil
 
@@ -738,6 +739,17 @@ func flattenConfigurationValue(field schemas.ConfigurationField, attributeType t
 	}
 
 	return tftypes.Value{}, fmt.Errorf("unsupported configuration field kind %d", field.Kind)
+}
+
+// configurationText answers the text of a value Octopus answered where a string was expected. Octopus stores some of
+// its strings as numbers, and answers a whole number as one, which fmt would render in exponent form.
+func configurationText(raw any) string {
+	if number, ok := configurationNumber(raw); ok {
+		if text := number.Text('f', -1); !strings.Contains(text, ".") {
+			return text
+		}
+	}
+	return fmt.Sprint(raw)
 }
 
 func configurationNumber(raw any) (*big.Float, bool) {
