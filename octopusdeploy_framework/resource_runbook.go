@@ -53,16 +53,26 @@ func (r *runbookTypeResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	runbook.Description = plan.Description.ValueString()
-	runbook.RunbookProcessID = plan.RunbookProcessID.ValueString()
-	runbook.PublishedRunbookSnapshotID = plan.PublishedRunbookSnapshotID.ValueString()
+	if !plan.RunbookProcessID.IsNull() && !plan.RunbookProcessID.IsUnknown() {
+		runbook.RunbookProcessID = plan.RunbookProcessID.ValueString()
+	}
+	if !plan.PublishedRunbookSnapshotID.IsNull() && !plan.PublishedRunbookSnapshotID.IsUnknown() {
+		runbook.PublishedRunbookSnapshotID = plan.PublishedRunbookSnapshotID.ValueString()
+	}
 	runbook.SpaceID = plan.SpaceID.ValueString()
-	if !plan.MultiTenancyMode.IsNull() {
+	if !plan.MultiTenancyMode.IsNull() && !plan.MultiTenancyMode.IsUnknown() {
 		runbook.MultiTenancyMode = core.TenantedDeploymentMode(plan.MultiTenancyMode.ValueString())
 	}
-	runbook.ConnectivityPolicy = schemas.MapToConnectivityPolicy(plan.ConnectivityPolicy)
-	runbook.EnvironmentScope = plan.EnvironmentScope.ValueString()
+	if !plan.ConnectivityPolicy.IsUnknown() {
+		runbook.ConnectivityPolicy = schemas.MapToConnectivityPolicy(plan.ConnectivityPolicy)
+	}
+	if !plan.EnvironmentScope.IsNull() && !plan.EnvironmentScope.IsUnknown() {
+		runbook.EnvironmentScope = plan.EnvironmentScope.ValueString()
+	}
 	runbook.Environments = util.ExpandStringList(plan.Environments)
-	runbook.DefaultGuidedFailureMode = plan.DefaultGuidedFailureMode.ValueString()
+	if !plan.DefaultGuidedFailureMode.IsNull() && !plan.DefaultGuidedFailureMode.IsUnknown() {
+		runbook.DefaultGuidedFailureMode = plan.DefaultGuidedFailureMode.ValueString()
+	}
 	if !plan.RunRetentionPolicy.IsNull() {
 		resp.Diagnostics.AddAttributeWarning(
 			path.Root(schemas.RunbookSchemaAttributeNames.RetentionPolicy),
@@ -81,7 +91,9 @@ func (r *runbookTypeResource) Create(ctx context.Context, req resource.CreateReq
 		}
 		runbook.RunRetentionPolicy = policy
 	}
-	runbook.ForcePackageDownload = plan.ForcePackageDownload.ValueBool()
+	if !plan.ForcePackageDownload.IsUnknown() {
+		runbook.ForcePackageDownload = plan.ForcePackageDownload.ValueBool()
+	}
 
 	if !plan.RunbookTags.IsNull() && !plan.RunbookTags.IsUnknown() {
 		elements := plan.RunbookTags.Elements()
@@ -200,19 +212,33 @@ func (r *runbookTypeResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	updatedRunbook := runbooks.NewRunbook(plan.Name.ValueString(), plan.ProjectID.ValueString())
-	updatedRunbook.ID = runbook.GetID()
-	updatedRunbook.SpaceID = runbook.SpaceID
+	// Start from what Octopus holds, so a plan that does not know a computed
+	// value does not reset it to NewRunbook's defaults.
+	updatedRunbook := *runbook
+	updatedRunbook.Name = plan.Name.ValueString()
+	updatedRunbook.ProjectID = plan.ProjectID.ValueString()
 	updatedRunbook.Description = plan.Description.ValueString()
-	updatedRunbook.RunbookProcessID = plan.RunbookProcessID.ValueString()
-	updatedRunbook.PublishedRunbookSnapshotID = plan.PublishedRunbookSnapshotID.ValueString()
-	if !plan.MultiTenancyMode.IsNull() {
+	if !plan.RunbookProcessID.IsNull() && !plan.RunbookProcessID.IsUnknown() {
+		updatedRunbook.RunbookProcessID = plan.RunbookProcessID.ValueString()
+	}
+	if !plan.PublishedRunbookSnapshotID.IsNull() && !plan.PublishedRunbookSnapshotID.IsUnknown() {
+		updatedRunbook.PublishedRunbookSnapshotID = plan.PublishedRunbookSnapshotID.ValueString()
+	}
+	if !plan.MultiTenancyMode.IsNull() && !plan.MultiTenancyMode.IsUnknown() {
 		updatedRunbook.MultiTenancyMode = core.TenantedDeploymentMode(plan.MultiTenancyMode.ValueString())
 	}
-	updatedRunbook.ConnectivityPolicy = schemas.MapToConnectivityPolicy(plan.ConnectivityPolicy)
-	updatedRunbook.EnvironmentScope = plan.EnvironmentScope.ValueString()
-	updatedRunbook.Environments = util.ExpandStringList(plan.Environments)
-	updatedRunbook.DefaultGuidedFailureMode = plan.DefaultGuidedFailureMode.ValueString()
+	if !plan.ConnectivityPolicy.IsUnknown() {
+		updatedRunbook.ConnectivityPolicy = schemas.MapToConnectivityPolicy(plan.ConnectivityPolicy)
+	}
+	if !plan.EnvironmentScope.IsNull() && !plan.EnvironmentScope.IsUnknown() {
+		updatedRunbook.EnvironmentScope = plan.EnvironmentScope.ValueString()
+	}
+	if !plan.Environments.IsUnknown() {
+		updatedRunbook.Environments = util.ExpandStringList(plan.Environments)
+	}
+	if !plan.DefaultGuidedFailureMode.IsNull() && !plan.DefaultGuidedFailureMode.IsUnknown() {
+		updatedRunbook.DefaultGuidedFailureMode = plan.DefaultGuidedFailureMode.ValueString()
+	}
 	if !plan.RunRetentionPolicy.IsNull() {
 		resp.Diagnostics.AddAttributeWarning(
 			path.Root(schemas.RunbookSchemaAttributeNames.RetentionPolicy),
@@ -231,7 +257,9 @@ func (r *runbookTypeResource) Update(ctx context.Context, req resource.UpdateReq
 		}
 		updatedRunbook.RunRetentionPolicy = policy
 	}
-	updatedRunbook.ForcePackageDownload = plan.ForcePackageDownload.ValueBool()
+	if !plan.ForcePackageDownload.IsUnknown() {
+		updatedRunbook.ForcePackageDownload = plan.ForcePackageDownload.ValueBool()
+	}
 
 	if plan.RunbookTags.IsUnknown() {
 		// The configuration leaves the tags to Octopus, and a request without them removes them.
@@ -246,12 +274,14 @@ func (r *runbookTypeResource) Update(ctx context.Context, req resource.UpdateReq
 		updatedRunbook.RunbookTags = runbookTags
 	}
 
-	updatedRunbook, err = runbooks.Update(r.Config.Client, updatedRunbook)
+	updatedRunbookPtr, err := runbooks.Update(r.Config.Client, &updatedRunbook)
 	if err != nil {
 		resp.Diagnostics.AddError("failed to update runbook", err.Error())
+		return
 	}
+	updatedRunbook = *updatedRunbookPtr
 
-	resp.Diagnostics.Append(plan.RefreshFromApiResponse(ctx, updatedRunbook)...)
+	resp.Diagnostics.Append(plan.RefreshFromApiResponse(ctx, updatedRunbookPtr)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -290,6 +320,11 @@ func (r *runbookTypeResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	if err := runbooks.DeleteByID(r.Config.Client, state.SpaceID.ValueString(), state.ID.ValueString()); err != nil {
+		// Already gone (e.g. deleted with its project) is a successful delete.
+		if errors.IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("failed to delete runbook", err.Error())
 		return
 	}

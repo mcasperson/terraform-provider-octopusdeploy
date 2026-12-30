@@ -2,7 +2,9 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/userroles"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -50,6 +52,11 @@ func (r *scopedUserRoleResource) Create(ctx context.Context, req resource.Create
 	scopedUserRole, diags := schemas.MapFromStateToScopedUserRole(ctx, &data)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if err := r.checkRoleMatchesLevel(scopedUserRole); err != nil {
+		resp.Diagnostics.AddError("Unable to create scoped user role", err.Error())
 		return
 	}
 
@@ -115,6 +122,11 @@ func (r *scopedUserRoleResource) Update(ctx context.Context, req resource.Update
 		scopedUserRole.SpaceID = state.SpaceID.ValueString()
 	}
 
+	if err := r.checkRoleMatchesLevel(scopedUserRole); err != nil {
+		resp.Diagnostics.AddError("Unable to update scoped user role", err.Error())
+		return
+	}
+
 	updatedScopedUserRole, err := r.Config.Client.ScopedUserRoles.Update(scopedUserRole)
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to update scoped user role", err.Error())
@@ -138,8 +150,25 @@ func (r *scopedUserRoleResource) Delete(ctx context.Context, req resource.Delete
 		return
 	}
 
-	if err := r.Config.Client.ScopedUserRoles.DeleteByID(data.ID.ValueString()); err != nil {
+	if err := r.Config.Client.ScopedUserRoles.DeleteByID(data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete scoped user role", err.Error())
 		return
 	}
+}
+
+// checkRoleMatchesLevel refuses a user role whose permissions belong to the
+// other level: Octopus refuses a space-level role at the system level and a
+// system-only role in a space, but only after the write is attempted.
+func (r *scopedUserRoleResource) checkRoleMatchesLevel(scopedUserRole *userroles.ScopedUserRole) error {
+	role, err := r.Config.Client.UserRoles.GetByID(scopedUserRole.UserRoleID)
+	if err != nil {
+		return nil
+	}
+	if scopedUserRole.SpaceID == "" && len(role.GrantedSpacePermissions) > 0 {
+		return fmt.Errorf("user role %q has space-level permissions (%v) and cannot be used at the system level; set space_id", scopedUserRole.UserRoleID, role.GrantedSpacePermissions)
+	}
+	if scopedUserRole.SpaceID != "" && len(role.GrantedSpacePermissions) == 0 {
+		return fmt.Errorf("user role %q has no space-level permissions and cannot be used in space %q; remove space_id", scopedUserRole.UserRoleID, scopedUserRole.SpaceID)
+	}
+	return nil
 }

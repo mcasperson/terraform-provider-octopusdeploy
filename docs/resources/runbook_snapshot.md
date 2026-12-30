@@ -80,7 +80,7 @@ resource "octopusdeploy_runbook_snapshot" "monthly_drill" {
 
 ### Required
 
-- `name` (String) The name of this runbook snapshot. Octopus trims the surrounding whitespace from it and requires it to be unique among the snapshots of a project without regard to case, so a name that differs only by case is refused rather than renamed. Because Octopus stores the trimmed name, write the name already trimmed: a name with surrounding whitespace is stored trimmed and the apply fails with an inconsistent result.
+- `name` (String) The name of this runbook snapshot. Octopus trims the surrounding whitespace from it and requires it to be unique among the snapshots of a project without regard to case, so a name that differs only by case is refused rather than renamed. A name with surrounding whitespace or only whitespace is refused while planning.
 - `project_id` (String) The ID of the project that owns the runbook being snapshotted. Octopus rejects a project that does not own the runbook, and a snapshot cannot be moved between projects, so changing this replaces it.
 - `runbook_id` (String) The ID of the runbook to snapshot. The modify endpoint cannot repoint a snapshot at another runbook, so changing this replaces it. Octopus refuses runbooks of a project that keeps its runbooks in Git, because those are snapshotted automatically when they run.
 
@@ -97,7 +97,19 @@ resource "octopusdeploy_runbook_snapshot" "monthly_drill" {
 - `id` (String) The unique ID for this resource.
 - `library_variable_set_snapshot_ids` (List of String) The IDs of the copies Octopus took of the library variable sets the project includes. A runbook that includes no library variable set has none.
 - `project_variable_set_snapshot_id` (String) The ID of the variable set holding this snapshot's copy of the project variables, which is the one a run of this snapshot reads.
+- `selected_git_resources` (Attributes List) The Git resources this snapshot runs with. Octopus works them out from the runbook process when the snapshot is taken, so they are reported here rather than declared; a snapshot of a runbook without a Git step has none. They are sent back unchanged when the snapshot is updated, because the modify endpoint replaces them with what it is given. (see [below for nested schema](#nestedatt--selected_git_resources))
 - `selected_packages` (Attributes List) The package versions this snapshot runs with. Octopus works them out from the runbook process when the snapshot is taken, so they are reported here rather than declared; a snapshot of a runbook without a package step has none. (see [below for nested schema](#nestedatt--selected_packages))
+
+<a id="nestedatt--selected_git_resources"></a>
+### Nested Schema for `selected_git_resources`
+
+Read-Only:
+
+- `action_name` (String) The name of the action of the runbook process that consumes the Git resource.
+- `git_commit` (String) The Git commit Octopus resolved for the Git resource when it took the snapshot.
+- `git_ref` (String) The Git reference Octopus resolved for the Git resource when it took the snapshot.
+- `git_resource_reference_name` (String) The name of the Git resource reference the action consumes.
+
 
 <a id="nestedatt--selected_packages"></a>
 ### Nested Schema for `selected_packages`

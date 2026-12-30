@@ -63,7 +63,7 @@ resource "octopusdeploy_service_account_oidc_identity" "github_actions" {
 ### Required
 
 - `issuer` (String) URL of the OIDC issuer. It must use HTTPS.
-- `name` (String) The name of this resource.
+- `name` (String) The name of this resource. Octopus refuses a blank name and one of more than 200 characters.
 - `service_account_id` (String) ID of the service account to associate this identity to. Changing it replaces the identity.
 - `subject` (String) OIDC subject claims
 

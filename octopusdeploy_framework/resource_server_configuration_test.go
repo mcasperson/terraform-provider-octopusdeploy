@@ -221,10 +221,9 @@ func TestAccServerConfigurationRefusesANameThatIsNotAURI(t *testing.T) {
 			{
 				PreConfig: testAccSnapshotServerConfiguration,
 				Config:    testAccServerConfigurationConfig("not a uri"),
-				// Octopus answers this refusal as "ServerUri must be a valid
-				// Uri.", which the CLI wraps, so the pattern names only the
-				// part of it a wrap cannot split.
-				ExpectError: regexp.MustCompile(`must\s+be\s+a\s+valid\s+Uri`),
+				// The plan-time validator refuses this before Octopus is
+				// asked, so the instance is left holding what it held.
+				ExpectError: regexp.MustCompile(`Invalid Server URI`),
 			},
 		},
 	})

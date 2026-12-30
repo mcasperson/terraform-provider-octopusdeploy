@@ -1,7 +1,11 @@
 package schemas
 
 import (
+	"context"
 	"fmt"
+	"strings"
+	"unicode/utf8"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
@@ -134,12 +138,51 @@ func ScriptModuleObjectType() map[string]attr.Type {
 	}
 }
 
+// scriptModuleNameSchema refuses names Octopus trims or rejects, so the refusal happens while planning.
+// Octopus trims the name, so a padded name is accepted; a name that trims to nothing, "all" in any case,
+// or more than 200 characters is refused by Octopus with a message a client cannot act on.
+func scriptModuleNameSchema() resourceSchema.StringAttribute {
+	return resourceSchema.StringAttribute{
+		Description: "The name of this resource.",
+		Required:    true,
+		Validators: []validator.String{
+			stringvalidator.LengthAtLeast(1),
+			scriptModuleNameValidator{},
+		},
+	}
+}
+
+type scriptModuleNameValidator struct{}
+
+func (scriptModuleNameValidator) Description(context.Context) string {
+	return "must not be blank after trimming white space, must not be \"all\", and must be at most 200 characters after trimming white space"
+}
+
+func (scriptModuleNameValidator) MarkdownDescription(context.Context) string {
+	return scriptModuleNameValidator{}.Description(context.Background())
+}
+
+func (scriptModuleNameValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	trimmed := strings.TrimSpace(req.ConfigValue.ValueString())
+	switch {
+	case trimmed == "":
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid name", "The name must not be blank after trimming white space")
+	case strings.EqualFold(trimmed, "all"):
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid name", "The name must not be \"all\"")
+	case utf8.RuneCountInString(trimmed) > 200:
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid name", "The name must be at most 200 characters after trimming white space")
+	}
+}
+
 func (s ScriptModuleSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Attributes: map[string]resourceSchema.Attribute{
 			"description": GetDescriptionResourceSchema("script module"),
 			"id":          GetIdResourceSchema(),
-			"name":        GetNameResourceSchema(true),
+			"name":        scriptModuleNameSchema(),
 			"space_id": resourceSchema.StringAttribute{
 				Description:   "The ID of the space that holds the script module. Defaults to the space the provider is configured for. Changing this replaces the script module.",
 				Optional:      true,

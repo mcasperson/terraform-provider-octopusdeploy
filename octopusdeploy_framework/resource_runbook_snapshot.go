@@ -105,6 +105,24 @@ func (r *runbookSnapshotResource) Update(ctx context.Context, req resource.Updat
 
 	spaceID := resolveRunbookSnapshotSpaceID(r.Client, plan.SpaceID)
 
+	// The modify endpoint replaces the package and Git selections with what it
+	// is given. If the plan carries neither (unknown after an import, say),
+	// read the snapshot first so the selections it already runs with are sent
+	// back rather than dropped.
+	if plan.SelectedPackages.IsUnknown() || plan.SelectedGitResources.IsUnknown() {
+		current, err := getRunbookSnapshot(r.Client, spaceID, plan.GetID())
+		if err != nil {
+			resp.Diagnostics.AddError("unable to load runbook snapshot before update", err.Error())
+			return
+		}
+		if plan.SelectedPackages.IsUnknown() {
+			plan.SelectedPackages = flattenRunbookSnapshotSelectedPackages(current.SelectedPackages)
+		}
+		if plan.SelectedGitResources.IsUnknown() {
+			plan.SelectedGitResources = flattenRunbookSnapshotSelectedGitResources(current.SelectedGitResources)
+		}
+	}
+
 	record, err := updateRunbookSnapshot(r.Client, spaceID, plan.GetID(), runbookSnapshotModifyRequestFromPlan(plan))
 	if err != nil {
 		resp.Diagnostics.AddError("unable to update runbook snapshot", err.Error())
@@ -126,7 +144,7 @@ func (r *runbookSnapshotResource) Delete(ctx context.Context, req resource.Delet
 		return
 	}
 
-	if err := deleteRunbookSnapshot(r.Client, resolveRunbookSnapshotSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil {
+	if err := deleteRunbookSnapshot(r.Client, resolveRunbookSnapshotSpaceID(r.Client, state.SpaceID), state.GetID()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete runbook snapshot", err.Error())
 	}
 }
@@ -141,22 +159,36 @@ type runbookSnapshotSelectedPackage struct {
 	Version              string `json:"Version"`
 }
 
+// runbookSnapshotSelectedGitResource is one entry of the SelectedGitResources
+// property of a runbook snapshot, which names the Git reference and commit the
+// snapshot runs with. The modify endpoint replaces these with what it is
+// given, so they are sent back unchanged on update, like SelectedPackages.
+type runbookSnapshotSelectedGitResource struct {
+	ActionName               string `json:"ActionName"`
+	GitResourceReferenceName string `json:"GitResourceReferenceName"`
+	GitReference             struct {
+		GitRef    string `json:"GitRef"`
+		GitCommit string `json:"GitCommit"`
+	} `json:"GitReferenceResource"`
+}
+
 // runbookSnapshot is the RunbookSnapshotResource the snapshot endpoints answer
 // with. Assembled is kept as the text Octopus reports so that a refresh never
 // reformats a timestamp.
 type runbookSnapshot struct {
-	ID                            string                           `json:"Id"`
-	Name                          string                           `json:"Name"`
-	Notes                         string                           `json:"Notes"`
-	RunbookID                     string                           `json:"RunbookId"`
-	ProjectID                     string                           `json:"ProjectId"`
-	SpaceID                       string                           `json:"SpaceId"`
-	Assembled                     string                           `json:"Assembled"`
-	FrozenRunbookProcessID        string                           `json:"FrozenRunbookProcessId"`
-	FrozenProjectVariableSetID    string                           `json:"FrozenProjectVariableSetId"`
-	ProjectVariableSetSnapshotID  string                           `json:"ProjectVariableSetSnapshotId"`
-	LibraryVariableSetSnapshotIDs []string                         `json:"LibraryVariableSetSnapshotIds"`
-	SelectedPackages              []runbookSnapshotSelectedPackage `json:"SelectedPackages"`
+	ID                            string                               `json:"Id"`
+	Name                          string                               `json:"Name"`
+	Notes                         string                               `json:"Notes"`
+	RunbookID                     string                               `json:"RunbookId"`
+	ProjectID                     string                               `json:"ProjectId"`
+	SpaceID                       string                               `json:"SpaceId"`
+	Assembled                     string                               `json:"Assembled"`
+	FrozenRunbookProcessID        string                               `json:"FrozenRunbookProcessId"`
+	FrozenProjectVariableSetID    string                               `json:"FrozenProjectVariableSetId"`
+	ProjectVariableSetSnapshotID  string                               `json:"ProjectVariableSetSnapshotId"`
+	LibraryVariableSetSnapshotIDs []string                             `json:"LibraryVariableSetSnapshotIds"`
+	SelectedPackages              []runbookSnapshotSelectedPackage     `json:"SelectedPackages"`
+	SelectedGitResources          []runbookSnapshotSelectedGitResource `json:"SelectedGitResources"`
 }
 
 // runbookSnapshotCreateRequest is the body the create endpoint accepts. The
@@ -180,9 +212,10 @@ type runbookSnapshotCreateRequest struct {
 // back unchanged; leaving them out would drop them from a snapshot of a runbook
 // that has a package step.
 type runbookSnapshotModifyRequest struct {
-	Name             string                           `json:"Name"`
-	Notes            string                           `json:"Notes"`
-	SelectedPackages []runbookSnapshotSelectedPackage `json:"SelectedPackages"`
+	Name                 string                               `json:"Name"`
+	Notes                string                               `json:"Notes"`
+	SelectedPackages     []runbookSnapshotSelectedPackage     `json:"SelectedPackages"`
+	SelectedGitResources []runbookSnapshotSelectedGitResource `json:"SelectedGitResources"`
 }
 
 // resolveRunbookSnapshotSpaceID falls back to the space the provider client is
@@ -230,13 +263,14 @@ func runbookSnapshotCreateRequestFromPlan(plan schemas.RunbookSnapshotResourceMo
 }
 
 // runbookSnapshotModifyRequestFromPlan describes the name and the notes the plan
-// asks for, together with the package selections it carries, which for this
-// resource are the ones Octopus reported when the snapshot was taken.
+// asks for, together with the package and Git selections it carries, which for
+// this resource are the ones Octopus reported when the snapshot was taken.
 func runbookSnapshotModifyRequestFromPlan(plan schemas.RunbookSnapshotResourceModel) *runbookSnapshotModifyRequest {
 	return &runbookSnapshotModifyRequest{
-		Name:             plan.Name.ValueString(),
-		Notes:            plan.Notes.ValueString(),
-		SelectedPackages: runbookSnapshotSelectedPackagesFromPlan(plan.SelectedPackages),
+		Name:                 plan.Name.ValueString(),
+		Notes:                plan.Notes.ValueString(),
+		SelectedPackages:     runbookSnapshotSelectedPackagesFromPlan(plan.SelectedPackages),
+		SelectedGitResources: runbookSnapshotSelectedGitResourcesFromPlan(plan.SelectedGitResources),
 	}
 }
 
@@ -262,6 +296,39 @@ func runbookSnapshotSelectedPackagesFromPlan(selected types.List) []runbookSnaps
 			PackageReferenceName: attributes["package_reference_name"].(types.String).ValueString(),
 			StepName:             attributes["step_name"].(types.String).ValueString(),
 			Version:              attributes["version"].(types.String).ValueString(),
+		})
+	}
+
+	return chosen
+}
+
+// runbookSnapshotSelectedGitResourcesFromPlan reads the Git selections a plan
+// carries. A null or unknown list is sent as no selections at all, which is
+// what a snapshot of a runbook without a Git step holds.
+func runbookSnapshotSelectedGitResourcesFromPlan(selected types.List) []runbookSnapshotSelectedGitResource {
+	if selected.IsNull() || selected.IsUnknown() {
+		return []runbookSnapshotSelectedGitResource{}
+	}
+
+	chosen := make([]runbookSnapshotSelectedGitResource, 0, len(selected.Elements()))
+
+	for _, element := range selected.Elements() {
+		object, ok := element.(types.Object)
+		if !ok {
+			continue
+		}
+
+		attributes := object.Attributes()
+		chosen = append(chosen, runbookSnapshotSelectedGitResource{
+			ActionName:               attributes["action_name"].(types.String).ValueString(),
+			GitResourceReferenceName: attributes["git_resource_reference_name"].(types.String).ValueString(),
+			GitReference: struct {
+				GitRef    string `json:"GitRef"`
+				GitCommit string `json:"GitCommit"`
+			}{
+				GitRef:    attributes["git_ref"].(types.String).ValueString(),
+				GitCommit: attributes["git_commit"].(types.String).ValueString(),
+			},
 		})
 	}
 
@@ -295,6 +362,22 @@ func flattenRunbookSnapshotSelectedPackages(chosen []runbookSnapshotSelectedPack
 	return types.ListValueMust(elementType, packages)
 }
 
+func flattenRunbookSnapshotSelectedGitResources(chosen []runbookSnapshotSelectedGitResource) types.List {
+	elementType := types.ObjectType{AttrTypes: schemas.RunbookSnapshotSelectedGitResourceObjectType()}
+	resources := make([]attr.Value, 0, len(chosen))
+
+	for _, chosenResource := range chosen {
+		resources = append(resources, util.ObjectValue(schemas.RunbookSnapshotSelectedGitResourceObjectType(), map[string]attr.Value{
+			"action_name":                 runbookSnapshotString(chosenResource.ActionName),
+			"git_resource_reference_name": runbookSnapshotString(chosenResource.GitResourceReferenceName),
+			"git_ref":                     runbookSnapshotString(chosenResource.GitReference.GitRef),
+			"git_commit":                  runbookSnapshotString(chosenResource.GitReference.GitCommit),
+		}))
+	}
+
+	return types.ListValueMust(elementType, resources)
+}
+
 // flattenRunbookSnapshot copies a snapshot read from the API into a Terraform
 // model. The name is written back as Octopus reports it, because Octopus trims
 // the surrounding whitespace from the name it was given.
@@ -311,6 +394,7 @@ func flattenRunbookSnapshot(record *runbookSnapshot, model *schemas.RunbookSnaps
 	model.ProjectVariableSetSnapshotID = runbookSnapshotString(record.ProjectVariableSetSnapshotID)
 	model.LibraryVariableSetSnapshotIDs = util.FlattenStringList(record.LibraryVariableSetSnapshotIDs)
 	model.SelectedPackages = flattenRunbookSnapshotSelectedPackages(record.SelectedPackages)
+	model.SelectedGitResources = flattenRunbookSnapshotSelectedGitResources(record.SelectedGitResources)
 }
 
 func flattenRunbookSnapshotForDataSource(record *runbookSnapshot) (attr.Value, diag.Diagnostics) {
@@ -327,6 +411,7 @@ func flattenRunbookSnapshotForDataSource(record *runbookSnapshot) (attr.Value, d
 		"project_variable_set_snapshot_id":  runbookSnapshotString(record.ProjectVariableSetSnapshotID),
 		"library_variable_set_snapshot_ids": util.FlattenStringList(record.LibraryVariableSetSnapshotIDs),
 		"selected_packages":                 flattenRunbookSnapshotSelectedPackages(record.SelectedPackages),
+		"selected_git_resources":            flattenRunbookSnapshotSelectedGitResources(record.SelectedGitResources),
 	})
 
 	return value, diags

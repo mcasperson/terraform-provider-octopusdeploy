@@ -1175,10 +1175,12 @@ func TestAccServiceNowIntegrationConfiguration(t *testing.T) {
 		update: `
   connections = [
     {
-      connection_name = "Production"
-      base_url        = "https://example2.service-now.com"
-      oauth_client_id = "client-id"
-      username        = "octopus"
+      connection_name     = "Production"
+      base_url            = "https://example2.service-now.com"
+      oauth_client_id     = "client-id"
+      oauth_client_secret = "client-secret"
+      username            = "octopus"
+      user_password       = "password"
     }
   ]`,
 		updateAPI: map[string]string{

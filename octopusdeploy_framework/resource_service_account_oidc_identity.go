@@ -60,10 +60,8 @@ func (s *ServiceAccountOIDCIdentity) Create(ctx context.Context, req resource.Cr
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Octopus Server versions before 2026.4.9767 ignore claim conditions.
-	if len(identityRequest.ClaimConditions) > 0 && !s.Config.IsVersionSameOrGreaterThan("2026.4.9767") {
-		resp.Diagnostics.AddAttributeError(path.Root("claim_conditions"), "Octopus Server doesn't support claim conditions",
-			"Claim conditions need Octopus Server 2026.4.9767 or later. Upgrade Octopus Server or remove claim_conditions from the configuration.")
+	if diags := s.checkClaimConditionsSupported(len(identityRequest.ClaimConditions) > 0); diags.HasError() {
+		resp.Diagnostics.Append(diags...)
 		return
 	}
 	identityCreateResponse, err := serviceaccounts.AddOIDCIdentity(s.Client, identityRequest)
@@ -142,10 +140,8 @@ func (s *ServiceAccountOIDCIdentity) Update(ctx context.Context, req resource.Up
 		identityRequest.ClaimConditions = nil
 	}
 
-	// Octopus Server versions before 2026.4.9767 ignore claim conditions.
-	if len(identityRequest.ClaimConditions) > 0 && !s.Config.IsVersionSameOrGreaterThan("2026.4.9767") {
-		resp.Diagnostics.AddAttributeError(path.Root("claim_conditions"), "Octopus Server doesn't support claim conditions",
-			"Claim conditions need Octopus Server 2026.4.9767 or later. Upgrade Octopus Server or remove claim_conditions from the configuration.")
+	if diags := s.checkClaimConditionsSupported(len(identityRequest.ClaimConditions) > 0); diags.HasError() {
+		resp.Diagnostics.Append(diags...)
 		return
 	}
 
@@ -167,6 +163,26 @@ func (s *ServiceAccountOIDCIdentity) Update(ctx context.Context, req resource.Up
 		plan.ClaimConditions = plannedClaimConditions
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
+}
+
+// checkClaimConditionsSupported refuses claim conditions when the server cannot use them.
+// Servers before 2026.4.9767 ignore them, and newer servers refuse them while the
+// `oidc-claim-conditions` feature toggle is off.
+func (s *ServiceAccountOIDCIdentity) checkClaimConditionsSupported(hasConditions bool) diag.Diagnostics {
+	if !hasConditions {
+		return nil
+	}
+	if !s.Config.IsVersionSameOrGreaterThan("2026.4.9767") {
+		return diag.Diagnostics{diag.NewAttributeErrorDiagnostic(
+			path.Root("claim_conditions"), "Octopus Server doesn't support claim conditions",
+			"Claim conditions need Octopus Server 2026.4.9767 or later. Upgrade Octopus Server or remove claim_conditions from the configuration.")}
+	}
+	if !s.Config.FeatureToggleEnabled("oidc-claim-conditions") {
+		return diag.Diagnostics{diag.NewAttributeErrorDiagnostic(
+			path.Root("claim_conditions"), "Octopus Server doesn't support claim conditions",
+			"Claim conditions need the `oidc-claim-conditions` feature toggle enabled on Octopus Server. Enable the toggle or remove claim_conditions from the configuration.")}
+	}
+	return nil
 }
 
 func (s *ServiceAccountOIDCIdentity) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

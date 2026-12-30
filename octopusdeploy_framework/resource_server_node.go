@@ -174,7 +174,9 @@ func findServerNode(client newclient.Client, nameOrID string) (*serverNode, erro
 	}
 	names := make([]string, 0, len(nodes))
 	for i := range nodes {
-		if nodes[i].Name == nameOrID || nodes[i].ID == nameOrID {
+		// Octopus answers GET /octopusservernodes/{id} case-insensitively,
+		// and the list filter is case-insensitive too.
+		if strings.EqualFold(nodes[i].Name, nameOrID) || strings.EqualFold(nodes[i].ID, nameOrID) {
 			return &nodes[i], nil
 		}
 		names = append(names, nodes[i].Name)
