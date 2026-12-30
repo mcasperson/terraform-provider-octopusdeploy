@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
@@ -19,6 +20,7 @@ type signingKeyConfigurationResource struct {
 
 var _ resource.Resource = &signingKeyConfigurationResource{}
 var _ resource.ResourceWithImportState = &signingKeyConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &signingKeyConfigurationResource{}
 
 func NewSigningKeyConfigurationResource() resource.Resource {
 	return &signingKeyConfigurationResource{}
@@ -37,7 +39,45 @@ func (r *signingKeyConfigurationResource) Configure(_ context.Context, req resou
 }
 
 func (r *signingKeyConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.SigningKeyConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for signing key configuration",
+			fmt.Sprintf("There is only one signing key configuration per Octopus Server, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.SigningKeyConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan refuses two resources that give the one signing key
+// configuration different settings, before anything is written. The two
+// resources would otherwise undo each other in every apply, without an
+// error: Octopus replaces the whole configuration with every write.
+func (r *signingKeyConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var configured schemas.SigningKeyConfigurationResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	claim := func(name, value string) {
+		claimed, found := r.Config.signingKeyConfigurationClaims.LoadOrStore(name, value)
+		if found && claimed.(string) != value {
+			resp.Diagnostics.AddError("conflicting signing key configuration settings",
+				fmt.Sprintf("another resource gives %s a different value. There is only one signing key configuration per Octopus Server, so let one resource manage it", name))
+		}
+	}
+	if !configured.ExpireAfterDays.IsNull() && !configured.ExpireAfterDays.IsUnknown() {
+		claim("expire_after_days", fmt.Sprintf("%d", configured.ExpireAfterDays.ValueInt64()))
+	}
+	if !configured.RevokeAfterDays.IsNull() && !configured.RevokeAfterDays.IsUnknown() {
+		claim("revoke_after_days", fmt.Sprintf("%d", configured.RevokeAfterDays.ValueInt64()))
+	}
+	if !configured.PublicKeyHostingLocation.IsNull() && !configured.PublicKeyHostingLocation.IsUnknown() {
+		claim("public_key_hosting_location", configured.PublicKeyHostingLocation.ValueString())
+	}
 }
 
 func (r *signingKeyConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -122,6 +162,28 @@ func (r *signingKeyConfigurationResource) Update(ctx context.Context, req resour
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	// An attribute the plan leaves unknown (rather than carrying the
+	// state's value) must not be written as 0 or "" — Octopus requires
+	// both day counts and would read "" as the internal location.
+	if plan.ExpireAfterDays.IsNull() || plan.ExpireAfterDays.IsUnknown() ||
+		plan.RevokeAfterDays.IsNull() || plan.RevokeAfterDays.IsUnknown() ||
+		plan.PublicKeyHostingLocation.IsNull() || plan.PublicKeyHostingLocation.IsUnknown() {
+		var state schemas.SigningKeyConfigurationResourceModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if plan.ExpireAfterDays.IsNull() || plan.ExpireAfterDays.IsUnknown() {
+			plan.ExpireAfterDays = state.ExpireAfterDays
+		}
+		if plan.RevokeAfterDays.IsNull() || plan.RevokeAfterDays.IsUnknown() {
+			plan.RevokeAfterDays = state.RevokeAfterDays
+		}
+		if plan.PublicKeyHostingLocation.IsNull() || plan.PublicKeyHostingLocation.IsUnknown() {
+			plan.PublicKeyHostingLocation = state.PublicKeyHostingLocation
+		}
 	}
 
 	configuration, err := modifySigningKeyConfiguration(r.Client, signingKeyConfigurationRequest(&plan))

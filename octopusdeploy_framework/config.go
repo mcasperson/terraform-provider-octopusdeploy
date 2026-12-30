@@ -60,6 +60,9 @@ type Config struct {
 	// The settings the resources of this run give to the one telemetry configuration, by attribute name.
 	telemetryConfigurationClaims sync.Map
 
+	// The settings the resources of this run give to the one signing key configuration, by attribute name.
+	signingKeyConfigurationClaims sync.Map
+
 	// The settings the resources of this run give to the one maintenance configuration, by attribute name.
 	maintenanceConfigurationClaims sync.Map
 

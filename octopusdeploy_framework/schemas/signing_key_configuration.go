@@ -33,8 +33,9 @@ const (
 )
 
 // SigningKeyConfigurationHostingLocations are the hosting locations Octopus
-// accepts, which it matches without regard to case and answers in the case
-// written here.
+// accepts. It matches them without regard to case but answers them in the
+// canonical spelling written here, so only that spelling can be planned:
+// a non-canonical spelling would never match the state Octopus answers.
 var SigningKeyConfigurationHostingLocations = []string{"Internal", "External"}
 
 type SigningKeyConfigurationResourceModel struct {
@@ -76,7 +77,7 @@ func (s SigningKeyConfigurationSchema) GetResourceSchema() resourceSchema.Schema
 				},
 			},
 			"public_key_hosting_location": resourceSchema.StringAttribute{
-				Description: "Whether Octopus hosts the public halves of its signing keys itself as `Internal`, which publishes them at `/.well-known/jwks` for anything that verifies its tokens to read, or leaves them to be hosted elsewhere as `External`, which takes the outbound keys out of the rotation Octopus performs because the customer rotates those themselves. Octopus reads a location it is not given as `Internal`, so the provider always writes one: leaving this attribute out keeps the location the instance already holds rather than settling on `Internal`, which is what a configuration naming only the day counts, or one imported onto an instance hosting its keys externally, is left with.",
+				Description: "Whether Octopus hosts the public halves of its signing keys itself as `Internal`, which publishes them at `/.well-known/jwks` for anything that verifies its tokens to read, or leaves them to be hosted elsewhere as `External`, which takes the outbound keys out of the rotation Octopus performs because the customer rotates those themselves. Octopus answers the location in the canonical spelling `Internal`/`External` regardless of the case written, so only those spellings are accepted. Octopus reads a location it is not given as `Internal`, so the provider always writes one: leaving this attribute out keeps the location the instance already holds rather than settling on `Internal`, which is what a configuration naming only the day counts, or one imported onto an instance hosting its keys externally, is left with.",
 				Optional:    true,
 				Computed:    true,
 				Validators: []validator.String{
