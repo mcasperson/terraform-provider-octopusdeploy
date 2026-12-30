@@ -128,6 +128,9 @@ var otherObjectBuilders = []string{
 	"flattenScript",
 	"gitCredentialRepositoryRestrictionAttribute",
 	"keepTemplateSpellings",
+	// Builds the API default of the parent environment deprovisioning rule, which the plan
+	// modifier answers when the configuration leaves the rule out.
+	"parentEnvironmentAutomaticDeprovisioningRuleDefault",
 	"resourceActionContainerAttribute",
 }
 

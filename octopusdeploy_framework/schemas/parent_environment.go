@@ -6,6 +6,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/environments/v2/environments"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas/planmodifiers"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -13,10 +14,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 const ParentEnvironmentResourceDescription = "parent environment"
+
+// parentEnvironmentResourceSchemaDescription documents what the measured Octopus behaviour adds to the
+// generic description: the lifecycle the create side effect leaves behind, and the fact that names are
+// unique across every kind of environment in the space.
+const parentEnvironmentResourceSchemaDescription = "This resource manages parent environments in Octopus Deploy. A parent environment cannot be deployed to; it provides values and scoping to its child ephemeral environments. Creating a parent environment also creates an ephemeral environment lifecycle with the same name, and destroying the parent environment removes that lifecycle; the lifecycle is a separate document the lifecycles API does not list, so it cannot be managed independently. Environment names are unique within a space across every kind of environment (parent, static and ephemeral), ignoring case, so a name already used by a static environment is refused. Octopus trims the surrounding whitespace from the name, description and slug as it stores them and answers the trimmed value, so the provider refuses a padded name, description or slug while planning."
 
 type ParentEnvironmentSchema struct{}
 
@@ -37,6 +44,29 @@ type ParentEnvironmentModel struct {
 type AutomaticDeprovisioningRuleModel struct {
 	Days  types.Int64 `tfsdk:"days"`
 	Hours types.Int64 `tfsdk:"hours"`
+}
+
+// parentEnvironmentAutomaticDeprovisioningRuleAttributeTypes are the attribute types of the
+// automatic deprovisioning rule nested object.
+func parentEnvironmentAutomaticDeprovisioningRuleAttributeTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"days":  types.Int64Type,
+		"hours": types.Int64Type,
+	}
+}
+
+// parentEnvironmentAutomaticDeprovisioningRuleDefault is the rule Octopus stores when a parent
+// environment is created or modified without one: AutomaticDeprovisioningRule.Default in the server
+// source is 7 days and 0 hours. The plan modifier plans this value when the configuration leaves
+// the rule out, so the plan matches what the API answers and the resource converges.
+func parentEnvironmentAutomaticDeprovisioningRuleDefault() types.Object {
+	return util.ObjectValue(
+		parentEnvironmentAutomaticDeprovisioningRuleAttributeTypes(),
+		map[string]attr.Value{
+			"days":  types.Int64Value(7),
+			"hours": types.Int64Value(0),
+		},
+	)
 }
 
 func (p ParentEnvironmentSchema) GetDatasourceSchema() datasourceSchema.Schema {
@@ -88,53 +118,71 @@ func (p ParentEnvironmentSchema) GetDatasourceSchema() datasourceSchema.Schema {
 }
 
 func (p ParentEnvironmentSchema) GetResourceSchema() schema.Schema {
+	name := GetNameResourceSchema(true).(schema.StringAttribute)
+	name.Description = "The name of this parent environment. Octopus trims the surrounding whitespace from it, validates it as a path segment and refuses a name of more than 50 characters counted in UTF-16 code units, and names are unique within a space across every kind of environment ignoring case, so the provider refuses a blank, padded, over-long or invalid name while planning."
+	name.Validators = []validator.String{parentEnvironmentNameValidator{}}
+
+	description := GetDescriptionResourceSchema(ParentEnvironmentResourceDescription).(schema.StringAttribute)
+	description.Validators = []validator.String{parentEnvironmentDescriptionValidator{}}
+
+	spaceID := util.ResourceString().
+		Description("The space ID associated with this parent environment. Octopus cannot move a parent environment to another space, so changing it replaces the parent environment; a space ID that differs only in case is kept as written.").
+		Required().
+		PlanModifiers(replaceUnlessEqualFold("Replaces the parent environment when the space changes.")).
+		Build()
+
 	return schema.Schema{
-		Description: util.GetResourceSchemaDescription(ParentEnvironmentResourceDescription),
+		Description: parentEnvironmentResourceSchemaDescription,
 		Attributes: map[string]schema.Attribute{
-			"id": GetIdResourceSchema(),
-			"space_id": util.ResourceString().
-				Description("The space ID associated with this parent environment.").
-				Required().
-				Build(),
-			"name":        GetNameResourceSchema(true),
-			"description": GetDescriptionResourceSchema(ParentEnvironmentResourceDescription),
+			"id":          GetIdResourceSchema(),
+			"space_id":    spaceID,
+			"name":        name,
+			"description": description,
 			"slug": util.ResourceString().
-				Description("The human-readable unique identifier for the step.").
+				Description("The human-readable unique identifier for the parent environment. Octopus derives one from the name when this is left out, refuses a slug that holds anything but lower-case letters, numbers and dashes between them, and stores slugs up to 210 characters; a longer slug fails with a database truncation error, so the provider refuses one while planning.").
 				Optional().
 				Computed().
+				Validators(parentEnvironmentSlugValidator{}).
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Build(),
 			"use_guided_failure": util.ResourceBool().
-				Description("Indicates whether guided failure mode is enabled for this parent environment.").
+				Description("Indicates whether guided failure mode is enabled for this parent environment. Octopus resets it to false when an update leaves it out, so a configuration that manages it should keep naming it.").
 				Optional().
 				Computed(). // Allow it to be computed by the API
 				PlanModifiers(boolplanmodifier.UseStateForUnknown()).
 				Build(),
 			// AutomaticDeprovisioningRule is a nested attribute with days and hours
 			"automatic_deprovisioning_rule": schema.SingleNestedAttribute{
-				Description: "Automatic deprovisioning rule for the environment.",
+				Description: "The automatic deprovisioning rule for the parent environment: how long an ephemeral environment created under it waits before being deprovisioned. A rule of 0 days and 0 hours means the environment never expires. Octopus resets the rule to its default of 7 days and 0 hours when a create or update leaves it out, so a configuration that manages it should keep naming it.",
 				Optional:    true,
 				Computed:    true,
 				Attributes: map[string]schema.Attribute{
 					"days": schema.Int64Attribute{
-						Description: "Number of days to wait before deprovisioning.",
+						Description: "Number of whole days to wait before deprovisioning. Must not be negative.",
 						Optional:    true,
 						Computed:    true,
+						Validators: []validator.Int64{
+							int64validator.AtLeast(0),
+						},
 					},
 					"hours": schema.Int64Attribute{
-						Description: "Number of hours to wait before deprovisioning.",
+						Description: "Number of hours to wait before deprovisioning, in addition to the days. Must be between 0 and 23.",
 						Optional:    true,
 						Computed:    true,
+						Validators: []validator.Int64{
+							int64validator.Between(0, 23),
+						},
 					},
 				},
 				PlanModifiers: []planmodifier.Object{
-					planmodifiers.AllowApiDefaultObject(),
+					planmodifiers.AllowApiDefaultObject(parentEnvironmentAutomaticDeprovisioningRuleDefault()),
 				},
 			},
 			"sort_order": util.ResourceInt64().
-				Description("The sort order of this resource.").
+				Description("The sort order of this parent environment, which places it in the environment list. Octopus counts sort order across parent and static environments and assigns a new parent environment the highest number when it is created, ignoring the value sent, so the provider writes the configured value with a follow-up update after the create. Must not be negative.").
 				Optional().
 				Computed().
+				Validators(int64validator.AtLeast(0)).
 				PlanModifiers(int64planmodifier.UseStateForUnknown()).
 				Build(),
 		},

@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/environments/v2/parentenvironments"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/spaces"
@@ -65,7 +66,24 @@ func (r *parentEnvironmentResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
-	state := flattenParentEnvironment(ctx, fullParentEnvironment, resp.Diagnostics)
+	// Octopus ignores the sort order sent on create and assigns a new parent
+	// environment the highest number across parent and static environments, so a
+	// configured value never reaches the created entity and the apply would end
+	// with an inconsistent result. Write the configured value with a follow-up
+	// update when it differs from what Octopus assigned.
+	if !plan.SortOrder.IsNull() && !plan.SortOrder.IsUnknown() {
+		configuredSortOrder := plan.SortOrder.ValueInt64()
+		if configuredSortOrder != int64(fullParentEnvironment.SortOrder) {
+			fullParentEnvironment.SortOrder = int(configuredSortOrder)
+			fullParentEnvironment, err = parentenvironments.Update(r.Config.Client, fullParentEnvironment)
+			if err != nil {
+				resp.Diagnostics.AddError("Error setting sort order after create", err.Error())
+				return
+			}
+		}
+	}
+
+	state := flattenParentEnvironment(ctx, fullParentEnvironment, plan, resp.Diagnostics)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -91,7 +109,7 @@ func (r *parentEnvironmentResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	newState := flattenParentEnvironment(ctx, parentEnvironment, resp.Diagnostics)
+	newState := flattenParentEnvironment(ctx, parentEnvironment, state, resp.Diagnostics)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
@@ -113,7 +131,7 @@ func (r *parentEnvironmentResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	state := flattenParentEnvironment(ctx, updatedParentEnvironment, resp.Diagnostics)
+	state := flattenParentEnvironment(ctx, updatedParentEnvironment, plan, resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -124,14 +142,33 @@ func (r *parentEnvironmentResource) Delete(ctx context.Context, req resource.Del
 		return
 	}
 
+	// Octopus answers a 404 for a parent environment that is already gone; a
+	// destroy must still succeed so an out-of-band deletion does not block
+	// `terraform destroy`.
 	err := parentenvironments.DeleteByID(r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
-	if err != nil {
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting parent environment", err.Error())
 		return
 	}
+
+	resp.State.RemoveResource(ctx)
 }
 
+// ImportState accepts either a parent environment ID, imported into the space the
+// provider is configured with, or a `<space-id>:<id>` pair for a parent
+// environment in another space.
 func (r *parentEnvironmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if strings.Contains(req.ID, ":") {
+		parts, err := util.SplitCompositeId(req.ID, "SpaceID", "ParentEnvironmentID")
+		if err != nil {
+			resp.Diagnostics.AddError("Incorrect import identifier", err.Error()+" (e.g. Spaces-1:Environments-1)")
+			return
+		}
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("space_id"), parts[0])...)
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
+		return
+	}
+
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
@@ -171,13 +208,18 @@ func expandParentEnvironment(ctx context.Context, model schemas.ParentEnvironmen
 	return parentEnvironment
 }
 
-func flattenParentEnvironment(ctx context.Context, parentEnvironment *parentenvironments.ParentEnvironment, diags diag.Diagnostics) schemas.ParentEnvironmentModel {
+func flattenParentEnvironment(ctx context.Context, parentEnvironment *parentenvironments.ParentEnvironment, current schemas.ParentEnvironmentModel, diags diag.Diagnostics) schemas.ParentEnvironmentModel {
 	result := schemas.ParentEnvironmentModel{
 		ResourceModel: schemas.ResourceModel{
-			ID: types.StringValue(parentEnvironment.ID),
+			// Octopus answers the canonical casing of a space and environment ID
+			// whatever casing the request used, so writing that casing into the
+			// state while the plan holds the configured one fails every apply with
+			// an inconsistent result; keep the configured spelling when the two
+			// differ only in case.
+			ID: keepIDCase(current.ID, parentEnvironment.ID),
 		},
 		Name:             types.StringValue(parentEnvironment.Name),
-		SpaceID:          types.StringValue(parentEnvironment.SpaceID),
+		SpaceID:          keepIDCase(current.SpaceID, parentEnvironment.SpaceID),
 		Description:      types.StringValue(parentEnvironment.Description),
 		Slug:             types.StringValue(parentEnvironment.Slug),
 		UseGuidedFailure: types.BoolValue(parentEnvironment.UseGuidedFailure),

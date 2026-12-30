@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_parent_environment Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages parent environments in Octopus Deploy.
+  This resource manages parent environments in Octopus Deploy. A parent environment cannot be deployed to; it provides values and scoping to its child ephemeral environments. Creating a parent environment also creates an ephemeral environment lifecycle with the same name, and destroying the parent environment removes that lifecycle; the lifecycle is a separate document the lifecycles API does not list, so it cannot be managed independently. Environment names are unique within a space across every kind of environment (parent, static and ephemeral), ignoring case, so a name already used by a static environment is refused. Octopus trims the surrounding whitespace from the name, description and slug as it stores them and answers the trimmed value, so the provider refuses a padded name, description or slug while planning.
 ---
 
 # octopusdeploy_parent_environment (Resource)
 
-This resource manages parent environments in Octopus Deploy.
+This resource manages parent environments in Octopus Deploy. A parent environment cannot be deployed to; it provides values and scoping to its child ephemeral environments. Creating a parent environment also creates an ephemeral environment lifecycle with the same name, and destroying the parent environment removes that lifecycle; the lifecycle is a separate document the lifecycles API does not list, so it cannot be managed independently. Environment names are unique within a space across every kind of environment (parent, static and ephemeral), ignoring case, so a name already used by a static environment is refused. Octopus trims the surrounding whitespace from the name, description and slug as it stores them and answers the trimmed value, so the provider refuses a padded name, description or slug while planning.
 
 ## Example Usage
 
@@ -45,16 +45,16 @@ resource "octopusdeploy_parent_environment" "example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
-- `space_id` (String) The space ID associated with this parent environment.
+- `name` (String) The name of this parent environment. Octopus trims the surrounding whitespace from it, validates it as a path segment and refuses a name of more than 50 characters counted in UTF-16 code units, and names are unique within a space across every kind of environment ignoring case, so the provider refuses a blank, padded, over-long or invalid name while planning.
+- `space_id` (String) The space ID associated with this parent environment. Octopus cannot move a parent environment to another space, so changing it replaces the parent environment; a space ID that differs only in case is kept as written.
 
 ### Optional
 
-- `automatic_deprovisioning_rule` (Attributes) Automatic deprovisioning rule for the environment. (see [below for nested schema](#nestedatt--automatic_deprovisioning_rule))
+- `automatic_deprovisioning_rule` (Attributes) The automatic deprovisioning rule for the parent environment: how long an ephemeral environment created under it waits before being deprovisioned. A rule of 0 days and 0 hours means the environment never expires. Octopus resets the rule to its default of 7 days and 0 hours when a create or update leaves it out, so a configuration that manages it should keep naming it. (see [below for nested schema](#nestedatt--automatic_deprovisioning_rule))
 - `description` (String) The description of this parent environment.
-- `slug` (String) The human-readable unique identifier for the step.
-- `sort_order` (Number) The sort order of this resource.
-- `use_guided_failure` (Boolean) Indicates whether guided failure mode is enabled for this parent environment.
+- `slug` (String) The human-readable unique identifier for the parent environment. Octopus derives one from the name when this is left out, refuses a slug that holds anything but lower-case letters, numbers and dashes between them, and stores slugs up to 210 characters; a longer slug fails with a database truncation error, so the provider refuses one while planning.
+- `sort_order` (Number) The sort order of this parent environment, which places it in the environment list. Octopus counts sort order across parent and static environments and assigns a new parent environment the highest number when it is created, ignoring the value sent, so the provider writes the configured value with a follow-up update after the create. Must not be negative.
+- `use_guided_failure` (Boolean) Indicates whether guided failure mode is enabled for this parent environment. Octopus resets it to false when an update leaves it out, so a configuration that manages it should keep naming it.
 
 ### Read-Only
 
@@ -65,8 +65,8 @@ resource "octopusdeploy_parent_environment" "example" {
 
 Optional:
 
-- `days` (Number) Number of days to wait before deprovisioning.
-- `hours` (Number) Number of hours to wait before deprovisioning.
+- `days` (Number) Number of whole days to wait before deprovisioning. Must not be negative.
+- `hours` (Number) Number of hours to wait before deprovisioning, in addition to the days. Must be between 0 and 23.
 
 ## Import
 
