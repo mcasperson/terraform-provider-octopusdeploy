@@ -20,6 +20,7 @@ type openTelemetryTraceFileExportConfigurationResource struct {
 
 var _ resource.Resource = &openTelemetryTraceFileExportConfigurationResource{}
 var _ resource.ResourceWithImportState = &openTelemetryTraceFileExportConfigurationResource{}
+var _ resource.ResourceWithModifyPlan = &openTelemetryTraceFileExportConfigurationResource{}
 
 func NewOpenTelemetryTraceFileExportConfigurationResource() resource.Resource {
 	return &openTelemetryTraceFileExportConfigurationResource{}
@@ -35,10 +36,57 @@ func (r *openTelemetryTraceFileExportConfigurationResource) Schema(_ context.Con
 
 func (r *openTelemetryTraceFileExportConfigurationResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.Config = ResourceConfiguration(req, resp)
+
+	if r.Config != nil {
+		// The endpoints this resource reads and write were added to Octopus in
+		// 2026.1; an older instance answers neither of them, and the read of a
+		// resource that cannot reach them would drop it from the state.
+		resp.Diagnostics.Append(r.Config.EnsureResourceCompatibilityByVersion("open_telemetry_trace_file_export_configuration", "2026.1")...)
+	}
 }
 
 func (r *openTelemetryTraceFileExportConfigurationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if req.ID != schemas.OpenTelemetryTraceFileExportConfigurationID {
+		resp.Diagnostics.AddError("unexpected ID for OpenTelemetry trace file export configuration",
+			fmt.Sprintf("There is only one OpenTelemetry trace file export configuration per Octopus Server, and Octopus addresses it by its route rather than by an ID it allocates. Import it with the ID %q.", schemas.OpenTelemetryTraceFileExportConfigurationID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// ModifyPlan refuses two resources that give the one trace file export
+// configuration different settings before anything is written. The two resources
+// would otherwise undo each other in every apply without an error: Octopus
+// replaces all three settings with every write, checks no version of the
+// configuration, and answers both of two overlapping writes with the settings it
+// accepted last.
+func (r *openTelemetryTraceFileExportConfigurationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() || r.Config == nil {
+		return
+	}
+
+	var configured schemas.OpenTelemetryTraceFileExportConfigurationResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &configured)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	claim := func(name string, value string) {
+		claimed, found := r.Config.openTelemetryTraceFileExportClaims.LoadOrStore(name, value)
+		if found && claimed.(string) != value {
+			resp.Diagnostics.AddError("conflicting OpenTelemetry trace file export configuration settings",
+				fmt.Sprintf("another resource gives %s a different value. There is only one OpenTelemetry trace file export configuration per Octopus Server, so let one resource manage it", name))
+		}
+	}
+	if !configured.Enabled.IsNull() && !configured.Enabled.IsUnknown() {
+		claim("enabled", fmt.Sprintf("%t", configured.Enabled.ValueBool()))
+	}
+	if !configured.MaxStorageSizeMegabytes.IsNull() && !configured.MaxStorageSizeMegabytes.IsUnknown() {
+		claim("max_storage_size_megabytes", fmt.Sprintf("%d", configured.MaxStorageSizeMegabytes.ValueInt64()))
+	}
+	if !configured.RetentionDays.IsNull() && !configured.RetentionDays.IsUnknown() {
+		claim("retention_days", fmt.Sprintf("%d", configured.RetentionDays.ValueInt64()))
+	}
 }
 
 func (r *openTelemetryTraceFileExportConfigurationResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

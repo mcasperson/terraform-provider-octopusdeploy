@@ -43,6 +43,28 @@ const OpenTelemetryTraceFileExportConfigurationMinimumStorageSizeMegabytes = 250
 // configuration runs out, and refuses an age below this one.
 const OpenTelemetryTraceFileExportConfigurationMinimumRetentionDays = 0
 
+// The largest age the provider lets through, which is not the largest Octopus
+// accepts but the largest that keeps the cleanup of the instance working.
+//
+// Octopus computes the age of every trace file as the current date minus this
+// one, and an age beyond the days between the year 1 and today - about 739,975
+// in December 2026 - falls before the year 1, where the computation throws.
+// Octopus catches the throw and logs a warning, so the value is stored and
+// reported like any other, but every later attempt at cleanup of the instance
+// fails the same way: neither the age limit nor the storage budget ever removes
+// a trace file again, and the disk the traces pile up on fills up. The provider
+// refuses an age above this one at plan time, with the same headroom the
+// built-in feed's retention period is capped with.
+const OpenTelemetryTraceFileExportConfigurationMaximumRetentionDays = 730000
+
+// The largest storage budget Octopus accepts for the trace files of the instance,
+// which is the largest number Octopus can read at all: it parses the budget as a
+// 32-bit number, and a request naming anything larger is refused with an error of
+// the JSON it is written in rather than with a configuration saying so. The
+// provider refuses one at plan time, because the refusal at apply time leaves the
+// resource created and the instance untouched.
+const OpenTelemetryTraceFileExportConfigurationMaximumStorageSizeMegabytes = 2147483647
+
 type OpenTelemetryTraceFileExportConfigurationResourceModel struct {
 	Enabled                 types.Bool  `tfsdk:"enabled"`
 	MaxStorageSizeMegabytes types.Int64 `tfsdk:"max_storage_size_megabytes"`
@@ -82,7 +104,7 @@ func (s OpenTelemetryTraceFileExportConfigurationSchema) GetResourceSchema() res
 				},
 			},
 			"max_storage_size_megabytes": resourceSchema.Int64Attribute{
-				Description: "How much of the disk of the server the trace files of the instance are allowed to take between them, which is the budget Octopus keeps the export inside by deleting the oldest trace files once the total goes over it. Octopus rolls each trace file over at 50 MB, keeps a like-sized gap under this limit so new traces have somewhere to land, and refuses a budget below 250 MB rather than accepting one, so an instance with a smaller disk is better served by leaving export off than by naming a small budget here. Octopus requires a value for this with every request it accepts, so the provider always writes one: leaving this attribute out keeps the budget the instance already holds rather than settling on a budget of the provider's own.",
+				Description: "How much of the disk of the server the trace files of the instance are allowed to take between them, which is the budget Octopus keeps the export inside by deleting the oldest trace files once the total goes over it. Octopus rolls each trace file over at 50 MB, keeps a like-sized gap under this limit so new traces have somewhere to land, and refuses a budget below 250 MB rather than accepting one, so an instance with a smaller disk is better served by leaving export off than by naming a small budget here. Octopus reads the budget as a 32-bit number, so the provider refuses a budget above 2147483647 MB at plan time rather than letting the apply end in an error of the request. Octopus requires a value for this with every request it accepts, so the provider always writes one: leaving this attribute out keeps the budget the instance already holds rather than settling on a budget of the provider's own.",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{
@@ -90,10 +112,11 @@ func (s OpenTelemetryTraceFileExportConfigurationSchema) GetResourceSchema() res
 				},
 				Validators: []validator.Int64{
 					int64validator.AtLeast(OpenTelemetryTraceFileExportConfigurationMinimumStorageSizeMegabytes),
+					int64validator.AtMost(OpenTelemetryTraceFileExportConfigurationMaximumStorageSizeMegabytes),
 				},
 			},
 			"retention_days": resourceSchema.Int64Attribute{
-				Description: "How many days trace files are kept for, counted from when each file was written, with the oldest going first when the storage budget runs out whatever this says. `0` switches the age-based cleanup off and leaves only the storage budget cleaning up, which is how the traces of an instance are kept until its disk is needed for them; it is not how everything is thrown away, and Octopus refuses an age below it. Octopus requires a value for this with every request it accepts, so the provider always writes one: leaving this attribute out keeps the age the instance already holds rather than settling on an age of the provider's own.",
+				Description: "How many days trace files are kept for, counted from when each file was written, with the oldest going first when the storage budget runs out whatever this says. `0` switches the age-based cleanup off and leaves only the storage budget cleaning up, which is how the traces of an instance are kept until its disk is needed for them; it is not how everything is thrown away, and Octopus refuses an age below it. The provider refuses an age above 730000 at plan time: Octopus computes the age of every trace file as the current date minus this one, and beyond that many days the computation falls before the year 1 and throws, which Octopus catches and logs, leaving the instance storing the age and reporting it like any other while every later cleanup of the instance fails the same way - neither the age limit nor the storage budget removes a trace file again. Octopus requires a value for this with every request it accepts, so the provider always writes one: leaving this attribute out keeps the age the instance already holds rather than settling on an age of the provider's own.",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{
@@ -101,6 +124,7 @@ func (s OpenTelemetryTraceFileExportConfigurationSchema) GetResourceSchema() res
 				},
 				Validators: []validator.Int64{
 					int64validator.AtLeast(OpenTelemetryTraceFileExportConfigurationMinimumRetentionDays),
+					int64validator.AtMost(OpenTelemetryTraceFileExportConfigurationMaximumRetentionDays),
 				},
 			},
 		},
