@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"regexp"
 	"strings"
 	"time"
 
@@ -70,6 +71,21 @@ func (s *spaceResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 	newSpace.SpaceManagersTeamMembers = convertedTeamMembers
+
+	// Octopus refuses a space with no managers at all; fail before the API
+	// call rather than letting apply surface a 400.
+	if len(convertedTeams) == 0 && len(convertedTeamMembers) == 0 {
+		resp.Diagnostics.AddError("space requires at least one manager", "Set at least one of space_managers_teams or space_managers_team_members; Octopus refuses to create a space with no managers.")
+		return
+	}
+	if err := validateSpaceManagerIDs(convertedTeams, "teams"); err != nil {
+		resp.Diagnostics.AddError("invalid space manager team", err.Error())
+		return
+	}
+	if err := validateSpaceManagerIDs(convertedTeamMembers, "users"); err != nil {
+		resp.Diagnostics.AddError("invalid space manager member", err.Error())
+		return
+	}
 
 	tflog.Debug(ctx, fmt.Sprintf("creating space %#v", newSpace))
 
@@ -197,6 +213,15 @@ func (s *spaceResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 	spaceResult.SpaceManagersTeamMembers = convertedTeamMembers
 
+	if err := validateSpaceManagerIDs(convertedTeams, "teams"); err != nil {
+		resp.Diagnostics.AddError("invalid space manager team", err.Error())
+		return
+	}
+	if err := validateSpaceManagerIDs(convertedTeamMembers, "users"); err != nil {
+		resp.Diagnostics.AddError("invalid space manager member", err.Error())
+		return
+	}
+
 	// push to api
 	tflog.Debug(ctx, fmt.Sprintf("update: spaceResult before update: %#v", spaceResult))
 	_, err = spaces.Update(s.Client, spaceResult)
@@ -309,6 +334,21 @@ func deleteSpaceWhenTasksFinish(ctx context.Context, deleteSpace func() error, t
 
 func (s *spaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// spaceManagerIDPattern covers team/user IDs Octopus accepts as space
+// managers: Teams-N / Users-N, plus the built-ins teams-managers and
+// teams-spacemanagers-Spaces-N. Empty or malformed entries otherwise reach
+// Octopus as a 400/404 (or a 500 for empty strings).
+var spaceManagerIDPattern = regexp.MustCompile(`^(?i)(teams|users)-[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+func validateSpaceManagerIDs(ids []string, kind string) error {
+	for _, id := range ids {
+		if !spaceManagerIDPattern.MatchString(id) {
+			return fmt.Errorf("%s manager ID %q is not a valid %s ID (expected e.g. Teams-1, Users-1, or teams-managers)", kind, id, kind)
+		}
+	}
+	return nil
 }
 
 func removeSpaceManagers(ctx context.Context, teamIDs []string) []string {
