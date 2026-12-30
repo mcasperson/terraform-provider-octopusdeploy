@@ -33,6 +33,13 @@ type RunbookSnapshotSelectedPackageModel struct {
 	Version              types.String `tfsdk:"version"`
 }
 
+type RunbookSnapshotSelectedGitResourceModel struct {
+	ActionName               types.String `tfsdk:"action_name"`
+	GitResourceReferenceName types.String `tfsdk:"git_resource_reference_name"`
+	GitRef                   types.String `tfsdk:"git_ref"`
+	GitCommit                types.String `tfsdk:"git_commit"`
+}
+
 type RunbookSnapshotResourceModel struct {
 	ProjectID                     types.String `tfsdk:"project_id"`
 	RunbookID                     types.String `tfsdk:"runbook_id"`
@@ -44,6 +51,7 @@ type RunbookSnapshotResourceModel struct {
 	ProjectVariableSetSnapshotID  types.String `tfsdk:"project_variable_set_snapshot_id"`
 	LibraryVariableSetSnapshotIDs types.List   `tfsdk:"library_variable_set_snapshot_ids"`
 	SelectedPackages              types.List   `tfsdk:"selected_packages"`
+	SelectedGitResources          types.List   `tfsdk:"selected_git_resources"`
 	SpaceID                       types.String `tfsdk:"space_id"`
 
 	ResourceModel
@@ -84,7 +92,7 @@ func (r RunbookSnapshotSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The ID of the project that owns the runbook being snapshotted. Octopus rejects a project that does not own the runbook, and a snapshot cannot be moved between projects, so changing this replaces it.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
+					runbookSnapshotIDValidator{field: "project ID"},
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -94,17 +102,17 @@ func (r RunbookSnapshotSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The ID of the runbook to snapshot. The modify endpoint cannot repoint a snapshot at another runbook, so changing this replaces it. Octopus refuses runbooks of a project that keeps its runbooks in Git, because those are snapshotted automatically when they run.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
+					runbookSnapshotIDValidator{field: "runbook ID"},
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"name": resourceSchema.StringAttribute{
-				Description: "The name of this " + RunbookSnapshotResourceDescription + ". Octopus trims the surrounding whitespace from it and requires it to be unique among the snapshots of a project without regard to case, so a name that differs only by case is refused rather than renamed. Because Octopus stores the trimmed name, write the name already trimmed: a name with surrounding whitespace is stored trimmed and the apply fails with an inconsistent result.",
+				Description: "The name of this " + RunbookSnapshotResourceDescription + ". Octopus trims the surrounding whitespace from it and requires it to be unique among the snapshots of a project without regard to case, so a name that differs only by case is refused rather than renamed. A name with surrounding whitespace or only whitespace is refused while planning.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.LengthAtLeast(1),
+					runbookSnapshotNameValidator{},
 				},
 			},
 			"notes": resourceSchema.StringAttribute{
@@ -154,6 +162,30 @@ func (r RunbookSnapshotSchema) GetResourceSchema() resourceSchema.Schema {
 						},
 						"version": resourceSchema.StringAttribute{
 							Description: "The version of the package this snapshot runs with, which is the one Octopus resolved when it took the snapshot.",
+							Computed:    true,
+						},
+					},
+				},
+			},
+			"selected_git_resources": resourceSchema.ListNestedAttribute{
+				Description: "The Git resources this snapshot runs with. Octopus works them out from the runbook process when the snapshot is taken, so they are reported here rather than declared; a snapshot of a runbook without a Git step has none. They are sent back unchanged when the snapshot is updated, because the modify endpoint replaces them with what it is given.",
+				Computed:    true,
+				NestedObject: resourceSchema.NestedAttributeObject{
+					Attributes: map[string]resourceSchema.Attribute{
+						"action_name": resourceSchema.StringAttribute{
+							Description: "The name of the action of the runbook process that consumes the Git resource.",
+							Computed:    true,
+						},
+						"git_resource_reference_name": resourceSchema.StringAttribute{
+							Description: "The name of the Git resource reference the action consumes.",
+							Computed:    true,
+						},
+						"git_ref": resourceSchema.StringAttribute{
+							Description: "The Git reference Octopus resolved for the Git resource when it took the snapshot.",
+							Computed:    true,
+						},
+						"git_commit": resourceSchema.StringAttribute{
+							Description: "The Git commit Octopus resolved for the Git resource when it took the snapshot.",
 							Computed:    true,
 						},
 					},
@@ -256,6 +288,30 @@ func (r RunbookSnapshotSchema) GetDatasourceSchema() datasourceSchema.Schema {
 								},
 							},
 						},
+						"selected_git_resources": datasourceSchema.ListNestedAttribute{
+							Description: "The Git resources this snapshot runs with.",
+							Computed:    true,
+							NestedObject: datasourceSchema.NestedAttributeObject{
+								Attributes: map[string]datasourceSchema.Attribute{
+									"action_name": datasourceSchema.StringAttribute{
+										Description: "The name of the action of the runbook process that consumes the Git resource.",
+										Computed:    true,
+									},
+									"git_resource_reference_name": datasourceSchema.StringAttribute{
+										Description: "The name of the Git resource reference the action consumes.",
+										Computed:    true,
+									},
+									"git_ref": datasourceSchema.StringAttribute{
+										Description: "The Git reference Octopus resolved for the Git resource.",
+										Computed:    true,
+									},
+									"git_commit": datasourceSchema.StringAttribute{
+										Description: "The Git commit Octopus resolved for the Git resource.",
+										Computed:    true,
+									},
+								},
+							},
+						},
 					},
 				},
 			},
@@ -290,5 +346,17 @@ func RunbookSnapshotObjectType() map[string]attr.Type {
 		"project_variable_set_snapshot_id":  types.StringType,
 		"library_variable_set_snapshot_ids": types.ListType{ElemType: types.StringType},
 		"selected_packages":                 types.ListType{ElemType: types.ObjectType{AttrTypes: RunbookSnapshotSelectedPackageObjectType()}},
+		"selected_git_resources":            types.ListType{ElemType: types.ObjectType{AttrTypes: RunbookSnapshotSelectedGitResourceObjectType()}},
+	}
+}
+
+// RunbookSnapshotSelectedGitResourceObjectType is the attribute type of a single
+// element of the selected_git_resources list carried by a runbook snapshot.
+func RunbookSnapshotSelectedGitResourceObjectType() map[string]attr.Type {
+	return map[string]attr.Type{
+		"action_name":                 types.StringType,
+		"git_resource_reference_name": types.StringType,
+		"git_ref":                     types.StringType,
+		"git_commit":                  types.StringType,
 	}
 }

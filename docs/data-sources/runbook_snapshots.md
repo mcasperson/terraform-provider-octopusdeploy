@@ -132,8 +132,20 @@ Read-Only:
 - `project_id` (String) The ID of the project that owns the runbook the snapshot was taken from.
 - `project_variable_set_snapshot_id` (String) The ID of the variable set holding this snapshot's copy of the project variables.
 - `runbook_id` (String) The ID of the runbook the snapshot was taken from.
+- `selected_git_resources` (Attributes List) The Git resources this snapshot runs with. (see [below for nested schema](#nestedatt--runbook_snapshots--selected_git_resources))
 - `selected_packages` (Attributes List) The package versions this snapshot runs with. (see [below for nested schema](#nestedatt--runbook_snapshots--selected_packages))
 - `space_id` (String) The space ID associated with this runbook snapshot.
+
+<a id="nestedatt--runbook_snapshots--selected_git_resources"></a>
+### Nested Schema for `runbook_snapshots.selected_git_resources`
+
+Read-Only:
+
+- `action_name` (String) The name of the action of the runbook process that consumes the Git resource.
+- `git_commit` (String) The Git commit Octopus resolved for the Git resource.
+- `git_ref` (String) The Git reference Octopus resolved for the Git resource.
+- `git_resource_reference_name` (String) The name of the Git resource reference the action consumes.
+
 
 <a id="nestedatt--runbook_snapshots--selected_packages"></a>
 ### Nested Schema for `runbook_snapshots.selected_packages`
