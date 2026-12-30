@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_octopus_approvals_configuration Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages whether Octopus approvals are enabled on the Octopus Server. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+  Manages whether Octopus approvals are enabled on the Octopus Server, which gates deployments and runbook runs on approval rules: a run that matches an enabled rule waits until the approvals the rule requires are given. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 ---
 
 # octopusdeploy_octopus_approvals_configuration (Resource)
 
-Manages whether Octopus approvals are enabled on the Octopus Server. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
+Manages whether Octopus approvals are enabled on the Octopus Server, which gates deployments and runbook runs on approval rules: a run that matches an enabled rule waits until the approvals the rule requires are given. There is one of these per Octopus Server, it belongs to no space, and it always exists, so creating this resource writes the settings and destroying it leaves them as they are. Any setting left out of the configuration keeps the value the server already holds, also when it is removed from the configuration later: the plan then warns that the setting stays in effect. Octopus rewrites the whole section on every change, so the provider always sends every setting. Several resources can each manage some of the settings, but a plan in which two of them give one setting different values fails.
 
 ## Example Usage
 
@@ -38,7 +38,7 @@ resource "octopusdeploy_octopus_approvals_configuration" "example" {
 
 ### Optional
 
-- `is_enabled` (Boolean) Whether or not this extension is enabled.
+- `is_enabled` (Boolean) Whether Octopus gates deployments and runbook runs on approval rules. Octopus requires the feature toggle 'octopus-approvals' to be enabled as well, so while the server lists the toggle as disabled, true has no effect and the plan warns about it; a server that no longer lists the toggle has the feature without it. Setting this to false switches approvals off for the whole server: deployments and runbook runs proceed without approval even where a rule matches, tasks that are already waiting for approval are released, and every approval rule API answers 404, so octopusdeploy_approval_rule resources cannot be read or changed until this is true again. The approval rules themselves are kept, and come back with the gating when this is true again.
 
 ### Read-Only
 

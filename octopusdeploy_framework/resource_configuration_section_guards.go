@@ -82,6 +82,7 @@ func (r *configurationSectionResource) ModifyPlan(ctx context.Context, req resou
 	r.warnAboutHiddenConfigurationSection(req.State.Raw, &resp.Diagnostics)
 	r.warnAboutRemovedFeatures(configured, &resp.Diagnostics)
 	r.warnAboutToggleDisabledSettings(configured, &resp.Diagnostics)
+	r.warnAboutToggleRequiredSettings(configured, &resp.Diagnostics)
 	r.warnAboutSwitchedOffSettings(configured, req.Plan.Raw, &resp.Diagnostics)
 	r.warnAboutRemovedElements(req.Config.Raw, req.State.Raw, &resp.Diagnostics)
 	r.reviewConfigurationSettings(configured, req.Plan.Raw, req.State.Raw, &resp.Diagnostics)
