@@ -67,6 +67,22 @@ func replaceCertificateInOctopus(t *testing.T, id, data string) {
 	require.NoError(t, err)
 }
 
+// deleteCertificateCopy deletes the archived copy that Octopus made of a certificate when it was replaced.
+func deleteCertificateCopy(t *testing.T, id, data string) {
+	t.Helper()
+	copies, err := certificateCopies(octoClient, octoClient.GetSpaceID(), id)
+	require.NoError(t, err)
+	thumbprint, _ := inspectPEM(data)
+	deleted := 0
+	for _, replaced := range copies {
+		if sameThumbprint(replaced.Thumbprint, thumbprint) {
+			require.NoError(t, certificates.DeleteByID(octoClient, octoClient.GetSpaceID(), replaced.GetID()))
+			deleted++
+		}
+	}
+	require.Equal(t, 1, deleted, "Octopus should hold one copy of the certificate")
+}
+
 func holdsCertificate(t *testing.T, id *string, data string) resource.TestCheckFunc {
 	return func(*terraform.State) error {
 		expected, _ := inspectPEM(data)
@@ -168,9 +184,13 @@ func TestAccCertificateRestoresTheCertificate(t *testing.T) {
 			ConfigPlanChecks: certificateAction(plancheck.ResourceActionUpdate),
 			Check:            holdsCertificate(t, &id, first),
 		},
-		// Deleting it in Octopus brings back the second one, archived. Octopus refuses to replace that.
+		// Deleting it in Octopus brings back an archived copy, which Octopus refuses to replace. It can be any of the copies, so
+		// leave only the one of the second certificate.
 		resource.TestStep{
-			PreConfig:        func() { require.NoError(t, certificates.DeleteByID(octoClient, octoClient.GetSpaceID(), id)) },
+			PreConfig: func() {
+				deleteCertificateCopy(t, id, first)
+				require.NoError(t, certificates.DeleteByID(octoClient, octoClient.GetSpaceID(), id))
+			},
 			Config:           config,
 			ConfigPlanChecks: certificateAction(plancheck.ResourceActionUpdate),
 			Check: resource.ComposeTestCheckFunc(

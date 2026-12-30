@@ -543,8 +543,30 @@ func TestDeleteProjectRetriesAPublishAttemptConflict(t *testing.T) {
 	assert.Equal(t, 2, deletions)
 }
 
-// TestDeleteProjectDoesNotRetryOtherFailures keeps the retry scoped to the one
-// conflict it is for: anything else is returned after a single attempt.
+// Deleting a project rewrites the deployment freezes that name it. Octopus refuses that while a
+// parallel delete removes an environment of the same freeze.
+func TestDeleteProjectRetriesWhileAnEnvironmentOfItsFreezeIsDeleted(t *testing.T) {
+	deletions := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		deletions++
+		if deletions > 1 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		if _, err := w.Write([]byte(`{"ErrorMessage":"You do not have permission to perform this action. Please contact your Octopus administrator. You are attempting to modify environments that you do not have permission to view (Environments-14)"}`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+
+	err := deleteProjectWithPublishAttemptGrace(context.Background(), newTestClient(t, server), "Spaces-1", "Projects-1")
+	require.NoError(t, err)
+	assert.Equal(t, 2, deletions)
+}
+
+// TestDeleteProjectDoesNotRetryOtherFailures keeps the retry scoped to the
+// conflicts it is for: anything else is returned after a single attempt.
 func TestDeleteProjectDoesNotRetryOtherFailures(t *testing.T) {
 	deletions := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

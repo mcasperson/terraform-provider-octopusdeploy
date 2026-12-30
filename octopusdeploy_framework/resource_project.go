@@ -505,7 +505,7 @@ func deleteProjectWithPublishAttemptGrace(ctx context.Context, client newclient.
 }
 
 func isRetryableProjectDelete(err error) bool {
-	return isPublishAttemptForeignKeyConflict(err) || errors.IsTransientFailure(err) || errors.IsOutOfDate(err)
+	return isPublishAttemptForeignKeyConflict(err) || errors.IsRetryableDeleteFailure(err)
 }
 
 func isPublishAttemptForeignKeyConflict(err error) bool {
