@@ -45,8 +45,11 @@ func (a *platformHubAwsOpenIDConnectAccountResource) ImportState(ctx context.Con
 	}
 
 	if account.AccountType != string(platformhubaccounts.AccountTypePlatformHubAwsOIDCAccount) {
+		// The shared type-mismatch wording (internal.AsPlatformHubAccount): the
+		// cross-cutting TestAccImportRefusesAnotherPlatformHubAccountType asserts the
+		// "is a <type> account" phrase across every Platform Hub account resource.
 		resp.Diagnostics.AddError("Error importing Platform Hub AWS OpenID Connect account",
-			fmt.Sprintf("the Platform Hub account '%s' is an %s rather than a %s, so it belongs to another resource", account.ID, account.AccountType, platformhubaccounts.AccountTypePlatformHubAwsOIDCAccount))
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
 		return
 	}
 
