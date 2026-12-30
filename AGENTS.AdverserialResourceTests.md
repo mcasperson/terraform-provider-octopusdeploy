@@ -738,14 +738,9 @@ To count the entries that still need adversarial testing, run the canonical pars
 at the end of this file; `workid` is the entry the current task instruction selects.
 
 
-State as of 2026-12-30 (recounted after the merge of the
-`octopusdeploy_platform_hub_azure_subscription_account` judge tick and the
-`octopusdeploy_pypi_feed`, `octopusdeploy_retention_default_configuration`,
-`octopusdeploy_retention_schedule_configuration` and
-`octopusdeploy_project_versioning_strategy` verifications): 284 entries (170 resources,
-114 data sources), 145 verified (141 resources, 4 data sources; resources: 109 judged passing,
-32 unjudged, 0 failed), 139 unverified. The data-source
-twins of both Jira integration configurations, of the license, and of the Octopus approvals
+Counts below are superseded by the latest re-run at the end of this file; re-run
+the canonical parser for current state. Data-source twins of both Jira
+integration configurations, of the license, and of the Octopus approvals
 configuration are still unverified (only the resource rows were ticked).
 
 For **resources** use the single canonical parser documented further down: it stops at
@@ -839,40 +834,7 @@ run selected from the **end**. The single canonical parser in
 `todo[0]` and `todo[-1]` to match the current instruction. Re-read the instruction and
 this paragraph each run.
 
-Todo-row enumeration (generated 2026-12-30), for seeing the whole queue in file order: the
-first row is the start-direction pick, and a row whose Judge cell is a failure mark is a
-second-pass row rather than an unverified one:
-
-```bash
-python3 - <<'PY'
-import re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip())
-    return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'):
-        break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln):
-        continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource':
-        continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-for c in todo:
-    print(c[0].strip('`').strip(), '| verified=', repr(c[1]), '| judge=', repr(c[3]))
-PY
-```
+(Use the canonical parser below to enumerate the todo queue; a row whose Judge cell is a failure mark is a second-pass row rather than an unverified one.)
 
 ## Canonical parser (Corrected re-run 2026-12-30)
 
@@ -905,56 +867,15 @@ print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(ro
 PY
 ```
 
-## Re-run 2026-12-30 22:18 UTC (supersedes the `pypi_feed` note above)
+## Re-runs 2026-12-30 22:18 / 22:34 UTC (superseded)
 
-`octopusdeploy_pypi_feed` is now Verified `✓`/Judge `✓`. Parser result
-(Resources only, `todo[-1]`): `{"proceed": true, "remaining": 31, "total": 170,
-"workid": "octopusdeploy_project_versioning_strategy"}`. All 31 remaining are
-unverified; no verified resource has a Judge failure. IRC `#general` checked
-(`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the
-workid; claim posted before this note. Use the canonical parser above.
-
-## Re-run 2026-12-30 22:34 UTC
-
-Parser result (Resources only, canonical parser above, `todo[-1]`):
-`{"proceed": true, "remaining": 30, "total": 170,
-"workid": "octopusdeploy_project_scheduled_trigger"}`. All 30 remaining are
-unverified; no verified resource has a Judge failure. IRC `#general` checked
-(`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the
-workid; claim posted before this note. Use the canonical parser above.
+Superseded by the 22:52 and final re-runs below (`pypi_feed`, `project_versioning_strategy`, `project_scheduled_trigger` now Verified/Judge ✓). Re-run the canonical parser for current state.
 
 ## Re-run 2026-12-30 22:52 UTC (end-of-list selection)
 
 Confirmed: the canonical parser above selects `todo[0]`; for end-of-list
 selection change its last line to `todo[-1]` (as used here — the last
-remaining row, not the first). End-of-list variant:
-
-```bash
-python3 - <<'PY'
-import json, re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
-PY
-```
+remaining row, not the first). End-of-list variant = canonical parser above with `todo[-1]` instead of `todo[0]`.
 
 Parser result (Resources only, `todo[-1]`): `{"proceed": true, "remaining": 28, "total": 170, "workid": "octopusdeploy_project_group"}`. All 28 remaining are unverified; no verified resource has a Judge failure. IRC `#general` checked (`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for the workid; claim posted before this note.
 
