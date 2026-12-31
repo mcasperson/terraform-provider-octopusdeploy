@@ -197,8 +197,10 @@ func TestAccProjectDeploymentTargetTriggerFilterValues(t *testing.T) {
 			refused(`event_categories = ["Nope"]`, `expected\s+event_categories\s+to\s+be\s+one\s+of`),
 			refused("event_groups = [\"Machine\"]\n  roles = [\"\"]", `to\s+not\s+be\s+an\s+empty\s+string`),
 			refused("event_groups = [\"Machine\"]\n  environment_ids = [\"\"]", `to\s+not\s+be\s+an\s+empty\s+string`),
-			// Octopus refuses this one, which must not reach the state.
-			refused(`roles = ["changed"]`, `must\s+have\s+an\s+event`),
+			refused(`roles = ["changed"]`, `at\s+least\s+one\s+event\s+group\s+or\s+event\s+category`),
+			// Octopus refuses this one, which must not reach the state. Only Octopus knows
+			// which environments exist, so the plan cannot refuse it first.
+			refused("event_groups = [\"Machine\"]\n  environment_ids = [\"Environments-999999\"]", `Octopus API error`),
 			{Config: unordered, ConfigPlanChecks: expectTargetTriggerAction(plancheck.ResourceActionNoop)},
 		},
 	})

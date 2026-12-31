@@ -40,10 +40,8 @@ func refuseDeploymentTargetTriggerWithoutEvent(_ context.Context, d *schema.Reso
 	}
 	empty := func(key string) bool {
 		value := config.GetAttr(key)
-		if value.IsNull() || !value.IsKnown() {
-			return true
-		}
-		return len(value.AsValueSlice()) == 0
+		// A list that is not known yet can still name an event; the apply checks it again.
+		return value.IsNull() || value.IsKnown() && value.LengthInt() == 0
 	}
 	if empty("event_groups") && empty("event_categories") {
 		return fmt.Errorf("a deployment target trigger needs at least one event group or event category")

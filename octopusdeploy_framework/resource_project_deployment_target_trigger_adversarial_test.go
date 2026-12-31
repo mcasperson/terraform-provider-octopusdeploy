@@ -37,6 +37,10 @@ func TestAccOctopusDeployProjectDeploymentTargetTriggerRefusesAtPlan(t *testing.
 		project_id     = "Projects-1"
 		event_groups     = ["Machine"]
 		environment_ids  = [" Environments-21 "]`, `environment_id is not an ID`},
+		{"blank environment_id", `name = "adv-probe"
+		project_id     = "Projects-1"
+		event_groups     = ["Machine"]
+		environment_ids  = [""]`, `to not be an empty string`},
 	}
 
 	steps := make([]resource.TestStep, 0, len(cases))
@@ -54,5 +58,27 @@ resource "octopusdeploy_project_deployment_target_trigger" "adv" {
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps:                    steps,
+	})
+}
+
+// The events can come from a resource that does not exist yet, so the plan does not know them.
+func TestAccOctopusDeployProjectDeploymentTargetTriggerAcceptsUnknownEvents(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		Steps: []resource.TestStep{{
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+			Config: `
+resource "terraform_data" "events" {
+	input = ["Machine"]
+}
+
+resource "octopusdeploy_project_deployment_target_trigger" "adv" {
+	name         = "adv-probe"
+	project_id   = "Projects-1"
+	event_groups = terraform_data.events.output
+}`,
+		}},
 	})
 }

@@ -21,7 +21,7 @@ func TestScheduledTriggerTimezoneValidator(t *testing.T) {
 			t.Errorf("expected %q to be accepted, got %v", ok, errs)
 		}
 	}
-	for _, bad := range []string{"", "Not/AZone", " UTC", "UTC ", "Mars/Phobos"} {
+	for _, bad := range []string{"", "Not/AZone", " UTC", "UTC ", "Mars/Phobos", "Local"} {
 		if _, errs := validateScheduledTriggerTimezone(bad, "timezone"); len(errs) == 0 {
 			t.Errorf("expected %q to be refused", bad)
 		}
