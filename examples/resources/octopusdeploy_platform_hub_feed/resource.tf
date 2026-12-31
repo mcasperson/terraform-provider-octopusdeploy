@@ -107,10 +107,11 @@ resource "octopusdeploy_platform_hub_feed" "container_registry" {
   }
 }
 
-# Octopus derives the slug from the name when none is given, and appends a number
-# to it when another feed already uses it. Naming the slug keeps the address of
-# the feed stable while its name changes. The name of a feed is at most 44
-# characters and has to differ from every other feed in the Platform Hub.
+# Octopus derives the slug from the name when none is given, and refuses the feed
+# when another feed already holds that slug rather than adjusting it. Naming the
+# slug keeps the address of the feed stable while its name changes. The name of a
+# feed is at most 44 characters and has to differ from every other feed in the
+# Platform Hub.
 resource "octopusdeploy_platform_hub_feed" "renamed" {
   name      = "Registry of the payment service"
   slug      = "payment-service-registry"

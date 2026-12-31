@@ -1,7 +1,12 @@
 package schemas
 
 import (
+	"context"
+	"fmt"
+	"regexp"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -13,6 +18,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
+
+// platformHubFeedSlugPattern is the pattern the slug of a Platform Hub feed has
+// to match, which the create and modify endpoints answer with "The slug contains
+// invalid characters. It may only contain lowercase letters, '-'s, and numbers."
+var platformHubFeedSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
 const PlatformHubFeedResourceDescription = "Platform Hub feed"
 
@@ -135,9 +145,16 @@ func (s PlatformHubFeedSchema) GetResourceSchema() resourceSchema.Schema {
 			"secret_key":                           GetSensitiveResourceSchema("The AWS secret key of this "+PlatformHubFeedResourceDescription+", which an S3 bucket or an elastic container registry authenticates with. Octopus never returns it, so it stays in state.", false),
 			"service_account_json_key":             GetSensitiveResourceSchema("The JSON key of the Google Cloud service account this "+PlatformHubFeedResourceDescription+" authenticates with. Octopus never returns it, so it stays in state.", false),
 			"slug": resourceSchema.StringAttribute{
-				Description: "The slug Octopus addresses this " + PlatformHubFeedResourceDescription + " by. Octopus derives it from the name when it is left out, and appends a number to it when another feed already uses it.",
-				Optional:    true,
-				Computed:    true,
+				Description: "The slug Octopus addresses this " + PlatformHubFeedResourceDescription + " by, which may only " +
+					"contain lowercase letters, numbers and dashes, and may not start or end with a dash. Octopus derives it " +
+					"from the name when it is left out, and refuses a feed whose slug another Platform Hub feed already has " +
+					"with \"A platform hub feed with this slug already exists. Please choose a different slug.\", which is " +
+					"only reported during an apply, because the provider cannot see the slugs of the other feeds while planning.",
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(platformHubFeedSlugPattern, "must contain only lowercase letters, numbers, and dashes, and must not start or end with a dash"),
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -367,13 +384,64 @@ func GetPlatformHubFeedPackageAcquisitionLocationOptionsResourceSchema() resourc
 
 func GetPlatformHubFeedNameResourceSchema() resourceSchema.Attribute {
 	return resourceSchema.StringAttribute{
-		Description: "The name of this " + PlatformHubFeedResourceDescription + ", which is limited to " + strconv.Itoa(PlatformHubFeedNameMaxLength) + " characters. Octopus trims the surrounding whitespace from it and refuses a name another Platform Hub feed already has.",
-		Required:    true,
+		Description: "The name of this " + PlatformHubFeedResourceDescription + ", which is limited to " + strconv.Itoa(PlatformHubFeedNameMaxLength) +
+			" characters and unique across the instance. Octopus stores the name exactly as it is written, and refuses a name " +
+			"that is empty or white space only, one that holds a character a path segment may not hold (`/`, `{` or `}`), or one " +
+			"that resolves to the current or a parent directory, such as `..`.",
+		Required: true,
 		Validators: []validator.String{
 			stringvalidator.LengthAtLeast(1),
 			stringvalidator.LengthAtMost(PlatformHubFeedNameMaxLength),
+			platformHubFeedNameValidator{},
 		},
 	}
+}
+
+// platformHubFeedNameValidator mirrors the name checks the create and modify
+// endpoints apply, so that a refusal Octopus only makes during an apply is made
+// by the plan instead. Octopus stores a name exactly as it is written, and
+// refuses a name that is empty or white space only with "The Name field is
+// required.", and a name that holds a character a path segment may not - "/" and
+// "{}" on a Linux server, along with the null character everywhere - or one that
+// resolves to the current or a parent directory, with "Name '<name>' contains
+// invalid characters.".
+type platformHubFeedNameValidator struct{}
+
+func (platformHubFeedNameValidator) Description(context.Context) string {
+	return "must not be white space only, or hold a character a path segment may not"
+}
+
+func (v platformHubFeedNameValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (platformHubFeedNameValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	name := req.ConfigValue.ValueString()
+	switch {
+	case strings.TrimSpace(name) == "":
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Name", "The Name field is required.")
+	case strings.ContainsAny(name, "/{}") || strings.ContainsRune(name, 0):
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Name", fmt.Sprintf("Name '%s' contains invalid characters.", name))
+	case strings.Contains(name, ".") && platformHubFeedNameIsAllDotsOrSpace(name):
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Name", fmt.Sprintf("Name '%s' contains invalid characters.", name))
+	}
+}
+
+// platformHubFeedNameIsAllDotsOrSpace reports a name that holds only dots and
+// white space, which a name that resolves to the current or a parent directory
+// is built from.
+func platformHubFeedNameIsAllDotsOrSpace(name string) bool {
+	for _, r := range name {
+		if r != '.' && !unicode.IsSpace(r) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func GetPlatformHubFeedOidcAuthenticationResourceSchema() resourceSchema.Attribute {

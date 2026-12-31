@@ -77,14 +77,14 @@ resource "octopusdeploy_project_deployment_freeze" "online_store_freeze" {
 
 ### Required
 
-- `end` (String) The end time of the freeze, must be RFC3339 format
-- `name` (String) The name of this resource.
-- `owner_id` (String) The ID of the project the freeze belongs to. The freeze covers only this project.
-- `start` (String) The start time of the freeze, must be RFC3339 format
+- `end` (String) The end time of the freeze, must be RFC3339 format, and must be after start. When there is no recurring_schedule it must also be in the future. With a recurring_schedule it is the end of the first freeze, not of the schedule, and may have passed.
+- `environment_ids` (List of String) The environment IDs the freeze covers for the owner project. At least one is required: Octopus accepts a freeze without them, but it then blocks nothing and the apply fails with an inconsistent result. Octopus keeps them in the order written, so reordering them is an update in place.
+- `name` (String) The name of the freeze, up to 200 characters. It is shown when a deployment is refused, and cannot be `all`.
+- `owner_id` (String) The ID of the project the freeze belongs to. The freeze covers only this project. Octopus validates the scope against the stored owner, so changing it replaces the freeze.
+- `start` (String) The start time of the freeze, must be RFC3339 format. Octopus stores it as an instant and reports it in UTC; this resource keeps the offset it is written with. A recurring freeze repeats in that offset unless utc_offset_in_minutes is set, and cannot start before the year 1900. Must be earlier than end.
 
 ### Optional
 
-- `environment_ids` (List of String) The environment IDs the freeze covers for the owner project. Set at least one: Octopus accepts a freeze without them, but the apply then fails with an inconsistent result. Octopus keeps them in the order written, so reordering them is an update in place.
 - `recurring_schedule` (Attributes) (see [below for nested schema](#nestedatt--recurring_schedule))
 
 ### Read-Only
@@ -98,7 +98,7 @@ Required:
 
 - `end_type` (String) When the recurring schedule should end (Never, OnDate, AfterOccurrences)
 - `type` (String) Type of recurring schedule (Daily, Weekly, Monthly, Annually)
-- `unit` (Number) The unit value for the schedule
+- `unit` (Number) How many days, weeks, months or years between occurrences: 1 to 31 for Daily, 1 to 12 for Monthly.
 
 Optional:
 
@@ -106,7 +106,7 @@ Optional:
 - `day_number_of_month` (String) Specifies which weekday position in the month. Valid values: 1 (First), 2 (Second), 3 (Third), 4 (Fourth), L (Last). Used with day_of_week
 - `day_of_week` (String) The day of the week for monthly schedules when using DayOfMonth type
 - `days_of_week` (List of String) List of days of the week for weekly schedules. Must follow order: Sunday, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday
-- `end_after_occurrences` (Number) Number of occurrences after which the schedule should end
+- `end_after_occurrences` (Number) Number of occurrences after which the schedule should end. Required when end_type is AfterOccurrences.
 - `end_on_date` (String) The date when the recurring schedule should end
 - `monthly_schedule_type` (String) Type of monthly schedule (DayOfMonth, DateOfMonth)
-- `utc_offset_in_minutes` (Number) The UTC offset in minutes of the timezone the schedule should run in, will use offset from freeze start date if not specified.
+- `utc_offset_in_minutes` (Number) The UTC offset in minutes in which the schedule repeats, from -840 to 840. It defaults to the offset written in start. Octopus does not follow daylight saving time, and answers the offset only as part of the next occurrence, so this resource keeps the configured value.
