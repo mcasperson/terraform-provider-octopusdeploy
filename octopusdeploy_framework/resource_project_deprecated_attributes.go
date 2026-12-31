@@ -2,10 +2,12 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 var _ resource.ResourceWithValidateConfig = &projectResource{}
@@ -19,6 +21,59 @@ func (r *projectResource) ValidateConfig(ctx context.Context, req resource.Valid
 	}
 
 	resp.Diagnostics.Append(validateProjectTemplate(config)...)
+
+	// Expand takes only the first of each of these blocks, so a second one would
+	// be silently dropped from the request while the configuration still named it.
+	for _, check := range []struct {
+		name  string
+		value types.List
+	}{
+		{"connectivity_policy", config.ConnectivityPolicy},
+		{"versioning_strategy", config.VersioningStrategy},
+		{"release_creation_strategy", config.ReleaseCreationStrategy},
+		{"git_anonymous_persistence_settings", config.GitAnonymousPersistenceSettings},
+		{"git_github_app_persistence_settings", config.GitGitHubAppPersistenceSettings},
+		{"git_library_persistence_settings", config.GitLibraryPersistenceSettings},
+		{"git_username_password_persistence_settings", config.GitUsernamePasswordPersistenceSettings},
+		{"jira_service_management_extension_settings", config.JiraServiceManagementExtensionSettings},
+		{"servicenow_extension_settings", config.ServiceNowExtensionSettings},
+	} {
+		if len(check.value.Elements()) > 1 {
+			resp.Diagnostics.AddAttributeError(path.Root(check.name), "Duplicate block",
+				"Only one "+check.name+" block is allowed; a second one would be silently ignored.")
+		}
+	}
+	gitBlocks := 0
+	for _, value := range []types.List{
+		config.GitAnonymousPersistenceSettings, config.GitGitHubAppPersistenceSettings,
+		config.GitLibraryPersistenceSettings, config.GitUsernamePasswordPersistenceSettings,
+	} {
+		if len(value.Elements()) > 0 {
+			gitBlocks++
+		}
+	}
+	if gitBlocks > 1 {
+		resp.Diagnostics.AddAttributeError(path.Root("git_anonymous_persistence_settings"), "Conflicting persistence settings",
+			"Only one git persistence settings block may be set; the others would be silently ignored.")
+	}
+
+	// Template parameters are matched by name on read, so duplicates are lost.
+	if !config.Template.IsNull() && !config.Template.IsUnknown() {
+		var templates []templateModel
+		if d := config.Template.ElementsAs(ctx, &templates, false); d.HasError() {
+			resp.Diagnostics.Append(d...)
+		} else {
+			seen := map[string]bool{}
+			for _, template := range templates {
+				if seen[strings.ToLower(template.Name.ValueString())] {
+					resp.Diagnostics.AddAttributeError(path.Root("template"), "Duplicate template name",
+						"Template parameter names must be unique within a project; a duplicate would be lost on read.")
+					break
+				}
+				seen[strings.ToLower(template.Name.ValueString())] = true
+			}
+		}
+	}
 
 	deprecated := config.AllowDeploymentsToNoTargets
 	if deprecated.IsNull() || deprecated.IsUnknown() || config.ConnectivityPolicy.IsUnknown() || len(config.ConnectivityPolicy.Elements()) == 0 {

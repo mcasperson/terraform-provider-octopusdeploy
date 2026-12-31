@@ -464,7 +464,7 @@ func (r *projectResource) Delete(ctx context.Context, req resource.DeleteRequest
 	}
 
 	err := deleteProjectWithPublishAttemptGrace(ctx, r.Client, state.SpaceID.ValueString(), state.ID.ValueString())
-	if err != nil {
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting project", err.Error())
 		return
 	}
@@ -513,7 +513,7 @@ func isPublishAttemptForeignKeyConflict(err error) bool {
 }
 
 func (*projectResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	importFromTriggerSpace(ctx, req, resp, "id", "ProjectId", "Projects-1")
 }
 
 func (r *projectResource) updateStateWithDeploymentSettings(project *projects.Project, newState *projectResourceModel, originalState *projectResourceModel) error {

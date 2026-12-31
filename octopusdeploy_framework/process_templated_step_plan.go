@@ -74,6 +74,7 @@ func modifyTemplatedStepUpdatePlan(ctx context.Context, client *client.Client, s
 	}
 
 	diags.Append(validateTemplatedStepParameters(template, step.Parameters)...)
+	diags.Append(validateTemplatedStepExecutionProperties(template, step.ExecutionProperties)...)
 	if diags.HasError() {
 		return diags
 	}
@@ -188,6 +189,46 @@ func validateTemplatedStepParameters(template *actiontemplates.ActionTemplate, p
 		}
 	}
 
+	return diags
+}
+
+// validateTemplatedStepExecutionProperties rejects execution properties which the provider would overwrite or lose.
+// A key naming a template parameter would be written after the parameter and as plain text, bypassing the
+// encryption Octopus applies to Sensitive parameters. The template Id and Version keys are written by the provider
+// after the merge, so a configured value for them would vanish from state and diff forever.
+func validateTemplatedStepExecutionProperties(template *actiontemplates.ActionTemplate, executionProperties types.Map) diag.Diagnostics {
+	diags := diag.Diagnostics{}
+	if executionProperties.IsNull() || executionProperties.IsUnknown() {
+		return diags
+	}
+
+	parameters := make(map[string]bool, len(template.Parameters))
+	for _, parameter := range template.Parameters {
+		parameters[parameter.Name] = true
+	}
+
+	keys := make([]string, 0, len(executionProperties.Elements()))
+	for key := range executionProperties.Elements() {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	for _, key := range keys {
+		switch {
+		case parameters[key]:
+			diags.AddAttributeError(
+				path.Root("execution_properties").AtMapKey(key),
+				"Execution property names a template parameter",
+				fmt.Sprintf("Version %d of the step template %q (%s) has a parameter named %q. Set it in 'parameters' instead: an 'execution_properties' entry with that key would be written as plain text after the parameter, bypassing the encryption Octopus applies to Sensitive parameters.", template.Version, template.Name, template.ID, key),
+			)
+		case key == "Octopus.Action.Template.Id" || key == "Octopus.Action.Template.Version":
+			diags.AddAttributeError(
+				path.Root("execution_properties").AtMapKey(key),
+				"Reserved execution property",
+				fmt.Sprintf("%q is maintained by the provider from 'template_id' and 'template_version'. Do not set it in 'execution_properties': the provider overwrites it, so the configured value would vanish from state and diff on every plan.", key),
+			)
+		}
+	}
 	return diags
 }
 

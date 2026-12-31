@@ -55,6 +55,7 @@ type connectivityPolicyModel struct {
 }
 type autoDeployReleaseOverrideModel struct {
 	EnvironmentID types.String `tfsdk:"environment_id"`
+	ReleaseID     types.String `tfsdk:"release_id"`
 	TenantID      types.String `tfsdk:"tenant_id"`
 }
 

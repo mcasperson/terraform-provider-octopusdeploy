@@ -51,7 +51,7 @@ func (r *processTemplatedStepResource) Configure(_ context.Context, req resource
 func (r *processTemplatedStepResource) ImportState(ctx context.Context, request resource.ImportStateRequest, response *resource.ImportStateResponse) {
 	identifiers := strings.Split(request.ID, ":")
 
-	if len(identifiers) != 2 {
+	if len(identifiers) != 2 || identifiers[0] == "" || identifiers[1] == "" {
 		response.Diagnostics.AddError(
 			"Incorrect Import Identifier",
 			fmt.Sprintf("Expected import identifier with format: ProcessId:StepId (e.g. deploymentprocess-Projects-123:00000000-0000-0000-0000-000000000001). Got: %q", request.ID),
@@ -155,6 +155,7 @@ func (r *processTemplatedStepResource) Create(ctx context.Context, req resource.
 	}
 
 	resp.Diagnostics.Append(validateTemplatedStepParameters(template, data.Parameters)...)
+	resp.Diagnostics.Append(validateTemplatedStepExecutionProperties(template, data.ExecutionProperties)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -168,6 +169,11 @@ func (r *processTemplatedStepResource) Create(ctx context.Context, req resource.
 	if len(diags) > 0 {
 		resp.Diagnostics.Append(diags...)
 		return
+	}
+
+	existingStepIDs := make(map[string]bool, len(process.GetSteps()))
+	for _, existing := range process.GetSteps() {
+		existingStepIDs[existing.GetID()] = true
 	}
 
 	step := deployments.NewDeploymentStep(data.Name.ValueString())
@@ -191,7 +197,7 @@ func (r *processTemplatedStepResource) Create(ctx context.Context, req resource.
 		return
 	}
 
-	createdStep, exists := updatedProcess.FindStepByName(step.Name)
+	createdStep, exists := findNewStepByName(updatedProcess.GetSteps(), step.Name, existingStepIDs)
 	if !exists {
 		resp.Diagnostics.AddError("Unable to create process step '%s'", step.Name)
 		return
@@ -272,6 +278,7 @@ func (r *processTemplatedStepResource) Update(ctx context.Context, req resource.
 	}
 
 	resp.Diagnostics.Append(validateTemplatedStepParameters(template, data.Parameters)...)
+	resp.Diagnostics.Append(validateTemplatedStepExecutionProperties(template, data.ExecutionProperties)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -357,6 +364,18 @@ func (r *processTemplatedStepResource) Delete(ctx context.Context, req resource.
 	}
 
 	resp.State.RemoveResource(ctx)
+}
+
+// findNewStepByName returns the step Octopus just created for a name, skipping steps that already existed before
+// the create. Step names are not unique, so FindStepByName would return a pre-existing step of the same name and
+// the resource would claim (and later delete) a step it never created.
+func findNewStepByName(steps []*deployments.DeploymentStep, name string, existingIDs map[string]bool) (*deployments.DeploymentStep, bool) {
+	for _, step := range steps {
+		if step.Name == name && !existingIDs[step.GetID()] {
+			return step, true
+		}
+	}
+	return nil, false
 }
 
 func mapProcessTemplatedStepFromState(ctx context.Context, state *schemas.ProcessTemplatedStepResourceModel, template *actiontemplates.ActionTemplate, step *deployments.DeploymentStep) diag.Diagnostics {

@@ -2,9 +2,11 @@ package schemas
 
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -37,14 +39,15 @@ func (r ProjectAutoCreateReleaseSchema) GetResourceSchema() resourceSchema.Schem
 				Required().
 				Build(),
 			"release_creation_package_step_id": util.ResourceString().
-				Description("The ID of the deployment step containing the package for release creation.").
+				Description("The ID of the deployment action containing the package for release creation. Octopus derives this from deployment_action, so leave it out.").
 				Optional().
 				Computed().
 				Build(),
 		},
 		Blocks: map[string]resourceSchema.Block{
 			"release_creation_package": resourceSchema.ListNestedBlock{
-				Description: "Configuration for the package that will trigger automatic release creation. The referenced package must use a built-in package repository feed.",
+				Validators:  []validator.List{listvalidator.SizeAtLeast(1), listvalidator.SizeAtMost(1)},
+				Description: "Configuration for the package that will trigger automatic release creation. The referenced package must use a built-in package repository feed. Exactly one block is required.",
 				NestedObject: resourceSchema.NestedBlockObject{
 					Attributes: map[string]resourceSchema.Attribute{
 						"deployment_action": util.ResourceString().

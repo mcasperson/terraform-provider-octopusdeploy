@@ -244,6 +244,9 @@ func expandAutoDeployReleaseOverrides(models []autoDeployReleaseOverrideModel) [
 			EnvironmentID: model.EnvironmentID.ValueString(),
 		}
 
+		if !model.ReleaseID.IsNull() {
+			override.ReleaseID = model.ReleaseID.ValueString()
+		}
 		if !model.TenantID.IsNull() {
 			override.TenantID = model.TenantID.ValueString()
 		}
