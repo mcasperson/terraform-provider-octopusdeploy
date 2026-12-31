@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 
@@ -157,6 +158,41 @@ func (platformHubVersionControlPasswordValidator) ValidateString(_ context.Conte
 	if req.ConfigValue.ValueString() == "" {
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Platform Hub version control password",
 			fmt.Sprintf("Attribute %s must not be empty. Octopus answers `Authentication details must be provided.` for any write with no password", req.Path))
+	}
+}
+
+// platformHubVersionControlGitCredentialIDValidator refuses a blank or padded ID and any ID
+// that is not the canonical `GitCredentials-<number>` form. Measured on 2027.0.13669: Octopus
+// stores a padded, lower-case or wrong-prefix ID verbatim and answers it back, leaving the
+// settings pointing at a credential that can never resolve, so only the canonical form is
+// accepted here. Existence is not checked: a credential created in the same apply does not
+// exist yet at plan time, and Octopus accepts nonexistent IDs (an Octopus defect).
+type platformHubVersionControlGitCredentialIDValidator struct{}
+
+var _ validator.String = platformHubVersionControlGitCredentialIDValidator{}
+var platformHubVersionControlGitCredentialIDPattern = regexp.MustCompile(`^GitCredentials-[0-9]+$`)
+
+func (platformHubVersionControlGitCredentialIDValidator) Description(context.Context) string {
+	return "must be a Platform Hub Git credential ID of the form `GitCredentials-<number>`"
+}
+
+func (platformHubVersionControlGitCredentialIDValidator) MarkdownDescription(ctx context.Context) string {
+	return platformHubVersionControlGitCredentialIDValidator{}.Description(ctx)
+}
+
+func (platformHubVersionControlGitCredentialIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	value := req.ConfigValue.ValueString()
+	if strings.TrimSpace(value) == "" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Platform Hub Git credential ID",
+			fmt.Sprintf("Attribute %s must not be blank. Octopus answers `Authentication details must be provided.`", req.Path))
+		return
+	}
+	if !platformHubVersionControlGitCredentialIDPattern.MatchString(value) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Platform Hub Git credential ID",
+			fmt.Sprintf("Attribute %s %q must be of the form `GitCredentials-<number>`. Octopus stores padded, lower-case or wrong-prefix IDs verbatim, leaving a reference that can never resolve", req.Path, value))
 	}
 }
 

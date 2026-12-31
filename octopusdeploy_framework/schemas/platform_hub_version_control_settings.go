@@ -22,9 +22,9 @@ const (
 func platformHubVersionControlCommonResourceAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id":             GetIdResourceSchema(),
-		"url":            util.ResourceString().Required().Description("The URL of the git repository.").Build(),
-		"default_branch": util.ResourceString().Required().Description("The default branch of the git repository.").Build(),
-		"base_path":      util.ResourceString().Required().Description("The base path within the repository.").Build(),
+		"url":            util.ResourceString().Required().Validators(platformHubVersionControlURLValidator{}).Description("The URL of the git repository.").Build(),
+		"default_branch": util.ResourceString().Required().Validators(platformHubVersionControlDefaultBranchValidator{}).Description("The default branch of the git repository.").Build(),
+		"base_path":      util.ResourceString().Required().Validators(platformHubVersionControlBasePathValidator{}).Description("The base path within the repository.").Build(),
 		"protected_default_branch": util.ResourceBool().
 			Optional().
 			Computed().
@@ -35,6 +35,7 @@ func platformHubVersionControlCommonResourceAttributes() map[string]schema.Attri
 			Optional().
 			Computed().
 			DefaultEmpty().
+			Validators(platformHubVersionControlProtectedPatternsValidator{}).
 			Description("Branch name patterns that are protected in addition to the default branch. Octopus does not keep these in a meaningful order, so the order they are written in here is not significant.").
 			Build(),
 	}
@@ -64,6 +65,7 @@ func (p PlatformHubVersionControlLibrarySettingsSchema) GetResourceSchema() sche
 	attributes := platformHubVersionControlCommonResourceAttributes()
 	attributes["git_credential_id"] = util.ResourceString().
 		Required().
+		Validators(platformHubVersionControlGitCredentialIDValidator{}).
 		Description("The ID of the Platform Hub Git credential (`octopusdeploy_platform_hub_git_credential`) used to authenticate with the repository.").
 		Build()
 
