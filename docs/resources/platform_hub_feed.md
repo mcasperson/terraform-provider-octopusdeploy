@@ -122,10 +122,11 @@ resource "octopusdeploy_platform_hub_feed" "container_registry" {
   }
 }
 
-# Octopus derives the slug from the name when none is given, and appends a number
-# to it when another feed already uses it. Naming the slug keeps the address of
-# the feed stable while its name changes. The name of a feed is at most 44
-# characters and has to differ from every other feed in the Platform Hub.
+# Octopus derives the slug from the name when none is given, and refuses the feed
+# when another feed already holds that slug rather than adjusting it. Naming the
+# slug keeps the address of the feed stable while its name changes. The name of a
+# feed is at most 44 characters and has to differ from every other feed in the
+# Platform Hub.
 resource "octopusdeploy_platform_hub_feed" "renamed" {
   name      = "Registry of the payment service"
   slug      = "payment-service-registry"
@@ -182,7 +183,7 @@ locals {
 ### Required
 
 - `feed_type` (String) The type of this Platform Hub feed, which is one of `NuGet`, `Docker`, `Maven`, `GitHub`, `Helm`, `OciRegistry`, `AwsElasticContainerRegistry`, `S3`, `AzureContainerRegistry`, `GoogleContainerRegistry`, `ArtifactoryGeneric`, `Npm`, `GcsStorage` or `PyPi`. Octopus refuses to change the type of a feed once it has created it, so changing this attribute replaces the feed.
-- `name` (String) The name of this Platform Hub feed, which is limited to 44 characters. Octopus trims the surrounding whitespace from it and refuses a name another Platform Hub feed already has.
+- `name` (String) The name of this Platform Hub feed, which is limited to 44 characters and unique across the instance. Octopus stores the name exactly as it is written, and refuses a name that is empty or white space only, one that holds a character a path segment may not hold (`/`, `{` or `}`), or one that resolves to the current or a parent directory, such as `..`.
 
 ### Optional
 
@@ -201,7 +202,7 @@ locals {
 - `repository` (String) The Artifactory repository this Platform Hub feed reads its packages from.
 - `secret_key` (String, Sensitive) The AWS secret key of this Platform Hub feed, which an S3 bucket or an elastic container registry authenticates with. Octopus never returns it, so it stays in state.
 - `service_account_json_key` (String, Sensitive) The JSON key of the Google Cloud service account this Platform Hub feed authenticates with. Octopus never returns it, so it stays in state.
-- `slug` (String) The slug Octopus addresses this Platform Hub feed by. Octopus derives it from the name when it is left out, and appends a number to it when another feed already uses it.
+- `slug` (String) The slug Octopus addresses this Platform Hub feed by, which may only contain lowercase letters, numbers and dashes, and may not start or end with a dash. Octopus derives it from the name when it is left out, and refuses a feed whose slug another Platform Hub feed already has with "A platform hub feed with this slug already exists. Please choose a different slug.", which is only reported during an apply, because the provider cannot see the slugs of the other feeds while planning.
 - `use_machine_credentials` (Boolean) Indicates if this Platform Hub feed authenticates with the AWS credentials configured on the worker that acquires the package.
 - `use_service_account_key` (Boolean) Indicates if this Google Cloud storage Platform Hub feed authenticates with the service account named in service_account_json_key.
 - `username` (String, Sensitive) The username associated with this resource.
