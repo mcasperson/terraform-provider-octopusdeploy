@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"regexp"
 	"strings"
 )
 
@@ -73,6 +74,18 @@ func processLoadDiagnostic(summary string, err error) diag.Diagnostic {
 //
 // Octopus deletes a process and its steps together with the project or runbook that owns them, so a resource whose
 // process is gone is removed from the state, and Terraform plans to create it again.
+// processLoadIsGone reports whether a failed process load means the process is
+// gone (project/runbook/process deleted out of band) rather than a real error.
+// Warning-only loads (version-controlled projects) also carry no process.
+func processLoadIsGone(diags diag.Diagnostics) bool {
+	for _, diagnostic := range diags {
+		if _, notFound := diagnostic.(processNotFoundDiagnostic); notFound {
+			return true
+		}
+	}
+	return !diags.HasError()
+}
+
 func handleProcessReadDiagnostics(ctx context.Context, resp *resource.ReadResponse, diags diag.Diagnostics) {
 	for _, diagnostic := range diags {
 		if _, notFound := diagnostic.(processNotFoundDiagnostic); notFound {
@@ -151,17 +164,25 @@ func loadProcessWrapper(client *client.Client, spaceId string, projectId string,
 // Returns determined kind and extracted owner identifier.
 //
 // Relies on the fact that owner id is embedded in the processId
+var processOwnerIDPattern = regexp.MustCompile(`^(Projects|Runbooks)-[0-9]+$`)
+
 func deconstructProcessIdentifier(processId string) (kind string, owner string) {
 	const deploymentPrefix = "deploymentprocess-"
 	if strings.HasPrefix(processId, deploymentPrefix) {
-		projectId := processId[len(deploymentPrefix):]
-		return "deployment", projectId
+		owner = processId[len(deploymentPrefix):]
+		if processOwnerIDPattern.MatchString(owner) && strings.HasPrefix(owner, "Projects-") {
+			return "deployment", owner
+		}
+		return "unknown", ""
 	}
 
 	const runbookPrefix = "RunbookProcess-"
 	if strings.HasPrefix(processId, runbookPrefix) {
-		runbookId := processId[len(runbookPrefix):]
-		return "runbook", runbookId
+		owner = processId[len(runbookPrefix):]
+		if processOwnerIDPattern.MatchString(owner) && strings.HasPrefix(owner, "Runbooks-") {
+			return "runbook", owner
+		}
+		return "unknown", ""
 	}
 
 	return "unknown", ""
