@@ -44,7 +44,7 @@ func (r *processChildStepsOrderResource) Configure(_ context.Context, req resour
 func (r *processChildStepsOrderResource) ImportState(ctx context.Context, request resource.ImportStateRequest, response *resource.ImportStateResponse) {
 	identifiers := strings.Split(request.ID, ":")
 
-	if len(identifiers) != 2 {
+	if len(identifiers) != 2 || identifiers[0] == "" || identifiers[1] == "" {
 		response.Diagnostics.AddError(
 			"Incorrect Import Identifier",
 			fmt.Sprintf("Expected import identifier with format: ProcessId:ParentStepId (e.g. deploymentprocess-Projects-123:00000000-0000-0000-0000-000000000010). Got: %q", request.ID),
@@ -55,6 +55,7 @@ func (r *processChildStepsOrderResource) ImportState(ctx context.Context, reques
 	processId := identifiers[0]
 	parentStepId := identifiers[1]
 
+	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("space_id"), r.Config.SpaceID)...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("process_id"), processId)...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("parent_id"), parentStepId)...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("id"), parentStepId)...)
@@ -68,6 +69,11 @@ func (r *processChildStepsOrderResource) ImportState(ctx context.Context, reques
 	parent, ok := process.FindStepByID(parentStepId)
 	if !ok {
 		response.Diagnostics.AddError("Error importing process child steps order", fmt.Sprintf("unable to find a parent step (id: %s)", parentStepId))
+		return
+	}
+
+	if len(parent.Actions) == 0 {
+		response.Diagnostics.AddError("Error importing process child steps order", fmt.Sprintf("parent step (id: %s) has no embedded execution action", parentStepId))
 		return
 	}
 
@@ -128,6 +134,11 @@ func (r *processChildStepsOrderResource) ModifyPlan(ctx context.Context, req res
 		return
 	}
 
+	if len(parent.Actions) == 0 {
+		resp.Diagnostics.AddError("Error modifying plan for child steps order", fmt.Sprintf("parent step (id: %s) has no embedded execution action", parentId))
+		return
+	}
+
 	configuredActions := util.GetIds(state.Children)
 
 	// Validate that all actions are included in the order resource
@@ -138,6 +149,9 @@ func (r *processChildStepsOrderResource) ModifyPlan(ctx context.Context, req res
 
 	var missingActions []string
 	for _, action := range parent.Actions[1:] {
+		if action == nil {
+			continue
+		}
 		if !configuredActionsLookup[action.GetID()] {
 			missingActions = append(missingActions, fmt.Sprintf("'%s' (%s)", action.Name, action.GetID()))
 		}
@@ -154,6 +168,9 @@ func (r *processChildStepsOrderResource) ModifyPlan(ctx context.Context, req res
 	// Validate that included actions belong to the parent step
 	existingActions := make(map[string]*deployments.DeploymentAction)
 	for _, action := range parent.Actions {
+		if action == nil {
+			continue
+		}
 		existingActions[action.GetID()] = action
 	}
 
@@ -219,6 +236,10 @@ func (r *processChildStepsOrderResource) Create(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error creating process child steps order", fmt.Sprintf("Unable to find a parent step with id '%s'", parentId))
 		return
 	}
+	if missing := missingConfiguredChildren(updatedParent, util.GetIds(data.Children)); len(missing) > 0 {
+		resp.Diagnostics.AddError("Configured child steps no longer exist in the parent step", fmt.Sprintf("Child steps no longer present in parent '%s': %v", parentId, missing))
+		return
+	}
 
 	mapProcessChildStepsOrderToState(updatedProcess, updatedParent, data)
 
@@ -250,6 +271,16 @@ func (r *processChildStepsOrderResource) Read(ctx context.Context, req resource.
 		// Octopus deletes the child steps together with their parent
 		tflog.Info(ctx, fmt.Sprintf("parent step (id: %s) not found, removing from state ...", parentId))
 		resp.State.RemoveResource(ctx)
+		return
+	}
+	if len(parent.Actions) == 0 {
+		resp.Diagnostics.AddError("Parent step has no embedded execution action", fmt.Sprintf("Parent step (id: %s) has no actions", parentId))
+		return
+	}
+	// A configured child deleted out of band must surface as an error, not a
+	// silently truncated children list that then fails confusingly at apply.
+	if missing := missingConfiguredChildren(parent, util.GetIds(data.Children)); len(missing) > 0 {
+		resp.Diagnostics.AddError("Configured child steps no longer exist in the parent step", fmt.Sprintf("Child steps no longer present in parent '%s': %v", parentId, missing))
 		return
 	}
 
@@ -304,6 +335,10 @@ func (r *processChildStepsOrderResource) Update(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error updating process child steps order", fmt.Sprintf("unable to find a parent step (id: %s)", parentId))
 		return
 	}
+	if missing := missingConfiguredChildren(updatedParent, util.GetIds(data.Children)); len(missing) > 0 {
+		resp.Diagnostics.AddError("Configured child steps no longer exist in the parent step", fmt.Sprintf("Child steps no longer present in parent '%s': %v", parentId, missing))
+		return
+	}
 
 	mapProcessChildStepsOrderToState(updatedProcess, updatedParent, data)
 
@@ -329,13 +364,27 @@ func (r *processChildStepsOrderResource) Delete(ctx context.Context, req resourc
 
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
+		// A gone process (or a version-controlled one, which only warns) owns no
+		// order to destroy: destroying this resource is a no-op, as in Read.
+		gone := false
+		for _, diagnostic := range diags {
+			if _, notFound := diagnostic.(processNotFoundDiagnostic); notFound {
+				gone = true
+			}
+		}
+		if gone || !diags.HasError() {
+			resp.Diagnostics.Append(diags...)
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.Append(diags...)
 		return
 	}
 
 	_, ok := process.FindStepByID(parentId)
 	if !ok {
-		resp.Diagnostics.AddError("Cannot delete process child steps order", fmt.Sprintf("Unable to find a parent step (%s)", parentId))
+		// Octopus deletes the child steps together with their parent, as in Read.
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
@@ -356,6 +405,9 @@ func mapProcessChildStepsOrderFromState(state *schemas.ProcessChildStepsOrderRes
 
 	lookup := make(map[string]*deployments.DeploymentAction)
 	for _, action := range step.Actions[1:] {
+		if action == nil {
+			continue
+		}
 		lookup[action.GetID()] = action
 	}
 
@@ -373,11 +425,16 @@ func mapProcessChildStepsOrderFromState(state *schemas.ProcessChildStepsOrderRes
 		reorderedActions = append(reorderedActions, action)
 	}
 
-	// Append unordered actions
+	// Append unordered actions, preserving their existing relative order.
 	var missingActions []string
-	for _, action := range lookup {
-		missingActions = append(missingActions, fmt.Sprintf("'%s' (%s)", action.Name, action.GetID()))
-		reorderedActions = append(reorderedActions, action)
+	for _, action := range step.Actions[1:] {
+		if action == nil {
+			continue
+		}
+		if _, stillUnordered := lookup[action.GetID()]; stillUnordered {
+			missingActions = append(missingActions, fmt.Sprintf("'%s' (%s)", action.Name, action.GetID()))
+			reorderedActions = append(reorderedActions, action)
+		}
 	}
 
 	if len(missingActions) > 0 {
@@ -397,11 +454,32 @@ func mapProcessChildStepsOrderFromState(state *schemas.ProcessChildStepsOrderRes
 	return diags
 }
 
+func missingConfiguredChildren(step *deployments.DeploymentStep, configuredIDs []string) []string {
+	present := make(map[string]bool)
+	for _, action := range step.Actions[1:] {
+		if action != nil {
+			present[action.GetID()] = true
+		}
+	}
+	var missing []string
+	for _, id := range configuredIDs {
+		if !present[id] {
+			missing = append(missing, id)
+		}
+	}
+	return missing
+}
+
 func mapProcessChildStepsOrderToState(process processWrapper, step *deployments.DeploymentStep, state *schemas.ProcessChildStepsOrderResourceModel) {
 	state.ID = types.StringValue(step.GetID())
 	state.SpaceID = types.StringValue(process.GetSpaceID())
 	state.ProcessID = types.StringValue(process.GetID())
 	state.ParentID = types.StringValue(step.GetID())
+
+	if len(step.Actions) == 0 {
+		state.Children, _ = types.ListValue(types.StringType, []attr.Value{})
+		return
+	}
 
 	// parent step's first action is "embedded" into a step resource - we want to exclude it from ordering and keep it always first
 	childActions := step.Actions[1:]
