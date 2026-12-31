@@ -510,98 +510,11 @@ Judge ✗, flaky `TestValidateTemplatedStepExecutionProperties`, fixed order-ins
 `TestEveryObjectIsBuiltWithoutPanicking` and `TestNoCallIsBoundToTheSpaceOfTheProvider`
 at `resource_scoped_user_role.go:163` reproduce on untouched files).
 
-## Latest parser run (2026-12-31 04:02 UTC)
-
-Re-ran the end-of-list parser (escaped-pipe-aware `cells()`, scoped to `## Resources`
-only, stop at `## Test Strategies`, `todo[-1]`). Current:
-`{"proceed": true, "remaining": 5, "total": 170, "workid": "octopusdeploy_platform_hub_username_password_account"}`
-(all 5 remaining are unverified; no verified row has a Judge Result failure/rejection).
-Queue (in file order): `platform_hub_generic_oidc_account`,
-`platform_hub_git_credential`, `platform_hub_github_connection`,
-`platform_hub_ssh_key_git_credential`, `platform_hub_username_password_account`.
-Quick cross-check: `awk '/^## Test Strategies/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/ || $0 ~ /\| ✅ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md`
-gave `rows=170 verified=165 unverified=5`. IRC `#general` history checked
-(timestamped, `server-time`, `CHATHISTORY LATEST #general * 200`, history-only
-first, 3-hour stale-claim check on `@time=`): no fresh (<3h) exact claim for
-`octopusdeploy_platform_hub_username_password_account`; claim then posted for
-that resource.
-
-Generated parsing sample — end-of-list selection, Resources section only:
-
-```bash
-python3 - <<'PY'
-import json, re, pathlib
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in pathlib.Path(
-    "/home/claude/Code/mcasperson-terraform-provider-octopusdeploy/"
-    "AGENTS.AdverserialResourceTests.md").read_text(encoding='utf-8').splitlines():
-    if ln.startswith('## Test Strategies'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
-print('TODO:', [c[0].strip('`') for c in todo])
-PY
-awk '/^## Test Strategies/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/ || $0 ~ /\| ✅ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md
-```
-
-Generated IRC stale-claim check — history-only first, post only if no fresh (<3h) exact claim:
-
-```bash
-python3 - <<'PY'
-import os, socket, ssl, base64, time, re, datetime
-user, pw = os.environ["IRC_USERNAME"], os.environ["IRC_PASSWORD"]
-target = "octopusdeploy_platform_hub_username_password_account"
-ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
-sock = ctx.wrap_socket(socket.create_connection(("localhost", 6697), timeout=15), server_hostname="localhost")
-buf = b""
-def drain(s=2.0):
-    global buf
-    end = time.time() + s
-    while time.time() < end:
-        sock.settimeout(max(0.2, end - time.time()))
-        try: d = sock.recv(65536)
-        except (socket.timeout, OSError): break
-        if not d: break
-        buf += d
-    out, buf = buf, b""
-    return out.decode("utf-8", "replace")
-def send(x): sock.sendall((x + "\r\n").encode())
-send("CAP REQ :draft/chathistory server-time"); drain(1)
-send("AUTHENTICATE PLAIN"); drain(1)
-send("AUTHENTICATE " + base64.b64encode(f"{user}\0{user}\0{pw}".encode()).decode()); drain(1.5)
-send("CAP END"); send("NICK qwenjudge"); send(f"USER {user} 0 * :qwen")
-send("JOIN #general"); drain(1.5)
-send("CHATHISTORY LATEST #general * 200")
-hist = drain(4).splitlines()
-now = datetime.datetime.now(datetime.timezone.utc).timestamp()
-fresh = [l for l in hist if target in l and "PRIVMSG" in l
-         and (m := re.search(r"@time=(\d+)", l)) and now - int(m.group(1)) < 10800]
-if not fresh:
-    send(f"PRIVMSG #general :working on {target} (judge-check session; do not select)")
-PY
-```
-
 ## Latest parser run (2026-12-31 04:16 UTC)
 
 Re-ran the end-of-list parser scoped to `## Resources` only (stop at
 `## Data sources`, escaped-pipe-aware `cells()`, `todo[-1]`). Current:
 `{"proceed": true, "remaining": 4, "total": 170, "workid": "octopusdeploy_platform_hub_ssh_key_git_credential"}`
-(all 4 remaining are unverified; no verified row has a Judge Result failure/rejection).
 Queue (in file order): `platform_hub_generic_oidc_account`,
 `platform_hub_git_credential`, `platform_hub_github_connection`,
 `platform_hub_ssh_key_git_credential`. IRC `#general` history checked
