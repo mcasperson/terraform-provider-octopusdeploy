@@ -16,6 +16,7 @@ import (
 
 func TestRunbookResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 	internaltest.SkipCI(t, "'octopusdeploy_runbook.runbook1' - expected NoOp, got action(s): [update]")
+	internaltest.RequireRegistry(t)
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

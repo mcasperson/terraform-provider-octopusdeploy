@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -21,9 +22,8 @@ const platformHubGitHubConnectionIDVariable = "OCTOPUS_PLATFORM_HUB_GITHUB_CONNE
 // server singleton.
 func TestAccPlatformHubVersionControlGitHubSettingsBasic(t *testing.T) {
 	connectionID := os.Getenv(platformHubGitHubConnectionIDVariable)
-	if connectionID == "" {
-		t.Skipf("%s is not set; a Platform Hub GitHub App connection cannot be created by the provider", platformHubGitHubConnectionIDVariable)
-	}
+	internaltest.SkipWithout(t, internaltest.ServiceGitHubApp, connectionID != "",
+		platformHubGitHubConnectionIDVariable+" is not set; a Platform Hub GitHub App connection cannot be created by the provider")
 
 	resourceName := "octopusdeploy_platform_hub_version_control_github_settings.test"
 	dataSourceName := "data.octopusdeploy_platform_hub_version_control_settings.test"

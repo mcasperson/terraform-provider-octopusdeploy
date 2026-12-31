@@ -4,18 +4,23 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actiontemplates"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/tasks"
+	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAccOctopusCommunityStepTemplate(t *testing.T) {
+	requireCommunityLibrary(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_community_step_template." + localName
 	website := "https://library.octopus.com/step-templates/04a74a00-967d-496a-a966-1acd17fededf"
@@ -72,6 +77,7 @@ func testCommunityStepTemplate(website string, name string) string {
 // where the step template is installed - moving it reinstalls it there, because
 // Octopus keeps one installed copy per space.
 func TestAccOctopusCommunityStepTemplateSpaceAndActionType(t *testing.T) {
+	requireCommunityLibrary(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_community_step_template." + localName
 	dataSource := "data.octopusdeploy_community_step_template." + localName
@@ -154,6 +160,27 @@ func testCommunityStepTemplateInSpace(website string, name string, spaceExpressi
 			%[4]s
 		}
 `, otherSpace, name, website, space)
+}
+
+// refreshMissingCommunityLibrary waits for the download only once, because a server that can't reach the library makes every
+// attempt run into the timeout.
+var refreshMissingCommunityLibrary = sync.OnceFunc(forceCommunityStepTemplateRefresh)
+
+// requireCommunityLibrary returns the first entries of the library, and skips the test when the Octopus server has none.
+// The server is asked because it does the download: this process may reach the library when Octopus can't.
+func requireCommunityLibrary(t *testing.T) []*actions.CommunityActionTemplate {
+	t.Helper()
+	TestAccPreCheck(t)
+	query := actions.CommunityActionTemplatesQuery{Take: 100}
+	library, err := octoClient.CommunityActionTemplates.Get(query)
+	require.NoError(t, err)
+	if len(library.Items) == 0 {
+		refreshMissingCommunityLibrary()
+		library, err = octoClient.CommunityActionTemplates.Get(query)
+		require.NoError(t, err)
+	}
+	internaltest.SkipWithout(t, internaltest.ServiceCommunityLibrary, len(library.Items) != 0, "the Octopus server could not download the community library")
+	return library.Items
 }
 
 func forceCommunityStepTemplateRefresh() {

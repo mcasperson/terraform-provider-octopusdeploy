@@ -6,6 +6,7 @@ import (
 	"sort"
 	"testing"
 
+	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -15,6 +16,7 @@ import (
 
 func TestTenantResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 	t.Skip("Skipping due to tag_set sort_order inconsistency issue")
+	internaltest.RequireRegistry(t)
 
 	// override the path to check for terraformrc file and test against the real 0.21.1 version
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")

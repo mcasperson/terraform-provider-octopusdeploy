@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
+	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -24,10 +25,7 @@ import (
 // fail with the "Cannot update deployment settings" error.
 // Requires GIT_URL, GIT_USERNAME, and GIT_PASSWORD or GIT_CREDENTIAL env vars.
 func TestAccProjectCaCUpdate(t *testing.T) {
-	gitURL, gitUsername, gitPassword := testAccGitSettings()
-	if gitURL == "" || gitUsername == "" || gitPassword == "" {
-		t.Skip("Skipping CaC project update test: GIT_URL, GIT_USERNAME, and GIT_PASSWORD or GIT_CREDENTIAL must be set")
-	}
+	gitURL, gitUsername, gitPassword := requireGitSettings(t, internaltest.ServiceGit)
 
 	localName := acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)
 	basePath := ".octopus/" + acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
@@ -68,10 +66,7 @@ func TestAccProjectCaCUpdate(t *testing.T) {
 // Protection in this test is exclusively Octopus ProtectedBranchNamePatterns;
 // the Git repository does not need GitHub branch protection.
 func TestAccProjectCaCProtectedMainAllowsDatabaseBackedUpdates(t *testing.T) {
-	gitURL, gitUsername, gitPassword := testAccGitSettings()
-	if gitURL == "" || gitUsername == "" || gitPassword == "" {
-		t.Skip("Skipping CaC protected-main database-backed update test: GIT_URL, GIT_USERNAME, and GIT_PASSWORD or GIT_CREDENTIAL must be set")
-	}
+	gitURL, gitUsername, gitPassword := requireGitSettings(t, internaltest.ServiceGit)
 
 	localName := acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)
 	basePath := ".octopus/" + acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
@@ -193,15 +188,10 @@ func TestAccProjectCaCProtectedMainAllowsDatabaseBackedUpdates(t *testing.T) {
 // GitHub is used only to create disposable refs with exact or missing content;
 // Octopus ProtectedBranchNamePatterns is the only protection under test.
 func TestAccProjectCaCDefaultBranchFeatureToProtectedMainWithValidOCL(t *testing.T) {
-	gitURL, gitUsername, gitPassword := testAccGitSettings()
-	if gitURL == "" || gitUsername == "" || gitPassword == "" {
-		t.Skip("Skipping CaC feature-to-protected-main default-branch test: GIT_URL, GIT_USERNAME, and GIT_PASSWORD or GIT_CREDENTIAL must be set")
-	}
+	gitURL, gitUsername, gitPassword := requireGitSettings(t, internaltest.ServiceGitHub)
 
 	github, err := newGitHubRefFixture(gitURL, gitPassword)
-	if err != nil {
-		t.Skipf("Skipping GitHub-specific CaC transition fixture: %s", err)
-	}
+	internaltest.SkipWithout(t, internaltest.ServiceGitHub, err == nil, fmt.Sprintf("GIT_URL is not usable: %v", err))
 
 	mainBeforeCreate, err := github.branchSHA("main")
 	if err != nil {
@@ -307,6 +297,16 @@ func TestAccProjectCaCDefaultBranchFeatureToProtectedMainWithValidOCL(t *testing
 			},
 		},
 	})
+}
+
+// requireGitSettings returns the URL, username and password of the repository, and skips the test without them. The service
+// is the kind of repository that the test needs.
+func requireGitSettings(t *testing.T, service string) (string, string, string) {
+	t.Helper()
+	gitURL, gitUsername, gitPassword := testAccGitSettings()
+	internaltest.SkipWithout(t, service, gitURL != "" && gitUsername != "" && gitPassword != "",
+		"GIT_URL, GIT_USERNAME, and GIT_PASSWORD or GIT_CREDENTIAL must be set")
+	return gitURL, gitUsername, gitPassword
 }
 
 func testAccGitSettings() (string, string, string) {

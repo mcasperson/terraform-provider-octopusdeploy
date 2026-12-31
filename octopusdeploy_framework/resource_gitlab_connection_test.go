@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -19,9 +20,8 @@ import (
 // feature toggle enabled.
 func gitLabConnectionTestSettings(t *testing.T) (string, string) {
 	token := os.Getenv("OCTOPUS_TEST_GITLAB_TOKEN")
-	if token == "" {
-		t.Skip("OCTOPUS_TEST_GITLAB_TOKEN is not set; GitLab connections need a real GitLab read token")
-	}
+	internaltest.SkipWithout(t, internaltest.ServiceGitLab, token != "",
+		"OCTOPUS_TEST_GITLAB_TOKEN is not set; GitLab connections need a real GitLab read token")
 	baseURL := os.Getenv("OCTOPUS_TEST_GITLAB_URL")
 	if baseURL == "" {
 		baseURL = "https://gitlab.com/"

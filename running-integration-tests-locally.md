@@ -64,6 +64,32 @@ GIT_USERNAME
 GIT_CREDENTIAL
 ```
 
+### Tests that need external services
+Some tests need a service that is not always available. They are skipped without it, and the reason names the service:
+
+| Service | Needed for | Available when |
+|---|---|---|
+| `registry` | Upgrade tests that download an older release of the provider | `registry.terraform.io` answers |
+| `community-library` | Community step template tests | The Octopus server has downloaded the library |
+| `git` | Version controlled projects and channel rules | `GIT_URL`, `GIT_USERNAME`, and `GIT_PASSWORD` or `GIT_CREDENTIAL` are set. The Git resource rules test also needs the `GIT_RESOURCE_RULE_*` variables |
+| `github` | The default branch test of version controlled projects | As `git`, with a `GIT_URL` on github.com |
+| `github-app` | GitHub connections | The `OCTOPUS_TEST_GITHUB_*` variables are set, and `OCTOPUS_PLATFORM_HUB_GITHUB_CONNECTION_ID` for the Platform Hub settings |
+| `gitlab` | GitLab connections | `OCTOPUS_TEST_GITLAB_TOKEN` is set |
+
+Set `TEST_REQUIRED_SERVICES` where a service must be present, such as in CI. Tests then fail without it instead of being skipped. It holds service names separated by commas, or `all`:
+```
+TEST_REQUIRED_SERVICES='registry,community-library'
+```
+To provide the `git` service, start a disposable Git server and export the variables it prints:
+```
+export $(ci-scripts/start-git-server.sh)
+```
+Remove it with `docker rm -f octopus-test-git`.
+
+With `registry` in the list, the tests run without checking `registry.terraform.io`, so Terraform can use a provider mirror.
+
+A new test calls `RequireRegistry` or `SkipWithout` from `internal/test`.
+
 ### Configure IDE (GoLand)
 GoLand creates new run configuration for every new test.  
 To be able to run different tests without manually adding environment variables to new configuration, we can set them once in "Go Test" configuration template.   

@@ -16,7 +16,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actions"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/actiontemplates"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -431,17 +430,10 @@ func TestAccCommunityStepTemplateDeletedBeforeTheDestroy(t *testing.T) {
 
 // Against the library of the server: every value that the plan shows for a version has to be what Octopus installs.
 func TestAccCommunityStepTemplateVersionFromTheRealLibrary(t *testing.T) {
-	TestAccPreCheck(t)
-	library, err := octoClient.CommunityActionTemplates.Get(actions.CommunityActionTemplatesQuery{Take: 100})
-	require.NoError(t, err)
-	if len(library.Items) == 0 {
-		forceCommunityStepTemplateRefresh()
-		library, err = octoClient.CommunityActionTemplates.Get(actions.CommunityActionTemplatesQuery{Take: 100})
-		require.NoError(t, err)
-	}
+	library := requireCommunityLibrary(t)
 	space := NewTestSpace(t)
 	config, count := "", 0
-	for _, entry := range library.Items {
+	for _, entry := range library {
 		// Octopus refuses to install an inline script that comes with a package
 		if entry.Properties["Octopus.Action.Script.ScriptSource"].Value == "Inline" && len(entry.Packages) == 0 && count < 20 {
 			config += fmt.Sprintf("resource \"octopusdeploy_community_step_template\" \"test%d\" {\n  space_id = %q\n  community_action_template_id = %q\n  version = %d\n}\n", count, space.ID, entry.GetID(), entry.Version)
@@ -449,7 +441,7 @@ func TestAccCommunityStepTemplateVersionFromTheRealLibrary(t *testing.T) {
 		}
 	}
 	if count == 0 {
-		t.Skip("The server could not download the community library")
+		t.Skip("the first entries of the community library hold no inline script to install")
 	}
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
