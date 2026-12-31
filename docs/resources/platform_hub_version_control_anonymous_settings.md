@@ -41,7 +41,12 @@ resource "octopusdeploy_platform_hub_version_control_anonymous_settings" "exampl
 
 - `base_path` (String) The base path within the repository. Octopus stores this value verbatim, so surrounding whitespace, absolute paths and `..` segments are all accepted without any check.
 - `default_branch` (String) The default branch of the git repository. Octopus refuses a name that is not a valid git branch name, such as one containing a space (`'my branch' is not a valid branch name.`), and it refuses surrounding whitespace rather than trimming it. Names containing a slash, such as `feature/x`, are accepted.
-- `url` (String) The URL of the git repository. Octopus must be able to parse it as a URI (`Url must be a valid Uri.`), and it accepts the `git@host:path` SSH form and `http://` URLs as written. Octopus trims surrounding whitespace from the stored value without reporting an error, so a padded URL applies cleanly but then shows a permanent change in every later plan. Octopus does not contact the repository when these settings are saved, so an unreachable repository is accepted.
+- `url` (String) The URL of the git repository. Octopus must be able to parse it as a URI (`Url must be a valid Uri.`), and it accepts the `git@host:path` SSH form and `http://` URLs as written. Octopus trims surrounding whitespace from the stored value on read, so a padded URL shows a permanent change in every later plan. Octopus does not contact the repository when these settings are saved, so an unreachable repository is accepted.
+
+### Optional
+
+- `protected_branch_name_patterns` (Set of String) Branch name patterns that are protected in addition to the default branch. Octopus does not keep these in a meaningful order, so the order they are written in here is not significant.
+- `protected_default_branch` (Boolean) Whether the default branch is protected, so changes must be made on another branch. Defaults to `false`.
 
 ### Read-Only
 
