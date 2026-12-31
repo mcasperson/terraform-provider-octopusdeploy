@@ -422,9 +422,10 @@ func TestAccProjectScheduledTriggerValues(t *testing.T) {
 			PlanOnly:    true,
 			ExpectError: regexp.MustCompile(`to\s+not\s+be\s+an\s+empty\s+string`),
 		},
-		// Octopus refuses this one, which must not reach the state.
+		// Octopus refuses this one, which must not reach the state. Only Octopus knows
+		// which channels exist, so the plan cannot refuse it first.
 		resource.TestStep{
-			Config:      config("refused", "timezone = \"Not/AZone\"", scheduledTriggerLatestRelease),
+			Config:      config("refused", "channel_id = \"Channels-999999\"", scheduledTriggerLatestRelease),
 			ExpectError: regexp.MustCompile("Octopus API error"),
 		},
 		resource.TestStep{

@@ -23,7 +23,8 @@ func validateScheduledTriggerTimezone(value interface{}, key string) ([]string, 
 	if text != strings.TrimSpace(text) {
 		return nil, []error{fmt.Errorf("expected %q to be a timezone without surrounding white space, got %q", key, value)}
 	}
-	if _, err := time.LoadLocation(text); err != nil {
+	// Go reads "Local" as the zone of this machine; Octopus has no such zone.
+	if _, err := time.LoadLocation(text); err != nil || text == "Local" {
 		return nil, []error{fmt.Errorf("expected %q to be a known timezone such as UTC or America/New_York, got %q", key, value)}
 	}
 	return nil, nil

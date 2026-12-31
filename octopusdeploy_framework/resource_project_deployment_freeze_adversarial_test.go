@@ -19,20 +19,36 @@ import (
 
 const projectFreezeAddress = "octopusdeploy_project_deployment_freeze.test"
 
-// seededFreezeTest reuses fixtures that do not need a project-creating licence: environments are
-// created through the API, and projects are seeded as dbo.Project rows (the deployment freeze
-// handler only checks that the owner and environments exist). Creating octopusdeploy_project
-// resources is refused on an unlicensed instance, so the apply paths were previously untestable.
+// seededFreezeTest creates its environments and projects through the API. An unlicensed instance
+// refuses to create a project, so there the projects are seeded as dbo.Project rows instead (the
+// deployment freeze handler only checks that the owner and environments exist).
 type seededFreezeTest struct {
 	id           string
 	name         string
 	projects     []string
 	environments []string
+	// seeded is true when the projects are rows that the API did not create.
+	seeded bool
 }
 
 func newSeededFreezeTest(t *testing.T) *seededFreezeTest {
 	TestAccPreCheck(t)
 	f := &seededFreezeTest{name: "Adversarial " + acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)}
+	t.Cleanup(func() {
+		if f.id != "" {
+			_ = newclient.Delete(octoClient.HttpSession(), deploymentFreezePath(f.id))
+		}
+		if f.seeded {
+			_ = deleteFreezeProjects(f.projects)
+		} else {
+			for _, project := range f.projects {
+				_ = newclient.Delete(octoClient.HttpSession(), "/api/Spaces-1/projects/"+project)
+			}
+		}
+		for _, env := range f.environments {
+			_ = newclient.Delete(octoClient.HttpSession(), "/api/Spaces-1/environments/"+env)
+		}
+	})
 	for i := range 2 {
 		env, err := newclient.Post[struct{ ID string }](octoClient.HttpSession(), "/api/Spaces-1/environments", map[string]any{
 			"Name": fmt.Sprintf("Env %d %s", i, acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)),
@@ -40,21 +56,29 @@ func newSeededFreezeTest(t *testing.T) *seededFreezeTest {
 		require.NoError(t, err)
 		f.environments = append(f.environments, env.ID)
 	}
-	suffix := int(time.Now().UnixNano() % 100000000)
-	for i := range 2 {
-		f.projects = append(f.projects, fmt.Sprintf("Projects-%d", suffix+i))
-	}
-	require.NoError(t, seedFreezeProjects(f.projects))
-	t.Cleanup(func() {
-		if f.id != "" {
-			_ = newclient.Delete(octoClient.HttpSession(), deploymentFreezePath(f.id))
-		}
-		for _, env := range f.environments {
-			_ = newclient.Delete(octoClient.HttpSession(), "/api/Spaces-1/environments/"+env)
-		}
-		_ = deleteFreezeProjects(f.projects)
-	})
+	f.createProjects(t)
 	return f
+}
+
+func (f *seededFreezeTest) createProjects(t *testing.T) {
+	for range 2 {
+		project, err := newclient.Post[struct{ ID string }](octoClient.HttpSession(), "/api/Spaces-1/projects", map[string]any{
+			"Name":           "Freeze " + acctest.RandStringFromCharSet(12, acctest.CharSetAlpha),
+			"LifecycleId":    "Lifecycles-1",
+			"ProjectGroupId": "ProjectGroups-1",
+		})
+		if err != nil && len(f.projects) == 0 && strings.Contains(err.Error(), "limits of your current license") {
+			f.seeded = true
+			break
+		}
+		require.NoError(t, err)
+		f.projects = append(f.projects, project.ID)
+	}
+	if f.seeded {
+		suffix := int(time.Now().UnixNano() % 100000000)
+		f.projects = []string{fmt.Sprintf("Projects-%d", suffix), fmt.Sprintf("Projects-%d", suffix+1)}
+		require.NoError(t, seedFreezeProjects(f.projects))
+	}
 }
 
 // seedFreezeProjects inserts minimal dbo.Project rows; the freeze handler only checks existence.
