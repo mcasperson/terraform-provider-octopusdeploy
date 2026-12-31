@@ -119,7 +119,10 @@ func getProjectDeploymentTargetTriggerSchema() map[string]*schema.Schema {
 			Elem: &schema.Schema{
 				Type: schema.TypeString,
 				// Octopus drops an empty entry, which would be a change on every plan.
-				ValidateDiagFunc: validateDeploymentTargetTriggerID(deploymentTargetTriggerEnvironmentIDPattern, "environment_id"),
+				ValidateDiagFunc: validation.AllDiag(
+					validation.ToDiagFunc(validation.StringIsNotWhiteSpace),
+					validateDeploymentTargetTriggerID(deploymentTargetTriggerEnvironmentIDPattern, "environment_id"),
+				),
 			},
 			Optional: true,
 			Type:     schema.TypeList,
