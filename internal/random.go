@@ -2,7 +2,6 @@ package internal
 
 import (
 	"crypto/rand"
-	"log"
 	"math/big"
 )
 
@@ -12,21 +11,27 @@ const (
 	letterIdxMask = 1<<letterIdxBits - 1
 )
 
-func generateRandomBytes(length int) []byte {
-	var randomBytes = make([]byte, length)
-	_, err := rand.Read(randomBytes)
-	if err != nil {
-		log.Fatal("Unable to generate random bytes")
+func generateRandomBytes(length int) ([]byte, error) {
+	randomBytes := make([]byte, length)
+	if _, err := rand.Read(randomBytes); err != nil {
+		return nil, err
 	}
-	return randomBytes
+	return randomBytes, nil
 }
 
-func GenerateRandomCryptoString(length int) string {
+func GenerateRandomCryptoString(length int) (string, error) {
 	result := make([]byte, length)
 	bufferSize := int(float64(length) * 1.3)
+	if bufferSize == 0 {
+		return "", nil
+	}
 	for i, j, randomBytes := 0, 0, []byte{}; i < length; j++ {
 		if j%bufferSize == 0 {
-			randomBytes = generateRandomBytes(bufferSize)
+			var err error
+			randomBytes, err = generateRandomBytes(bufferSize)
+			if err != nil {
+				return "", err
+			}
 		}
 		if idx := int(randomBytes[j%bufferSize] & letterIdxMask); idx < len(letterBytes) {
 			result[i] = letterBytes[idx]
@@ -34,7 +39,7 @@ func GenerateRandomCryptoString(length int) string {
 		}
 	}
 
-	return string(result)
+	return string(result), nil
 }
 
 // GenerateRandomSerialNumber returns a positive serial number in [1, 2^63-1].

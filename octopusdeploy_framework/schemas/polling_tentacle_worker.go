@@ -10,8 +10,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+)
+
+var (
+	pollingTentacleMachinePolicyIDPattern = regexp.MustCompile(`(?i)^MachinePolicies-\d+$`)
+	pollingTentacleWorkerPoolIDPattern    = regexp.MustCompile(`(?i)^WorkerPools-\d+$`)
 )
 
 const (
@@ -22,36 +28,47 @@ const (
 	PollingTentacleCommunicationStyle = "TentacleActive"
 )
 
-// pollingTentacleUriPattern mirrors PollingTentacleEndpointValidator on the server, which only accepts a URI whose
-// text starts with "poll".
-var pollingTentacleUriPattern = regexp.MustCompile(`^\s*poll`)
-
 type PollingTentacleWorkerSchema struct{}
 
 var _ EntitySchema = PollingTentacleWorkerSchema{}
 
 func (m PollingTentacleWorkerSchema) GetResourceSchema() resourceSchema.Schema {
+	name := GetNameResourceSchema(true).(resourceSchema.StringAttribute)
+	name.Description = "The name of this resource. Octopus trims the surrounding whitespace from it and refuses a blank, over-long or reserved (`all`) name, and names are unique within a space ignoring case, so the provider refuses a padded, blank, over-long or reserved name while planning."
+	name.Validators = append(name.Validators, listeningTentacleWorkerNameValidator{})
+
+	spaceID := GetSpaceIdResourceSchema("Polling tentacle worker").(resourceSchema.StringAttribute)
+	spaceID.Description = "The space ID associated with this polling tentacle worker. Octopus cannot move a worker to another space, so changing it replaces the worker."
+	spaceID.PlanModifiers = append(spaceID.PlanModifiers, stringplanmodifier.RequiresReplace())
+
+	machinePolicyID := GetRequiredStringResourceSchema("Select the machine policy")
+	machinePolicyID.Validators = append(machinePolicyID.Validators, stringvalidator.RegexMatches(pollingTentacleMachinePolicyIDPattern, "machine_policy_id must be a machine policy ID, such as MachinePolicies-1"))
+
 	uri := GetRequiredStringResourceSchema("The subscription URI the polling Tentacle uses to identify itself to the Octopus Server, for example `poll://abcdefghij0123456789/`. Octopus answers it in its normalised form (lowercase host, trailing slash); a configured value that only differs in that way is kept as written.")
-	uri.Validators = []validator.String{
-		stringvalidator.RegexMatches(pollingTentacleUriPattern, "a polling Tentacle URI must start with `poll`, for example `poll://abcdefghij0123456789/`"),
-	}
+	uri.Validators = []validator.String{pollingTentacleURIValidator{}}
+
+	thumbprint := GetRequiredStringResourceSchema("The X509 certificate thumbprint that securely identifies the Tentacle")
+	thumbprint.Description = "The X509 certificate thumbprint that securely identifies the Tentacle. Octopus requires a non-empty value of hexadecimal characters, checked before it trims the value, so surrounding whitespace is refused as well."
+	thumbprint.Validators = append(thumbprint.Validators, listeningTentacleThumbprintValidator{})
 
 	return resourceSchema.Schema{
 		Description: "This resource manages a polling tentacle worker in Octopus Deploy.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":                GetIdResourceSchema(),
-			"name":              GetNameResourceSchema(true),
-			"space_id":          GetSpaceIdResourceSchema("Polling tentacle worker"),
+			"name":              name,
+			"space_id":          spaceID,
 			"is_disabled":       GetOptionalBooleanResourceAttribute("When disabled, worker will not be included in any deployments", false),
-			"machine_policy_id": GetRequiredStringResourceSchema("Select the machine policy"),
+			"machine_policy_id": machinePolicyID,
 			"uri":               uri,
-			"thumbprint":        GetRequiredStringResourceSchema("The X509 certificate thumbprint that securely identifies the Tentacle"),
+			"thumbprint":        thumbprint,
 			"worker_pool_ids": resourceSchema.SetAttribute{
 				ElementType: types.StringType,
 				Description: "Select at least one worker pool for the worker",
 				Required:    true,
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
+					noNullElementsValidator{},
+					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(pollingTentacleWorkerPoolIDPattern, "worker_pool_ids must be worker pool IDs, such as WorkerPools-1")),
 				},
 			},
 		},

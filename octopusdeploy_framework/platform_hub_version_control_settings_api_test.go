@@ -89,7 +89,7 @@ func TestPlatformHubVersionControlGitHubSettingsRequestSendsAGitHubCredential(t 
 func TestPlatformHubVersionControlSettingsUnmarshalsEachCredentialType(t *testing.T) {
 	cases := map[string]platformHubVersionControlCredentials{
 		`{"Type":"Anonymous"}`: {Type: "Anonymous"},
-		`{"Type":"UsernamePassword","Username":"git-user","Password":{"HasValue":true,"NewValue":null}}`: {Type: "UsernamePassword", Username: "git-user"},
+		`{"Type":"UsernamePassword","Username":"git-user","Password":{"HasValue":true,"NewValue":null}}`: {Type: "UsernamePassword", Username: "git-user", Password: &platformHubVersionControlSensitiveValue{HasValue: true}},
 		`{"Type":"Reference","Id":"PlatformHubGitCredentials-3"}`:                                        {Type: "Reference", ID: "PlatformHubGitCredentials-3"},
 		`{"Type":"GitHub","Id":"GitHubAppConnections-2"}`:                                                {Type: "GitHub", ID: "GitHubAppConnections-2"},
 	}
@@ -99,8 +99,13 @@ func TestPlatformHubVersionControlSettingsUnmarshalsEachCredentialType(t *testin
 		if err := json.Unmarshal([]byte(body), &settings); err != nil {
 			t.Fatalf("%s: %v", credentials, err)
 		}
+		gotPassword, wantPassword := settings.Credentials.Password, want.Password
+		settings.Credentials.Password, want.Password = nil, nil
 		if settings.Credentials != want {
 			t.Errorf("%s: got %#v, want %#v", credentials, settings.Credentials, want)
+		}
+		if (gotPassword == nil) != (wantPassword == nil) || (gotPassword != nil && wantPassword != nil && gotPassword.HasValue != wantPassword.HasValue) {
+			t.Errorf("%s: password got %#v, want %#v", credentials, gotPassword, wantPassword)
 		}
 	}
 }

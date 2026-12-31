@@ -25,10 +25,20 @@ const (
 // platformHubVersionControlCredentials is the server's GitCredentialUsageResource. "Id" is the
 // Platform Hub Git credential ID for "Reference" and the GitHub App connection ID for "GitHub".
 // The password of a "UsernamePassword" credential is never read by these resources.
+// platformHubVersionControlSensitiveValue mirrors the server's SensitiveValue: the password is
+// sent as an object with HasValue and NewValue, never as a bare string, and a GET answers
+// HasValue=true with NewValue=null.
+type platformHubVersionControlSensitiveValue struct {
+	HasValue bool    `json:"HasValue"`
+	NewValue *string `json:"NewValue"`
+	Hint     *string `json:"Hint,omitempty"`
+}
+
 type platformHubVersionControlCredentials struct {
-	Type     string `json:"Type"`
-	ID       string `json:"Id,omitempty"`
-	Username string `json:"Username,omitempty"`
+	Type     string                                   `json:"Type"`
+	ID       string                                   `json:"Id,omitempty"`
+	Username string                                   `json:"Username,omitempty"`
+	Password *platformHubVersionControlSensitiveValue `json:"Password,omitempty"`
 }
 
 type platformHubVersionControlSettings struct {
