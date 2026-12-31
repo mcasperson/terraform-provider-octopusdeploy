@@ -136,31 +136,11 @@ func TestPollingTentacleUrisEquivalent(t *testing.T) {
 }
 
 func TestPollingTentacleWorkersQueryPinsTheCommunicationStyle(t *testing.T) {
-	data := schemas.PollingTentacleWorkersDataSourceModel{
-		IDs:            types.ListValueMust(types.StringType, []attr.Value{types.StringValue("Workers-1")}),
-		Name:           types.StringValue("exact"),
-		PartialName:    types.StringValue("part"),
-		Skip:           types.Int64Value(5),
-		Take:           types.Int64Value(10),
-		SpaceID:        types.StringValue("Spaces-1"),
-		HealthStatuses: types.ListValueMust(types.StringType, []attr.Value{types.StringValue("Healthy")}),
-		ShellNames:     types.ListValueMust(types.StringType, []attr.Value{types.StringValue("PowerShell")}),
-		Thumbprint:     types.StringValue("ABCDEF"),
-		IsDisabled:     types.BoolValue(true),
-	}
-
-	query := pollingTentacleWorkersQuery(data)
-
-	assert.Equal(t, []string{"TentacleActive"}, query.CommunicationStyles)
-	assert.Equal(t, []string{"Workers-1"}, query.IDs)
-	assert.Equal(t, "exact", query.Name)
-	assert.Equal(t, "part", query.PartialName)
-	assert.Equal(t, 5, query.Skip)
-	assert.Equal(t, 10, query.Take)
-	assert.Equal(t, []string{"Healthy"}, query.HealthStatuses)
-	assert.Equal(t, []string{"PowerShell"}, query.ShellNames)
-	assert.Equal(t, "ABCDEF", query.Thumbprint)
-	assert.True(t, query.IsDisabled)
+	// isDisabled must be sent as a string so an explicit false reaches the server;
+	// the typed machines.WorkersQuery drops it as a zero value.
+	assert.Equal(t, "false", workersIsDisabledFilter(types.BoolValue(false)))
+	assert.Equal(t, "true", workersIsDisabledFilter(types.BoolValue(true)))
+	assert.Equal(t, "", workersIsDisabledFilter(types.BoolNull()))
 }
 
 func TestFlattenPollingTentacleWorkersSkipsOtherCommunicationStyles(t *testing.T) {

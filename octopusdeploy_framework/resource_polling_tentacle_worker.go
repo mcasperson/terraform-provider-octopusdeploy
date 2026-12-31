@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/machines"
@@ -116,6 +117,10 @@ func (r *pollingTentacleWorkerResource) Update(ctx context.Context, req resource
 
 	updatedWorker, err := workers.Update(r.Config.Client, worker)
 	if err != nil {
+		if errors.IsNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("unable to update polling tentacle worker", err.Error())
 		return
 	}
@@ -136,13 +141,19 @@ func (r *pollingTentacleWorkerResource) Delete(ctx context.Context, req resource
 		return
 	}
 
-	if err := workers.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil {
+	if err := workers.DeleteByID(r.Config.Client, data.SpaceID.ValueString(), data.ID.ValueString()); err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("unable to delete polling tentacle worker", err.Error())
 		return
 	}
 }
 
+var pollingTentacleWorkerIDPattern = regexp.MustCompile(`^Workers-\d+$`)
+
 func (*pollingTentacleWorkerResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if !pollingTentacleWorkerIDPattern.MatchString(req.ID) {
+		resp.Diagnostics.AddError("invalid polling tentacle worker ID", fmt.Sprintf("import ID %q is not a worker ID such as Workers-1", req.ID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
@@ -185,7 +196,11 @@ func flattenPollingTentacleWorker(ctx context.Context, data *schemas.PollingTent
 	}
 
 	data.ID = types.StringValue(worker.GetID())
-	data.SpaceID = types.StringValue(spaceID)
+	if worker.SpaceID != "" {
+		data.SpaceID = types.StringValue(worker.SpaceID)
+	} else {
+		data.SpaceID = types.StringValue(spaceID)
+	}
 	data.Name = types.StringValue(worker.Name)
 	data.IsDisabled = types.BoolValue(worker.IsDisabled)
 	data.MachinePolicyID = types.StringValue(worker.MachinePolicyID)
