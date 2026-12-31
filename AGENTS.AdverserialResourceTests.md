@@ -477,340 +477,45 @@ if claim:
 PY
 ```
 
+
 ## Verdict parser selection direction (2026-12-30)
 
 The direction flips between runs and the task instruction is authoritative: flip the
 canonical parser's last line between `todo[0]` and `todo[-1]` to match it, and re-read
 the instruction each run. A Judge failure mark makes a row a second-pass todo, not
 unverified. Recorded counts are superseded — re-run the parser for current state.
+Latest direction (2026-12-31): end-of-list, `todo[-1]`.
 
-```bash
-python3 - <<'PY'
-import json, re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
-PY
-```
+Superseded runs (summary; all rows below now carry Judge ✓ unless noted):
 
-## Start-of-list parser variant (2026-12-31, latest run; flipped from end-of-list)
-
-Variant of the canonical parser: scope to `## Resources` only (stop at
-`## Test Strategies`), select `todo[0]`. The selection direction flipped
-back to the start of the list on 2026-12-31 01:23 UTC (instruction: select
-from the start; selecting from the end is penalised); the earlier
-end-of-list runs are recorded further down. Absolute file path:
-
-```bash
-python3 - <<'PY'
-import json, re, pathlib
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in pathlib.Path(
-    "/home/claude/Code/mcasperson-terraform-provider-octopusdeploy/"
-    "AGENTS.AdverserialResourceTests.md").read_text(encoding='utf-8').splitlines():
-    if ln.startswith('## Test Strategies'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
-PY
-```
-
-## Head-of-list parser (2026-12-31 02:29 UTC; flipped from end-of-list)
-
-Variant of the canonical parser: scope to `## Resources` only (stop at
-`## Test Strategies`), select `todo[0]`. The 2026-12-31 02:29 UTC run's
-instruction required selecting from the start (end-selection penalised), so
-this formerly end-of-list script was flipped to `todo[0]`; every script in
-this file now selects from the start. Absolute file path:
-
-```bash
-python3 - <<'PY'
-import json, re, pathlib
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in pathlib.Path(
-    "/home/claude/Code/mcasperson-terraform-provider-octopusdeploy/"
-    "AGENTS.AdverserialResourceTests.md").read_text(encoding='utf-8').splitlines():
-    if ln.startswith('## Test Strategies'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
-PY
-```
-
-## Latest parser run (2026-12-31, updated)
-
-Superseded run record: `{"proceed": true, "remaining": 24, "total": 170, "workid": "octopusdeploy_platform_hub_feed"}`, all unverified, claim posted after a no-conflict history check; that row now carries Judge ✓.
-
-Quick row counter (Verified is the 2nd cell, so `\|`-escaped pipes in Notes cannot disturb it; cross-checks the unverified count only — the canonical parser stays authoritative for the verdict JSON):
-
-```bash
-awk '/^## Data sources/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md
-# 2026-12-31: rows=170 verified=146 unverified=24 — agrees with the canonical parser
-```
-
-Superseded (2026-12-31, 00:51 UTC): the end-direction run selected
-`octopusdeploy_process_templated_step` — Verified `✓` but Judge `✗`
-(flaky `TestValidateTemplatedStepExecutionProperties`, fixed
-order-insensitively; the row now carries Judge ✓). A verified-with-Judge-
-failure row is a second-pass todo, not an unverified one.
-
-## End-of-list parser — run 2026-12-31 (confirmed, superseded)
-
-Re-run verbatim with `todo[-1]` (Resources section only, stopping at
-`## Test Strategies`; escaped `\|` handled) produced
-`{"proceed": true, "remaining": 21, "total": 170,
-"workid": "octopusdeploy_process_templated_child_step"}` — that row has
-since been worked and carries Judge ✓ (commit 493b7a3d). The SASL `904`
-failure recorded there was transient; SASL PLAIN authenticated
-successfully on 2026-12-31 01:23 UTC.
-
-## Re-run 2026-12-31 01:25 UTC (start-direction selection, confirmed `todo[0]`)
-
-Canonical parser as-is: `{"proceed": true, "remaining": 19, "total": 170, "workid": "octopusdeploy_platform_hub_gcp_account"}` — all 19 unverified rows, no verified row with a Judge failure; the awk cross-check agrees (rows=170 verified=151 unverified=19). IRC claim posted 01:23:13Z after a no-conflict `#general` check (nick again locked to the SASL account `macbook`). The claim script's 3-hour stale-claim conflict check (parse each `PRIVMSG` `@time=` tag; skip claims on the workid newer than 3 h not marked complete) needed `import re` at the top of the script — it referenced `re` without importing it and died with `NameError` after printing the history but before posting the claim.
-
-Generated parsing sample — splits the todo queue into unverified and verified-with-Judge-failure rows (the canonical parser merges both; Judge Results is the 4th content cell):
-
-```python
-import re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i+1:i+2] == '|': cur += '|'; i += 2; continue
-        if c == '|': out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in open('AGENTS.AdverserialResourceTests.md', encoding='utf-8'):
-    if ln.startswith('## Data sources'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-unv = [c[0].strip('`') for c in rows if c[1] not in ('✓', '✅', 'x')]
-jfail = [c[0].strip('`') for c in rows if c[1] in ('✓', '✅', 'x')
-         and (c[3] in ('✗', '❌') or re.search(r'fail|reject', c[3], re.I))]
-print("unverified:", len(unv), *unv, sep="\n  ")
-print("verified-with-judge-failure:", len(jfail), jfail)
-# 2026-12-31 01:25 UTC: unverified=19, verified-with-judge-failure=[]
-```
-
-Confirmed the end-of-list parser above selects `todo[-1]` (from the end of the
-list), scoped to `## Resources` only (stop at the next `##` heading, so the
-`## Data sources` table is excluded), using the escaped-pipe-aware `cells()`
-parser so `\|` inside Notes does not shift the Verified/Judge columns.
-Re-run for current state. Latest (2026-12-31):
-`{"proceed": true, "remaining": 16, "total": 170, "workid": "octopusdeploy_process_child_step"}`
-(all 16 remaining are unverified; no verified row has a Judge failure/rejection).
-IRC `#general` history checked with the coordination script (timestamped,
-`server-time`, `CHATHISTORY LATEST #general * 200`): no exact claim for
-`octopusdeploy_process_child_step` (the distinct
-`octopusdeploy_process_child_steps_order` claim at 01:45Z does not block it);
-claim posted for `octopusdeploy_process_child_step`.
-
-## Latest parser run (2026-12-31, updated again)
-
-Re-ran the end-of-list parser above (escaped-pipe-aware `cells()`, scoped to
-`## Resources` only, stop at `## Test Strategies`, `todo[-1]`). Current:
-`{"proceed": true, "remaining": 15, "total": 170, "workid": "octopusdeploy_process"}`
-(all 15 remaining are unverified; no verified row has a Judge failure/rejection).
-IRC `#general` history checked (timestamped, `server-time`,
-`CHATHISTORY LATEST #general * 200`, history-only first): no exact claim for
-`octopusdeploy_process`; claim then posted for `octopusdeploy_process`
-(remaining=15, total=170).
-
-## Re-run 2026-12-31 02:29 UTC (start-direction selection, confirmed `todo[0]`)
-
-Canonical parser as-is (escaped-pipe-aware `cells()`, scoped to `## Resources`
-only, stop at `## Test Strategies`, `todo[0]`). Current:
-`{"proceed": true, "remaining": 13, "total": 170, "workid": "octopusdeploy_platform_hub_gcp_openid_connect_account"}`
-— all 13 remaining are unverified; no verified row has a Judge failure/rejection.
-The 02:29 UTC run's instruction required start-of-list selection, so the
-end-of-list parser section above was flipped to `todo[0]` and retitled; every
-script in this file now selects from the start.
-
-IRC `#general` history checked first with the coordination script
-(timestamped, `server-time`, `CHATHISTORY LATEST #general * 200`, history-only
-run with an empty claim argument): no claim for
-`octopusdeploy_platform_hub_gcp_openid_connect_account`; claim posted
-02:29:41Z and verified present in history (nick again locked to the SASL
-account `macbook`).
-
-Generated parsing sample — same parser plus the full todo queue in file order,
-so a run can see the whole start-of-list sequence at once:
-
-```bash
-python3 - <<'PY'
-import json, re, pathlib
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in pathlib.Path("AGENTS.AdverserialResourceTests.md").read_text(encoding='utf-8').splitlines():
-    if ln.startswith('## Test Strategies'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[0][0].strip('`').strip() if todo else ''}))
-print("todo list:", [c[0].strip('`') for c in todo])
-PY
-# 2026-12-31 02:29 UTC: remaining=13 total=170, todo[0]=octopusdeploy_platform_hub_gcp_openid_connect_account,
-# queue: platform_hub_gcp_openid_connect_account, platform_hub_generic_oidc_account,
-# platform_hub_git_credential, platform_hub_github_connection, platform_hub_ssh_key_git_credential,
-# platform_hub_username_password_account, platform_hub_version_control_{anonymous,github,library,username_password}_settings,
-# polling_subscription_id, polling_tentacle_deployment_target, polling_tentacle_worker
-```
-
-## Re-run 2026-12-31 03:12 UTC (platform_hub_gcp_openid_connect_account completed)
-
-The 02:29 UTC run's `workid` was tested to completion in the session that
-followed it. Canonical parser as-is (escaped-pipe-aware `cells()`, scoped to
-`## Resources` only, stop at `## Test Strategies`, `todo[0]`). After ticking
-the row: `{"proceed": true, "remaining": 12, "total": 170, "workid": "octopusdeploy_platform_hub_generic_oidc_account"}`
-— all 12 remaining are unverified; no verified row has a Judge failure/rejection.
-Findings, fixes and tests are in the `octopusdeploy_platform_hub_gcp_openid_connect_account`
-row; the test-strategy bullets are in `## Test Strategies` and `# Testing strategies`.
-The two documented pre-existing failures (`TestEveryObjectIsBuiltWithoutPanicking`,
-`TestNoCallIsBoundToTheSpaceOfTheProvider` at `resource_scoped_user_role.go:163`)
-reproduce on files this change does not touch.
-
-## Latest parser run (2026-12-31, updated again)
-
-Re-ran the end-of-list parser above (escaped-pipe-aware `cells()`, scoped to
-`## Resources` only, stop at `## Test Strategies`, `todo[-1]`). Current:
-`{"proceed": true, "remaining": 14, "total": 170, "workid": "octopusdeploy_polling_tentacle_worker"}`
-(all 14 remaining are unverified; no verified row has a Judge failure/rejection).
-IRC `#general` history checked with the coordination script (timestamped,
-`server-time`, `CHATHISTORY LATEST #general * 200`): no exact claim for
-`octopusdeploy_polling_tentacle_worker`; claim posted for
-`octopusdeploy_polling_tentacle_worker` (remaining=14, total=170).
-
-## Latest parser run (2026-12-31, updated again)
-
-Re-ran the end-of-list parser above (escaped-pipe-aware `cells()`, scoped to
-`## Resources` only, stop at `## Test Strategies`, `todo[-1]`). Current:
-`{"proceed": true, "remaining": 12, "total": 170, "workid": "octopusdeploy_polling_tentacle_deployment_target"}`
-(all 12 remaining are unverified; no verified row has a Judge failure/rejection).
-IRC `#general` history checked with the coordination script (timestamped,
-`server-time`, `CHATHISTORY LATEST #general * 200`, history-only first, 3-hour
-stale-claim check on `@time=` tags): no exact claim for
-`octopusdeploy_polling_tentacle_deployment_target`; claim then posted for
-`octopusdeploy_polling_tentacle_deployment_target` (remaining=12, total=170).
-
-Generated parsing sample — end-of-list selection, Resources section only:
-
-```bash
-python3 - <<'PY'
-import json, re, pathlib
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-rows = []
-for ln in pathlib.Path(
-    "/home/claude/Code/mcasperson-terraform-provider-octopusdeploy/"
-    "AGENTS.AdverserialResourceTests.md").read_text(encoding='utf-8').splitlines():
-    if ln.startswith('## Test Strategies'): break
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
-PY
-```
-
-## Latest parser run (2026-12-31, updated again)
-
-Re-ran the end-of-list parser above (escaped-pipe-aware `cells()`, scoped to
-`## Resources` only, stop at `## Test Strategies`, `todo[-1]` — confirmed
-end-of-list selection, not `todo[0]`). Current:
-`{"proceed": true, "remaining": 11, "total": 170, "workid": "octopusdeploy_polling_subscription_id"}`
-(all 11 remaining are unverified; no verified row has a Judge failure/rejection).
-IRC `#general` history checked (timestamped, `server-time`,
-`CHATHISTORY LATEST #general * 200`, history-only first): no claim for
-`octopusdeploy_polling_subscription_id`; claim then posted for
-`octopusdeploy_polling_subscription_id` (remaining=11, total=170).
-
-## Latest parser run (2026-12-31, updated again)
-
-Re-ran the end-of-list parser above (escaped-pipe-aware `cells()`, scoped to
-`## Resources` only, stop at `## Test Strategies`, `todo[-1]` — confirmed
-end-of-list selection, not `todo[0]`). Current:
-`{"proceed": true, "remaining": 10, "total": 170, "workid": "octopusdeploy_platform_hub_version_control_username_password_settings"}`
-(all 10 remaining are unverified; no verified row has a Judge failure/rejection).
-IRC `#general` history checked via SASL PLAIN on `localhost:6697`
-(`CHATHISTORY LATEST #general * 200`, 3-hour stale-claim check on `@time=`):
-no exact claim for
-`octopusdeploy_platform_hub_version_control_username_password_settings`;
-claim then posted for that resource (remaining=10, total=170).
+- 24 remaining: `octopusdeploy_platform_hub_feed` (claim posted after no-conflict
+  history check). Quick row counter cross-check: `awk '/^## Data sources/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md`
+  gave rows=170 verified=146 unverified=24. An end-direction run at 00:51 UTC selected
+  `octopusdeploy_process_templated_step` — Verified ✓ but Judge ✗ (flaky
+  `TestValidateTemplatedStepExecutionProperties`, fixed order-insensitively).
+- 21 remaining: `octopusdeploy_process_templated_child_step` (commit 493b7a3d).
+  SASL `904` failure there was transient; SASL PLAIN authenticated on 2026-12-31 01:23 UTC.
+- 19 remaining at 01:25 UTC (start-direction, `todo[0]`): `octopusdeploy_platform_hub_gcp_account`;
+  all unverified, no verified-with-Judge-failure; awk agreed (verified=151). The claim
+  script's 3-hour stale-claim check needed `import re` (died with `NameError` before posting).
+- 16 remaining: `octopusdeploy_process_child_step` (claim posted; the distinct
+  `octopusdeploy_process_child_steps_order` claim at 01:45Z does not block it).
+- 15 remaining: `octopusdeploy_process` (claim posted).
+- 13 remaining at 02:29 UTC (start-direction, `todo[0]`): `octopusdeploy_platform_hub_gcp_openid_connect_account`;
+  queue: platform_hub_gcp_openid_connect_account, platform_hub_generic_oidc_account,
+  platform_hub_git_credential, platform_hub_github_connection, platform_hub_ssh_key_git_credential,
+  platform_hub_username_password_account, platform_hub_version_control_{anonymous,github,library,username_password}_settings,
+  polling_subscription_id, polling_tentacle_deployment_target, polling_tentacle_worker.
+- 12 remaining at 03:12 UTC: `octopusdeploy_platform_hub_generic_oidc_account` (previous
+  workid completed; findings in its row). Pre-existing failures reproducing on untouched
+  files: `TestEveryObjectIsBuiltWithoutPanicking`, `TestNoCallIsBoundToTheSpaceOfTheProvider`
+  at `resource_scoped_user_role.go:163`.
+- 14 remaining: `octopusdeploy_polling_tentacle_worker`; then 12:
+  `octopusdeploy_polling_tentacle_deployment_target`; then 11:
+  `octopusdeploy_polling_subscription_id`; then 10:
+  `octopusdeploy_platform_hub_version_control_username_password_settings` (SASL PLAIN on
+  `localhost:6697`, 3-hour stale-claim check on `@time=`). Each claim posted after a
+  no-exact-claim `#general` history check (`CHATHISTORY LATEST #general * 200`).
 
 ## Latest parser run (2026-12-31, updated again)
 
