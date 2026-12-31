@@ -5,7 +5,6 @@ import (
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -127,7 +126,7 @@ func gitHubConnectionResourceAttributes() map[string]resourceSchema.Attribute {
 			Required().
 			Validators(
 				setvalidator.SizeAtLeast(1),
-				setvalidator.ValueStringsAre(stringvalidator.RegexMatches(gitHubNumericIDPattern, "must be the numeric ID of a GitHub repository")),
+				GitHubRepositoryIDsValidator(),
 			).
 			Build(),
 		"status": resourceSchema.StringAttribute{

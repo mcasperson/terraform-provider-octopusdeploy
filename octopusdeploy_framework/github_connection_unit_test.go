@@ -158,7 +158,8 @@ func TestGitHubInstallationIDValidator(t *testing.T) {
 		"max int64":           {types.StringValue("9223372036854775807"), false},
 		"null":                {types.StringNull(), false},
 		"unknown":             {types.StringUnknown(), false},
-		"empty":               {types.StringValue(""), false},
+		"empty":               {types.StringValue(""), true},
+		"whitespace only":     {types.StringValue("  "), true},
 		"leading zero":        {types.StringValue("042"), true},
 		"all zeros":           {types.StringValue("0000"), true},
 		"padded leading zero": {types.StringValue(" 0042 "), true},
@@ -175,6 +176,75 @@ func TestGitHubInstallationIDValidator(t *testing.T) {
 			}, resp)
 			if resp.Diagnostics.HasError() != test.wantErr {
 				t.Fatalf("ValidateString(%q) errors = %v, want %v", test.value, resp.Diagnostics.HasError(), test.wantErr)
+			}
+		})
+	}
+}
+
+func TestGitHubRepositoryIDsValidator(t *testing.T) {
+	for name, test := range map[string]struct {
+		values  []string
+		wantErr bool
+	}{
+		"plain":                {[]string{"100", "200"}, false},
+		"padded":               {[]string{" 100 ", "200"}, false},
+		"zero":                 {[]string{"0"}, false},
+		"max int64":            {[]string{"9223372036854775807"}, false},
+		"blank":                {[]string{""}, true},
+		"whitespace only":      {[]string{"  "}, true},
+		"leading zero":         {[]string{"0100"}, true},
+		"all zeros":            {[]string{"0000"}, true},
+		"above int64":          {[]string{"9223372036854775808"}, true},
+		"not numeric":          {[]string{"abc"}, true},
+		"signed":               {[]string{"-1"}, true},
+		"duplicate after trim": {[]string{"100", " 100 "}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := &validator.SetResponse{}
+			schemas.GitHubRepositoryIDsValidator().ValidateSet(context.Background(), validator.SetRequest{
+				Path:        path.Root("repository_ids"),
+				ConfigValue: gitHubTestStringSet(test.values...),
+			}, resp)
+			if resp.Diagnostics.HasError() != test.wantErr {
+				t.Fatalf("ValidateSet(%v) errors = %v, want %v", test.values, resp.Diagnostics.HasError(), test.wantErr)
+			}
+		})
+	}
+}
+
+// The Platform Hub resource imports only the bare canonical ID; a
+// space-qualified, padded, lower-case or leading-zero ID would 404 on read.
+func TestPlatformHubGitHubConnectionImportStateRefusesNonCanonicalIDs(t *testing.T) {
+	for name, test := range map[string]struct {
+		id      string
+		wantErr bool
+	}{
+		"canonical":       {"GitHubAppConnections-1", false},
+		"zero":            {"GitHubAppConnections-0", false},
+		"space qualified": {"Spaces-1:GitHubAppConnections-1", true},
+		"padded":          {" GitHubAppConnections-1 ", true},
+		"lower case":      {"githubappconnections-1", true},
+		"leading zero":    {"GitHubAppConnections-01", true},
+		"non numeric":     {"GitHubAppConnections-abc", true},
+		"empty":           {"", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			schema := schemas.PlatformHubGitHubConnectionSchema{}.GetResourceSchema()
+			objectType := schema.Type().TerraformType(context.Background()).(tftypes.Object)
+			values := map[string]tftypes.Value{}
+			for attribute, attributeType := range objectType.AttributeTypes {
+				values[attribute] = tftypes.NewValue(attributeType, nil)
+			}
+			resp := &frameworkresource.ImportStateResponse{State: tfsdk.State{Schema: schema, Raw: tftypes.NewValue(objectType, values)}}
+			(&platformHubGitHubConnectionResource{}).ImportState(context.Background(), frameworkresource.ImportStateRequest{ID: test.id}, resp)
+			if resp.Diagnostics.HasError() != test.wantErr {
+				t.Fatalf("ImportState(%q) errors = %v, want %v", test.id, resp.Diagnostics.HasError(), test.wantErr)
+			}
+			if !test.wantErr {
+				var importedID types.String
+				diags := resp.State.GetAttribute(context.Background(), path.Root("id"), &importedID)
+				require.False(t, diags.HasError())
+				require.Equal(t, test.id, importedID.ValueString())
 			}
 		})
 	}

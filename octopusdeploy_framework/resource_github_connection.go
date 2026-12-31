@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -157,6 +158,14 @@ func (r *platformHubGitHubConnectionResource) Configure(_ context.Context, req r
 }
 
 func (r *platformHubGitHubConnectionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	// A Platform Hub connection has no space to qualify, so only the bare
+	// canonical ID is accepted; a space-qualified, padded, lower-case or
+	// leading-zero ID would 404 on read and be dropped from the state.
+	if !gitHubAppConnectionIDPattern.MatchString(req.ID) {
+		resp.Diagnostics.AddError("Invalid Platform Hub GitHub connection ID",
+			fmt.Sprintf("%q is not a Platform Hub GitHub App connection ID of the form `GitHubAppConnections-<number>`.", req.ID))
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
@@ -229,6 +238,8 @@ func (r *platformHubGitHubConnectionResource) Delete(ctx context.Context, req re
 
 	resp.Diagnostics.Append(deleteGitHubConnection(ctx, r.Client, platformHubGitHubConnectionAPI(), state.ID.ValueString())...)
 }
+
+var gitHubAppConnectionIDPattern = regexp.MustCompile(`^GitHubAppConnections-(0|[1-9][0-9]*)$`)
 
 // ---- shared behaviour ---------------------------------------------------------------
 
