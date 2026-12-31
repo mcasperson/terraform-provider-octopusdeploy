@@ -21,20 +21,30 @@ func (g PlatformHubGitCredentialSchema) GetResourceSchema() resourceSchema.Schem
 	return resourceSchema.Schema{
 		Description: "Manages a Platform Hub Git credential in Octopus Deploy.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":          GetIdResourceSchema(),
-			"name":        util.ResourceString().Required().Description("The name of this Git Credential.").Build(),
-			"description": util.ResourceString().Optional().Computed().Default("").Description("The description of this Git Credential.").Build(),
+			"id": GetIdResourceSchema(),
+			"name": util.ResourceString().
+				Required().
+				Description("The name of this Git Credential. Octopus trims it, stores at most 200 characters, and refuses a name another Platform Hub credential already holds, ignoring case.").
+				Validators(gitCredentialNameValidator{}).
+				Build(),
+			"description": util.ResourceString().
+				Optional().
+				Computed().
+				Default("").
+				Description("The description of this Git Credential. Octopus trims it and stores at most 10240 characters. Leaving it out writes an empty description, which removes one Octopus holds.").
+				Validators(gitCredentialDescriptionValidator{}).
+				Build(),
 			"username": util.ResourceString().
 				Required().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
-				Description("The username for the Git credential.").
-				Validators(stringvalidator.LengthAtLeast(1)).
+				Description("The username for the Git credential. Octopus stores it exactly as it is written, and refuses a blank one.").
+				Validators(gitCredentialUsernameValidator{}).
 				Build(),
 			"password": util.ResourceString().
 				Required().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Sensitive().
-				Description("The password for the Git credential.").
+				Description("The password for the Git credential. Octopus never returns it, so an import cannot read one and the first apply writes the configured value back.").
 				Validators(stringvalidator.LengthAtLeast(1)).
 				Build(),
 			"repository_restrictions": gitCredentialRepositoryRestrictionAttribute(),

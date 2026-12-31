@@ -17,6 +17,7 @@ import (
 
 var _ resource.Resource = &platformHubGitCredentialResource{}
 var _ resource.ResourceWithImportState = &platformHubGitCredentialResource{}
+var _ resource.ResourceWithValidateConfig = &platformHubGitCredentialResource{}
 
 type platformHubGitCredentialResource struct {
 	*Config
@@ -53,6 +54,29 @@ func (g *platformHubGitCredentialResource) ImportState(ctx context.Context, req 
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
+// ValidateConfig refuses while planning the two shapes of repository restrictions Octopus cannot store: an enabled
+// restriction with an empty allow list, and a disabled one that still names repositories, because Octopus discards
+// that list and the configuration can never converge. The per-entry rules live in the schema validators.
+func (g *platformHubGitCredentialResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config platformHubGitCredentialResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	restrictions := config.RepositoryRestrictions
+	if restrictions == nil ||
+		restrictions.Enabled.IsNull() || restrictions.Enabled.IsUnknown() ||
+		restrictions.AllowedRepositories.IsNull() || restrictions.AllowedRepositories.IsUnknown() {
+		return
+	}
+
+	problem := schemas.GitCredentialRestrictionsProblem(restrictions.Enabled.ValueBool(), len(restrictions.AllowedRepositories.Elements()))
+	if problem != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("repository_restrictions"), "Invalid repository restrictions", problem)
+	}
+}
+
 func (g *platformHubGitCredentialResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan platformHubGitCredentialResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -71,6 +95,11 @@ func (g *platformHubGitCredentialResource) Create(ctx context.Context, req resou
 		resp.Diagnostics.AddError("Error creating Platform Hub Git credential", err.Error())
 		return
 	}
+
+	// Platform Hub credentials live in one collection for the whole instance, and Octopus refuses a second one with
+	// the same name, so a credential whose follow-up read fails must stay in the state or the next apply cannot
+	// remove it.
+	recordCreatedEntity(ctx, resp, createdResponse.ID, "")
 
 	createdGitCredential, err := platformhubgitcredential.GetByID(g.Client, createdResponse.ID)
 	if err != nil {
@@ -102,6 +131,13 @@ func (g *platformHubGitCredentialResource) Read(ctx context.Context, req resourc
 
 	gitCredential, err := platformhubgitcredential.GetByID(g.Client, state.ID.ValueString())
 	if err != nil {
+		// The v1 endpoint refuses any SSH key credential in the same collection, and its message does not name the
+		// resource that manages one.
+		if isSshKeyGitCredentialRefusal(err) {
+			resp.Diagnostics.AddError("Error reading Platform Hub Git credential",
+				err.Error()+"\n\nSSH key Git credentials live in the same collection but are managed by octopusdeploy_platform_hub_ssh_key_git_credential, which reads them through the v2 endpoint.")
+			return
+		}
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "git credential"); err != nil {
 			resp.Diagnostics.AddError("Error reading Platform Hub Git credential", err.Error())
 		}
@@ -144,7 +180,8 @@ func (g *platformHubGitCredentialResource) Delete(ctx context.Context, req resou
 	}
 
 	err := platformhubgitcredential.Delete(g.Client, state.ID.ValueString())
-	if err != nil {
+	// A credential Octopus no longer holds is gone; failing the destroy would leave it in the state forever.
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting Platform Hub Git credential", err.Error())
 		return
 	}

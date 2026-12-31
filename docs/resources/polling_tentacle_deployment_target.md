@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_polling_tentacle_deployment_target Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  This resource manages polling tentacle deployment targets in Octopus Deploy.
+  This resource manages polling tentacle deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.. What the configuration leaves out of is_disabled, machine_policy_id, tenants, tenant_tags and tenanted_deployment_participation stays as it is in Octopus. Import takes the ID of the target (Machines-123), or <space-id>:<machine-id> for a target outside the space of the provider.
 ---
 
 # octopusdeploy_polling_tentacle_deployment_target (Resource)
 
-This resource manages polling tentacle deployment targets in Octopus Deploy.
+This resource manages polling tentacle deployment targets in Octopus Deploy. A target name must be unique in the space - Octopus refuses a duplicate with `A deployment target with this name already exists. Please choose a different name. To add the same target to multiple environments, edit the machine details and select additional environments.`. What the configuration leaves out of `is_disabled`, `machine_policy_id`, `tenants`, `tenant_tags` and `tenanted_deployment_participation` stays as it is in Octopus. Import takes the ID of the target (`Machines-123`), or `<space-id>:<machine-id>` for a target outside the space of the provider.
 
 ## Example Usage
 
@@ -55,30 +55,30 @@ resource "octopusdeploy_polling_tentacle_deployment_target" "example" {
 
 ### Required
 
-- `environments` (List of String) A list of environment IDs associated with this resource.
+- `environments` (List of String) The IDs of the environments the target belongs to. At least one is required. The order is not significant.
 - `name` (String) The name of this resource.
-- `roles` (List of String)
-- `tentacle_url` (String) The polling subscription URI that this tentacle uses to queue messages. Casing is not significant; Octopus Server stores the URI with a lowercase host.
+- `roles` (List of String) The roles (target tags) of the target. At least one is required. The order is not significant. Octopus ignores case and keeps the spelling that another target of the space already uses.
+- `tentacle_url` (String) The polling subscription URI that this tentacle uses to queue messages, for example `poll://abcdef0123456789/`. Octopus checks the scheme case-sensitively, so it must start with `poll://`, and stores the host lower-case.
 
 ### Optional
 
-- `certificate_signature_algorithm` (String)
-- `endpoint` (Block List) (see [below for nested schema](#nestedblock--endpoint))
+- `certificate_signature_algorithm` (String, Deprecated) The certificate signature algorithm Octopus reports for the tentacle, from the health of the target. Octopus never stores a configured value, so this is ignored.
+- `endpoint` (Block List, Deprecated) (see [below for nested schema](#nestedblock--endpoint))
 - `health_status` (String, Deprecated) Represents the health status of this deployment target. Valid health statuses are `HasWarnings`, `Healthy`, `Unavailable`, `Unhealthy`, or `Unknown`.
 - `id` (String) The unique ID for this resource.
-- `is_disabled` (Boolean)
-- `machine_policy_id` (String)
+- `is_disabled` (Boolean) Whether the target is disabled, so that no deployment uses it. When this is left out, a new target is enabled and an existing one stays as it is in Octopus, so removing `is_disabled = true` does not enable the target. Set it to `false` for that.
+- `machine_policy_id` (String) The ID of the machine policy of the target. When this is left out or empty, the policy that Octopus holds stays.
 - `operating_system` (String, Deprecated)
 - `shell_name` (String, Deprecated)
 - `shell_version` (String, Deprecated)
-- `space_id` (String) The space ID associated with this resource.
+- `space_id` (String) The ID of the space of the target. A new value replaces the target. This is refused when Octopus holds `tenants`, `tenant_tags` or `is_disabled` that the configuration does not name, because the new target would not have them.
 - `status` (String, Deprecated) The status of this resource. Valid statuses are `CalamariNeedsUpgrade`, `Disabled`, `NeedsUpgrade`, `Offline`, `Online`, or `Unknown`.
 - `status_summary` (String, Deprecated) A summary elaborating on the status of this resource.
-- `tenant_tags` (List of String) A list of tenant tags associated with this resource.
-- `tenanted_deployment_participation` (String) The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.
-- `tenants` (List of String) A list of tenant IDs associated with this resource.
+- `tenant_tags` (List of String) The canonical names of the tenant tags of the target, such as `Region/APAC`. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them.
+- `tenanted_deployment_participation` (String) Whether the target takes part in deployments with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without. `Untenanted` removes tenants and tags that the configuration does not name, and is refused together with ones that it names.
+- `tenants` (List of String) The IDs of the tenants of the target. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. Without tenants and `tenant_tags`, a `Tenanted` target becomes `Untenanted`, and deployments without a tenant can use it, unless the mode is named. The order is not significant.
 - `tentacle_version_details` (Block List) (see [below for nested schema](#nestedblock--tentacle_version_details))
-- `thumbprint` (String)
+- `thumbprint` (String) The thumbprint of the certificate the tentacle uses. Octopus trims surrounding white space and keeps the case, and refuses anything that is not hexadecimal with `Thumbprints must only contain letters A to F and numbers.`
 - `uri` (String, Deprecated)
 
 ### Read-Only
@@ -200,10 +200,10 @@ Optional:
 
 Optional:
 
-- `upgrade_locked` (Boolean)
-- `upgrade_required` (Boolean)
-- `upgrade_suggested` (Boolean)
-- `version` (String)
+- `upgrade_locked` (Boolean) Whether the tentacle is locked to its current version, so that it does not upgrade itself. Octopus stores this flag; the other attributes of this block report the health of the tentacle and cannot be set.
+- `upgrade_required` (Boolean, Deprecated)
+- `upgrade_suggested` (Boolean, Deprecated)
+- `version` (String, Deprecated)
 
 ## Import
 

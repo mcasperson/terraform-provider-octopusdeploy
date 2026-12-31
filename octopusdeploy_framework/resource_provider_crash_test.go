@@ -202,6 +202,8 @@ resource "octopusdeploy_project_group" "test" {
 		"Git credential": {"octopusdeploy_git_credential", "username = \"u\"\n  password = \"p\"", "", http.MethodGet, `/git-credentials/GitCredentials-\d+`},
 		"SSH Git credential": {"octopusdeploy_ssh_key_git_credential", "private_key = <<-EOT\n" + testSshKeyGitCredentialPrivateKey + "EOT", "",
 			http.MethodGet, `/git-credentials/GitCredentials-\d+`},
+		"Platform Hub Git credential": {"octopusdeploy_platform_hub_git_credential", "username = \"u\"\n  password = \"p\"", "",
+			http.MethodGet, `/api/platformhub/git-credentials/GitCredentials-\d+`},
 		"API key": {"octopusdeploy_user_api_key", "user_id = octopusdeploy_user.owner.id\n  purpose = \"test\"",
 			fmt.Sprintf("resource \"octopusdeploy_user\" \"owner\" {\n  username = %[1]q\n  display_name = %[1]q\n  is_service = true\n}", name),
 			http.MethodGet, `/apikeys/`},
