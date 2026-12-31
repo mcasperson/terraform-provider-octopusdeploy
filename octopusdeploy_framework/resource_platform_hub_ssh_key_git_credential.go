@@ -49,6 +49,7 @@ func (r *platformHubSshKeyGitCredentialResource) ValidateConfig(ctx context.Cont
 		return
 	}
 	validateSshKeyGitCredentialRestrictions(config.RepositoryRestrictions, resp)
+	validateSshKeyGitCredentialPrivateKey(&config, resp)
 }
 
 func (r *platformHubSshKeyGitCredentialResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -66,6 +67,8 @@ func (r *platformHubSshKeyGitCredentialResource) Create(ctx context.Context, req
 		resp.Diagnostics.AddError("unable to create Platform Hub SSH key Git credential", err.Error())
 		return
 	}
+
+	recordCreatedEntity(ctx, resp, created.ID, "")
 
 	credential, err := getPlatformHubSshKeyGitCredential(r.Client, created.ID)
 	if err != nil {
