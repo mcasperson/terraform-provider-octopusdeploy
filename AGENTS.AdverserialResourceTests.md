@@ -625,12 +625,10 @@ Condensed from the oldest entries (approval_rule through built_in_trigger); find
 
 ## Automation
 
-To count entries still needing adversarial testing, run the canonical parser
-at the end of this file; `workid` is the entry the current task instruction
-selects. Data-source twins of both Jira integration configurations, of the
-license, and of the Octopus approvals configuration are still unverified
-(only the resource rows were ticked). Superseded counts are removed — re-run
-the parser for current state.
+Run the canonical parser at the end of this file; `workid` is the entry the
+current instruction selects. Data-source twins of both Jira integration
+configurations, the license, and the Octopus approvals configuration are
+still unverified (only resource rows were ticked).
 
 ## IRC coordination
 
@@ -685,19 +683,10 @@ PY
 
 ## Verdict parser selection direction (2026-12-30)
 
-The direction flips between runs and the task instruction is authoritative. The two runs
-recorded on 2026-12-30 disagreed: at 21:19 UTC the instruction selected from the **start**
-of the list (selecting from the end is penalised), while the compaction session's 21:41 UTC
-run selected from the **end**. The single canonical parser in
-"Corrected re-run 2026-12-30" below carries `todo[0]`; flip its last line between
-`todo[0]` and `todo[-1]` to match the current instruction. Re-read the instruction and
-this paragraph each run.
-
-(Use the canonical parser below to enumerate the todo queue; a row whose Judge cell is a failure mark is a second-pass row rather than an unverified one.)
-
-## Canonical parser (Corrected re-run 2026-12-30)
-
-Superseded states: `retention_schedule_configuration` then `retention_default_configuration` (remaining 33, then 32) are now Verified `✓`/Judge `✓`. Re-run the parser below for the current count/workid; do not trust those recorded values.
+The direction flips between runs and the task instruction is authoritative: flip the
+canonical parser's last line between `todo[0]` and `todo[-1]` to match it, and re-read
+the instruction each run. A Judge failure mark makes a row a second-pass todo, not
+unverified. Recorded counts are superseded — re-run the parser for current state.
 
 ```bash
 python3 - <<'PY'
@@ -729,8 +718,7 @@ PY
 ## End-of-list parser (2026-12-31, latest run)
 
 Variant of the canonical parser: scope to `## Resources` only (stop at
-`## Test Strategies`), select `todo[-1]` (not `todo[0]`). The 2026-12-31
-run used this end-of-list variant, with the absolute file path:
+`## Test Strategies`), select `todo[-1]` (not `todo[0]`):
 
 ```bash
 python3 - <<'PY'
@@ -761,80 +749,13 @@ print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(ro
 PY
 ```
 
-## Re-run 2026-12-31 00:02 UTC (start-direction selection, confirmed `todo[0]`)
+## Latest parser run (2026-12-31)
 
-Parser result (Resources only, canonical parser used as-is — `todo[0]`, not
-flipped): `{"proceed": true, "remaining": 24, "total": 170,
-"workid": "octopusdeploy_platform_hub_feed"}`. All 24 remaining are
-unverified; no verified resource has a Judge failure (empty
-verified-with-Judge-failure list). IRC `#general` checked (`server-time`,
-`CHATHISTORY LATEST #general * 200`): no prior claim for the workid; most
-recent claim was `octopusdeploy_project_auto_create_release` at 00:02:23Z.
-Claim posted.
-
-Generated CLI commands for future runs — quick row counter (Verified is the
-2nd cell, so `\|`-escaped pipes later in Notes cannot disturb it; it
-cross-checks the unverified count only, the canonical parser stays
-authoritative for the verdict JSON and the Judge-failure queue):
+Re-run the parser above for current state. Latest:
+`{"proceed": true, "remaining": 20, "total": 170, "workid": "octopusdeploy_process_steps_order"}`
+(all unverified; no Judge failures). No prior IRC claim; claim posted (3-hour
+stale-claim check in the coordination script). Cross-check:
 
 ```bash
 awk '/^## Data sources/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md
-# 2026-12-31: rows=170 verified=146 unverified=24 — agrees with the canonical parser
 ```
-
-The claim script in "IRC coordination" above was extended this run with a
-3-hour stale-claim conflict check before posting (parse each PRIVMSG `@time=`
-tag, skip claims on the workid newer than 3 h that are not marked complete);
-it is the same script with one conditional added around the `PRIVMSG`.
-
-Latest run (2026-12-31, 00:51 UTC, re-run after judge rejection):
-`{"proceed": true, "remaining": 22, "total": 170,
-"workid": "octopusdeploy_process_templated_step"}`. The row is Verified
-`✓` but Judge Results is `✗` (`TestValidateTemplatedStepExecutionProperties`
-asserted diagnostics in insertion order while the validator iterates a
-Go map — flaky, 3 of 5 runs), so it is a second-pass todo, not an
-unverified row; the parser above selects `todo[-1]` (end of the Resources
-list, stopping at `## Test Strategies`) and handles escaped `\|` in Notes.
-IRC `#general` checked (`server-time`, `CHATHISTORY LATEST #general * 200`):
-prior claim for `octopusdeploy_process_templated_step` at 00:38 UTC was
-the judge-check session that rejected it, not a fresh worker; claim
-re-posted for the second pass. Re-run the parser above (not the counts
-recorded here) for current state; when fixing the flaky test, assert the
-set of diagnostic details order-insensitively and re-run with `-count=5`.
-
-## End-of-list parser — run 2026-12-31 (confirmed)
-
-The parser above was re-run verbatim (Resources section only, stopping
-at `## Test Strategies`; `todo[-1]`, i.e. selection from the end of the
-list; escaped `\|` handled) and produced:
-
-```json
-{"proceed": true, "remaining": 21, "total": 170,
- "workid": "octopusdeploy_process_templated_child_step"}
-```
-
-`remaining` = unverified Resources rows (Judge Results `✗`/`❌` or
-`fail`/`reject` text would also count, but none were present). The
-selected work is the last unverified row, `octopusdeploy_process_templated_child_step`.
-IRC claim could not be posted this run: SASL PLAIN with the
-`IRC_USERNAME`/`IRC_PASSWORD` environment values was rejected
-(`904 SASL authentication failed`) on `localhost:6697`; re-check
-`#general` history before claiming on a future run.
-
-## End-of-list parser — run 2026-12-31 (latest)
-
-The end-of-list parser above was re-run verbatim (Resources section
-only, stopping at `## Test Strategies`; `todo[-1]`; escaped `\|`
-handled) and produced:
-
-```json
-{"proceed": true, "remaining": 20, "total": 170,
- "workid": "octopusdeploy_process_steps_order"}
-```
-
-`remaining` = unverified Resources rows (Judge Results `✗`/`❌` or
-`fail`/`reject` text would also count, but none were present). IRC
-`#general` history (`CHATHISTORY LATEST #general * 200`, with
-`server-time`) showed no prior claim for
-`octopusdeploy_process_steps_order`; claim posted via the working
-claim script in the IRC coordination section.
