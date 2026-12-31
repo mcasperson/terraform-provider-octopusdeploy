@@ -3,8 +3,6 @@ package octopusdeploy_framework
 import (
 	"context"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubversioncontrolsettings"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -18,6 +16,7 @@ type platformHubVersionControlAnonymousSettingsResource struct {
 }
 
 var _ resource.Resource = &platformHubVersionControlAnonymousSettingsResource{}
+var _ resource.ResourceWithImportState = &platformHubVersionControlAnonymousSettingsResource{}
 
 func NewPlatformHubVersionControlAnonymousSettingsResource() resource.Resource {
 	return &platformHubVersionControlAnonymousSettingsResource{}
@@ -44,21 +43,13 @@ func (r *platformHubVersionControlAnonymousSettingsResource) Create(ctx context.
 
 	tflog.Debug(ctx, "Creating platform hub version control anonymous settings")
 
-	settings := platformhubversioncontrolsettings.NewResource(
-		plan.URL.ValueString(),
-		credentials.NewAnonymous(),
-		plan.DefaultBranch.ValueString(),
-		plan.BasePath.ValueString(),
-	)
-
-	updatedSettings, err := platformhubversioncontrolsettings.Update(r.Client, settings)
+	updated, err := updatePlatformHubVersionControlSettings(r.Client, newPlatformHubVersionControlAnonymousSettingsRequest(plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating platform hub version control settings", err.Error())
 		return
 	}
 
-	state := flattenPlatformHubVersionControlAnonymousSettings(ctx, updatedSettings)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPlatformHubVersionControlAnonymousSettings(updated))...)
 }
 
 func (r *platformHubVersionControlAnonymousSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -68,7 +59,7 @@ func (r *platformHubVersionControlAnonymousSettingsResource) Read(ctx context.Co
 		return
 	}
 
-	settings, err := platformhubversioncontrolsettings.Get(r.Client)
+	settings, err := getPlatformHubVersionControlSettings(r.Client)
 	if err != nil {
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "platform hub version control settings"); err != nil {
 			resp.Diagnostics.AddError("unable to load platform hub version control settings", err.Error())
@@ -76,14 +67,13 @@ func (r *platformHubVersionControlAnonymousSettingsResource) Read(ctx context.Co
 		return
 	}
 
-	_, ok := settings.Credentials.(*credentials.Anonymous)
-	if !ok || settings.URL == "" {
+	// Another credential type, or no configuration at all, means these settings no longer exist.
+	if !isPlatformHubVersionControlConfiguredWith(settings, platformHubVersionControlCredentialTypeAnonymous) {
 		resp.State.RemoveResource(ctx)
 		return
 	}
 
-	newState := flattenPlatformHubVersionControlAnonymousSettings(ctx, settings)
-	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPlatformHubVersionControlAnonymousSettings(settings))...)
 }
 
 func (r *platformHubVersionControlAnonymousSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -95,23 +85,17 @@ func (r *platformHubVersionControlAnonymousSettingsResource) Update(ctx context.
 
 	tflog.Debug(ctx, "Updating platform hub version control anonymous settings")
 
-	settings := platformhubversioncontrolsettings.NewResource(
-		plan.URL.ValueString(),
-		credentials.NewAnonymous(),
-		plan.DefaultBranch.ValueString(),
-		plan.BasePath.ValueString(),
-	)
-
-	updatedSettings, err := platformhubversioncontrolsettings.Update(r.Client, settings)
+	updated, err := updatePlatformHubVersionControlSettings(r.Client, newPlatformHubVersionControlAnonymousSettingsRequest(plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating platform hub version control settings", err.Error())
 		return
 	}
 
-	state := flattenPlatformHubVersionControlAnonymousSettings(ctx, updatedSettings)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPlatformHubVersionControlAnonymousSettings(updated))...)
 }
 
+// Delete only forgets the settings, like the other Platform Hub version control resources: the
+// server has no endpoint that removes the configuration.
 func (r *platformHubVersionControlAnonymousSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state schemas.PlatformHubVersionControlAnonymousSettingsResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -125,28 +109,31 @@ func (r *platformHubVersionControlAnonymousSettingsResource) Delete(ctx context.
 	)
 }
 
-func (r *platformHubVersionControlAnonymousSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	settings, err := platformhubversioncontrolsettings.Get(r.Client)
+func (r *platformHubVersionControlAnonymousSettingsResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	settings, err := getPlatformHubVersionControlSettings(r.Client)
 	if err != nil {
 		resp.Diagnostics.AddError("Error importing platform hub version control settings", err.Error())
 		return
 	}
 
-	if _, ok := settings.Credentials.(*credentials.Anonymous); !ok {
+	if !isPlatformHubVersionControlConfiguredWith(settings, platformHubVersionControlCredentialTypeAnonymous) {
 		resp.Diagnostics.AddError("Invalid credentials type", "Platform hub version control settings do not use anonymous credentials")
 		return
 	}
 
-	state := flattenPlatformHubVersionControlAnonymousSettings(ctx, settings)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPlatformHubVersionControlAnonymousSettings(settings))...)
 }
 
-func flattenPlatformHubVersionControlAnonymousSettings(ctx context.Context, settings *platformhubversioncontrolsettings.Resource) schemas.PlatformHubVersionControlAnonymousSettingsResourceModel {
-	model := schemas.PlatformHubVersionControlAnonymousSettingsResourceModel{
-		URL:           types.StringValue(settings.URL),
-		DefaultBranch: types.StringValue(settings.DefaultBranch),
-		BasePath:      types.StringValue(settings.BasePath),
+func newPlatformHubVersionControlAnonymousSettingsRequest(plan schemas.PlatformHubVersionControlAnonymousSettingsResourceModel) *platformHubVersionControlSettings {
+	return newPlatformHubVersionControlSettingsRequest(plan.PlatformHubVersionControlSettingsCommonModel, platformHubVersionControlCredentials{
+		Type: platformHubVersionControlCredentialTypeAnonymous,
+	})
+}
+
+func flattenPlatformHubVersionControlAnonymousSettings(settings *platformHubVersionControlSettings) *schemas.PlatformHubVersionControlAnonymousSettingsResourceModel {
+	model := &schemas.PlatformHubVersionControlAnonymousSettingsResourceModel{
+		PlatformHubVersionControlSettingsCommonModel: flattenPlatformHubVersionControlSettingsCommon(settings),
 	}
-	model.ID = types.StringValue("platform-hub-version-control-settings")
+	model.ID = types.StringValue(schemas.PlatformHubVersionControlSettingsID)
 	return model
 }

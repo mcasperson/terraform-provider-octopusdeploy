@@ -96,6 +96,7 @@ func (p PlatformHubVersionControlGitHubSettingsSchema) GetResourceSchema() schem
 	attributes := platformHubVersionControlCommonResourceAttributes()
 	attributes["github_connection_id"] = util.ResourceString().
 		Required().
+		Validators(platformHubVersionControlGitHubConnectionIDValidator{}).
 		Description("The ID of the Platform Hub GitHub App connection used to authenticate with the repository. The connection is created by installing the Octopus GitHub App and connecting it in Platform Hub.").
 		Build()
 

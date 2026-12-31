@@ -2,7 +2,6 @@ package schemas
 
 import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -31,18 +30,24 @@ func (a PlatformHubUsernamePasswordAccountSchema) GetResourceSchema() resourceSc
 		Description: "Manages a Platform Hub Username-Password account in Octopus Deploy.",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":          GetIdResourceSchema(),
-			"name":        util.ResourceString().Required().Description("The name of this Username-Password account.").Build(),
-			"description": util.ResourceString().Optional().Computed().Default("").Description("The description of this Username-Password account.").Build(),
+			"name": util.ResourceString().Required().
+				Description("The name of this Username-Password account. It must be unique across the whole Octopus instance, ignoring case - Platform Hub accounts are not scoped to a space. Octopus trims surrounding white space from it, refuses a blank name, one over 200 characters, and \"all\" in any case, and stores a date and time in another form, so such values are refused here.").
+				Validators(platformHubUsernamePasswordAccountNameValidator{}).
+				Build(),
+			"description": util.ResourceString().Optional().Computed().Default("").
+				Description("The description of this Username-Password account. Octopus trims surrounding white space from it, refuses more than 10240 characters, and stores a date and time in another form, so such values are refused here. Leaving it out resets the description Octopus holds.").
+				Validators(platformHubUsernamePasswordAccountDescriptionValidator{}).
+				Build(),
 			"username": util.ResourceString().
 				Required().
-				Description("The username for the account.").
-				Validators(stringvalidator.LengthAtLeast(1)).
+				Description("The username for the account. Octopus trims surrounding white space from it, refuses a blank username, and stores a date and time in another form, so such values are refused here.").
+				Validators(platformHubUsernamePasswordAccountUsernameValidator{}).
 				Build(),
 			"password": util.ResourceString().
 				Required().
 				Sensitive().
-				Description("The password for the account.").
-				Validators(stringvalidator.LengthAtLeast(1)).
+				Description("The password for the account. Octopus stores a blank password, which makes sign-ins with it fail, and stores a padded password exactly as written, and stores a date and time in another form, so blank and date-like values are refused here and padded ones warn. Octopus never returns the password, so a password changed in Octopus out of band is invisible to the plan.").
+				Validators(platformHubUsernamePasswordAccountPasswordValidator{}).
 				Build(),
 		},
 	}

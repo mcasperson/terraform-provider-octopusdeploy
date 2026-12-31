@@ -196,6 +196,41 @@ func (platformHubVersionControlGitCredentialIDValidator) ValidateString(_ contex
 	}
 }
 
+// platformHubVersionControlGitHubConnectionIDValidator refuses a blank or padded ID and any ID
+// that is not the canonical `GitHubAppConnections-<number>` form. Measured on 2027.0.13669:
+// Octopus stores a padded, lower-case, non-numeric or wrong-prefix ID verbatim and answers it
+// back, leaving the settings pointing at a connection that can never resolve; only a blank ID
+// 400s (`Value cannot be null. (Parameter 'gitHubAppConnectionId')`). Existence is not checked:
+// Octopus accepts nonexistent IDs, and a connection may be created in the same apply.
+type platformHubVersionControlGitHubConnectionIDValidator struct{}
+
+var _ validator.String = platformHubVersionControlGitHubConnectionIDValidator{}
+var platformHubVersionControlGitHubConnectionIDPattern = regexp.MustCompile(`^GitHubAppConnections-[0-9]+$`)
+
+func (platformHubVersionControlGitHubConnectionIDValidator) Description(context.Context) string {
+	return "must be a Platform Hub GitHub App connection ID of the form `GitHubAppConnections-<number>`"
+}
+
+func (platformHubVersionControlGitHubConnectionIDValidator) MarkdownDescription(ctx context.Context) string {
+	return platformHubVersionControlGitHubConnectionIDValidator{}.Description(ctx)
+}
+
+func (platformHubVersionControlGitHubConnectionIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	value := req.ConfigValue.ValueString()
+	if strings.TrimSpace(value) == "" {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Platform Hub GitHub App connection ID",
+			fmt.Sprintf("Attribute %s must not be blank. Octopus answers `Value cannot be null. (Parameter 'gitHubAppConnectionId')`", req.Path))
+		return
+	}
+	if !platformHubVersionControlGitHubConnectionIDPattern.MatchString(value) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid Platform Hub GitHub App connection ID",
+			fmt.Sprintf("Attribute %s %q must be of the form `GitHubAppConnections-<number>`. Octopus stores padded, lower-case or wrong-prefix IDs verbatim, leaving a reference that can never resolve", req.Path, value))
+	}
+}
+
 // platformHubVersionControlProtectedPatternsValidator refuses blank or padded patterns.
 // Measured on 2027.0.13669: a blank pattern is stored as null and disappears from the
 // answer, so it can never converge.

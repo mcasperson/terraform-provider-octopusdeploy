@@ -61,6 +61,20 @@ func (r *sshKeyGitCredentialResource) ValidateConfig(ctx context.Context, req re
 		return
 	}
 	validateSshKeyGitCredentialRestrictions(config.RepositoryRestrictions, resp)
+	validateSshKeyGitCredentialPrivateKey(&config.PlatformHubSshKeyGitCredentialResourceModel, resp)
+}
+
+func validateSshKeyGitCredentialPrivateKey(model *schemas.PlatformHubSshKeyGitCredentialResourceModel, resp *resource.ValidateConfigResponse) {
+	if model == nil || model.PrivateKey.IsNull() || model.PrivateKey.IsUnknown() {
+		return
+	}
+	passphrase := ""
+	if !model.Passphrase.IsNull() && !model.Passphrase.IsUnknown() {
+		passphrase = model.Passphrase.ValueString()
+	}
+	if problem := schemas.SshKeyPrivateKeyProblem(model.PrivateKey.ValueString(), passphrase); problem != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("private_key"), "Invalid SSH key private key", problem)
+	}
 }
 
 func validateSshKeyGitCredentialRestrictions(restrictions *schemas.SshKeyGitCredentialRepositoryRestrictionsModel, resp *resource.ValidateConfigResponse) {
