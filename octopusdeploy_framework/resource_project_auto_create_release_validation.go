@@ -9,6 +9,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"strings"
 )
 
 func (r *projectAutoCreateReleaseResource) validateAutoCreateReleaseConfiguration(ctx context.Context, project *projects.Project, data *schemas.ProjectAutoCreateReleaseResourceModel) error {
@@ -17,8 +18,8 @@ func (r *projectAutoCreateReleaseResource) validateAutoCreateReleaseConfiguratio
 		return err
 	}
 
-	// Validate channel exists
-	if err := r.validateChannelExists(ctx, project.SpaceID, data.ChannelID.ValueString()); err != nil {
+	// Validate channel exists and belongs to the project
+	if err := r.validateChannelExists(ctx, project.SpaceID, data.ChannelID.ValueString(), project.ID); err != nil {
 		return err
 	}
 
@@ -43,14 +44,17 @@ func (r *projectAutoCreateReleaseResource) validateDeploymentProcessExists(ctx c
 	return nil
 }
 
-func (r *projectAutoCreateReleaseResource) validateChannelExists(ctx context.Context, spaceID, channelID string) error {
+func (r *projectAutoCreateReleaseResource) validateChannelExists(ctx context.Context, spaceID, channelID, projectID string) error {
 	if channelID == "" {
 		return fmt.Errorf("channel_id is required")
 	}
 
-	_, err := channels.GetByID(r.Client, spaceID, channelID)
+	channel, err := channels.GetByID(r.Client, spaceID, channelID)
 	if err != nil {
 		return fmt.Errorf("channel with ID %s does not exist: %w", channelID, err)
+	}
+	if !strings.EqualFold(channel.ProjectID, projectID) {
+		return fmt.Errorf("channel with ID %s belongs to project %s, not project %s", channelID, channel.ProjectID, projectID)
 	}
 
 	return nil
@@ -73,12 +77,10 @@ func (r *projectAutoCreateReleaseResource) validateReleaseCreationPackageConfigu
 		return fmt.Errorf("deployment_action is required in release_creation_package block")
 	}
 
-	if packageName == "" {
-		return fmt.Errorf("package_reference is required in release_creation_package block")
-	}
-
-	// Validate the deployment process contains the specified action and package
-	foundAction, foundPackage, stepID, err := r.findDeploymentActionAndPackage(ctx, project, actionName, packageName)
+	// Validate the deployment process contains the specified action and package.
+	// Octopus accepts an action or package by ID and answers the name, so
+	// normalise to the name here or the read-back would differ from the plan.
+	foundAction, foundPackage, actionID, err := r.findDeploymentActionAndPackage(ctx, project, actionName, packageName)
 	if err != nil {
 		return err
 	}
@@ -91,12 +93,31 @@ func (r *projectAutoCreateReleaseResource) validateReleaseCreationPackageConfigu
 		return fmt.Errorf("package reference '%s' not found in deployment action '%s'", packageName, actionName)
 	}
 
-	// Set the computed step ID if not provided
+	if !isBuiltInFeed(foundPackage.FeedID) {
+		return fmt.Errorf("package reference '%s' uses feed %s, which is not a built-in feed", packageName, foundPackage.FeedID)
+	}
+
+	pkg.DeploymentAction = types.StringValue(foundAction.Name)
+	pkg.PackageReference = types.StringValue(foundPackage.Name)
+	data.ReleaseCreationPackage[0] = pkg
+
+	// Octopus derives the step ID from the action; a different value never
+	// converges, because the read answers the action ID.
 	if data.ReleaseCreationPackageStepID.IsNull() || data.ReleaseCreationPackageStepID.IsUnknown() {
-		data.ReleaseCreationPackageStepID = types.StringValue(stepID)
+		data.ReleaseCreationPackageStepID = types.StringValue(actionID)
+	} else if data.ReleaseCreationPackageStepID.ValueString() != actionID {
+		return fmt.Errorf("release_creation_package_step_id %q is not the ID of the deployment action %q (%q); leave it out", data.ReleaseCreationPackageStepID.ValueString(), foundAction.Name, actionID)
 	}
 
 	return nil
+}
+
+func isBuiltInFeed(feedID string) bool {
+	switch strings.ToLower(feedID) {
+	case "feeds-builtin", "feeds-builtin-releases":
+		return true
+	}
+	return false
 }
 
 func (r *projectAutoCreateReleaseResource) findDeploymentActionAndPackage(ctx context.Context, project *projects.Project, actionName, packageName string) (*deployments.DeploymentAction, *packages.PackageReference, string, error) {
@@ -106,17 +127,17 @@ func (r *projectAutoCreateReleaseResource) findDeploymentActionAndPackage(ctx co
 		return nil, nil, "", fmt.Errorf("unable to read deployment process: %w", err)
 	}
 
-	// Find the deployment action and package
+	// Find the deployment action and package, by name or by ID.
 	for _, step := range deploymentProcess.Steps {
 		for _, action := range step.Actions {
-			if action.Name == actionName {
+			if action.Name == actionName || action.ID == actionName {
 				// Look for the package in the action's packages
 				for _, pkg := range action.Packages {
-					if pkg.Name == packageName {
-						return action, pkg, step.ID, nil
+					if pkg.Name == packageName || pkg.ID == packageName {
+						return action, pkg, action.ID, nil
 					}
 				}
-				return action, nil, step.ID, nil
+				return action, nil, action.ID, nil
 			}
 		}
 	}
@@ -137,10 +158,7 @@ func (r *projectAutoCreateReleaseResource) isAutoCreateReleaseConfigured(project
 		return false
 	}
 
-	pkg := project.ReleaseCreationStrategy.ReleaseCreationPackage
-	if pkg.DeploymentAction == "" || pkg.PackageReference == "" {
-		return false
-	}
-
-	return true
+	// A package reference can be empty: the primary package of a step has
+	// no name, and Octopus answers an empty reference for it.
+	return project.ReleaseCreationStrategy.ReleaseCreationPackage.DeploymentAction != ""
 }
