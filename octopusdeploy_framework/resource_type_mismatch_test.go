@@ -124,6 +124,7 @@ var mismatchArguments = map[string]string{
 	"octopusdeploy_platform_hub_username_password_account":       "username = \"u\"\npassword = \"a\"",
 	"octopusdeploy_platform_hub_gcp_account":                     `json_key = "a"`,
 	"octopusdeploy_platform_hub_gcp_openid_connect_account":      `audience = "a"`,
+	"octopusdeploy_platform_hub_generic_oidc_account":            "",
 }
 
 // Issue #283: importing the ID of an account or a worker pool of another type crashed the provider.
@@ -168,10 +169,25 @@ func TestAccImportRefusesAnotherPlatformHubAccountType(t *testing.T) {
 
 	var steps []resource.TestStep
 	for resourceType := range mismatchArguments {
-		if strings.HasPrefix(resourceType, "octopusdeploy_platform_hub_") {
-			steps = append(steps, mismatchedImport(resourceType, created.GetID(), created.GetID()+" is a GenericOidcAccount account"))
+		if !strings.HasPrefix(resourceType, "octopusdeploy_platform_hub_") {
+			continue
 		}
+		if frameworkAccountTypes[resourceType] == "GenericOidcAccount" {
+			// The resource that manages the fixture type accepts the import, so it is
+			// covered against an account of another type below.
+			continue
+		}
+		steps = append(steps, mismatchedImport(resourceType, created.GetID(), created.GetID()+" is a GenericOidcAccount account"))
 	}
+
+	// The Generic OIDC fixture belongs to the generic OIDC resource, so that resource is
+	// refused against a UsernamePassword account instead.
+	usernamePassword, err := platformhubaccounts.NewPlatformHubUsernamePasswordAccount(name+"-upw", "user", core.NewSensitiveValue("password"))
+	require.NoError(t, err)
+	other, err := platformhubaccounts.Add(octoClient, usernamePassword)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = platformhubaccounts.Delete(octoClient, other.GetID()) })
+	steps = append(steps, mismatchedImport("octopusdeploy_platform_hub_generic_oidc_account", other.GetID(), other.GetID()+" is a UsernamePassword account"))
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },

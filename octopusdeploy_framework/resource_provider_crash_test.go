@@ -219,6 +219,8 @@ resource "octopusdeploy_project_group" "test" {
 			http.MethodGet, `/oidcidentities`},
 		"platform hub account": {"octopusdeploy_platform_hub_gcp_openid_connect_account", "audience = \"a\"", "",
 			http.MethodGet, `/api/platformhub/accounts/Accounts-\d+$`},
+		"platform hub generic OIDC account": {"octopusdeploy_platform_hub_generic_oidc_account", "audience = \"a\"", "",
+			http.MethodGet, `/api/platformhub/accounts/Accounts-\d+$`},
 	}
 
 	for description, test := range tests {
