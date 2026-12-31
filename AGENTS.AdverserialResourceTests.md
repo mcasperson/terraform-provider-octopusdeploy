@@ -503,48 +503,15 @@ Latest direction (2026-12-31, 03:43Z run): start-of-list, `todo[0]` — flipped
 from end-of-list because that run's instruction selects from the start and
 penalises the end; re-read the instruction each run, it is authoritative.
 
-Superseded runs (summary; all rows below now carry Judge ✓ unless noted):
-24 remaining `octopusdeploy_platform_hub_feed` (verified=146/170; `process_templated_step`
-Judge ✗, flaky `TestValidateTemplatedStepExecutionProperties`, fixed order-insensitively) →
-21 `process_templated_child_step` (commit 493b7a3d; transient SASL `904`) →
-19 `platform_hub_gcp_account` (start-direction; claim script needed `import re`) →
-16 `process_child_step` → 15 `process` → 13 `platform_hub_gcp_openid_connect_account`
-(start-direction) → 12 `platform_hub_generic_oidc_account` → 14 `polling_tentacle_worker`
-→ 12 `polling_tentacle_deployment_target` → 11 `polling_subscription_id` →
-10 `platform_hub_version_control_username_password_settings` → 9
-`platform_hub_version_control_library_settings` → 7
-`platform_hub_version_control_github_settings` → 6
-`platform_hub_version_control_anonymous_settings` → 5
-`platform_hub_username_password_account` (each claim posted after a no-fresh-claim
-`CHATHISTORY LATEST #general * 200` check; pre-existing failures
-`TestEveryObjectIsBuiltWithoutPanicking` and `TestNoCallIsBoundToTheSpaceOfTheProvider`
-at `resource_scoped_user_role.go:163` reproduce on untouched files).
+Earlier runs are superseded; all rows now carry Judge ✓ unless noted. Pre-existing
+failures `TestEveryObjectIsBuiltWithoutPanicking` and
+`TestNoCallIsBoundToTheSpaceOfTheProvider` (`resource_scoped_user_role.go:163`)
+reproduce on untouched files.
 
-## Latest parser run (2026-12-31, 04:51Z — merge of 103e24be, start-direction)
+## Latest parser run (2026-12-31, 04:51Z — superseded)
 
-This merge combined the pushed side's compaction of the `platform_hub_feed`,
-`platform_hub_gcp_account` and `platform_hub_gcp_openid_connect_account` rows and its
-`platform_hub_github_connection` tick with the local side's
-`platform_hub_generic_oidc_account` tick, so the parser was re-run against the merged
-file. Current:
 `{"proceed": true, "remaining": 1, "total": 170, "workid": "octopusdeploy_platform_hub_git_credential"}`
-(remaining in file order: `platform_hub_git_credential`; unverified; no verified row has
-a Judge failure/rejection). The awk cross-check below agreed: rows=170 verified=169
-unverified=1.
-
-Superseded by it, the runs recorded before this merge: the 04:42Z merge-resolution run
-of the previous merge (remaining=2 on that merge's table —
-`platform_hub_github_connection` has since been ticked on the pushed side, with its
-Judge ✓), the pushed side's 04:16 UTC end-of-list run (remaining=4; IRC `#general`
-history checked — `server-time`, `CHATHISTORY LATEST #general * 200`, 3-hour stale-claim
-check on `@time=` — no fresh exact claim for
-`octopusdeploy_platform_hub_ssh_key_git_credential`, claim then posted for that resource;
-that row is verified in the merged file), the pushed side's follow-up end-of-list run
-after it (remaining=3; no fresh exact claim for
-`platform_hub_github_connection`, claim then posted for that resource; that row is
-verified in the merged file) and the 04:30Z start-of-list run (remaining=6 on the local
-table, after the `octopusdeploy_platform_hub_generic_oidc_account` tick whose IRC claim
-was posted at 03:43:50Z; findings in its row).
+(awk: rows=170 verified=169 unverified=1). Superseded by the final run below.
 
 Generated parsing sample — start-of-list selection, Resources section only
 (flip `todo[0]`/`todo[-1]` to the run's instructed direction):
@@ -578,12 +545,6 @@ print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(ro
 print('TODO:', [c[0].strip('`') for c in todo])
 PY
 awk '/^## Data sources/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/ || $0 ~ /\| ✅ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md
-```
-
-Quick counts-only cross-check (no workid):
-
-```bash
-awk '/^## Data sources/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md
 ```
 
 ## Latest parser run (2026-12-31, merge of the `platform_hub_git_credential` hardening)
