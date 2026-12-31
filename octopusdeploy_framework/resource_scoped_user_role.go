@@ -160,7 +160,7 @@ func (r *scopedUserRoleResource) Delete(ctx context.Context, req resource.Delete
 // other level: Octopus refuses a space-level role at the system level and a
 // system-only role in a space, but only after the write is attempted.
 func (r *scopedUserRoleResource) checkRoleMatchesLevel(scopedUserRole *userroles.ScopedUserRole) error {
-	role, err := r.Config.Client.UserRoles.GetByID(scopedUserRole.UserRoleID)
+	role, err := userroles.GetByID(r.Config.Client, scopedUserRole.UserRoleID)
 	if err != nil {
 		return nil
 	}

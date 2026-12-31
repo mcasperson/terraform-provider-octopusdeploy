@@ -73,6 +73,7 @@ var objectMappers = map[string]any{
 	"flattenRetentionForDataSource":                      flattenRetentionForDataSource,
 	"flattenRetentionWithoutStrategyForDataSource":       flattenRetentionWithoutStrategyForDataSource,
 	"flattenRolloutGroupFeatureFlags":                    flattenRolloutGroupFeatureFlags,
+	"flattenRunbookSnapshotSelectedGitResources":         flattenRunbookSnapshotSelectedGitResources,
 	"flattenRunbookSnapshotSelectedPackages":             flattenRunbookSnapshotSelectedPackages,
 	"flattenServerNodeForDataSource":                     flattenServerNodeForDataSource,
 	"flattenServiceNowExtensionSettings":                 flattenServiceNowExtensionSettings,

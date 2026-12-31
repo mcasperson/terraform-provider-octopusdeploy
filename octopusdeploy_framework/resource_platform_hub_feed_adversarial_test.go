@@ -518,11 +518,33 @@ resource "octopusdeploy_platform_hub_feed" "test" {
 	}
 }
 
+// Released servers up to at least 2027.0 ignore the endpoint of a Platform Hub
+// feed and answer the feed without one, so they have nothing an update can lose.
+func skipUnlessPlatformHubFeedsHoldAnEndpoint(t *testing.T) {
+	t.Helper()
+	machineCredentials := true
+	feed, err := createPlatformHubFeed(octoClient, &platformHubFeed{
+		Name:                  acctest.RandStringFromCharSet(20, acctest.CharSetAlpha),
+		FeedType:              "S3",
+		Region:                "us-west-2",
+		UseMachineCredentials: &machineCredentials,
+		Endpoint:              "https://custom.example.com:9000",
+	})
+	require.NoError(t, err)
+	require.NoError(t, deletePlatformHubFeed(octoClient, feed.ID))
+	if feed.Endpoint == "" {
+		t.Skip("this Octopus Server does not store the endpoint of a Platform Hub feed")
+	}
+}
+
 // The modify endpoint replaces the endpoint of an S3 bucket feed with the one
 // the request names, and the resource has no attribute for it, so an update
 // that named none cleared the endpoint a feed held. The endpoint is read back
 // and sent with the update to keep it.
 func TestAccPlatformHubFeedS3EndpointSurvivesUpdate(t *testing.T) {
+	TestAccPreCheck(t)
+	skipUnlessPlatformHubFeedsHoldAnEndpoint(t)
+
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 	var id string

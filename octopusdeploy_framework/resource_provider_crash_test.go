@@ -119,7 +119,7 @@ resource "octopusdeploy_listening_tentacle_worker" "test" {
   thumbprint        = "96203ED84246201C26A2F4360D7CBC36AC1D232D"
   uri               = "https://my host:10933/"
 }`, name), `Invalid\s+URL`},
-		"polling target, bad URL":          {polling("octopusdeploy_polling_tentacle_deployment_target", "poll://a:b/"), `valid\s+URL`},
+		"polling target, bad URL":          {polling("octopusdeploy_polling_tentacle_deployment_target", "poll://a:b/"), `must\s+name\s+a\s+host`},
 		"Kubernetes agent target, bad URL": {polling("octopusdeploy_kubernetes_agent_deployment_target", "poll://a:b/"), `valid\s+URL`},
 		"Kubernetes agent worker, bad URL": {polling("octopusdeploy_kubernetes_agent_worker", "poll://a:b/"), `valid\s+URL`},
 		"Kubernetes agent target, empty role": {fmt.Sprintf(`

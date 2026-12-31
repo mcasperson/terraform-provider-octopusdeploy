@@ -139,7 +139,8 @@ func (r *projectAutoCreateReleaseResource) Create(ctx context.Context, req resou
 	resp.Diagnostics.Append(resp.State.Set(ctx, data)...)
 }
 
-var autoCreateReleaseIDPattern = regexp.MustCompile(`(?i)^(deploymentprocesses|channels|spaces)-\d+$`)
+// The ID of a deployment process names its project: deploymentprocess-Projects-1.
+var autoCreateReleaseIDPattern = regexp.MustCompile(`(?i)^(deploymentprocess-projects|channels|spaces)-\d+$`)
 
 func (r *projectAutoCreateReleaseResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
@@ -169,7 +170,7 @@ func (r *projectAutoCreateReleaseResource) ModifyPlan(ctx context.Context, req r
 			resp.Diagnostics.AddAttributeError(path.Root(name), fmt.Sprintf("%s must be a %s ID", name, kind), fmt.Sprintf("Got %q.", value.ValueString()))
 		}
 	}
-	checkID("deployment_process_id", deploymentProcessID, "deploymentprocesses")
+	checkID("deployment_process_id", deploymentProcessID, "deploymentprocess-projects")
 	checkID("channel_id", channelID, "channels")
 	if !spaceID.IsNull() && !spaceID.IsUnknown() {
 		if spaceID.ValueString() == "" || spaceID.ValueString() != strings.TrimSpace(spaceID.ValueString()) {

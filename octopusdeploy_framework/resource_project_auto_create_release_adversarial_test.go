@@ -22,7 +22,7 @@ func TestAccProjectAutoCreateReleasePlanRefusals(t *testing.T) {
 	body := func(extra string) string {
 		return fmt.Sprintf(`
 resource "octopusdeploy_project_auto_create_release" "test" {
-  deployment_process_id = "DeploymentProcesses-1"
+  deployment_process_id = "deploymentprocess-Projects-1"
   channel_id            = "Channels-1"
   release_creation_package {
     deployment_action = "Deploy"
@@ -35,8 +35,8 @@ resource "octopusdeploy_project_auto_create_release" "test" {
 	cases := []struct {
 		name, config, message string
 	}{
-		{"padded deployment_process_id", strings.Replace(body(""), `"DeploymentProcesses-1"`, `" DeploymentProcesses-1"`, 1), "must not be blank or padded"},
-		{"wrong-kind deployment_process_id", strings.Replace(body(""), `"DeploymentProcesses-1"`, `"Projects-1"`, 1), "must be a deploymentprocesses ID"},
+		{"padded deployment_process_id", strings.Replace(body(""), `"deploymentprocess-Projects-1"`, `" deploymentprocess-Projects-1"`, 1), "must not be blank or padded"},
+		{"wrong-kind deployment_process_id", strings.Replace(body(""), `"deploymentprocess-Projects-1"`, `"Projects-1"`, 1), "must be a deploymentprocess-projects ID"},
 		{"padded channel_id", strings.Replace(body(""), `"Channels-1"`, `"Channels-1 "`, 1), "must not be blank or padded"},
 		{"wrong-kind channel_id", strings.Replace(body(""), `"Channels-1"`, `"Environments-1"`, 1), "must be a channels ID"},
 		{"blank space_id", body(`space_id = ""`), "must not be blank or padded"},
@@ -59,6 +59,29 @@ resource "octopusdeploy_project_auto_create_release" "test" {
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		Steps:                    steps,
+	})
+}
+
+// The ID of a deployment process is not a number after its kind, as other IDs are: every
+// configuration with the ID of a real process was refused.
+func TestAccProjectAutoCreateReleaseAcceptsADeploymentProcessID(t *testing.T) {
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		PreCheck:                 func() { TestAccPreCheck(t) },
+		Steps: []resource.TestStep{{
+			PlanOnly:           true,
+			ExpectNonEmptyPlan: true,
+			Config: `
+resource "octopusdeploy_project_auto_create_release" "test" {
+  deployment_process_id = "deploymentprocess-Projects-6"
+  channel_id            = "Channels-1"
+  release_creation_package {
+    deployment_action = "one"
+    package_reference = "one"
+  }
+}
+`,
+		}},
 	})
 }
 
