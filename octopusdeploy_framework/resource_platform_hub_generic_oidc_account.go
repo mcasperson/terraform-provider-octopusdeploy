@@ -3,9 +3,8 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"net/http"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -46,8 +45,11 @@ func (g *platformHubGenericOidcAccountResource) ImportState(ctx context.Context,
 	}
 
 	if account.AccountType != schemas.PlatformHubGenericOidcAccountType {
+		// The shared type-mismatch wording (internal.AsPlatformHubAccount): the
+		// cross-cutting TestAccImportRefusesAnotherPlatformHubAccountType asserts the
+		// "is a <type> account" phrase across every Platform Hub account resource.
 		resp.Diagnostics.AddError("Error importing Platform Hub Generic OIDC account",
-			fmt.Sprintf("the Platform Hub account '%s' is an %s rather than a %s, so it belongs to another resource", account.ID, account.AccountType, schemas.PlatformHubGenericOidcAccountType))
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
 		return
 	}
 
@@ -57,6 +59,8 @@ func (g *platformHubGenericOidcAccountResource) ImportState(ctx context.Context,
 }
 
 func (g *platformHubGenericOidcAccountResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	util.Create(ctx, schemas.PlatformHubGenericOidcAccountResourceDescription)
+
 	var plan schemas.PlatformHubGenericOidcAccountModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
@@ -79,6 +83,11 @@ func (g *platformHubGenericOidcAccountResource) Create(ctx context.Context, req 
 		resp.Diagnostics.AddError("Error creating Platform Hub Generic OIDC account", err.Error())
 		return
 	}
+
+	// The account exists in Octopus from here on, so it stays in the state even if the
+	// read below fails; otherwise nothing would remove it and the next apply would fail
+	// because the name is taken.
+	recordCreatedEntity(ctx, resp, id, "")
 
 	createdAccount, err := getPlatformHubAccount[platformHubGenericOidcAccount](g.Client, id)
 	if err != nil {
@@ -110,11 +119,9 @@ func (g *platformHubGenericOidcAccountResource) Read(ctx context.Context, req re
 
 	account, err := getPlatformHubAccount[platformHubGenericOidcAccount](g.Client, state.ID.ValueString())
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
-			return
+		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, schemas.PlatformHubGenericOidcAccountResourceDescription); err != nil {
+			resp.Diagnostics.AddError("Error reading Platform Hub Generic OIDC account", err.Error())
 		}
-		resp.Diagnostics.AddError("Error reading Platform Hub Generic OIDC account", err.Error())
 		return
 	}
 
@@ -145,6 +152,25 @@ func (g *platformHubGenericOidcAccountResource) Update(ctx context.Context, req 
 		return
 	}
 
+	// The modify endpoint replaces the whole document and resets what the request leaves
+	// out, and this resource does not manage the custom claims or the health check and
+	// account test subject keys. Send back what Octopus holds for them, so that an update
+	// of the attributes this resource manages does not wipe them (measured on the local
+	// source build: a request without the fields reset all three).
+	existing, err := getPlatformHubAccount[platformHubGenericOidcAccount](g.Client, plan.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub Generic OIDC account before updating it", err.Error())
+		return
+	}
+	if existing.AccountType != schemas.PlatformHubGenericOidcAccountType {
+		resp.Diagnostics.AddError("Error updating Platform Hub Generic OIDC account",
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", existing.ID, existing.AccountType))
+		return
+	}
+	request.CustomClaims = existing.CustomClaims
+	request.HealthCheckSubjectKeys = existing.HealthCheckSubjectKeys
+	request.AccountTestSubjectKeys = existing.AccountTestSubjectKeys
+
 	if err := modifyPlatformHubAccount(g.Client, plan.ID.ValueString(), request); err != nil {
 		resp.Diagnostics.AddError("Error updating Platform Hub Generic OIDC account", err.Error())
 		return
@@ -161,6 +187,8 @@ func (g *platformHubGenericOidcAccountResource) Update(ctx context.Context, req 
 }
 
 func (g *platformHubGenericOidcAccountResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	util.Delete(ctx, schemas.PlatformHubGenericOidcAccountResourceDescription)
+
 	var state schemas.PlatformHubGenericOidcAccountModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
@@ -172,6 +200,12 @@ func (g *platformHubGenericOidcAccountResource) Delete(ctx context.Context, req 
 	})
 
 	if err := deletePlatformHubAccount(g.Client, state.ID.ValueString()); err != nil {
+		// Already gone - for example deleted through the API between the refresh
+		// and this delete - is a successful delete (measured on the local source
+		// build: the endpoint answers a 404 for an account that does not exist).
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Error deleting Platform Hub Generic OIDC account", err.Error())
 	}
 }
@@ -186,6 +220,12 @@ type platformHubGenericOidcAccount struct {
 	AccountType          string   `json:"AccountType"`
 	Audience             string   `json:"Audience"`
 	ExecutionSubjectKeys []string `json:"DeploymentSubjectKeys"`
+
+	// The fields this resource does not manage, carried so that an update can send
+	// them back unchanged; the modify endpoint resets what the request leaves out.
+	CustomClaims           map[string]string `json:"CustomClaims"`
+	HealthCheckSubjectKeys []string          `json:"HealthCheckSubjectKeys"`
+	AccountTestSubjectKeys []string          `json:"AccountTestSubjectKeys"`
 }
 
 type platformHubGenericOidcAccountRequest struct {
@@ -195,6 +235,13 @@ type platformHubGenericOidcAccountRequest struct {
 	AccountType          string   `json:"AccountType"`
 	Audience             string   `json:"Audience"`
 	ExecutionSubjectKeys []string `json:"DeploymentSubjectKeys"`
+
+	// Sent back unchanged on an update so that the fields this resource does not
+	// manage are not reset. Empty values are left out, which resets nothing the
+	// account holds.
+	CustomClaims           map[string]string `json:"CustomClaims,omitempty"`
+	HealthCheckSubjectKeys []string          `json:"HealthCheckSubjectKeys,omitempty"`
+	AccountTestSubjectKeys []string          `json:"AccountTestSubjectKeys,omitempty"`
 }
 
 func expandPlatformHubGenericOidcAccount(ctx context.Context, model *schemas.PlatformHubGenericOidcAccountModel, modify bool) (*platformHubGenericOidcAccountRequest, diag.Diagnostics) {

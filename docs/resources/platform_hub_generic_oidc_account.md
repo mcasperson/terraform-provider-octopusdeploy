@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_platform_hub_generic_oidc_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages a Platform Hub Generic OIDC account in Octopus Deploy.
+  Manages a Platform Hub Generic OIDC account in Octopus Deploy. Octopus mints an OpenID Connect token for the account, which has to be exchanged for an access token by the system that uses it. Platform Hub accounts belong to the whole Octopus instance rather than to a space, so they have no environment or tenant scoping, and the name is unique across the instance, ignoring case. Octopus removes surrounding white space from the name, the description and the audience as it stores them, and reads a text that is a date and time in another form, so the plan refuses such values. Every attribute this resource manages that is left out is reset by the next update; the custom claims and the health check and account test subject keys this resource does not manage keep what Octopus holds.
 ---
 
 # octopusdeploy_platform_hub_generic_oidc_account (Resource)
 
-Manages a Platform Hub Generic OIDC account in Octopus Deploy.
+Manages a Platform Hub Generic OIDC account in Octopus Deploy. Octopus mints an OpenID Connect token for the account, which has to be exchanged for an access token by the system that uses it. Platform Hub accounts belong to the whole Octopus instance rather than to a space, so they have no environment or tenant scoping, and the name is unique across the instance, ignoring case. Octopus removes surrounding white space from the name, the description and the audience as it stores them, and reads a text that is a date and time in another form, so the plan refuses such values. Every attribute this resource manages that is left out is reset by the next update; the custom claims and the health check and account test subject keys this resource does not manage keep what Octopus holds.
 
 ## Example Usage
 
@@ -40,13 +40,13 @@ resource "octopusdeploy_platform_hub_generic_oidc_account" "example" {
 
 ### Required
 
-- `name` (String) The name of this Generic OIDC account.
+- `name` (String) The name of this Generic OIDC account. It must be unique across the whole Octopus instance, ignoring case - Platform Hub accounts are not scoped to a space - and a second account with the same name is refused with `This account name has already been used. Please choose a different name.` It cannot be blank or `all` in any case, and is limited to 200 characters. Octopus removes surrounding white space from it, and reads a text that is a date and time in another form, so such values are refused here.
 
 ### Optional
 
-- `audience` (String) The audience associated with this account.
-- `description` (String) The description of this Generic OIDC account.
-- `execution_subject_keys` (Set of String) Keys to include in a deployment or runbook. Valid options are `space`, `environment`, `project`, `tenant`, `runbook`, `account`, `type`.
+- `audience` (String) The audience the token is minted for. Octopus removes surrounding white space from it, and reads a text that is a date and time in another form, so such values are refused here. Unlike the GCP OpenID Connect account, Octopus stores a blank audience for this account type, and leaving the attribute out resets the audience Octopus holds.
+- `description` (String) The description of this Generic OIDC account. Octopus removes surrounding white space from it and refuses more than 10240 characters, and reads a text that is a date and time in another form, so such values are refused here. Leaving it out resets the description Octopus holds.
+- `execution_subject_keys` (Set of String) The claims Octopus puts in the token it mints for a deployment or a runbook run. Valid keys are `space`, `project`, `project-group`, `runbook`, `tenant`, `environment`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it; it leaves out `tenant` and `runbook` when the deployment has none. Without a valid key it uses `space`, `project`, `environment` and `tenant`. Leaving this out resets the keys Octopus holds.
 
 ### Read-Only
 
