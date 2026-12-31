@@ -742,43 +742,12 @@ To know that a test covers a defect, run it against an export of the old code as
 
 ## Automation
 
-To count the entries that still need adversarial testing, run the canonical parser
-at the end of this file; `workid` is the entry the current task instruction selects.
-
-
-Counts below are superseded by the latest re-run at the end of this file; re-run
-the canonical parser for current state. Data-source twins of both Jira
-integration configurations, of the license, and of the Octopus approvals
-configuration are still unverified (only the resource rows were ticked).
-
-For **resources** use the single canonical parser documented further down: it stops at
-`## Data sources`, handles escaped `\|` in Notes, reads the judge mark as documented in
-"Verdict parser selection direction", and prints `total` (the resources-table row count the
-task JSON asks for). Resources-table state (recounted 2026-12-30 after the merge with the
-positional Judge-column parser): 170 entries, 145 verified, 25 unverified; first remaining
-`octopusdeploy_platform_hub_feed`, last `octopusdeploy_project_deployment_freeze`.
-
-Consolidated 2026-12-30: the four near-identical verdict-parser copies that
-used to sit here (Both-tables, Full-list audit, Verdict JSON one-shot,
-End-of-list) are removed. Use the single canonical parser in
-"Corrected re-run 2026-12-30" at the end of this file. Rules it encodes:
-Resources table only (stop at `## Data sources`); split on unescaped pipes
-(`\|` in Notes is safe); Judge Results is the 4th column (`cols[3]`) — do
-not scan right-to-left, or a verified row's own `✓` is mistaken for a judge
-pass; a `✓`/`✅` is a pass even if Judge Notes mention a pre-existing or
-licence-blocked failure; only `✗`/`❌` or a `fail`/`reject` word in the
-Judge cell counts as failure. Selection direction flips between runs and the
-task instruction is authoritative (see "Verdict parser selection direction"):
-the canonical parser carries `todo[0]`, as of the 2026-12-30 21:19 UTC run,
-because selecting from the end is penalised — flip its last line between
-`todo[0]` and `todo[-1]` to match the current instruction. The awk shortcut in
-the removed End-of-list section used `tail -1` for the same reason and lists
-only unverified rows, so the Python parser (which also queues verified rows
-with a failure Judge mark) is authoritative. Superseded intermediate counts
-(34/35 remaining, workid `retention_schedule_configuration`) are superseded by
-the final corrected re-run section below, which records the state at claim
-time; re-run the parser for the current count/workid rather than trusting
-those recorded values.
+To count entries still needing adversarial testing, run the canonical parser
+at the end of this file; `workid` is the entry the current task instruction
+selects. Data-source twins of both Jira integration configurations, of the
+license, and of the Octopus approvals configuration are still unverified
+(only the resource rows were ticked). Superseded counts are removed — re-run
+the parser for current state.
 
 ## IRC coordination
 
@@ -876,50 +845,9 @@ PY
 
 ## End-of-list parser (2026-12-30, latest run)
 
-Use this variant when the instruction requires selecting from the **end** of the list.
-It scopes to the `## Resources` section only (stops at `## Test Strategies`), so data-source
-rows never inflate `total`, and selects `todo[-1]` — the last remaining row, not `todo[0]`.
-`remaining` counts unverified rows plus verified rows whose Judge cell is `✗`/`❌` or
-matches `fail`/`reject` (case-insensitive).
-
-```bash
-python3 - <<'PY'
-import json, re
-def cells(line):
-    out, cur, i = [], '', 0
-    while i < len(line):
-        c = line[i]
-        if c == '\\' and line[i + 1:i + 2] == '|':
-            cur += '|'; i += 2; continue
-        if c == '|':
-            out.append(cur.strip()); cur = ''; i += 1; continue
-        cur += c; i += 1
-    out.append(cur.strip()); return out
-text = open('AGENTS.AdverserialResourceTests.md', encoding='utf-8').read()
-sec = text.split('## Resources', 1)[1].split('## Test Strategies', 1)[0]
-rows = []
-for ln in sec.splitlines():
-    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
-    c = cells(ln)[1:-1]
-    if len(c) < 4 or c[0] == 'Resource': continue
-    rows.append(c)
-todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
-        or re.search(r'fail|reject', c[3], re.I)]
-print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
-                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
-PY
-```
-
-Corrected 2026-12-31: the previous naive `split('|')` version counted the separator
-row as a resource (`total` 171, `remaining` inflated by 1). The `cells()` version
-above skips separator rows and handles escaped `\|`, and still selects `todo[-1]`
-(the last remaining row, from the end of the list).
-
-Latest run (2026-12-31, `todo[-1]`): `{"proceed": true, "remaining": 24, "total": 170,
-"workid": "octopusdeploy_project_auto_create_release"}`. IRC `#general` checked
-(`server-time`, `CHATHISTORY LATEST #general * 200`): no prior claim for this
-workid; claim posted for this end-of-list selection.
-
-## Re-runs (superseded)
-
-All earlier re-runs are superseded by the End-of-list parser section above; re-run that parser for the current count and workid.
+Variant of the canonical parser: scope to `## Resources` only (stop at
+`## Test Strategies`), select `todo[-1]`. Latest run (2026-12-31):
+`{"proceed": true, "remaining": 24, "total": 170,
+"workid": "octopusdeploy_project_auto_create_release"}`. IRC `#general`
+checked (`server-time`, `CHATHISTORY LATEST #general * 200`): no prior
+claim; claim posted.
