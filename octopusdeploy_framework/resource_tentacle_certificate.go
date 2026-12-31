@@ -56,7 +56,12 @@ func (t *tentacleCertificateResource) Create(ctx context.Context, req resource.C
 
 	plan.Base64 = types.StringValue(certificate)
 	plan.Thumbprint = types.StringValue(thumbprint)
-	plan.ID = types.StringValue(internal.GenerateRandomCryptoString(20))
+	generatedID, err := internal.GenerateRandomCryptoString(20)
+	if err != nil {
+		resp.Diagnostics.AddError("cannot generate tentacle certificate ID", err.Error())
+		return
+	}
+	plan.ID = types.StringValue(generatedID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 
