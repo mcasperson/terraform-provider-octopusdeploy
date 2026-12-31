@@ -41,6 +41,13 @@ func TestPlatformHubVersionControlUsernamePasswordValidators(t *testing.T) {
 		{"git credential id lower case", platformHubVersionControlGitCredentialIDValidator{}, "gitcredentials-42", true},
 		{"git credential id wrong prefix", platformHubVersionControlGitCredentialIDValidator{}, "Spaces-1", true},
 		{"git credential id non numeric", platformHubVersionControlGitCredentialIDValidator{}, "GitCredentials-abc", true},
+		{"github connection id canonical", platformHubVersionControlGitHubConnectionIDValidator{}, "GitHubAppConnections-42", false},
+		{"github connection id blank", platformHubVersionControlGitHubConnectionIDValidator{}, "", true},
+		{"github connection id whitespace", platformHubVersionControlGitHubConnectionIDValidator{}, "  ", true},
+		{"github connection id padded", platformHubVersionControlGitHubConnectionIDValidator{}, " GitHubAppConnections-42 ", true},
+		{"github connection id lower case", platformHubVersionControlGitHubConnectionIDValidator{}, "githubappconnections-42", true},
+		{"github connection id wrong prefix", platformHubVersionControlGitHubConnectionIDValidator{}, "GitCredentials-42", true},
+		{"github connection id non numeric", platformHubVersionControlGitHubConnectionIDValidator{}, "GitHubAppConnections-abc", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
