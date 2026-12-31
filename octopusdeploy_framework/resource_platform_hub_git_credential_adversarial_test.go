@@ -73,6 +73,7 @@ func TestAccPlatformHubGitCredentialRefusesWhilePlanning(t *testing.T) {
 		"padded description": {append(attribute(`name = "test"`), `description = "  d  "`), `white\s+space`},
 		"long description":   {append(attribute(`name = "test"`), fmt.Sprintf(`description = %q`, strings.Repeat("d", 10241))), `10240 characters`},
 		"blank username":     {[]string{`name = "test"`, `username = "   "`, `password = "secret"`}, `must not be\s+blank`},
+		"empty password":     {[]string{`name = "test"`, `username = "git_user"`, `password = ""`}, `at least 1`},
 		"enabled and empty":  {append(attribute(`name = "test"`), restrictions("true", "")), `Url allow list cannot be\s+empty`},
 		"disabled and list":  {append(attribute(`name = "test"`), restrictions("false", `"https://github.com/example-org/repo.git"`)), `never\s+converge`},
 		"padded repository":  {append(attribute(`name = "test"`), restrictions("true", `" https://github.com/example-org/repo.git "`)), `white\s+space`},
@@ -135,22 +136,29 @@ func TestAccPlatformHubGitCredentialAcceptsTheRepositoryForms(t *testing.T) {
 	})
 }
 
-// Octopus stores the username exactly as it is written, so a padded username round-trips and the configuration
-// converges, unlike the name and the description, which Octopus trims.
+// Octopus stores the username exactly as it is written and never answers the password, so a padded username and a
+// whitespace-only password round-trip and the configuration converges, unlike the name and the description, which
+// Octopus trims.
 func TestAccPlatformHubGitCredentialPaddedUsernameConverges(t *testing.T) {
 	name := platformHubGitCredentialTestName()
 	address := platformHubGitCredentialAddress(name)
 	config := platformHubGitCredentialConfig(name,
 		fmt.Sprintf("name = %q", name),
 		`username = "  padded-user  "`,
-		`password = "secret"`,
+		`password = "   "`,
 	)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		CheckDestroy:             testPlatformHubGitCredentialCheckDestroy,
 		Steps: []resource.TestStep{
-			{Config: config, Check: resource.TestCheckResourceAttr(address, "username", "  padded-user  ")},
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(address, "username", "  padded-user  "),
+					resource.TestCheckResourceAttr(address, "password", "   "),
+				),
+			},
 			{Config: config, ConfigPlanChecks: platformHubGitCredentialAction(name, plancheck.ResourceActionNoop)},
 		},
 	})
