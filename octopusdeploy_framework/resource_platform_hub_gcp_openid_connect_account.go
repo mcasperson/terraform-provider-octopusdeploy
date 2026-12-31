@@ -3,11 +3,10 @@ package octopusdeploy_framework
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strconv"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/newclient"
+	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -54,6 +53,11 @@ func (r *platformHubGcpOpenIDConnectAccountResource) Create(ctx context.Context,
 		return
 	}
 
+	// The account exists in Octopus from here on, so it stays in the state even if the
+	// read below fails; otherwise nothing would remove it and the next apply would fail
+	// because the name is taken.
+	recordCreatedEntity(ctx, resp, id, "")
+
 	account, err := getPlatformHubAccount[platformHubGcpOpenIDConnectAccount](r.Client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("unable to read "+schemas.PlatformHubGcpOpenIDConnectAccountResourceDescription+" after creating it", err.Error())
@@ -74,11 +78,9 @@ func (r *platformHubGcpOpenIDConnectAccountResource) Read(ctx context.Context, r
 
 	account, err := getPlatformHubAccount[platformHubGcpOpenIDConnectAccount](r.Client, state.ID.ValueString())
 	if err != nil {
-		if apiError, ok := err.(*core.APIError); ok && apiError.StatusCode == http.StatusNotFound {
-			resp.State.RemoveResource(ctx)
-			return
+		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, schemas.PlatformHubGcpOpenIDConnectAccountResourceDescription); err != nil {
+			resp.Diagnostics.AddError("unable to load "+schemas.PlatformHubGcpOpenIDConnectAccountResourceDescription, err.Error())
 		}
-		resp.Diagnostics.AddError("unable to load "+schemas.PlatformHubGcpOpenIDConnectAccountResourceDescription, err.Error())
 		return
 	}
 
@@ -127,6 +129,12 @@ func (r *platformHubGcpOpenIDConnectAccountResource) Delete(ctx context.Context,
 	}
 
 	if err := deletePlatformHubAccount(r.Client, state.ID.ValueString()); err != nil {
+		// Already gone - for example deleted through the API between the refresh
+		// and this delete - is a successful delete (measured on the local source
+		// build: the endpoint answers a 404 for an account that does not exist).
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("unable to delete "+schemas.PlatformHubGcpOpenIDConnectAccountResourceDescription, err.Error())
 	}
 }
@@ -143,8 +151,11 @@ func (r *platformHubGcpOpenIDConnectAccountResource) ImportState(ctx context.Con
 	}
 
 	if account.AccountType != schemas.GcpOpenIDConnectAccountType {
+		// The shared type-mismatch wording (internal.AsPlatformHubAccount): the
+		// cross-cutting TestAccImportRefusesAnotherPlatformHubAccountType asserts the
+		// "is a <type> account" phrase across every Platform Hub account resource.
 		resp.Diagnostics.AddError("unable to import "+schemas.PlatformHubGcpOpenIDConnectAccountResourceDescription,
-			fmt.Sprintf("the Platform Hub account '%s' is an %s rather than a %s, so it belongs to another resource", account.ID, account.AccountType, schemas.GcpOpenIDConnectAccountType))
+			fmt.Sprintf("Platform Hub account %s is a %s account, which this resource cannot manage", account.ID, account.AccountType))
 		return
 	}
 

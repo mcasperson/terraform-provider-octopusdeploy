@@ -21,7 +21,7 @@ resource "octopusdeploy_platform_hub_gcp_openid_connect_account" "example" {
   audience                  = "//iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/octopus/providers/octopus"
   token_lifetime_seconds    = 1800
   execution_subject_keys    = ["space", "project", "environment"]
-  health_subject_keys       = ["space", "environment"]
+  health_subject_keys       = ["space", "target"]
   account_test_subject_keys = ["account"]
   custom_claims = {
     team = "platform"
