@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"strings"
 )
 
 // OctopusUseBundledToolingPropertyKey is an execution property that the server
@@ -63,4 +64,16 @@ var reservedExecutionProperties = map[string]reservedExecutionPropertyWarning{
 func IsReservedExecutionProperty(name string) bool {
 	_, exists := reservedExecutionProperties[name]
 	return exists
+}
+
+// IsReservedExecutionPropertyFold reports whether name names a reserved property
+// ignoring case, since Octopus answers property keys case-insensitively in
+// practice and a differently-cased key would still be dropped from state.
+func IsReservedExecutionPropertyFold(name string) bool {
+	for reserved := range reservedExecutionProperties {
+		if strings.EqualFold(reserved, name) {
+			return true
+		}
+	}
+	return false
 }
