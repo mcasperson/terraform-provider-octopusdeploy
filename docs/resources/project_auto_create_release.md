@@ -130,8 +130,8 @@ resource "octopusdeploy_project_auto_create_release" "example" {
 
 ### Optional
 
-- `release_creation_package` (Block List) Configuration for the package that will trigger automatic release creation. The referenced package must use a built-in package repository feed. (see [below for nested schema](#nestedblock--release_creation_package))
-- `release_creation_package_step_id` (String) The ID of the deployment step containing the package for release creation.
+- `release_creation_package` (Block List) Configuration for the package that will trigger automatic release creation. The referenced package must use a built-in package repository feed. Exactly one block is required. (see [below for nested schema](#nestedblock--release_creation_package))
+- `release_creation_package_step_id` (String) The ID of the deployment action containing the package for release creation. Octopus derives this from deployment_action, so leave it out.
 - `space_id` (String) The space ID where the project is located. If not specified, the default space will be used.
 
 ### Read-Only

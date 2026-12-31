@@ -15,7 +15,9 @@ func TestAccPlatformHubGcpAccountCreate(t *testing.T) {
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	jsonKey := `{"type":"service_account","project_id":"test-project"}`
+	// The key is the base64 encoding of a service account key file: Octopus
+	// base64-decodes it when it tests the account (see the schema description).
+	jsonKey := "eyJ0eXBlIjoic2VydmljZV9hY2NvdW50IiwicHJvamVjdF9pZCI6InRlc3QtcHJvamVjdCJ9"
 
 	resource.Test(t, resource.TestCase{
 		CheckDestroy:             testPlatformHubGcpAccountCheckDestroy,
@@ -41,11 +43,13 @@ func TestAccPlatformHubGcpAccountUpdate(t *testing.T) {
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	jsonKey := `{"type":"service_account","project_id":"test-project"}`
+	// The key is the base64 encoding of a service account key file: Octopus
+	// base64-decodes it when it tests the account (see the schema description).
+	jsonKey := "eyJ0eXBlIjoic2VydmljZV9hY2NvdW50IiwicHJvamVjdF9pZCI6InRlc3QtcHJvamVjdCJ9"
 
 	updatedName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	updatedDescription := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	updatedJsonKey := `{"type":"service_account","project_id":"updated-project"}`
+	updatedJsonKey := "eyJ0eXBlIjoic2VydmljZV9hY2NvdW50IiwicHJvamVjdF9pZCI6InVwZGF0ZWQtcHJvamVjdCJ9"
 
 	resource.Test(t, resource.TestCase{
 		CheckDestroy:             testPlatformHubGcpAccountCheckDestroy,
@@ -78,7 +82,9 @@ func TestAccPlatformHubGcpAccountImport(t *testing.T) {
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	jsonKey := `{"type":"service_account","project_id":"test-project"}`
+	// The key is the base64 encoding of a service account key file: Octopus
+	// base64-decodes it when it tests the account (see the schema description).
+	jsonKey := "eyJ0eXBlIjoic2VydmljZV9hY2NvdW50IiwicHJvamVjdF9pZCI6InRlc3QtcHJvamVjdCJ9"
 
 	resource.Test(t, resource.TestCase{
 		CheckDestroy:             testPlatformHubGcpAccountCheckDestroy,
