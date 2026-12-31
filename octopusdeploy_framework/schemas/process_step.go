@@ -1,6 +1,8 @@
 package schemas
 
 import (
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -27,6 +29,7 @@ func (p ProcessStepSchema) GetResourceSchema() resourceSchema.Schema {
 			"process_id": util.ResourceString().
 				Description("Id of the process this step belongs to.").
 				Required().
+				Validators(stringvalidator.RegexMatches(regexp.MustCompile(`^(deploymentprocess-Projects-[0-9]+|RunbookProcess-Runbooks-[0-9]+)$`), "must be a deploymentprocess-Projects-N or RunbookProcess-Runbooks-N id, exactly as Octopus answers it")).
 				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 			"name": GetNameResourceSchema(true),

@@ -46,7 +46,7 @@ func (r *processStepResource) Configure(_ context.Context, req resource.Configur
 func (r *processStepResource) ImportState(ctx context.Context, request resource.ImportStateRequest, response *resource.ImportStateResponse) {
 	identifiers := strings.Split(request.ID, ":")
 
-	if len(identifiers) != 2 {
+	if len(identifiers) != 2 || identifiers[0] == "" || identifiers[1] == "" {
 		response.Diagnostics.AddError(
 			"Incorrect Import Identifier",
 			fmt.Sprintf("Expected import identifier with format: ProcessId:StepId (e.g. deploymentprocess-Projects-123:00000000-0000-0000-0000-000000000001). Got: %q", request.ID),
@@ -54,6 +54,11 @@ func (r *processStepResource) ImportState(ctx context.Context, request resource.
 		return
 	}
 
+	spaceID := r.Config.SpaceID
+	if spaceID == "" && r.Config.Client != nil {
+		spaceID = r.Config.Client.GetSpaceID()
+	}
+	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("space_id"), spaceID)...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("process_id"), identifiers[0])...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("id"), identifiers[1])...)
 }
@@ -77,10 +82,20 @@ func (r *processStepResource) Create(ctx context.Context, req resource.CreateReq
 
 	tflog.Info(ctx, fmt.Sprintf("creating process step: %s", data.Name.ValueString()))
 
+	resp.Diagnostics.Append(validateProcessStepExecutionProperties(data.ExecutionProperties)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
 		resp.Diagnostics.Append(diags...)
 		return
+	}
+
+	existingStepIDs := make(map[string]bool, len(process.GetSteps()))
+	for _, existing := range process.GetSteps() {
+		existingStepIDs[existing.GetID()] = true
 	}
 
 	step := deployments.NewDeploymentStep(data.Name.ValueString())
@@ -99,7 +114,7 @@ func (r *processStepResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	createdStep, exists := updatedProcess.FindStepByName(step.Name)
+	createdStep, exists := findNewStepByName(updatedProcess.GetSteps(), step.Name, existingStepIDs)
 	if !exists {
 		resp.Diagnostics.AddError("Unable to create process step '%s'", step.Name)
 		return
@@ -171,6 +186,11 @@ func (r *processStepResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
+	resp.Diagnostics.Append(validateProcessStepExecutionProperties(data.ExecutionProperties)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	spaceId := data.SpaceID.ValueString()
 	processId := data.ProcessID.ValueString()
 	stepId := data.ID.ValueString()
@@ -237,6 +257,19 @@ func (r *processStepResource) Delete(ctx context.Context, req resource.DeleteReq
 
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
+		// A gone process (or a version-controlled one, which only warns) owns no
+		// step to delete: destroying this resource is a no-op, as in Read.
+		gone := false
+		for _, diagnostic := range diags {
+			if _, notFound := diagnostic.(processNotFoundDiagnostic); notFound {
+				gone = true
+			}
+		}
+		if gone || !diags.HasError() {
+			resp.Diagnostics.Append(diags...)
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.Append(diags...)
 		return
 	}
@@ -250,6 +283,27 @@ func (r *processStepResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 
 	resp.State.RemoveResource(ctx)
+}
+
+// validateProcessStepExecutionProperties refuses reserved execution properties at
+// apply. The schema validator only warns, but a reserved key either overrides the
+// value primary_package computes (execution properties are written after the
+// computed ones) or is dropped from state on read, so the apply would either
+// silently diverge from the configuration or fail with an inconsistent result.
+func validateProcessStepExecutionProperties(executionProperties types.Map) diag.Diagnostics {
+	diags := diag.Diagnostics{}
+	if executionProperties.IsNull() || executionProperties.IsUnknown() {
+		return diags
+	}
+	for key := range executionProperties.Elements() {
+		if schemas.IsReservedExecutionPropertyFold(key) {
+			diags.AddError(
+				"Reserved execution property",
+				fmt.Sprintf("execution_properties key %q is maintained by the provider (use primary_package instead); remove it", key),
+			)
+		}
+	}
+	return diags
 }
 
 func mapProcessStepFromState(ctx context.Context, state *schemas.ProcessStepResourceModel, step *deployments.DeploymentStep) diag.Diagnostics {
@@ -309,11 +363,18 @@ func mapProcessStepActionFromState(ctx context.Context, state *schemas.ProcessSt
 	action.Notes = state.Notes.ValueString()
 	action.WorkerPool = state.WorkerPoolID.ValueString()
 	action.WorkerPoolVariable = state.WorkerPoolVariable.ValueString()
+	var containerFeedID, containerImage, containerGitURL, containerDockerfile *string
+	if state.Container != nil {
+		containerFeedID = state.Container.FeedID.ValueStringPointer()
+		containerImage = state.Container.Image.ValueStringPointer()
+		containerGitURL = state.Container.GitUrl.ValueStringPointer()
+		containerDockerfile = state.Container.Dockerfile.ValueStringPointer()
+	}
 	action.Container = deployments.NewDeploymentActionContainer(
-		state.Container.FeedID.ValueStringPointer(),
-		state.Container.Image.ValueStringPointer(),
-		state.Container.GitUrl.ValueStringPointer(),
-		state.Container.Dockerfile.ValueStringPointer(),
+		containerFeedID,
+		containerImage,
+		containerGitURL,
+		containerDockerfile,
 	)
 
 	diags := diag.Diagnostics{}

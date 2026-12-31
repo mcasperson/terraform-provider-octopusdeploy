@@ -417,7 +417,7 @@ func (r *processTemplatedChildStepResource) Delete(ctx context.Context, req reso
 // pre-existing action of the same name and the resource would claim (and later delete) a step it never created.
 func findNewActionByName(parent *deployments.DeploymentStep, name string, existingIDs map[string]bool) (*deployments.DeploymentAction, bool) {
 	for _, action := range parent.Actions {
-		if action.Name == name && !existingIDs[action.GetID()] {
+		if action != nil && action.Name == name && !existingIDs[action.GetID()] {
 			return action, true
 		}
 	}

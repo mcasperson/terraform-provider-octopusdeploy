@@ -61,6 +61,7 @@ func (r *processStepsOrderResource) ImportState(ctx context.Context, request res
 	response.Diagnostics.Append(stepDiagnostics...)
 
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("id"), processId)...)
+	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("space_id"), r.Config.SpaceID)...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("process_id"), processId)...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("steps"), importedSteps)...)
 }
@@ -197,6 +198,24 @@ func (r *processStepsOrderResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
+	// A configured step deleted out of band must surface as an error, not a
+	// silently truncated steps list that then fails confusingly at apply.
+	configuredIds := util.GetIds(data.Steps)
+	present := make(map[string]bool, len(process.GetSteps()))
+	for _, step := range process.GetSteps() {
+		present[step.GetID()] = true
+	}
+	var missingConfigured []string
+	for _, id := range configuredIds {
+		if !present[id] {
+			missingConfigured = append(missingConfigured, id)
+		}
+	}
+	if len(missingConfigured) > 0 {
+		resp.Diagnostics.AddError("Configured steps no longer exist in the process", fmt.Sprintf("Steps no longer present in process '%s': %v", processId, missingConfigured))
+		return
+	}
+
 	mapProcessStepsOrderToState(process, data)
 
 	tflog.Info(ctx, fmt.Sprintf("process steps order read (%s)", processId))
@@ -259,6 +278,19 @@ func (r *processStepsOrderResource) Delete(ctx context.Context, req resource.Del
 
 	_, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
+		// A gone process (or a version-controlled one, which only warns) owns no
+		// order to destroy: destroying this resource is a no-op, as in Read.
+		gone := false
+		for _, diagnostic := range diags {
+			if _, notFound := diagnostic.(processNotFoundDiagnostic); notFound {
+				gone = true
+			}
+		}
+		if gone || !diags.HasError() {
+			resp.Diagnostics.Append(diags...)
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.Append(diags...)
 		return
 	}
@@ -290,11 +322,13 @@ func mapProcessStepsOrderFromState(state *schemas.ProcessStepsOrderResourceModel
 		reorderedSteps = append(reorderedSteps, step)
 	}
 
-	// Append unordered steps to the end
+	// Append unordered steps to the end, preserving their existing relative order.
 	var missingSteps []string
-	for _, step := range lookup {
-		missingSteps = append(missingSteps, fmt.Sprintf("'%s' (%s)", step.Name, step.GetID()))
-		reorderedSteps = append(reorderedSteps, step)
+	for _, step := range process.GetSteps() {
+		if _, stillUnordered := lookup[step.GetID()]; stillUnordered {
+			missingSteps = append(missingSteps, fmt.Sprintf("'%s' (%s)", step.Name, step.GetID()))
+			reorderedSteps = append(reorderedSteps, step)
+		}
 	}
 
 	if len(missingSteps) > 0 {
