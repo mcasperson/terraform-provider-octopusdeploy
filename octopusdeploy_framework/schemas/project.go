@@ -56,28 +56,34 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 	return resourceSchema.Schema{
 		Description: "This resource manages projects in Octopus Deploy.",
 		Attributes: map[string]resourceSchema.Attribute{
-			"id":                                   GetIdResourceSchema(),
-			"space_id":                             GetSpaceIdResourceSchema(ProjectResourceName),
-			"name":                                 GetNameResourceSchema(true),
+			"id": GetIdResourceSchema(),
+			"space_id": resourceSchema.StringAttribute{
+				Description:   "The space ID associated with this " + ProjectResourceName + ".",
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Validators:    []validator.String{newProjectIDValidator("Spaces")},
+			},
+			"name":                                 util.ResourceString().Required().Validators(projectNameValidator{}).Build(),
 			"description":                          GetDescriptionResourceSchema(ProjectResourceName),
 			"allow_deployments_to_no_targets":      util.ResourceBool().Optional().Deprecated("Use allow_deployments_to_no_targets in the connectivity_policy block instead.").Build(),
 			"auto_create_release":                  util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Deprecated("This attribute is deprecated in favor of resource octopusdeploy_project_auto_create_release.").Build(),
-			"cloned_from_project_id":               util.ResourceString().Optional().Description("The ID of the project this project was cloned from.").Build(),
-			"default_guided_failure_mode":          util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
+			"cloned_from_project_id":               util.ResourceString().Optional().Validators(newProjectIDValidator("Projects")).Description("The ID of the project this project was cloned from.").Build(),
+			"default_guided_failure_mode":          util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Validators(stringvalidator.OneOf("EnvironmentDefault", "Off", "On")).Build(),
 			"default_to_skip_if_already_installed": util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Build(),
-			"deprovisioning_runbook_id":            util.ResourceString().Optional().Description("The ID of the runbook to run when deprovisioning an ephemeral environment for this project.").Build(),
+			"deprovisioning_runbook_id":            util.ResourceString().Optional().Validators(newProjectIDValidator("Runbooks")).Description("The ID of the runbook to run when deprovisioning an ephemeral environment for this project.").Build(),
 			"deployment_changes_template":          util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Description("The template Octopus uses to render the deployment changes of a deployment. Set it to an empty string to clear it; leaving it out keeps the value Octopus holds. For a version controlled project it is stored in the repository, so a configured value is written to the default branch, and an omitted one is read from it.").Build(),
 			"discrete_channel_release":             util.ResourceBool().Deprecated("use is_discrete_channel_release instead").Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Description("Treats releases of different channels to the same environment as a separate deployment dimension").Build(),
 			"is_disabled":                          util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Build(),
 			"is_discrete_channel_release":          util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Validators(stringvalidator.ConflictsWith(path.Expressions{path.MatchRoot("discrete_channel_release")}...)).Description("Treats releases of different channels to the same environment as a separate deployment dimension").Build(),
 			"is_version_controlled":                util.ResourceBool().Optional().Computed().PlanModifiers(boolplanmodifier.UseStateForUnknown()).Build(),
-			"lifecycle_id":                         util.ResourceString().Optional().Computed().Validators(stringvalidator.LengthAtLeast(1)).Description("The lifecycle ID associated with this project. Required, unless `project_template` names a template that manages the lifecycles of its projects. Octopus ignores it for such a template.").Build(),
-			"project_group_id":                     util.ResourceString().Required().Description("The project group ID associated with this project.").Build(),
-			"provisioning_runbook_id":              util.ResourceString().Optional().Description("The ID of the runbook to run when provisioning an ephemeral environment for this project.").Build(),
-			"tenanted_deployment_participation":    util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Description("The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.").Build(),
-			"included_library_variable_sets":       util.ResourceSet(types.StringType).Optional().Computed().Validators(noNullElementsValidator{}).PlanModifiers(setplanmodifier.UseStateForUnknown()).Description("The list of included library variable set IDs.").Build(),
+			"lifecycle_id":                         util.ResourceString().Optional().Computed().Validators(newProjectIDValidator("Lifecycles")).Description("The lifecycle ID associated with this project. Required, unless `project_template` names a template that manages the lifecycles of its projects. Octopus ignores it for such a template.").Build(),
+			"project_group_id":                     util.ResourceString().Required().Validators(newProjectIDValidator("ProjectGroups")).Description("The project group ID associated with this project.").Build(),
+			"provisioning_runbook_id":              util.ResourceString().Optional().Validators(newProjectIDValidator("Runbooks")).Description("The ID of the runbook to run when provisioning an ephemeral environment for this project.").Build(),
+			"tenanted_deployment_participation":    util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Validators(stringvalidator.OneOf("Untenanted", "TenantedOrUntenanted", "Tenanted")).Description("The tenanted deployment mode of the resource. Valid account types are `Untenanted`, `TenantedOrUntenanted`, or `Tenanted`.").Build(),
+			"included_library_variable_sets":       util.ResourceSet(types.StringType).Optional().Computed().Validators(noNullElementsValidator{}, newProjectSetIDValidator("VariableSets")).PlanModifiers(setplanmodifier.UseStateForUnknown()).Description("The list of included library variable set IDs.").Build(),
 			"release_notes_template":               util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Description("The template Octopus uses for the release notes of a new release. Set it to an empty string to clear it; leaving it out keeps the value Octopus holds. For a version controlled project it is stored in the repository, so a configured value is written to the default branch, and an omitted one is read from it.").Build(),
-			"slug":                                 util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Description("A human-readable, unique identifier, used to identify a project.").Build(),
+			"slug":                                 util.ResourceString().Optional().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Validators(projectNameValidator{}).Description("A human-readable, unique identifier, used to identify a project.").Build(),
 			"deployment_process_id":                util.ResourceString().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
 			"variable_set_id":                      util.ResourceString().Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
 			"project_tags": resourceSchema.SetAttribute{
@@ -85,7 +91,7 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 				ElementType: types.StringType,
 				Optional:    true,
 				Computed:    true,
-				Validators:  []validator.Set{noNullElementsValidator{}},
+				Validators:  []validator.Set{noNullElementsValidator{}, projectTagSetValidator{}},
 			},
 			"icon": resourceSchema.SingleNestedAttribute{
 				Description: "The icon Octopus shows as the logo of this project. Setting it replaces a logo that was uploaded as an image. Leaving it out keeps the logo Octopus holds, so removing it from the configuration does not reset the icon.",
@@ -121,9 +127,9 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 			"auto_deploy_release_overrides": resourceSchema.ListNestedBlock{
 				NestedObject: resourceSchema.NestedBlockObject{
 					Attributes: map[string]resourceSchema.Attribute{
-						"environment_id": util.ResourceString().Optional().Build(),
-						"release_id":     util.ResourceString().Optional().Build(),
-						"tenant_id":      util.ResourceString().Optional().Build(),
+						"environment_id": util.ResourceString().Optional().Validators(newProjectIDValidator("Environments")).Build(),
+						"release_id":     util.ResourceString().Optional().Validators(newProjectIDValidator("Releases")).Build(),
+						"tenant_id":      util.ResourceString().Optional().Validators(newProjectIDValidator("Tenants")).Build(),
 					},
 				},
 			},
@@ -135,7 +141,7 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 					Attributes: map[string]resourceSchema.Attribute{
 						"allow_deployments_to_no_targets": util.ResourceBool().Optional().Computed().Default(false).PlanModifiers(boolplanmodifier.UseStateForUnknown()).Build(),
 						"exclude_unhealthy_targets":       util.ResourceBool().Optional().Computed().Default(false).PlanModifiers(boolplanmodifier.UseStateForUnknown()).Build(),
-						"skip_machine_behavior":           util.ResourceString().Optional().Computed().Default("None").PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
+						"skip_machine_behavior":           util.ResourceString().Optional().Computed().Default("None").PlanModifiers(stringplanmodifier.UseStateForUnknown()).Validators(stringvalidator.OneOf("None", "SkipUnavailableMachines")).Build(),
 						"target_roles":                    util.ResourceList(types.StringType).Optional().Computed().PlanModifiers(listplanmodifier.UseStateForUnknown()).Build(),
 					},
 				},
@@ -169,7 +175,7 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 			"git_library_persistence_settings": resourceSchema.ListNestedBlock{
 				NestedObject: resourceSchema.NestedBlockObject{
 					Attributes: map[string]resourceSchema.Attribute{
-						"git_credential_id":  util.ResourceString().Required().Build(),
+						"git_credential_id":  util.ResourceString().Required().Validators(newProjectIDValidator("GitCredentials")).Build(),
 						"url":                util.ResourceString().Required().Validators(parsableURLValidator{}).Description("The URL associated with these version control settings.").Build(),
 						"base_path":          util.ResourceString().Optional().Computed().Default(".octopus").Description("The base path associated with these version control settings.").Build(),
 						"default_branch":     util.ResourceString().Optional().Description("The default branch associated with these version control settings.").Build(),
@@ -252,7 +258,7 @@ func (p ProjectSchema) GetResourceSchema() resourceSchema.Schema {
 				DeprecationMessage: "octopusdeploy_project.release_creation_strategy is deprecated in favor of resource octopusdeploy_project_auto_create_release. See https://oc.to/deprecation-tfp-project-auto-create-release for more info and migration guidance.",
 				NestedObject: resourceSchema.NestedBlockObject{
 					Attributes: map[string]resourceSchema.Attribute{
-						"channel_id":                       util.ResourceString().Optional().Build(),
+						"channel_id":                       util.ResourceString().Optional().Validators(newProjectIDValidator("Channels")).Build(),
 						"release_creation_package_step_id": util.ResourceString().Optional().Build(),
 					},
 					Blocks: map[string]resourceSchema.Block{
