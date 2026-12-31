@@ -6,15 +6,13 @@ import (
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	internalTest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
 func TestAccAWSOIDCAccountBasic(t *testing.T) {
-	internalTest.SkipCI(t, "Session Duration conversion in the schema is handled incorrectly")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
-	prefix := "octopusdeploy_aws_account." + localName
+	prefix := "octopusdeploy_aws_openid_connect_account." + localName
 
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -122,12 +120,13 @@ func testAwsOIDCAccount(localName string, name string, roleArn string, sessionDu
 }
 
 func StringArrayToTerraformArrayFormat(slice []string) string {
-	// Convert each element in the slice to a quoted string
+	// Convert each element to a quoted string, without changing the slice of the caller
+	quoted := make([]string, len(slice))
 	for i, v := range slice {
-		slice[i] = fmt.Sprintf("%q", v)
+		quoted[i] = fmt.Sprintf("%q", v)
 	}
 	// Join the quoted elements with commas
-	joined := strings.Join(slice, ", ")
+	joined := strings.Join(quoted, ", ")
 	// Format the string to include square brackets
 	formatted := fmt.Sprintf("[%s]", joined)
 	return formatted

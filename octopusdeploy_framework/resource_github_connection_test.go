@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -34,9 +35,8 @@ func gitHubConnectionTestSettings(t *testing.T) (string, []string) {
 			repositoryIDs = append(repositoryIDs, id)
 		}
 	}
-	if installationID == "" || len(repositoryIDs) < 2 {
-		t.Skip("OCTOPUS_TEST_GITHUB_INSTALLATION_ID and at least two OCTOPUS_TEST_GITHUB_REPOSITORY_IDS are needed for GitHub connections")
-	}
+	internaltest.SkipWithout(t, internaltest.ServiceGitHubApp, installationID != "" && len(repositoryIDs) >= 2,
+		"OCTOPUS_TEST_GITHUB_INSTALLATION_ID and at least two OCTOPUS_TEST_GITHUB_REPOSITORY_IDS must be set")
 	return installationID, repositoryIDs
 }
 

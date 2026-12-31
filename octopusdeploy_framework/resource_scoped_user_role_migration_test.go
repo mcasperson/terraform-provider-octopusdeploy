@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"fmt"
+	internaltest "github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/test"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -10,6 +11,7 @@ import (
 )
 
 func TestScopedUserRoleResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
+	internaltest.RequireRegistry(t)
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
 	space := NewTestSpace(t)
@@ -45,6 +47,7 @@ func TestScopedUserRoleResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 }
 
 func TestScopedUserRoleResource_UpgradeFromSDK_ToPluginFramework_WithScopes(t *testing.T) {
+	internaltest.RequireRegistry(t)
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
 	space := NewTestSpace(t)

@@ -277,10 +277,7 @@ func TestAccChannelTenantTagRemoval(t *testing.T) {
 }
 
 func TestAccChannelGitReferenceRules(t *testing.T) {
-	gitURL, gitUsername, gitPassword := testAccGitSettings()
-	if gitURL == "" || gitUsername == "" || gitPassword == "" {
-		t.Skip("Skipping Git reference rules test: GIT_URL, GIT_USERNAME, and GIT_PASSWORD or GIT_CREDENTIAL must be set")
-	}
+	gitURL, gitUsername, gitPassword := requireGitSettings(t, test.ServiceGit)
 
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	basePath := ".octopus/" + acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
@@ -323,11 +320,9 @@ func TestAccChannelGitReferenceRules(t *testing.T) {
 }
 
 func TestAccChannelGitResourceRules(t *testing.T) {
-	gitURL, gitUsername, gitPassword := testAccGitSettings()
+	gitURL, gitUsername, gitPassword := requireGitSettings(t, test.ServiceGit)
 	basePath, actionSlug, dependencyName, guidedFailureMode, ok := testAccGitResourceRuleSettings()
-	if gitURL == "" || gitUsername == "" || gitPassword == "" || !ok {
-		t.Skip("Skipping Git resource rules test: GIT_URL, GIT_USERNAME, GIT_PASSWORD or GIT_CREDENTIAL, GIT_RESOURCE_RULE_BASE_PATH, GIT_RESOURCE_RULE_ACTION_SLUG, and GIT_RESOURCE_RULE_DEPENDENCY_NAME must be set")
-	}
+	test.SkipWithout(t, test.ServiceGit, ok, "GIT_RESOURCE_RULE_BASE_PATH, GIT_RESOURCE_RULE_ACTION_SLUG, and GIT_RESOURCE_RULE_DEPENDENCY_NAME must be set")
 
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := fmt.Sprintf("octopusdeploy_channel.%s", localName)
