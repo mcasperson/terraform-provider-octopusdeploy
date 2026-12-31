@@ -277,14 +277,23 @@ func (r *processChildStepsOrderResource) Read(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Parent step has no embedded execution action", fmt.Sprintf("Parent step (id: %s) has no actions", parentId))
 		return
 	}
-	// A configured child deleted out of band must surface as an error, not a
-	// silently truncated children list that then fails confusingly at apply.
-	if missing := missingConfiguredChildren(parent, util.GetIds(data.Children)); len(missing) > 0 {
-		resp.Diagnostics.AddError("Configured child steps no longer exist in the parent step", fmt.Sprintf("Child steps no longer present in parent '%s': %v", parentId, missing))
-		return
+	// A configured child deleted out of band must not fail the read, or no plan could create it again. The state keeps
+	// the children that are left, so that the plan shows the difference.
+	existingIds := make([]string, 0, len(parent.Actions))
+	for _, action := range parent.Actions[1:] {
+		if action != nil {
+			existingIds = append(existingIds, action.GetID())
+		}
+	}
+	remaining, missing := splitOrderedIDs(util.GetIds(data.Children), existingIds)
+	if len(missing) > 0 {
+		resp.Diagnostics.AddWarning("Configured child steps no longer exist in the parent step", fmt.Sprintf("Child steps no longer present in parent '%s': %v", parentId, missing))
 	}
 
 	mapProcessChildStepsOrderToState(process, parent, data)
+	if len(missing) > 0 {
+		data.Children = util.FlattenStringList(remaining)
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("process child steps order read (%s)", parentId))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)

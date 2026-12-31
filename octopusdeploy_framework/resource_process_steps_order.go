@@ -198,25 +198,23 @@ func (r *processStepsOrderResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	// A configured step deleted out of band must surface as an error, not a
-	// silently truncated steps list that then fails confusingly at apply.
-	configuredIds := util.GetIds(data.Steps)
-	present := make(map[string]bool, len(process.GetSteps()))
+	// A configured step deleted out of band must not fail the read, or no plan could create it again. The state keeps
+	// the steps that are left, so that the plan shows the difference.
+	existingIds := make([]string, 0, len(process.GetSteps()))
 	for _, step := range process.GetSteps() {
-		present[step.GetID()] = true
-	}
-	var missingConfigured []string
-	for _, id := range configuredIds {
-		if !present[id] {
-			missingConfigured = append(missingConfigured, id)
+		if step != nil {
+			existingIds = append(existingIds, step.GetID())
 		}
 	}
-	if len(missingConfigured) > 0 {
-		resp.Diagnostics.AddError("Configured steps no longer exist in the process", fmt.Sprintf("Steps no longer present in process '%s': %v", processId, missingConfigured))
-		return
+	remaining, missing := splitOrderedIDs(util.GetIds(data.Steps), existingIds)
+	if len(missing) > 0 {
+		resp.Diagnostics.AddWarning("Configured steps no longer exist in the process", fmt.Sprintf("Steps no longer present in process '%s': %v", processId, missing))
 	}
 
 	mapProcessStepsOrderToState(process, data)
+	if len(missing) > 0 {
+		data.Steps = util.FlattenStringList(remaining)
+	}
 
 	tflog.Info(ctx, fmt.Sprintf("process steps order read (%s)", processId))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
@@ -298,6 +296,27 @@ func (r *processStepsOrderResource) Delete(ctx context.Context, req resource.Del
 	// Do nothing
 
 	resp.State.RemoveResource(ctx)
+}
+
+// splitOrderedIDs answers the configured IDs that still exist, in the order Octopus has them, and those that do not.
+func splitOrderedIDs(configured, existing []string) (remaining, missing []string) {
+	wanted := make(map[string]bool, len(configured))
+	for _, id := range configured {
+		wanted[id] = true
+	}
+	remaining = []string{}
+	for _, id := range existing {
+		if wanted[id] {
+			remaining = append(remaining, id)
+			delete(wanted, id)
+		}
+	}
+	for _, id := range configured {
+		if wanted[id] {
+			missing = append(missing, id)
+		}
+	}
+	return remaining, missing
 }
 
 func mapProcessStepsOrderFromState(state *schemas.ProcessStepsOrderResourceModel, process processWrapper) diag.Diagnostics {

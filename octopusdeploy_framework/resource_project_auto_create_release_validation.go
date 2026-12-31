@@ -9,6 +9,7 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/projects"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"strings"
 )
 
@@ -93,7 +94,7 @@ func (r *projectAutoCreateReleaseResource) validateReleaseCreationPackageConfigu
 		return fmt.Errorf("package reference '%s' not found in deployment action '%s'", packageName, actionName)
 	}
 
-	if !isBuiltInFeed(foundPackage.FeedID) {
+	if !r.isBuiltInFeed(ctx, project.SpaceID, foundPackage.FeedID) {
 		return fmt.Errorf("package reference '%s' uses feed %s, which is not a built-in feed", packageName, foundPackage.FeedID)
 	}
 
@@ -112,10 +113,22 @@ func (r *projectAutoCreateReleaseResource) validateReleaseCreationPackageConfigu
 	return nil
 }
 
-func isBuiltInFeed(feedID string) bool {
+// isBuiltInFeed asks Octopus, because only some spaces call their built-in feed feeds-builtin; in the others it has an
+// ID such as Feeds-1029. A list that cannot be read, for example without permission to view feeds, refuses nothing.
+func (r *projectAutoCreateReleaseResource) isBuiltInFeed(ctx context.Context, spaceID, feedID string) bool {
 	switch strings.ToLower(feedID) {
 	case "feeds-builtin", "feeds-builtin-releases":
 		return true
+	}
+	feeds, err := listBuiltInFeeds(r.Client, spaceID)
+	if err != nil {
+		tflog.Warn(ctx, fmt.Sprintf("unable to read the built-in feeds of space %s, so feed %s is not checked: %s", spaceID, feedID, err.Error()))
+		return true
+	}
+	for _, feed := range feeds {
+		if strings.EqualFold(feed.ID, feedID) {
+			return true
+		}
 	}
 	return false
 }

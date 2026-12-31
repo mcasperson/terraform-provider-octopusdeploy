@@ -154,7 +154,6 @@ func runBuiltInTriggerTest(t *testing.T, project *builtInTriggerProject, steps .
 // always the last. The trigger was off afterwards, and the apply did not always report it.
 func TestAccBuiltInTriggerSurvivesAReplacement(t *testing.T) {
 	project := newBuiltInTriggerProject(t, NewTestSpace(t), "project")
-	project.edition = "null" // The deprecated resource clears it.
 	keep := "lifecycle { create_before_destroy = true }"
 	deprecated := fmt.Sprintf(`
 resource "octopusdeploy_project_auto_create_release" "test" {
