@@ -16,8 +16,13 @@ provider "octopusdeploy" {
 resource "octopusdeploy_platform_hub_gcp_account" "example" {
   name        = "My GCP Account"
   description = "My GCP account managed by terraform"
-  json_key = jsonencode({
+
+  # Octopus base64-decodes this value when it tests the account and reads the
+  # result as the service account key file, so the key must be the base64
+  # encoding of the key file, not its JSON. For a real key file use
+  # filebase64("service-account-key.json").
+  json_key = base64encode(jsonencode({
     type       = "service_account"
     project_id = "my-gcp-project"
-  })
+  }))
 }

@@ -187,7 +187,7 @@ resource "octopusdeploy_project" "example" {
 
 ### Required
 
-- `name` (String) The name of this resource.
+- `name` (String)
 - `project_group_id` (String) The project group ID associated with this project.
 
 ### Optional

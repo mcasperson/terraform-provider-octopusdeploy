@@ -2,12 +2,12 @@
 page_title: "octopusdeploy_platform_hub_gcp_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages a Platform Hub GCP account in Octopus Deploy.
+  Manages a Platform Hub GCP account in Octopus Deploy. Platform Hub accounts belong to the whole Octopus instance rather than to a space: the name is unique across every space, ignoring case, and the account is the same whichever space the provider is configured for. Octopus trims the surrounding white space from the name and the description as it stores them and answers the trimmed value, and stores a text that is a date and time in another form, so the provider refuses such values while planning.
 ---
 
 # octopusdeploy_platform_hub_gcp_account (Resource)
 
-Manages a Platform Hub GCP account in Octopus Deploy.
+Manages a Platform Hub GCP account in Octopus Deploy. Platform Hub accounts belong to the whole Octopus instance rather than to a space: the name is unique across every space, ignoring case, and the account is the same whichever space the provider is configured for. Octopus trims the surrounding white space from the name and the description as it stores them and answers the trimmed value, and stores a text that is a date and time in another form, so the provider refuses such values while planning.
 
 ## Example Usage
 
@@ -30,10 +30,15 @@ provider "octopusdeploy" {
 resource "octopusdeploy_platform_hub_gcp_account" "example" {
   name        = "My GCP Account"
   description = "My GCP account managed by terraform"
-  json_key = jsonencode({
+
+  # Octopus base64-decodes this value when it tests the account and reads the
+  # result as the service account key file, so the key must be the base64
+  # encoding of the key file, not its JSON. For a real key file use
+  # filebase64("service-account-key.json").
+  json_key = base64encode(jsonencode({
     type       = "service_account"
     project_id = "my-gcp-project"
-  })
+  }))
 }
 ```
 
@@ -42,12 +47,12 @@ resource "octopusdeploy_platform_hub_gcp_account" "example" {
 
 ### Required
 
-- `json_key` (String, Sensitive) The JSON key for the GCP account.
-- `name` (String) The name of this GCP account.
+- `json_key` (String, Sensitive) The base64 encoding of the Google Cloud service account key file. Octopus base64-decodes this value when it tests the account and reads the result as the key file, so a raw JSON key - the JSON of the key file itself - stores and then fails every account test; the plan warns when this value is not base64 text that decodes to a key file. Use `filebase64("service-account-key.json")` or `base64encode(file("service-account-key.json"))`. Octopus stores the key exactly as it is written and never returns it, so a key that was changed in Octopus is not shown in a plan, the first plan after an import writes this value, and the diagnostics of this attribute never print the key. It must not be blank, and a text that is a date and time is refused, because Octopus stores it in another form.
+- `name` (String) The name of this GCP account. It must be unique across the whole Octopus instance, ignoring case - Platform Hub accounts are not scoped to a space - and a second account with the same name is refused with `This account name has already been used. Please choose a different name.` It cannot be blank or `all` in any case, and is limited to 200 characters counted in UTF-16 code units. Octopus removes surrounding white space from it, and stores a text that is a date and time in another form, so such values are refused here.
 
 ### Optional
 
-- `description` (String) The description of this GCP account.
+- `description` (String) The description of this GCP account. Octopus removes surrounding white space from it and refuses more than 10240 characters counted in UTF-16 code units, and stores a text that is a date and time in another form, so such values are refused here. Leaving it out resets the description Octopus holds.
 
 ### Read-Only
 

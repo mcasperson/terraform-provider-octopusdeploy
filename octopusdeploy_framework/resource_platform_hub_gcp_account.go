@@ -2,6 +2,8 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
+
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubaccounts"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal"
@@ -53,9 +55,9 @@ func (g *platformHubGcpAccountResource) Create(ctx context.Context, req resource
 		"description": plan.Description.ValueString(),
 	})
 
-	account := expandPlatformHubGcpAccount(&plan)
-	if account == nil {
-		resp.Diagnostics.AddError("Error creating Platform Hub GCP account", "Failed to expand account model")
+	account, err := expandPlatformHubGcpAccount(&plan)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating Platform Hub GCP account", err.Error())
 		return
 	}
 
@@ -122,19 +124,29 @@ func (g *platformHubGcpAccountResource) Update(ctx context.Context, req resource
 		"id": plan.ID.ValueString(),
 	})
 
-	account := expandPlatformHubGcpAccount(&plan)
-	if account == nil {
-		resp.Diagnostics.AddError("Error updating Platform Hub GCP account", "Failed to expand account model")
-		return
-	}
-
-	updatedAccount, err := platformhubaccounts.Update(g.Client, account)
+	account, err := expandPlatformHubGcpAccount(&plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating Platform Hub GCP account", err.Error())
 		return
 	}
 
-	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubGcpAccount](updatedAccount)
+	if _, err := platformhubaccounts.Update(g.Client, account); err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub GCP account", err.Error())
+		return
+	}
+
+	// The client library answers the update with the account it was given, so
+	// the account is read back and the state holds what Octopus stored: it
+	// trims the name and the description as it stores them and answers the
+	// trimmed value.
+	storedAccount, err := platformhubaccounts.GetByID(g.Client, account.GetID())
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating Platform Hub GCP account",
+			fmt.Sprintf("The account was updated, but it could not be read afterwards: %s", err.Error()))
+		return
+	}
+
+	typedAccount, err := internal.AsPlatformHubAccount[*platformhubaccounts.PlatformHubGcpAccount](storedAccount)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating Platform Hub GCP account", err.Error())
 		return
@@ -157,15 +169,20 @@ func (g *platformHubGcpAccountResource) Delete(ctx context.Context, req resource
 
 	err := platformhubaccounts.Delete(g.Client, state.ID.ValueString())
 	if err != nil {
+		// Already gone - for example deleted through the API between the refresh
+		// and this delete - is a successful delete (measured on the local source
+		// build: the endpoint answers a 404 for an account that does not exist).
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Error deleting Platform Hub GCP account", err.Error())
 		return
 	}
 }
 
-func expandPlatformHubGcpAccount(model *schemas.PlatformHubGcpAccountModel) *platformhubaccounts.PlatformHubGcpAccount {
+func expandPlatformHubGcpAccount(model *schemas.PlatformHubGcpAccountModel) (*platformhubaccounts.PlatformHubGcpAccount, error) {
 	if model == nil {
-		tflog.Error(context.Background(), "Model is nil in expandPlatformHubGcpAccount")
-		return nil
+		return nil, fmt.Errorf("model is nil")
 	}
 
 	name := model.Name.ValueString()
@@ -173,10 +190,10 @@ func expandPlatformHubGcpAccount(model *schemas.PlatformHubGcpAccountModel) *pla
 
 	account, err := platformhubaccounts.NewPlatformHubGcpAccount(name, jsonKey)
 	if err != nil {
-		tflog.Error(context.Background(), "Failed to create Platform Hub GCP account", map[string]interface{}{
-			"error": err.Error(),
-		})
-		return nil
+		// Return the reason: the client refuses a blank name, and dropping the
+		// error left "Failed to expand account model" as the only message. The
+		// plan validators refuse those values first, so this is a backstop.
+		return nil, err
 	}
 
 	if !model.ID.IsNull() {
@@ -191,7 +208,7 @@ func expandPlatformHubGcpAccount(model *schemas.PlatformHubGcpAccountModel) *pla
 		"name": account.GetName(),
 	})
 
-	return account
+	return account, nil
 }
 
 func setPlatformHubGcpAccount(ctx context.Context, model *schemas.PlatformHubGcpAccountModel, account *platformhubaccounts.PlatformHubGcpAccount) {
