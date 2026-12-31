@@ -9,8 +9,11 @@ import (
 
 func testAccountExists(prefix string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		accountID := s.RootModule().Resources[prefix].Primary.ID
-		if _, err := octoClient.Accounts.GetByID(accountID); err != nil {
+		account, ok := s.RootModule().Resources[prefix]
+		if !ok {
+			return fmt.Errorf("%s is not in the state", prefix)
+		}
+		if _, err := octoClient.Accounts.GetByID(account.Primary.ID); err != nil {
 			return err
 		}
 
