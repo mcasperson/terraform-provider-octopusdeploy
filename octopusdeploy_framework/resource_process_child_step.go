@@ -42,7 +42,7 @@ func (r *processChildStepResource) Configure(_ context.Context, req resource.Con
 func (r *processChildStepResource) ImportState(ctx context.Context, request resource.ImportStateRequest, response *resource.ImportStateResponse) {
 	identifiers := strings.Split(request.ID, ":")
 
-	if len(identifiers) != 3 {
+	if len(identifiers) != 3 || identifiers[0] == "" || identifiers[1] == "" || identifiers[2] == "" {
 		response.Diagnostics.AddError(
 			"Incorrect Import Identifier",
 			fmt.Sprintf("Expected import identifier with format: ProcessId:ParentStepId:ChildStepId (e.g. deploymentprocess-Projects-123:00000000-0000-0000-0000-000000000010:00000000-0000-0000-0000-000000000012). Got: %q", request.ID),
@@ -50,6 +50,11 @@ func (r *processChildStepResource) ImportState(ctx context.Context, request reso
 		return
 	}
 
+	spaceID := r.Config.SpaceID
+	if spaceID == "" && r.Config.Client != nil {
+		spaceID = r.Config.Client.GetSpaceID()
+	}
+	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("space_id"), spaceID)...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("process_id"), identifiers[0])...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("parent_id"), identifiers[1])...)
 	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("id"), identifiers[2])...)
@@ -71,6 +76,11 @@ func (r *processChildStepResource) Create(ctx context.Context, req resource.Crea
 
 	tflog.Info(ctx, fmt.Sprintf("creating process child step: %s", data.Name.ValueString()))
 
+	resp.Diagnostics.Append(validateProcessStepExecutionProperties(data.ExecutionProperties)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
 		resp.Diagnostics.Append(diags...)
@@ -81,6 +91,13 @@ func (r *processChildStepResource) Create(ctx context.Context, req resource.Crea
 	if !ok {
 		resp.Diagnostics.AddError("Error creating process child step", fmt.Sprintf("unable to find a parent step with id '%s'", parentId))
 		return
+	}
+
+	existingActionIDs := make(map[string]bool, len(parent.Actions))
+	for _, existing := range parent.Actions {
+		if existing != nil {
+			existingActionIDs[existing.GetID()] = true
+		}
 	}
 
 	action := deployments.NewDeploymentAction(data.Name.ValueString(), data.Type.ValueString())
@@ -104,7 +121,7 @@ func (r *processChildStepResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	createdAction, ok := findActionFromProcessStepByName(updatedStep, action.Name)
+	createdAction, ok := findNewActionByName(updatedStep, action.Name, existingActionIDs)
 	if !ok {
 		resp.Diagnostics.AddError("unable to create process child step", action.Name)
 		return
@@ -181,6 +198,11 @@ func (r *processChildStepResource) Update(ctx context.Context, req resource.Upda
 	internal.KeyedMutex.Lock(processId)
 	defer internal.KeyedMutex.Unlock(processId)
 
+	resp.Diagnostics.Append(validateProcessStepExecutionProperties(data.ExecutionProperties)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	tflog.Info(ctx, fmt.Sprintf("updating process child step (%s)", actionId))
 
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
@@ -254,19 +276,38 @@ func (r *processChildStepResource) Delete(ctx context.Context, req resource.Dele
 
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, spaceId, processId)
 	if len(diags) > 0 {
+		// A gone process (or a version-controlled one, which only warns) owns no
+		// child step to delete: destroying this resource is a no-op, as in Read.
+		gone := false
+		for _, diagnostic := range diags {
+			if _, notFound := diagnostic.(processNotFoundDiagnostic); notFound {
+				gone = true
+			}
+		}
+		if gone || !diags.HasError() {
+			resp.Diagnostics.Append(diags...)
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.Append(diags...)
 		return
 	}
 
 	parent, ok := process.FindStepByID(parentId)
 	if !ok {
-		resp.Diagnostics.AddError("Unable to delete process step", fmt.Sprintf("unable to find parent step '%s'", parentId))
+		// Octopus deletes the child steps together with their parent, as in Read.
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	if _, actionFound := findActionFromProcessStepByID(parent, actionId); !actionFound {
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
 	var filteredActions []*deployments.DeploymentAction
 	for _, action := range parent.Actions {
-		if actionId != action.GetID() {
+		if action != nil && actionId != action.GetID() {
 			filteredActions = append(filteredActions, action)
 		}
 	}
@@ -292,11 +333,18 @@ func mapProcessChildStepActionFromState(ctx context.Context, state *schemas.Proc
 	action.Notes = state.Notes.ValueString()
 	action.WorkerPool = state.WorkerPoolID.ValueString()
 	action.WorkerPoolVariable = state.WorkerPoolVariable.ValueString()
+	var containerFeedID, containerImage, containerGitURL, containerDockerfile *string
+	if state.Container != nil {
+		containerFeedID = state.Container.FeedID.ValueStringPointer()
+		containerImage = state.Container.Image.ValueStringPointer()
+		containerGitURL = state.Container.GitUrl.ValueStringPointer()
+		containerDockerfile = state.Container.Dockerfile.ValueStringPointer()
+	}
 	action.Container = deployments.NewDeploymentActionContainer(
-		state.Container.FeedID.ValueStringPointer(),
-		state.Container.Image.ValueStringPointer(),
-		state.Container.GitUrl.ValueStringPointer(),
-		state.Container.Dockerfile.ValueStringPointer(),
+		containerFeedID,
+		containerImage,
+		containerGitURL,
+		containerDockerfile,
 	)
 
 	diags := diag.Diagnostics{}
@@ -374,16 +422,7 @@ func mapProcessChildStepActionToState(process processWrapper, step *deployments.
 
 func findActionFromProcessStepByID(step *deployments.DeploymentStep, actionId string) (*deployments.DeploymentAction, bool) {
 	for _, action := range step.Actions {
-		if action.ID == actionId {
-			return action, true
-		}
-	}
-	return nil, false
-}
-
-func findActionFromProcessStepByName(step *deployments.DeploymentStep, name string) (*deployments.DeploymentAction, bool) {
-	for _, action := range step.Actions {
-		if action.Name == name {
+		if action != nil && action.ID == actionId {
 			return action, true
 		}
 	}

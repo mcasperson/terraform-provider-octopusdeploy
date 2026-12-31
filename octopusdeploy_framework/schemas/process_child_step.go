@@ -1,7 +1,10 @@
 package schemas
 
 import (
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -23,17 +26,20 @@ func (p ProcessChildStepSchema) GetResourceSchema() resourceSchema.Schema {
 			"process_id": util.ResourceString().
 				Description("Id of the process this step belongs to.").
 				Required().
+				Validators(stringvalidator.RegexMatches(regexp.MustCompile(`^(deploymentprocess-Projects-[0-9]+|RunbookProcess-Runbooks-[0-9]+)$`), "must be a deploymentprocess-Projects-N or RunbookProcess-Runbooks-N id, exactly as Octopus answers it")).
 				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 			"parent_id": util.ResourceString().
 				Description("Id of the process step this step belongs to.").
 				Required().
+				Validators(stringvalidator.RegexMatches(regexp.MustCompile(`^\S+$`), "must be a non-blank parent step id with no surrounding whitespace")).
 				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 			"name": GetNameResourceSchema(true),
 			"type": util.ResourceString().
 				Description("Execution type of the step.").
 				Required().
+				Validators(stringvalidator.RegexMatches(regexp.MustCompile(`^\S+$`), "must be a non-blank execution type with no surrounding whitespace")).
 				Build(),
 			"slug": util.ResourceString().
 				Description("The human-readable unique identifier for the step.").
