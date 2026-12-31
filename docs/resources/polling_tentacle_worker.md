@@ -64,15 +64,15 @@ resource "octopusdeploy_polling_tentacle_worker" "optionals" {
 ### Required
 
 - `machine_policy_id` (String) Select the machine policy
-- `name` (String) The name of this resource.
-- `thumbprint` (String) The X509 certificate thumbprint that securely identifies the Tentacle
+- `name` (String) The name of this resource. Octopus trims the surrounding whitespace from it and refuses a blank, over-long or reserved (`all`) name, and names are unique within a space ignoring case, so the provider refuses a padded, blank, over-long or reserved name while planning.
+- `thumbprint` (String) The X509 certificate thumbprint that securely identifies the Tentacle. Octopus requires a non-empty value of hexadecimal characters, checked before it trims the value, so surrounding whitespace is refused as well.
 - `uri` (String) The subscription URI the polling Tentacle uses to identify itself to the Octopus Server, for example `poll://abcdefghij0123456789/`. Octopus answers it in its normalised form (lowercase host, trailing slash); a configured value that only differs in that way is kept as written.
 - `worker_pool_ids` (Set of String) Select at least one worker pool for the worker
 
 ### Optional
 
 - `is_disabled` (Boolean) When disabled, worker will not be included in any deployments
-- `space_id` (String) The space ID associated with this Polling tentacle worker.
+- `space_id` (String) The space ID associated with this polling tentacle worker. Octopus cannot move a worker to another space, so changing it replaces the worker.
 
 ### Read-Only
 

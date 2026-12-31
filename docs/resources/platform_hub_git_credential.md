@@ -48,13 +48,13 @@ resource "octopusdeploy_platform_hub_git_credential" "example" {
 
 ### Required
 
-- `name` (String) The name of this Git Credential.
-- `password` (String, Sensitive) The password for the Git credential.
-- `username` (String) The username for the Git credential.
+- `name` (String) The name of this Git Credential. Octopus trims it, stores at most 200 characters, and refuses a name another Platform Hub credential already holds, ignoring case.
+- `password` (String, Sensitive) The password for the Git credential. Octopus never returns it, so an import cannot read one and the first apply writes the configured value back.
+- `username` (String) The username for the Git credential. Octopus stores it exactly as it is written, and refuses a blank one.
 
 ### Optional
 
-- `description` (String) The description of this Git Credential.
+- `description` (String) The description of this Git Credential. Octopus trims it and stores at most 10240 characters. Leaving it out writes an empty description, which removes one Octopus holds.
 - `repository_restrictions` (Attributes) Sets the repository restrictions associated with the Git credential. (see [below for nested schema](#nestedatt--repository_restrictions))
 
 ### Read-Only

@@ -14,7 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
-	"strings"
 )
 
 var _ resource.Resource = &platformHubGitCredentialResource{}
@@ -98,6 +97,9 @@ func (g *platformHubGitCredentialResource) Create(ctx context.Context, req resou
 		return
 	}
 
+	// Platform Hub credentials live in one collection for the whole instance, and Octopus refuses a second one with
+	// the same name, so a credential whose follow-up read fails must stay in the state or the next apply cannot
+	// remove it.
 	recordCreatedEntity(ctx, resp, createdResponse.ID, "")
 
 	createdGitCredential, err := platformhubgitcredential.GetByID(g.Client, createdResponse.ID)
@@ -133,11 +135,11 @@ func (g *platformHubGitCredentialResource) Read(ctx context.Context, req resourc
 
 	gitCredential, err := platformhubgitcredential.GetByID(g.Client, state.ID.ValueString())
 	if err != nil {
-		// The v1 endpoint refuses SSH key credentials outright, so an import naming one fails here
-		// rather than adopting it with an empty username.
-		if strings.Contains(err.Error(), "does not support SSH key credentials") {
+		// The v1 endpoint refuses any SSH key credential in the same collection, and its message does not name the
+		// resource that manages one.
+		if isSshKeyGitCredentialRefusal(err) {
 			resp.Diagnostics.AddError("Error reading Platform Hub Git credential",
-				err.Error()+"\n\nSSH key Platform Hub Git credentials live in the same collection but are managed by octopusdeploy_platform_hub_ssh_key_git_credential, which reads them through the v2 endpoint.")
+				err.Error()+"\n\nSSH key Git credentials live in the same collection but are managed by octopusdeploy_platform_hub_ssh_key_git_credential, which reads them through the v2 endpoint.")
 			return
 		}
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "git credential"); err != nil {

@@ -24,14 +24,14 @@ func (g PlatformHubGitCredentialSchema) GetResourceSchema() resourceSchema.Schem
 			"id": GetIdResourceSchema(),
 			"name": util.ResourceString().
 				Required().
-				Description("The name of this Git Credential. Octopus trims it, stores at most 200 characters, and refuses a name another credential already holds, ignoring case.").
+				Description("The name of this Git Credential. Octopus trims it, stores at most 200 characters, and refuses a name another Platform Hub credential already holds, ignoring case.").
 				Validators(gitCredentialNameValidator{}).
 				Build(),
 			"description": util.ResourceString().
 				Optional().
 				Computed().
 				Default("").
-				Description("The description of this Git Credential. Octopus trims it and stores at most 10240 characters.").
+				Description("The description of this Git Credential. Octopus trims it and stores at most 10240 characters. Leaving it out writes an empty description, which removes one Octopus holds.").
 				Validators(gitCredentialDescriptionValidator{}).
 				Build(),
 			"username": util.ResourceString().
@@ -44,7 +44,7 @@ func (g PlatformHubGitCredentialSchema) GetResourceSchema() resourceSchema.Schem
 				Required().
 				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
 				Sensitive().
-				Description("The password for the Git credential.").
+				Description("The password for the Git credential. Octopus never returns it, so an import cannot read one and the first apply writes the configured value back.").
 				Validators(stringvalidator.LengthAtLeast(1)).
 				Build(),
 			"repository_restrictions": gitCredentialRepositoryRestrictionAttribute(),
