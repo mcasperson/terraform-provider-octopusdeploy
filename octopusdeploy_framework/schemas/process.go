@@ -1,7 +1,10 @@
 package schemas
 
 import (
+	"regexp"
+
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceSchema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -23,11 +26,13 @@ func (p ProcessSchema) GetResourceSchema() resourceSchema.Schema {
 			"project_id": util.ResourceString().
 				Required().
 				Description("Id of the project this process belongs to.").
+				Validators(stringvalidator.RegexMatches(regexp.MustCompile(`^Projects-[0-9]+$`), "must be a Projects-N id, exactly as Octopus answers it")).
 				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 			"runbook_id": util.ResourceString().
 				Optional().
 				Description("Id of the runbook this process belongs to. When not set this resource represents deployment process of the project").
+				Validators(stringvalidator.RegexMatches(regexp.MustCompile(`^Runbooks-[0-9]+$`), "must be a Runbooks-N id, exactly as Octopus answers it")).
 				PlanModifiers(stringplanmodifier.RequiresReplace()).
 				Build(),
 		},

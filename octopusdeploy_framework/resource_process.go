@@ -9,8 +9,8 @@ import (
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/runbooks"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
 
@@ -40,14 +40,30 @@ func (r *processResource) Configure(_ context.Context, req resource.ConfigureReq
 }
 
 func (r *processResource) ImportState(ctx context.Context, request resource.ImportStateRequest, response *resource.ImportStateResponse) {
+	if kind, _ := deconstructProcessIdentifier(request.ID); kind == "unknown" {
+		response.Diagnostics.AddError("Invalid process identifier", fmt.Sprintf("Import ID must be a deploymentprocess-Projects-N or RunbookProcess-Runbooks-N id, exactly as Octopus answers it; got '%s'", request.ID))
+		return
+	}
+
 	process, diags := loadProcessWrapperByProcessId(r.Config.Client, r.Config.SpaceID, request.ID)
 	if len(diags) > 0 {
+		if process == nil && !diags.HasError() {
+			response.Diagnostics.AddError("Unable to import process", "Process is version controlled and cannot be managed via terraform")
+			return
+		}
 		response.Diagnostics.Append(diags...)
 		return
 	}
 
-	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("project_id"), process.GetProjectID())...)
-	response.Diagnostics.Append(response.State.SetAttribute(ctx, path.Root("id"), process.GetID())...)
+	// PopulateState sets id, space_id, project_id and runbook_id (null for
+	// deployment processes). Importing without space_id/runbook_id left the
+	// next Read loading with an empty space and a missing runbook_id.
+	var data schemas.ProcessResourceModel
+	process.PopulateState(&data)
+	if data.SpaceID.IsNull() || data.SpaceID.ValueString() == "" {
+		data.SpaceID = types.StringValue(r.Config.SpaceID)
+	}
+	response.Diagnostics.Append(response.State.Set(ctx, &data)...)
 }
 
 func (r *processResource) ModifyPlan(_ context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
@@ -158,6 +174,14 @@ func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest
 
 	process, diags := loadProcessWrapper(r.Config.Client, spaceId, projectId, processId)
 	if len(diags) > 0 {
+		// A process whose owner was deleted out of band is gone; drop it from
+		// state (as Read does) so the next plan recreates it, instead of
+		// erroring on every apply. Warning-only (version-controlled) loads
+		// likewise carry no process to update.
+		if processLoadIsGone(diags) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.Append(diags...)
 		return
 	}
@@ -184,6 +208,13 @@ func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest
 
 	_, diags := loadProcessWrapper(r.Config.Client, spaceId, projectId, processId)
 	if len(diags) > 0 {
+		// A gone process (or a version-controlled one, which only warns)
+		// owns nothing to destroy: destroying this resource is a no-op, as
+		// in Read, instead of leaving the resource stuck in state.
+		if processLoadIsGone(diags) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.Append(diags...)
 		return
 	}
