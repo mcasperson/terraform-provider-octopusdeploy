@@ -109,7 +109,7 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 | `octopusdeploy_platform_hub_git_credential` |  |  |  |  |
 | `octopusdeploy_platform_hub_github_connection` |  |  |  |  |
 | `octopusdeploy_platform_hub_ssh_key_git_credential` |  |  |  |  |
-| `octopusdeploy_platform_hub_username_password_account` |  |  |  |  |
+| `octopusdeploy_platform_hub_username_password_account` | ✓ | **Fixed.** **Not fixed:** out-of-band password change invisible (Octopus never returns it); `HasValue=false`/omitted/blank password accepted by Octopus (provider always sends one); no version check, concurrent writes last-write-win; duplicate-name check only at apply. **Tests:** `resource_platform_hub_username_password_account_adversarial_test.go` + validators in `schemas/platform_hub_username_password_account_validators.go` — 15 plan refusals, password-warning unit test, delete-after-gone, round-trip incl. duplicate-name, plus existing Create/Update/Import and type-mismatch tests, all pass live on Docker `2027.0.13669`. | ✓ | Judge 2026-12-31: pass — independently re-verified on Docker `2027.0.13669` (live, `TF_ACC_LOCAL`, admin key read from the local container only, not committed): `go build ./...` and `go vet ./octopusdeploy_framework/...` clean; live Create/Update/Import, adversarial refusals/password-warning, delete-after-gone and round-trip, plus type-mismatch tests pass; no secrets/personal data in the diff (only the standard `API-APIKEYGOESHERE` placeholder). Second pass: fix the one `gofmt` alignment (`"id":` spacing) in `schemas/platform_hub_username_password_account.go` so `gofmt -l` is clean; residuals are the recorded ones only — out-of-band password change invisible, no version check, duplicate-name check only at apply. |
 | `octopusdeploy_platform_hub_version_control_anonymous_settings` | ✓ | **Fixed, 2026-12-31** on Docker `2027.0.13669` (Octopus source checkout absent locally, so live API probes + `llms.txt` were the authority; Octopus source not modified). (1) **Protection loss:** the typed `platformhubversioncontrolsettings` client drops `ProtectedDefaultBranch`/`ProtectedBranchNamePatterns` and the schema had no such attributes, so every create/update PUT reset branch protection to `false`/`[]` (probed live: protected PUT then an omitting PUT → `ProtectedDefaultBranch: false, ProtectedBranchNamePatterns: []`) — migrated to the shared local `platformHubVersionControlSettings` API with the shared common schema (`protected_default_branch`/`protected_branch_name_patterns` modelled, sent, preserved on read/import). (2) No plan-time validation: blank/unparseable `url`, blank/whitespace `default_branch`, blank `base_path` and blank/padded protected patterns reached apply and 400'd (probed live) — now the shared common-attribute validators refuse them at plan. (3) `Read`/`ImportState` now require `Anonymous` + non-empty URL via `isPlatformHubVersionControlConfiguredWith` (switching credential type removes from state / import refuses). **Not fixed:** no version check (whole-singleton PUT, concurrent writes last-write-win); a padded `url` echoes padded in the PUT response but GET returns it trimmed, so it shows a permanent plan diff (shared URL validator allows it, as for the other settings resources); duplicate protected patterns stored verbatim; destroy leaves the server settings in place (documented). **Tests:** `resource_platform_hub_version_control_anonymous_settings_adversarial_test.go` (8 live PlanOnly refusals, protected apply/import, branch-only update preserving protection, restore plain anonymous) + extended `...Basic` (protected round-trip, import, data source) — all pass live; `go build`/`go vet`/`gofmt -l`/`git diff --check` clean, singleton restored to plain anonymous afterwards; docs regenerated. | ✓ | Judge 2026-12-31: pass — independently re-verified on Docker `2027.0.13669` (live, `TF_ACC_LOCAL`, admin key read from the local container only, not committed): `go build ./...`, `go vet` and `gofmt -l` clean; live `TestAccPlatformHubVersionControlAnonymousSettingsAdversarial` (8 PlanOnly refusals, protected apply/import, branch-only update preserving protection, restore plain anonymous) and `...Basic` (protected round-trip, import, data source) pass, as do all sibling `TestAccPlatformHubVersionControl*` tests affected by the shared common schema/validators; no secrets/personal data in the diff; style matches the sibling settings resources. Second pass: residuals are the recorded ones only — no version check on the whole-singleton PUT (concurrent writes last-write-win), padded `url` shows a permanent plan diff (GET trims what the PUT echo returns), duplicate protected patterns stored verbatim, destroy leaves the server settings in place (documented). |
 | `octopusdeploy_platform_hub_version_control_github_settings` | ✓ | **Fixed, 2026-12-31** on Docker `2027.0.13669` (Octopus source checkout absent locally, so live API probes were the authority; Octopus source not modified). Already used the shared local `platformHubVersionControlSettings` API with the shared common validators, so branch protection was preserved. (1) `github_connection_id` had no validator: probed live, Octopus stores padded, lower-case, non-numeric and wrong-prefix IDs verbatim (200) as dangling references that can never resolve — only a blank/missing ID 400s (`Value cannot be null. (Parameter 'gitHubAppConnectionId')`). Now a canonical-form validator (`^GitHubAppConnections-[0-9]+$`) refuses them at plan, mirroring `git_credential_id`. **Not fixed:** Octopus accepts nonexistent `GitHubAppConnections-N` IDs, so existence is not checked at plan (a connection may be created in the same apply); no version check (whole-singleton PUT, concurrent writes last-write-win); destroy leaves the server pointing at a deleted connection (documented). **Tests:** `schemas/..._validators_test.go` (6 new unit cases) + `resource_platform_hub_version_control_github_settings_adversarial_test.go` (13 live PlanOnly refusals, protected apply/import, branch-only update preserving protection, restore anonymous) + sibling `LibrarySettingsAdversarial`, `UsernamePasswordSettingsAdversarial`, `AnonymousSettingsBasic` — all pass live; `go vet` clean, singleton restored to anonymous. `TestAccPlatformHubVersionControlGitHubSettingsBasic` still skips without a real `OCTOPUS_PLATFORM_HUB_GITHUB_CONNECTION_ID`. | ✓ | Judge 2026-12-31: pass — independently re-verified on Docker `2027.0.13669` (live, `TF_ACC`/`TF_ACC_LOCAL`, admin key read from the local container only, not committed): `go build ./...`, `go vet`, `gofmt -l` and `git diff --check` clean; 7 new `github_connection_id` unit cases (canonical accepted; blank/whitespace/padded/lower-case/wrong-prefix/non-numeric refused) pass; live `TestAccPlatformHubVersionControlGitHubSettingsAdversarial` (13 PlanOnly refusals, protected apply/import, branch-only update preserving protection, restore anonymous) passes, as do sibling `LibrarySettingsAdversarial`, `UsernamePasswordSettingsAdversarial`, `AnonymousSettingsBasic`, `LibrarySettingsBasic` and `UsernamePasswordSettingsBasic` affected by the shared validators (`GitHubSettingsBasic` skips without a real `OCTOPUS_PLATFORM_HUB_GITHUB_CONNECTION_ID`); no secrets/personal data in the diff; style matches the `git_credential_id` validator. Second pass: residuals are the recorded ones only — nonexistent `GitHubAppConnections-N` IDs accepted (existence not checked at plan, a connection may be created in the same apply), no version check on the whole-singleton PUT (concurrent writes last-write-win), destroy leaves the server pointing at a deleted connection (documented); docs were not regenerated for the validator-only change (no schema description changed). |
 | `octopusdeploy_platform_hub_version_control_library_settings` | ✓ | **Fixed, 2026-12-31** on Docker `2027.0.13669` (Octopus source checkout absent locally, so live API probes were the authority; Octopus source not modified). Already used the shared local `platformHubVersionControlSettings` API, so branch protection was preserved. (1) No plan-time validation: blank/unparseable `url`, blank/whitespace `default_branch`, blank `base_path`, blank/padded protected patterns and blank `git_credential_id` reached apply and 400'd — now the shared common-attribute validators are attached in `platformHubVersionControlCommonResourceAttributes()` (also covering `anonymous`/`github` settings). (2) `git_credential_id` accepted verbatim by Octopus: padded, lower-case and wrong-prefix (`Spaces-1`) IDs stored as dangling references that can never resolve — now a canonical-form validator (`^GitCredentials-[0-9]+$`). **Not fixed:** Octopus accepts nonexistent `GitCredentials-N` IDs (400 only for blank), so existence is not checked at plan (a credential created in the same apply does not exist yet); no version check (whole-singleton PUT, concurrent writes last-write-win); destroy leaves the server pointing at a deleted credential (documented). **Tests:** `schemas/..._validators_test.go` (unit) + `resource_platform_hub_version_control_library_settings_adversarial_test.go` (12 live PlanOnly refusals, protection preserved after branch-only update) + `...Basic` (import/data source/restore anonymous) — all pass live; `go vet` clean, singleton restored to anonymous. | ✓ | Judge 2026-12-31: pass — independently re-verified on Docker `2027.0.13669` (live, `TF_ACC`/`TF_ACC_LOCAL`, admin key read from the local container only, not committed): `go build ./...` and `go vet ./octopusdeploy_framework/...` clean; unit validator tests pass; live `TestAccPlatformHubVersionControlLibrarySettingsAdversarial` (12 PlanOnly refusals, protection preserved after branch-only update) and `...Basic` (create/update/import/data source/restore anonymous) pass, as do sibling `AnonymousSettingsBasic` and `UsernamePasswordSettingsAdversarial`/`Basic` affected by the shared common validators (`GitHubSettingsBasic` skipped — no `OCTOPUS_PLATFORM_HUB_GITHUB_CONNECTION_ID`); singleton verified restored to anonymous afterwards; no secrets/personal data in the diff; style matches the sibling settings resources. Second pass: residuals are the recorded ones only — nonexistent `GitCredentials-N` IDs accepted (existence not checked at plan, credential may be created in the same apply), no version check on the whole-singleton PUT (concurrent writes last-write-win), destroy leaves the server pointing at a deleted credential (documented). |
@@ -183,6 +183,8 @@ Registered schema: 170 resources, 114 data sources (tested separately).
 ## Test Strategies
 
 Productive strategies to reuse:
+
+- **For a simple Platform Hub username/password account, probe the PUT echo vs the GET and the `Update` return value** (`octopusdeploy_platform_hub_username_password_account`, 2026-12-31): `platformhubaccounts.Update` returns the *input* object, so a trimmed or date-rewritten `name`/`username`/`description` was written to state as if stored — re-read after update, as Create already does. Octopus trims those three, refuses blank/over-200/`all` names, blank usernames and over-10240 descriptions, rewrites date-like texts, and accepts a blank password (and `HasValue=false`) — all now plan-refused except a padded password (warning only, no attribute path). (`octopusdeploy_platform_hub_username_password_account`)
 
 - **For a polling Tentacle worker, probe the scheme check and the data-source zero values** (`octopusdeploy_polling_tentacle_worker`, 2026-12-31): the URI check is a case-sensitive `StartsWith("poll")`, so `POLL://` is refused but `pollfoo://`, `poll:/` and `poll:///` are stored as-is (defects the provider must not reproduce), and bad ports/hosts answer a 500 — check the scheme on the raw text because `url.Parse` lowercases it. Names are trimmed and thumbprints must be hex checked before trimming, so refuse padded values at plan. The data source's typed `WorkersQuery` drops `isDisabled=false` and unpaged takes as zero values: use a string-typed query (`isDisabled` as `"false"`), ask `take=2147483647` when unpaged, and follow `Page.Next` (same fix as `octopusdeploy_workers`). `space_id` needs `RequiresReplace` and flatten must store Octopus's `SpaceId`; delete/update after-gone must not block destroy. (`octopusdeploy_polling_tentacle_worker`)
 
@@ -632,3 +634,92 @@ check on `@time=`): no fresh (<3h) exact claim for
 `octopusdeploy_platform_hub_version_control_anonymous_settings` (a fresh
 `macbook` claim for `platform_hub_generic_oidc_account` at 03:43 UTC does
 not block it); claim then posted for the anonymous-settings resource.
+
+## Latest parser run (2026-12-31 04:02 UTC)
+
+Re-ran the end-of-list parser above (escaped-pipe-aware `cells()`, scoped to
+`## Resources` only, stop at `## Test Strategies`, `todo[-1]` — confirmed
+end-of-list selection, not `todo[0]`). Current:
+`{"proceed": true, "remaining": 5, "total": 170, "workid": "octopusdeploy_platform_hub_username_password_account"}`
+(all 5 remaining are unverified; no verified row has a Judge Result
+failure/rejection). Queue (in file order):
+`platform_hub_generic_oidc_account`, `platform_hub_git_credential`,
+`platform_hub_github_connection`, `platform_hub_ssh_key_git_credential`,
+`platform_hub_username_password_account`.
+Quick cross-check: `awk '/^## Test Strategies/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/ || $0 ~ /\| ✅ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md`
+gave `rows=170 verified=165 unverified=5`.
+IRC `#general` history checked (timestamped, `server-time`,
+`CHATHISTORY LATEST #general * 200`, history-only first, 3-hour stale-claim
+check on `@time=`): no fresh (<3h) exact claim for
+`octopusdeploy_platform_hub_username_password_account`; claim then posted
+for that resource.
+
+Generated parsing sample — end-of-list selection, Resources section only:
+
+```bash
+python3 - <<'PY'
+import json, re, pathlib
+def cells(line):
+    out, cur, i = [], '', 0
+    while i < len(line):
+        c = line[i]
+        if c == '\\' and line[i + 1:i + 2] == '|':
+            cur += '|'; i += 2; continue
+        if c == '|':
+            out.append(cur.strip()); cur = ''; i += 1; continue
+        cur += c; i += 1
+    out.append(cur.strip()); return out
+rows = []
+for ln in pathlib.Path(
+    "/home/claude/Code/mcasperson-terraform-provider-octopusdeploy/"
+    "AGENTS.AdverserialResourceTests.md").read_text(encoding='utf-8').splitlines():
+    if ln.startswith('## Test Strategies'): break
+    if not ln.startswith('|') or re.match(r'^\|[\s:|-]+\|?$', ln): continue
+    c = cells(ln)[1:-1]
+    if len(c) < 4 or c[0] == 'Resource': continue
+    rows.append(c)
+todo = [c for c in rows if c[1] not in ('✓', '✅', 'x') or c[3] in ('✗', '❌')
+        or re.search(r'fail|reject', c[3], re.I)]
+print(json.dumps({'proceed': bool(todo), 'remaining': len(todo), 'total': len(rows),
+                  'workid': todo[-1][0].strip('`').strip() if todo else ''}))
+print('TODO:', [c[0].strip('`') for c in todo])
+PY
+awk '/^## Test Strategies/{exit} /^\| `/{n++; if ($0 ~ /\| ✓ \|/ || $0 ~ /\| ✅ \|/) v++} END{print "rows="n, "verified="v, "unverified="n-v}' AGENTS.AdverserialResourceTests.md
+```
+
+Generated IRC stale-claim check — history-only first, post only if no fresh (<3h) exact claim:
+
+```bash
+python3 - <<'PY'
+import os, socket, ssl, base64, time, re, datetime
+user, pw = os.environ["IRC_USERNAME"], os.environ["IRC_PASSWORD"]
+target = "octopusdeploy_platform_hub_username_password_account"
+ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+sock = ctx.wrap_socket(socket.create_connection(("localhost", 6697), timeout=15), server_hostname="localhost")
+buf = b""
+def drain(s=2.0):
+    global buf
+    end = time.time() + s
+    while time.time() < end:
+        sock.settimeout(max(0.2, end - time.time()))
+        try: d = sock.recv(65536)
+        except (socket.timeout, OSError): break
+        if not d: break
+        buf += d
+    out, buf = buf, b""
+    return out.decode("utf-8", "replace")
+def send(x): sock.sendall((x + "\r\n").encode())
+send("CAP REQ :draft/chathistory server-time"); drain(1)
+send("AUTHENTICATE PLAIN"); drain(1)
+send("AUTHENTICATE " + base64.b64encode(f"{user}\0{user}\0{pw}".encode()).decode()); drain(1.5)
+send("CAP END"); send("NICK qwenjudge"); send(f"USER {user} 0 * :qwen")
+send("JOIN #general"); drain(1.5)
+send("CHATHISTORY LATEST #general * 200")
+hist = drain(4).splitlines()
+now = datetime.datetime.now(datetime.timezone.utc).timestamp()
+fresh = [l for l in hist if target in l and "PRIVMSG" in l
+         and (m := re.search(r"@time=(\d+)", l)) and now - int(m.group(1)) < 10800]
+if not fresh:
+    send(f"PRIVMSG #general :working on {target} (judge-check session; do not select)")
+PY
+```

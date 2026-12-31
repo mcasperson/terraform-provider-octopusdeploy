@@ -128,9 +128,16 @@ func (u *platformHubUsernamePasswordAccountResource) Update(ctx context.Context,
 		return
 	}
 
-	updatedAccount, err := platformhubaccounts.Update(u.Client, account)
-	if err != nil {
+	if _, err := platformhubaccounts.Update(u.Client, account); err != nil {
 		resp.Diagnostics.AddError("Error updating Platform Hub Username-Password account", err.Error())
+		return
+	}
+
+	// Update answers with the input, so a trimmed or rewritten value would be written to
+	// the state as if Octopus had stored it. Read the account again instead.
+	updatedAccount, err := platformhubaccounts.GetByID(u.Client, plan.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub Username-Password account after updating it", err.Error())
 		return
 	}
 
@@ -157,6 +164,12 @@ func (u *platformHubUsernamePasswordAccountResource) Delete(ctx context.Context,
 
 	err := platformhubaccounts.Delete(u.Client, state.ID.ValueString())
 	if err != nil {
+		// Already gone - for example deleted through the API between the refresh and
+		// this delete - is a successful delete (measured on the local build: the
+		// endpoint answers a 404 for an account that does not exist).
+		if errors.IsNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Error deleting Platform Hub Username-Password account", err.Error())
 		return
 	}

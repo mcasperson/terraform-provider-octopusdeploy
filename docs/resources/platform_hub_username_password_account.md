@@ -40,13 +40,13 @@ resource "octopusdeploy_platform_hub_username_password_account" "example" {
 
 ### Required
 
-- `name` (String) The name of this Username-Password account.
-- `password` (String, Sensitive) The password for the account.
-- `username` (String) The username for the account.
+- `name` (String) The name of this Username-Password account. It must be unique across the whole Octopus instance, ignoring case - Platform Hub accounts are not scoped to a space. Octopus trims surrounding white space from it, refuses a blank name, one over 200 characters, and "all" in any case, and stores a date and time in another form, so such values are refused here.
+- `password` (String, Sensitive) The password for the account. Octopus stores a blank password, which makes sign-ins with it fail, and stores a padded password exactly as written, and stores a date and time in another form, so blank and date-like values are refused here and padded ones warn. Octopus never returns the password, so a password changed in Octopus out of band is invisible to the plan.
+- `username` (String) The username for the account. Octopus trims surrounding white space from it, refuses a blank username, and stores a date and time in another form, so such values are refused here.
 
 ### Optional
 
-- `description` (String) The description of this Username-Password account.
+- `description` (String) The description of this Username-Password account. Octopus trims surrounding white space from it, refuses more than 10240 characters, and stores a date and time in another form, so such values are refused here. Leaving it out resets the description Octopus holds.
 
 ### Read-Only
 
