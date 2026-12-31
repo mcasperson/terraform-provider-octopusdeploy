@@ -55,6 +55,35 @@ func TestAccMapProcessStepsOrderingFromStateAddMissingStepToTheEnd(t *testing.T)
 	assert.Equal(t, expectedDiagnostics, diagnostics, "Expects to have warning diagnostics")
 }
 
+func TestMapProcessStepsOrderPreservesUnlistedStepOrder(t *testing.T) {
+	state := schemas.ProcessStepsOrderResourceModel{
+		SpaceID:   types.StringValue("Spaces-1"),
+		ProcessID: types.StringValue("Processes-1"),
+		Steps: types.ListValueMust(types.StringType, []attr.Value{
+			types.StringValue("step-2"),
+		}),
+	}
+
+	mk := func(id string) *deployments.DeploymentStep {
+		step := deployments.NewDeploymentStep(id)
+		step.SetID(id)
+		return step
+	}
+	// step-1, step-3, step-4 are unlisted; their relative order must survive.
+	process := deployments.DeploymentProcess{
+		Steps: []*deployments.DeploymentStep{mk("step-1"), mk("step-2"), mk("step-3"), mk("step-4")},
+	}
+
+	diags := mapProcessStepsOrderFromState(&state, deploymentProcessWrapper{&process})
+	assert.False(t, diags.HasError())
+
+	ordered := make([]string, len(process.Steps))
+	for i, step := range process.Steps {
+		ordered[i] = step.ID
+	}
+	assert.Equal(t, []string{"step-2", "step-1", "step-3", "step-4"}, ordered)
+}
+
 func TestAccMapProcessStepsOrderingFromStateAddMissingStepToTheEndForRunbook(t *testing.T) {
 	state := schemas.ProcessStepsOrderResourceModel{
 		SpaceID:   types.StringValue("Spaces-1"),
