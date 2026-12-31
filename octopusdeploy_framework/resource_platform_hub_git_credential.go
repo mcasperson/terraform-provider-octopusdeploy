@@ -2,6 +2,7 @@ package octopusdeploy_framework
 
 import (
 	"context"
+	"fmt"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubgitcredential"
@@ -13,10 +14,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"strings"
 )
 
 var _ resource.Resource = &platformHubGitCredentialResource{}
 var _ resource.ResourceWithImportState = &platformHubGitCredentialResource{}
+var _ resource.ResourceWithValidateConfig = &platformHubGitCredentialResource{}
 
 type platformHubGitCredentialResource struct {
 	*Config
@@ -53,6 +56,29 @@ func (g *platformHubGitCredentialResource) ImportState(ctx context.Context, req 
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
+// ValidateConfig refuses while planning the two shapes of repository restrictions Octopus cannot store: an enabled
+// restriction with an empty allow list, and a disabled one that still names repositories, because Octopus discards
+// that list and the configuration can never converge. The per-entry rules live in the schema validators.
+func (g *platformHubGitCredentialResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config platformHubGitCredentialResourceModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	restrictions := config.RepositoryRestrictions
+	if restrictions == nil ||
+		restrictions.Enabled.IsNull() || restrictions.Enabled.IsUnknown() ||
+		restrictions.AllowedRepositories.IsNull() || restrictions.AllowedRepositories.IsUnknown() {
+		return
+	}
+
+	problem := schemas.GitCredentialRestrictionsProblem(restrictions.Enabled.ValueBool(), len(restrictions.AllowedRepositories.Elements()))
+	if problem != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("repository_restrictions"), "Invalid repository restrictions", problem)
+	}
+}
+
 func (g *platformHubGitCredentialResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan platformHubGitCredentialResourceModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -72,13 +98,18 @@ func (g *platformHubGitCredentialResource) Create(ctx context.Context, req resou
 		return
 	}
 
+	recordCreatedEntity(ctx, resp, createdResponse.ID, "")
+
 	createdGitCredential, err := platformhubgitcredential.GetByID(g.Client, createdResponse.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error retrieving created Platform Hub Git credential", err.Error())
 		return
 	}
 
-	setPlatformHubGitCredential(ctx, &plan, createdGitCredential)
+	if err := setPlatformHubGitCredential(ctx, &plan, createdGitCredential); err != nil {
+		resp.Diagnostics.AddError("Error reading created Platform Hub Git credential", err.Error())
+		return
+	}
 
 	tflog.Debug(ctx, "Platform Hub Git credential created", map[string]interface{}{
 		"id":          plan.ID.ValueString(),
@@ -102,13 +133,23 @@ func (g *platformHubGitCredentialResource) Read(ctx context.Context, req resourc
 
 	gitCredential, err := platformhubgitcredential.GetByID(g.Client, state.ID.ValueString())
 	if err != nil {
+		// The v1 endpoint refuses SSH key credentials outright, so an import naming one fails here
+		// rather than adopting it with an empty username.
+		if strings.Contains(err.Error(), "does not support SSH key credentials") {
+			resp.Diagnostics.AddError("Error reading Platform Hub Git credential",
+				err.Error()+"\n\nSSH key Platform Hub Git credentials live in the same collection but are managed by octopusdeploy_platform_hub_ssh_key_git_credential, which reads them through the v2 endpoint.")
+			return
+		}
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "git credential"); err != nil {
 			resp.Diagnostics.AddError("Error reading Platform Hub Git credential", err.Error())
 		}
 		return
 	}
 
-	setPlatformHubGitCredential(ctx, &state, gitCredential)
+	if err := setPlatformHubGitCredential(ctx, &state, gitCredential); err != nil {
+		resp.Diagnostics.AddError("Error reading Platform Hub Git credential", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -132,7 +173,10 @@ func (g *platformHubGitCredentialResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	setPlatformHubGitCredential(ctx, &plan, updatedGitCredential)
+	if err := setPlatformHubGitCredential(ctx, &plan, updatedGitCredential); err != nil {
+		resp.Diagnostics.AddError("Error reading updated Platform Hub Git credential", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -144,7 +188,8 @@ func (g *platformHubGitCredentialResource) Delete(ctx context.Context, req resou
 	}
 
 	err := platformhubgitcredential.Delete(g.Client, state.ID.ValueString())
-	if err != nil {
+	// A credential Octopus no longer holds is gone; failing the destroy would leave it in the state forever.
+	if err != nil && !errors.IsNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting Platform Hub Git credential", err.Error())
 		return
 	}
@@ -195,10 +240,18 @@ func expandPlatformHubGitCredential(model *platformHubGitCredentialResourceModel
 	return gitCredential
 }
 
-func setPlatformHubGitCredential(ctx context.Context, model *platformHubGitCredentialResourceModel, resource *platformhubgitcredential.PlatformHubGitCredential) {
+// setPlatformHubGitCredential writes the answered credential to the model. Every type of Platform Hub Git
+// credential shares one collection, so an import can name a type this resource does not manage; the typed
+// client parses every Details as UsernamePassword, so a non-username/password type is detected by its Type.
+func setPlatformHubGitCredential(ctx context.Context, model *platformHubGitCredentialResourceModel, resource *platformhubgitcredential.PlatformHubGitCredential) error {
 	if resource == nil {
-		tflog.Warn(ctx, "Resource is nil in setPlatformHubGitCredential")
-		return
+		return fmt.Errorf("Octopus answered without a Platform Hub Git credential")
+	}
+
+	if resource.Details != nil {
+		if _, ok := resource.Details.(*credentials.UsernamePassword); !ok || resource.Details.Type() != credentials.GitCredentialTypeUsernamePassword {
+			return fmt.Errorf("Platform Hub Git credential %s is a %s credential, which this resource cannot manage. Manage SSH key credentials with octopusdeploy_platform_hub_ssh_key_git_credential", resource.GetID(), resource.Details.Type())
+		}
 	}
 
 	model.ID = types.StringValue(resource.GetID())
@@ -214,12 +267,8 @@ func setPlatformHubGitCredential(ctx context.Context, model *platformHubGitCrede
 
 	if resource.Details != nil {
 		if usernamePassword, ok := resource.Details.(*credentials.UsernamePassword); ok && usernamePassword != nil {
-			model.Username = types.StringValue(usernamePassword.Username)
 			// Note: We don't set the password here as it's sensitive and not returned by the API
-		} else {
-			tflog.Debug(ctx, "Git credential is not of type UsernamePassword", map[string]interface{}{
-				"type": resource.Details.Type(),
-			})
+			model.Username = types.StringValue(usernamePassword.Username)
 		}
 	} else {
 		tflog.Warn(ctx, "Resource Details is nil")
@@ -254,4 +303,5 @@ func setPlatformHubGitCredential(ctx context.Context, model *platformHubGitCrede
 		"username":                model.Username.ValueString(),
 		"repository_restrictions": model.RepositoryRestrictions,
 	})
+	return nil
 }
