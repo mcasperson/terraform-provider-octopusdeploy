@@ -43,11 +43,16 @@ resource "octopusdeploy_platform_hub_version_control_username_password_settings"
 
 ### Required
 
-- `base_path` (String) The base path within the repository.
-- `default_branch` (String) The default branch of the git repository.
+- `base_path` (String) The base path within the repository. Octopus stores this value verbatim, so surrounding whitespace, absolute paths and `..` segments are all accepted without any check.
+- `default_branch` (String) The default branch of the git repository. Octopus refuses a name that is not a valid git branch name, such as one containing a space (`'my branch' is not a valid branch name.`), and it refuses surrounding whitespace rather than trimming it. Names containing a slash, such as `feature/x`, are accepted.
 - `password` (String, Sensitive) The password for authentication. Octopus never returns it, so an imported resource needs one apply to write it back.
-- `url` (String) The URL of the git repository.
-- `username` (String, Sensitive) The username for authentication.
+- `url` (String) The URL of the git repository. Octopus must be able to parse it as a URI, and it accepts the `git@host:path` SSH form and `http://` URLs as written. Octopus stores a padded URL verbatim, so it round-trips.
+- `username` (String, Sensitive) The username for authentication. Octopus stores it verbatim, so surrounding whitespace round-trips.
+
+### Optional
+
+- `protected_branch_name_patterns` (Set of String) Branch name patterns that are protected in addition to the default branch. Octopus does not keep these in a meaningful order, so the order they are written in here is not significant.
+- `protected_default_branch` (Boolean) Whether the default branch is protected, so changes must be made on another branch. Defaults to `false`.
 
 ### Read-Only
 

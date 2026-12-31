@@ -3,9 +3,6 @@ package octopusdeploy_framework
 import (
 	"context"
 
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/core"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/credentials"
-	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/platformhubversioncontrolsettings"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/internal/errors"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/util"
@@ -19,6 +16,7 @@ type platformHubVersionControlUsernamePasswordSettingsResource struct {
 }
 
 var _ resource.Resource = &platformHubVersionControlUsernamePasswordSettingsResource{}
+var _ resource.ResourceWithImportState = &platformHubVersionControlUsernamePasswordSettingsResource{}
 
 func NewPlatformHubVersionControlUsernamePasswordSettingsResource() resource.Resource {
 	return &platformHubVersionControlUsernamePasswordSettingsResource{}
@@ -45,26 +43,13 @@ func (r *platformHubVersionControlUsernamePasswordSettingsResource) Create(ctx c
 
 	tflog.Debug(ctx, "Creating platform hub version control username password settings")
 
-	creds := credentials.NewUsernamePassword(
-		plan.Username.ValueString(),
-		core.NewSensitiveValue(plan.Password.ValueString()),
-	)
-
-	settings := platformhubversioncontrolsettings.NewResource(
-		plan.URL.ValueString(),
-		creds,
-		plan.DefaultBranch.ValueString(),
-		plan.BasePath.ValueString(),
-	)
-
-	updatedSettings, err := platformhubversioncontrolsettings.Update(r.Client, settings)
+	updated, err := updatePlatformHubVersionControlSettings(r.Client, newPlatformHubVersionControlUsernamePasswordSettingsRequest(plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating platform hub version control settings", err.Error())
 		return
 	}
 
-	state := flattenPlatformHubVersionControlUsernamePasswordSettings(ctx, updatedSettings, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPlatformHubVersionControlUsernamePasswordSettings(updated, plan))...)
 }
 
 func (r *platformHubVersionControlUsernamePasswordSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -74,7 +59,7 @@ func (r *platformHubVersionControlUsernamePasswordSettingsResource) Read(ctx con
 		return
 	}
 
-	settings, err := platformhubversioncontrolsettings.Get(r.Client)
+	settings, err := getPlatformHubVersionControlSettings(r.Client)
 	if err != nil {
 		if err := errors.ProcessApiErrorV2(ctx, resp, state, err, "platform hub version control settings"); err != nil {
 			resp.Diagnostics.AddError("unable to load platform hub version control settings", err.Error())
@@ -82,16 +67,13 @@ func (r *platformHubVersionControlUsernamePasswordSettingsResource) Read(ctx con
 		return
 	}
 
-	usernamePasswordCreds, ok := settings.Credentials.(*credentials.UsernamePassword)
-	if !ok || settings.URL == "" {
+	// Another credential type, or no configuration at all, means these settings no longer exist.
+	if !isPlatformHubVersionControlConfiguredWith(settings, platformHubVersionControlCredentialTypeUsernamePassword) {
 		resp.State.RemoveResource(ctx)
 		return
 	}
 
-	newState := flattenPlatformHubVersionControlUsernamePasswordSettings(ctx, settings, state)
-	newState.Password = state.Password
-	newState.Username = types.StringValue(usernamePasswordCreds.Username)
-	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPlatformHubVersionControlUsernamePasswordSettings(settings, state))...)
 }
 
 func (r *platformHubVersionControlUsernamePasswordSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -103,28 +85,17 @@ func (r *platformHubVersionControlUsernamePasswordSettingsResource) Update(ctx c
 
 	tflog.Debug(ctx, "Updating platform hub version control username password settings")
 
-	creds := credentials.NewUsernamePassword(
-		plan.Username.ValueString(),
-		core.NewSensitiveValue(plan.Password.ValueString()),
-	)
-
-	settings := platformhubversioncontrolsettings.NewResource(
-		plan.URL.ValueString(),
-		creds,
-		plan.DefaultBranch.ValueString(),
-		plan.BasePath.ValueString(),
-	)
-
-	updatedSettings, err := platformhubversioncontrolsettings.Update(r.Client, settings)
+	updated, err := updatePlatformHubVersionControlSettings(r.Client, newPlatformHubVersionControlUsernamePasswordSettingsRequest(plan))
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating platform hub version control settings", err.Error())
 		return
 	}
 
-	state := flattenPlatformHubVersionControlUsernamePasswordSettings(ctx, updatedSettings, plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPlatformHubVersionControlUsernamePasswordSettings(updated, plan))...)
 }
 
+// Delete only forgets the settings, like the other Platform Hub version control resources: the
+// server has no endpoint that removes the configuration.
 func (r *platformHubVersionControlUsernamePasswordSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -138,35 +109,41 @@ func (r *platformHubVersionControlUsernamePasswordSettingsResource) Delete(ctx c
 	)
 }
 
-func (r *platformHubVersionControlUsernamePasswordSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	settings, err := platformhubversioncontrolsettings.Get(r.Client)
+func (r *platformHubVersionControlUsernamePasswordSettingsResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	settings, err := getPlatformHubVersionControlSettings(r.Client)
 	if err != nil {
 		resp.Diagnostics.AddError("Error importing platform hub version control settings", err.Error())
 		return
 	}
 
-	if _, ok := settings.Credentials.(*credentials.UsernamePassword); !ok {
+	if !isPlatformHubVersionControlConfiguredWith(settings, platformHubVersionControlCredentialTypeUsernamePassword) {
 		resp.Diagnostics.AddError("Invalid credentials type", "Platform hub version control settings do not use username/password credentials")
 		return
 	}
 
-	state := schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel{
-		URL:           types.StringValue(settings.URL),
-		DefaultBranch: types.StringValue(settings.DefaultBranch),
-		BasePath:      types.StringValue(settings.BasePath),
-		Username:      types.StringNull(),
-		Password:      types.StringNull(),
-	}
-	state.ID = types.StringValue("platform-hub-version-control-settings")
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	// Octopus never returns the password, so it stays null until one apply writes it back.
+	model := flattenPlatformHubVersionControlUsernamePasswordSettings(settings, schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel{})
+	model.Password = types.StringNull()
+	resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
 }
 
-func flattenPlatformHubVersionControlUsernamePasswordSettings(ctx context.Context, settings *platformhubversioncontrolsettings.Resource, model schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel) schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel {
-	model.ID = types.StringValue("platform-hub-version-control-settings")
-	model.URL = types.StringValue(settings.URL)
-	model.DefaultBranch = types.StringValue(settings.DefaultBranch)
-	model.BasePath = types.StringValue(settings.BasePath)
+func newPlatformHubVersionControlUsernamePasswordSettingsRequest(plan schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel) *platformHubVersionControlSettings {
+	password := plan.Password.ValueString()
+	return newPlatformHubVersionControlSettingsRequest(plan.PlatformHubVersionControlSettingsCommonModel, platformHubVersionControlCredentials{
+		Type:     platformHubVersionControlCredentialTypeUsernamePassword,
+		Username: plan.Username.ValueString(),
+		Password: &platformHubVersionControlSensitiveValue{HasValue: true, NewValue: &password},
+	})
+}
 
+// flattenPlatformHubVersionControlUsernamePasswordSettings carries the password over from the
+// previous state or plan, because Octopus never returns it.
+func flattenPlatformHubVersionControlUsernamePasswordSettings(settings *platformHubVersionControlSettings, previous schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel) *schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel {
+	model := &schemas.PlatformHubVersionControlUsernamePasswordSettingsResourceModel{
+		Username: types.StringValue(settings.Credentials.Username),
+		Password: previous.Password,
+		PlatformHubVersionControlSettingsCommonModel: flattenPlatformHubVersionControlSettingsCommon(settings),
+	}
+	model.ID = types.StringValue(schemas.PlatformHubVersionControlSettingsID)
 	return model
 }
