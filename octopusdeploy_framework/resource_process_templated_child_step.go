@@ -46,7 +46,7 @@ func (r *processTemplatedChildStepResource) Configure(_ context.Context, req res
 func (r *processTemplatedChildStepResource) ImportState(ctx context.Context, request resource.ImportStateRequest, response *resource.ImportStateResponse) {
 	identifiers := strings.Split(request.ID, ":")
 
-	if len(identifiers) != 3 {
+	if len(identifiers) != 3 || identifiers[0] == "" || identifiers[1] == "" || identifiers[2] == "" {
 		response.Diagnostics.AddError(
 			"Incorrect Import Identifier",
 			fmt.Sprintf("Expected import identifier with format: ProcessId:ParentStepId:ChildStepId (e.g. deploymentprocess-Projects-123:00000000-0000-0000-0000-000000000010:00000000-0000-0000-0000-000000000012). Got: %q", request.ID),
@@ -153,6 +153,7 @@ func (r *processTemplatedChildStepResource) Create(ctx context.Context, req reso
 	}
 
 	resp.Diagnostics.Append(validateTemplatedStepParameters(template, data.Parameters)...)
+	resp.Diagnostics.Append(validateTemplatedStepExecutionProperties(template, data.ExecutionProperties)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -172,6 +173,11 @@ func (r *processTemplatedChildStepResource) Create(ctx context.Context, req reso
 	if !ok {
 		resp.Diagnostics.AddError("Error creating templated process child step", fmt.Sprintf("unable to find a parent step with id '%s'", parentId))
 		return
+	}
+
+	existingActionIDs := make(map[string]bool, len(parent.Actions))
+	for _, existing := range parent.Actions {
+		existingActionIDs[existing.GetID()] = true
 	}
 
 	action := deployments.NewDeploymentAction(data.Name.ValueString(), template.ActionType)
@@ -201,7 +207,7 @@ func (r *processTemplatedChildStepResource) Create(ctx context.Context, req reso
 		return
 	}
 
-	createdAction, ok := findActionFromProcessStepByName(updatedParent, action.Name)
+	createdAction, ok := findNewActionByName(updatedParent, action.Name, existingActionIDs)
 	if !ok {
 		resp.Diagnostics.AddError("unable to create process child step", action.Name)
 		return
@@ -292,6 +298,7 @@ func (r *processTemplatedChildStepResource) Update(ctx context.Context, req reso
 	}
 
 	resp.Diagnostics.Append(validateTemplatedStepParameters(template, data.Parameters)...)
+	resp.Diagnostics.Append(validateTemplatedStepExecutionProperties(template, data.ExecutionProperties)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -383,7 +390,8 @@ func (r *processTemplatedChildStepResource) Delete(ctx context.Context, req reso
 
 	parent, ok := process.FindStepByID(parentId)
 	if !ok {
-		resp.Diagnostics.AddError("Unable to delete process step", fmt.Sprintf("unable to find parent step '%s'", parentId))
+		// The parent (and with it this child step) is already gone, so there is nothing to delete.
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
@@ -402,6 +410,18 @@ func (r *processTemplatedChildStepResource) Delete(ctx context.Context, req reso
 	}
 
 	resp.State.RemoveResource(ctx)
+}
+
+// findNewActionByName returns the child step Octopus just created for a name, skipping actions that already existed
+// before the create. Child step names are not unique, so findActionFromProcessStepByName would return a
+// pre-existing action of the same name and the resource would claim (and later delete) a step it never created.
+func findNewActionByName(parent *deployments.DeploymentStep, name string, existingIDs map[string]bool) (*deployments.DeploymentAction, bool) {
+	for _, action := range parent.Actions {
+		if action.Name == name && !existingIDs[action.GetID()] {
+			return action, true
+		}
+	}
+	return nil, false
 }
 
 func mapProcessTemplatedChildStepActionFromState(ctx context.Context, state *schemas.ProcessTemplatedChildStepResourceModel, template *actiontemplates.ActionTemplate, action *deployments.DeploymentAction) diag.Diagnostics {
