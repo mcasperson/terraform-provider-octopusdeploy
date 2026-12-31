@@ -3,12 +3,12 @@
 page_title: "octopusdeploy_platform_hub_gcp_openid_connect_account Resource - octopusdeploy"
 subcategory: ""
 description: |-
-  Manages a Platform Hub GCP OpenID Connect account in Octopus Deploy. Octopus mints an OpenID Connect token that Google Cloud exchanges for an access token, so no Google Cloud key is stored. Platform Hub accounts belong to the whole Octopus instance rather than to a space, so they have no environment or tenant scoping.
+  Manages a Platform Hub GCP OpenID Connect account in Octopus Deploy. Octopus mints an OpenID Connect token that Google Cloud exchanges for an access token, so no Google Cloud key is stored. Platform Hub accounts belong to the whole Octopus instance rather than to a space, so they have no environment or tenant scoping, and the name is unique across the instance. Octopus removes surrounding white space from the name, the description, the audience and the token lifetime as it stores them, and reads a text that is a date and time in another form, so the plan refuses such values. Every attribute that is left out is reset by the next update, slug excepted: an omitted slug keeps the one the account holds.
 ---
 
 # octopusdeploy_platform_hub_gcp_openid_connect_account (Resource)
 
-Manages a Platform Hub GCP OpenID Connect account in Octopus Deploy. Octopus mints an OpenID Connect token that Google Cloud exchanges for an access token, so no Google Cloud key is stored. Platform Hub accounts belong to the whole Octopus instance rather than to a space, so they have no environment or tenant scoping.
+Manages a Platform Hub GCP OpenID Connect account in Octopus Deploy. Octopus mints an OpenID Connect token that Google Cloud exchanges for an access token, so no Google Cloud key is stored. Platform Hub accounts belong to the whole Octopus instance rather than to a space, so they have no environment or tenant scoping, and the name is unique across the instance. Octopus removes surrounding white space from the name, the description, the audience and the token lifetime as it stores them, and reads a text that is a date and time in another form, so the plan refuses such values. Every attribute that is left out is reset by the next update, `slug` excepted: an omitted slug keeps the one the account holds.
 
 ## Example Usage
 
@@ -36,7 +36,7 @@ resource "octopusdeploy_platform_hub_gcp_openid_connect_account" "example" {
   audience                  = "//iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/octopus/providers/octopus"
   token_lifetime_seconds    = 1800
   execution_subject_keys    = ["space", "project", "environment"]
-  health_subject_keys       = ["space", "environment"]
+  health_subject_keys       = ["space", "target"]
   account_test_subject_keys = ["account"]
   custom_claims = {
     team = "platform"
@@ -49,17 +49,17 @@ resource "octopusdeploy_platform_hub_gcp_openid_connect_account" "example" {
 
 ### Required
 
-- `audience` (String) The audience the token is minted for, which has to be the audience the Google Cloud workload identity pool accepts from this Octopus instance.
-- `name` (String) The name of this GCP OpenID Connect account.
+- `audience` (String) The audience the token is minted for, which has to be the audience the Google Cloud workload identity pool accepts from this Octopus instance. It cannot be blank; Octopus refuses an account without one with `Audience is required.` Octopus removes surrounding white space from it, and reads a text that is a date and time in another form, so such values are refused here.
+- `name` (String) The name of this GCP OpenID Connect account. It must be unique across the whole Octopus instance, ignoring case - Platform Hub accounts are not scoped to a space - and a second account with the same name is refused with `This account name has already been used. Please choose a different name.` It cannot be blank or `all` in any case, and is limited to 200 characters. Octopus removes surrounding white space from it, and reads a text that is a date and time in another form, so such values are refused here.
 
 ### Optional
 
-- `account_test_subject_keys` (List of String) The claims Octopus puts in the token it mints when it tests this account. Octopus accepts any value; the claims it normally uses are `space`, `environment`, `project`, `tenant`, `account` and `type`.
-- `custom_claims` (Map of String) Further claims to put in the token Octopus mints, of which at most 10 may be given.
-- `description` (String) The description of this GCP OpenID Connect account.
-- `execution_subject_keys` (List of String) The claims Octopus puts in the token it mints for a deployment or a runbook run. Octopus accepts any value; the claims it normally uses are `space`, `environment`, `project`, `tenant`, `account` and `type`.
-- `health_subject_keys` (List of String) The claims Octopus puts in the token it mints when it health checks a target that uses this account. Octopus accepts any value; the claims it normally uses are `space`, `environment`, `project`, `tenant`, `account` and `type`.
-- `slug` (String) The slug of this GCP OpenID Connect account, which Platform Hub templates use to refer to it. Octopus derives one from the name when none is given, and keeps it when the account is renamed.
+- `account_test_subject_keys` (List of String) The claims Octopus puts in the token it mints when it tests this account. Valid keys are `space`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it. Without a valid key it uses `space` and `account`. Leaving this out resets the keys Octopus holds.
+- `custom_claims` (Map of String) Further claims to put in the token Octopus mints, of which at most 10 may be given. A name cannot be blank, one of the registered names Octopus sets itself (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat` and `jti`), contain https://octopus.com, or be `$id`, `$ref`, `$type` or `$values`, which Octopus reads as a part of the JSON format of the account - the server answers all of those with an error rather than a validation message. A value that is a date and time, such as `2024-01-01T00:00:00Z`, is refused, because Octopus stores it in another form. Leaving this out resets the claims Octopus holds.
+- `description` (String) The description of this GCP OpenID Connect account. Octopus removes surrounding white space from it and refuses more than 10240 characters, and reads a text that is a date and time in another form, so such values are refused here. Leaving it out resets the description Octopus holds.
+- `execution_subject_keys` (List of String) The claims Octopus puts in the token it mints for a deployment or a runbook run, which Google Cloud maps onto the workload it authorises. Valid keys are `space`, `project`, `project-group`, `runbook`, `tenant`, `environment`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it; it leaves out `tenant` and `runbook` when the deployment has none. Without a valid key it uses `space`, `project`, `environment` and `tenant`. Leaving this out resets the keys Octopus holds.
+- `health_subject_keys` (List of String) The claims Octopus puts in the token it mints when it health checks a target that uses this account. Valid keys are `space`, `target`, `account` and `type`. Octopus stores any other key and leaves it out of the token, so the plan warns about it. Without a valid key it uses `space`, `account` and `target`. Leaving this out resets the keys Octopus holds.
+- `slug` (String) The slug of this GCP OpenID Connect account, which Platform Hub templates use to refer to it. It must contain only lower-case letters and numbers, with dashes between them, and is limited to 210 characters; Octopus refuses anything else, and stores a longer one nowhere but fails with a 500. It must be unique across the whole Octopus instance, and a second account with the same one is refused with `An account with this slug already exists. Please choose a different slug.` Octopus derives one from the name when the attribute is left out or the account is created without one, and keeps it when the account is renamed, so an empty value is refused here; leave the attribute out to have Octopus choose one.
 - `token_lifetime_seconds` (Number) How long the token Octopus mints stays valid, in seconds, between 600 and 43200. Defaults to 3600.
 
 ### Read-Only

@@ -123,6 +123,7 @@ var mismatchArguments = map[string]string{
 	"octopusdeploy_platform_hub_azure_subscription_account":      "subscription_id = \"" + mismatchGUID + "\"\ncertificate = \"" + platformHubAzureSubscriptionTestCertificate + "\"",
 	"octopusdeploy_platform_hub_username_password_account":       "username = \"u\"\npassword = \"a\"",
 	"octopusdeploy_platform_hub_gcp_account":                     `json_key = "a"`,
+	"octopusdeploy_platform_hub_gcp_openid_connect_account":      `audience = "a"`,
 }
 
 // Issue #283: importing the ID of an account or a worker pool of another type crashed the provider.
