@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	tenSecondsNs    = 10 * 1_000_000_000
-	thirtyMinutesNs = 30 * 60 * 1_000_000_000
-	maxInt32        = math.MaxInt32
+	tenSecondsNs    int64 = 10 * 1_000_000_000
+	thirtyMinutesNs int64 = 30 * 60 * 1_000_000_000
+	maxInt32              = math.MaxInt32
 )
 
 // guardMachinePolicySchema applies the plan-time checks for the machine policy
@@ -45,20 +45,34 @@ func guardMachinePolicySchema(resourceSchema map[string]*schema.Schema) {
 	// interval of zero would be skipped by the expand and replaced with the one
 	// second default, so the configuration would never converge.
 	resourceSchema["connection_connect_timeout"].ValidateDiagFunc = validation.ToDiagFunc(
-		validation.IntBetween(tenSecondsNs, math.MaxInt))
+		nanosecondsBetween(tenSecondsNs, math.MaxInt64))
 	resourceSchema["connection_retry_count_limit"].ValidateDiagFunc = validation.ToDiagFunc(
 		validation.IntBetween(2, maxInt32))
 	resourceSchema["connection_retry_sleep_interval"].ValidateDiagFunc = validation.ToDiagFunc(
 		validation.IntBetween(1, math.MaxInt))
 	resourceSchema["connection_retry_time_limit"].ValidateDiagFunc = validation.ToDiagFunc(
-		validation.IntBetween(tenSecondsNs, thirtyMinutesNs))
+		nanosecondsBetween(tenSecondsNs, thirtyMinutesNs))
 	resourceSchema["polling_request_queue_timeout"].ValidateDiagFunc = validation.ToDiagFunc(
-		validation.IntBetween(tenSecondsNs, thirtyMinutesNs))
+		nanosecondsBetween(tenSecondsNs, thirtyMinutesNs))
 
 	// Octopus answers the space ID in its own spelling and looks IDs up
 	// case-insensitively, so a configuration that spells the space ID in another
 	// case must not replace the policy on every apply.
 	resourceSchema["space_id"].DiffSuppressFunc = suppressCaseDifference
+}
+
+// nanosecondsBetween is validation.IntBetween with limits that do not fit in the int of the 32-bit releases.
+func nanosecondsBetween(minVal, maxVal int64) schema.SchemaValidateFunc {
+	return func(value interface{}, name string) ([]string, []error) {
+		nanoseconds, ok := value.(int)
+		if !ok {
+			return nil, []error{fmt.Errorf("expected type of %s to be integer", name)}
+		}
+		if int64(nanoseconds) < minVal || int64(nanoseconds) > maxVal {
+			return nil, []error{fmt.Errorf("expected %s to be in the range (%d - %d), got %d", name, minVal, maxVal, nanoseconds)}
+		}
+		return nil, nil
+	}
 }
 
 // cronSpellingEquivalent reports whether two cron expressions differ only in

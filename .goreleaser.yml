@@ -16,12 +16,8 @@ builds:
       - linux
       - windows
     goarch:
-      - "386"
       - amd64
-      - arm
       - arm64
-    goarm:
-      - "7"
     binary: "{{ .ProjectName }}_v{{ .Version }}"
 archives:
   - formats: ["zip"]
