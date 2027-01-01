@@ -85,7 +85,7 @@ func TestAccAuthenticationConfigurationRefusedValuesTakeNoEffect(t *testing.T) {
 
 // The provider cannot foresee every refusal, so it also puts the settings back after one.
 func TestAccConfigurationSectionPutsBackWhatARefusedWriteChanged(t *testing.T) {
-	t.Parallel()
+	parallelExclusive(t, "authentication")
 	section := resetAuthentication(t)
 	section.Ordered = nil
 	configured := &configurationSectionResource{Config: &Config{Client: octoClient}, section: section}

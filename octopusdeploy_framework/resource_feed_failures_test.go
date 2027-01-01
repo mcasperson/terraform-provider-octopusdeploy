@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
 	frameworkresource "github.com/hashicorp/terraform-plugin-framework/resource"
@@ -124,6 +125,42 @@ func octopusDocument(t *testing.T, documentPath string, change func(map[string]a
 	body, err := json.Marshal(document)
 	require.NoError(t, err)
 	return send(http.MethodPut, strings.NewReader(string(body)))
+}
+
+// editDeploymentTarget rewrites a deployment target in the client's space after its health checks end. Octopus checks the
+// health of every new target in the background. It reads the target, and then writes all of it back with the result, so
+// an edit in between is lost. A check can wait minutes for a target that does not answer, so this cancels it.
+func editDeploymentTarget(t *testing.T, id string, change func(map[string]any)) {
+	t.Helper()
+	require.NotEmpty(t, id)
+	start := time.Now()
+	for {
+		checks, running := 0, 0
+		for _, item := range octopusDocument(t, "tasks?regarding="+id, nil)["Items"].([]any) {
+			task := item.(map[string]any)
+			if task["Name"] != "Health" {
+				continue
+			}
+			checks++
+			if task["IsCompleted"] == true {
+				continue
+			}
+			running++
+			request, err := http.NewRequest(http.MethodPost, fmt.Sprintf("/api/tasks/%s/cancel", task["Id"]), nil)
+			require.NoError(t, err)
+			// Octopus refuses this when the task ended or is already being cancelled. The next pass reads its state.
+			response, err := octoClient.HttpSession().DoRawRequest(request)
+			require.NoError(t, err)
+			response.Body.Close()
+		}
+		// The first check appears up to a few seconds after the target. Octopus may be set up not to start one.
+		if running == 0 && (checks > 0 || time.Since(start) > 10*time.Second) {
+			break
+		}
+		require.Less(t, time.Since(start), time.Minute, "the health check of %s does not end", id)
+		time.Sleep(200 * time.Millisecond)
+	}
+	octopusDocument(t, "machines/"+id, change)
 }
 
 // Every type of feed shares one collection, and a read that asserted the type without checking it crashed the provider.

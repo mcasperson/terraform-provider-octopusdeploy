@@ -74,7 +74,7 @@ func TestAccAwsEcsTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 			Config: ecsTargetHCL(name, ecsTargetBase(name), ecsTargetOneEnvironment, `roles = ["web", "api"]`),
 			ConfigPlanChecks: ecsTargetAction(plancheck.ResourceActionUpdate, betweenPlanAndApply(func() error {
 				tenant := octopusDocument(t, "tenants?partialName="+name, nil)["Items"].([]any)[0].(map[string]any)
-				octopusDocument(t, "machines/"+id, func(document map[string]any) {
+				editDeploymentTarget(t, id, func(document map[string]any) {
 					document["IsDisabled"] = true
 					document["TenantIds"] = []any{tenant["Id"]}
 					document["TenantedDeploymentParticipation"] = "Tenanted"

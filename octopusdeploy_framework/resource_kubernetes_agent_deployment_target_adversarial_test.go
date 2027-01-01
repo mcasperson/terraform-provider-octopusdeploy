@@ -136,7 +136,7 @@ func TestAccKubernetesAgentTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 		resource.TestStep{
 			Config: f.config(`roles = ["api", "k8s-agent"]`),
 			ConfigPlanChecks: kubernetesAgentAction(plancheck.ResourceActionUpdate, betweenPlanAndApply(func() error {
-				octopusDocument(t, "machines/"+f.id, func(document map[string]any) {
+				editDeploymentTarget(t, f.id, func(document map[string]any) {
 					document["IsDisabled"] = true
 					endpoint := document["Endpoint"].(map[string]any)
 					endpoint["UpgradeLocked"] = true

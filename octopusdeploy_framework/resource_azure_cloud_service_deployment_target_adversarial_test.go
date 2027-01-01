@@ -206,7 +206,7 @@ func TestAccAzureCloudServiceTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 			Config: c.target(`roles = ["web", "api"]`),
 			ConfigPlanChecks: cloudServiceAction(plancheck.ResourceActionUpdate, betweenPlanAndApply(func() error {
 				tenant := octopusDocument(t, "tenants?partialName="+c.name, nil)["Items"].([]any)[0].(map[string]any)
-				octopusDocument(t, "machines/"+c.id, func(document map[string]any) {
+				editDeploymentTarget(t, c.id, func(document map[string]any) {
 					document["IsDisabled"] = true
 					document["TenantIds"] = []any{tenant["Id"]}
 					document["TenantedDeploymentParticipation"] = "Tenanted"

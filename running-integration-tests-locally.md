@@ -61,6 +61,8 @@ How to write a new test:
 
 A test that counts everything of a kind, such as all workers, needs its own space.
 
+To change a deployment target behind Terraform's back, use `editDeploymentTarget`. Octopus checks the health of every new target in the background, and saving the result overwrites an edit made at the same moment.
+
 The tests run in a shuffled order that is the same each time. Use `-shuffle off` for the order of the source.
 
 The test run turns off the telemetry of the server, and restores it at the end when you brought your own server. Without internet access, Octopus otherwise takes more than 30 seconds to answer each request that sends telemetry, such as the creation of an approval rule.

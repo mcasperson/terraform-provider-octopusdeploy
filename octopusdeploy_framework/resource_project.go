@@ -190,6 +190,7 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	dropUnconfiguredLegacyBlocks(&state)
 	stateProject := expandProject(ctx, state)
 	// PersistenceSettings.Password doesn't return from API so this is work around
 	persistenceSettings := stateProject.PersistenceSettings
