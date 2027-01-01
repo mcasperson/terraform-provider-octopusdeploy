@@ -21,6 +21,7 @@ import (
 )
 
 func TestAccFeatureFlagPhasesAndRules(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -91,6 +92,7 @@ func TestAccFeatureFlagPhasesAndRules(t *testing.T) {
 // phase leaves it in place. Octopus replaces a phase it is not given the
 // identifier for, which restarts its schedule.
 func TestAccFeatureFlagPhasesKeepTheirIdentifiers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -122,6 +124,7 @@ func TestAccFeatureFlagPhasesKeepTheirIdentifiers(t *testing.T) {
 // which the create endpoint cannot express, so the flag has to be updated once
 // Octopus has created it.
 func TestAccFeatureFlagDefaultIsEnabled(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -152,6 +155,7 @@ func TestAccFeatureFlagDefaultIsEnabled(t *testing.T) {
 // answers a time zone with one of its own identifiers, either of which would
 // leave a change in every plan if the response were stored as it was.
 func TestAccFeatureFlagAbsoluteDateTrigger(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -178,6 +182,7 @@ func TestAccFeatureFlagAbsoluteDateTrigger(t *testing.T) {
 // Octopus answers them sorted by identifier, which would move list elements
 // between the plan and the applied state.
 func TestAccFeatureFlagEnvironmentsFollowConfigurationOrder(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -204,6 +209,7 @@ func TestAccFeatureFlagEnvironmentsFollowConfigurationOrder(t *testing.T) {
 // members the other way round must not plan a change, and the order they come
 // back in must not leak into the plan that follows.
 func TestAccFeatureFlagConditionMembersAreNotOrdered(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -260,6 +266,7 @@ func TestAccFeatureFlagConditionMembersAreNotOrdered(t *testing.T) {
 // An update that leaves the slug out was refused with "The Slug field is required", and one that leaves the tags out
 // removed them.
 func TestAccFeatureFlagUpdateKeepsSlugAndTags(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	id := strings.ToLower(acctest.RandStringFromCharSet(20, acctest.CharSetAlpha))
 
@@ -299,6 +306,7 @@ resource "octopusdeploy_feature_flag" "%[1]s" {
 }
 
 func TestAccFeatureFlagImport(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -320,6 +328,7 @@ func TestAccFeatureFlagImport(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsPercentageThatIsNotAMultipleOfTen(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -337,6 +346,7 @@ func TestAccFeatureFlagRejectsPercentageThatIsNotAMultipleOfTen(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsSlugThatIsNotLowercase(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -352,6 +362,7 @@ func TestAccFeatureFlagRejectsSlugThatIsNotLowercase(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsConditionWithoutTenants(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -367,6 +378,7 @@ func TestAccFeatureFlagRejectsConditionWithoutTenants(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsConditionWithUnrelatedAttributes(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -383,6 +395,7 @@ func TestAccFeatureFlagRejectsConditionWithUnrelatedAttributes(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsUnknownConditionType(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -398,6 +411,7 @@ func TestAccFeatureFlagRejectsUnknownConditionType(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsPhaseWithoutRules(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -413,6 +427,7 @@ func TestAccFeatureFlagRejectsPhaseWithoutRules(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsRelativeTriggerOnFirstPhase(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -428,6 +443,7 @@ func TestAccFeatureFlagRejectsRelativeTriggerOnFirstPhase(t *testing.T) {
 }
 
 func TestAccFeatureFlagRejectsTheSameEnvironmentTwice(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{

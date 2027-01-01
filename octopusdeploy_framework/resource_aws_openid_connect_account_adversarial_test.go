@@ -67,6 +67,7 @@ func limitAwsOIDCAccount(t *testing.T, name string, id string) {
 
 // An update wrote the limits of the plan, and so opened an account that was limited after it.
 func TestAccAWSOIDCAccountUpdateKeepsTheLimitsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	holds := func(mode string, environments int, tenants int) resource.TestCheckFunc {
 		return func(*terraform.State) error {
@@ -101,6 +102,7 @@ func TestAccAWSOIDCAccountUpdateKeepsTheLimitsItDoesNotName(t *testing.T) {
 
 // A longer session, or a text that is not a number, was not shown when the configuration left the duration out.
 func TestAccAWSOIDCAccountShowsAChangedSessionDuration(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	steps := []resource.TestStep{{
 		Config: awsOIDCAccountHCL(name),
@@ -127,6 +129,7 @@ func TestAccAWSOIDCAccountShowsAChangedSessionDuration(t *testing.T) {
 
 // A blank environment was dropped, which left an account for every environment.
 func TestAccAWSOIDCAccountRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for _, refused := range [][2]string{
@@ -147,6 +150,7 @@ func TestAccAWSOIDCAccountRefusesWhilePlanning(t *testing.T) {
 
 // A value that is only known during the apply is checked again.
 func TestAccAWSOIDCAccountRefusesABlankEnvironmentDuringTheApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	awsOIDCAccountTest(t,
 		resource.TestStep{
@@ -159,6 +163,7 @@ func TestAccAWSOIDCAccountRefusesABlankEnvironmentDuringTheApply(t *testing.T) {
 
 // The replacement in another space was created without the limits that only Octopus held.
 func TestAccAWSOIDCAccountKeepsItsLimitsInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	moved := fmt.Sprintf("space_id = %q", space.ID)

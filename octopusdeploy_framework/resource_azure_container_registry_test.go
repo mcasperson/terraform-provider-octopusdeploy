@@ -20,6 +20,7 @@ type azureFeedTestData struct {
 }
 
 func TestAccOctopusDeployAzureFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_container_registry." + localName
 	createData := azureFeedTestData{
@@ -142,6 +143,7 @@ func testAzureFeedCheckDestroy(s *terraform.State) error {
 }
 
 func TestAccOctopusDeployAzureFeedWithOIDC(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_container_registry." + localName
 
@@ -206,6 +208,7 @@ resource "octopusdeploy_azure_container_registry" "%s" {
 // always answers a list of subject keys. An OIDC registry that left them out used to
 // end with "subject_keys: was null, but now cty.ListValEmpty(cty.String)".
 func TestAccOctopusDeployAzureFeedWithOIDCDefaultedSubjectKeys(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_container_registry." + localName
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
@@ -250,6 +253,7 @@ resource "octopusdeploy_azure_container_registry" "%s" {
 // Octopus supports for this feed type - a registry user, the OIDC token and no
 // credentials at all - one after another on the same feed.
 func TestAccOctopusDeployAzureFeedSwitchesAuthenticationMode(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_container_registry." + localName
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
@@ -323,6 +327,7 @@ resource "octopusdeploy_azure_container_registry" "%s" {
 // only for a registry that names no username, so a configuration naming both can
 // never converge and is refused while planning.
 func TestAccOctopusDeployAzureFeedRejectsUsernameWithOIDC(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 
@@ -353,6 +358,7 @@ resource "octopusdeploy_azure_container_registry" "%s" {
 // TestAccOctopusDeployAzureFeedRejectsUnpairedCredential: a username without a
 // password used to surface as "Missing Resource State After Create".
 func TestAccOctopusDeployAzureFeedRejectsUnpairedCredential(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 
@@ -378,6 +384,7 @@ resource "octopusdeploy_azure_container_registry" "%s" {
 // to 5 download attempts and answers a configured 0 with its own default, which used
 // to fail the apply as an inconsistent result.
 func TestAccOctopusDeployAzureFeedRejectsDownloadAttemptsOutOfRange(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 

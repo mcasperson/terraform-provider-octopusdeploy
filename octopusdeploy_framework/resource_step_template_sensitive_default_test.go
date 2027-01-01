@@ -18,6 +18,7 @@ const stepTemplateSensitiveControl = `{ "Octopus.ControlType" = "Sensitive" }`
 // TestAccOctopusStepTemplateSensitiveParameterWithVariableBinding covers issue #160: Octopus keeps a variable binding
 // on a Sensitive parameter as plain text, so it has to be accepted in default_value.
 func TestAccOctopusStepTemplateSensitiveParameterWithVariableBinding(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + name
 	var templateID string
@@ -65,6 +66,7 @@ func TestAccOctopusStepTemplateSensitiveParameterWithVariableBinding(t *testing.
 // TestAccOctopusStepTemplateSensitiveParameterDefaultTransitions moves one parameter between every kind of default.
 // The value the parameter had before must not survive in the plan or in Octopus.
 func TestAccOctopusStepTemplateSensitiveParameterDefaultTransitions(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + name
 	var templateID string
@@ -104,6 +106,7 @@ func TestAccOctopusStepTemplateSensitiveParameterDefaultTransitions(t *testing.T
 // TestAccOctopusStepTemplateSensitiveParameterUnknownValues covers values which aren't known until the apply, so
 // validation can't check them while planning.
 func TestAccOctopusStepTemplateSensitiveParameterUnknownValues(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + name
 
@@ -151,6 +154,7 @@ func TestAccOctopusStepTemplateSensitiveParameterUnknownValues(t *testing.T) {
 // TestAccOctopusStepTemplateKeepsValuesOctopusRewrites covers the values Octopus trims, and the empty properties it
 // doesn't store.
 func TestAccOctopusStepTemplateKeepsValuesOctopusRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + name
 	config := fmt.Sprintf(`
@@ -199,6 +203,7 @@ func TestAccOctopusStepTemplateKeepsValuesOctopusRewrites(t *testing.T) {
 // TestAccOctopusStepTemplateSensitiveBindingInTemplatedStep uses a step template with a bound Sensitive parameter in a
 // deployment process, both with the default and with a value of the step's own.
 func TestAccOctopusStepTemplateSensitiveBindingInTemplatedStep(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	step := "octopusdeploy_process_templated_step." + name
 

@@ -156,6 +156,7 @@ func runTriggerTest(t *testing.T, space *TestSpace, steps ...resource.TestStep) 
 // Leaving space_id out uses the space of the provider. Naming that space, in any
 // case, changes nothing.
 func TestAccTriggerWithoutSpaceID(t *testing.T) {
+	t.Parallel()
 	for resourceType, arguments := range map[string]string{
 		scheduledTriggerType: scheduledTriggerArguments,
 		webhookTriggerType:   webhookTriggerArguments,
@@ -195,6 +196,7 @@ func TestAccTriggerWithoutSpaceID(t *testing.T) {
 
 // The provider stays on the default space while the trigger names another one.
 func TestAccTriggerInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	for resourceType, arguments := range map[string]string{
 		scheduledTriggerType: scheduledTriggerArguments,
 		webhookTriggerType:   webhookTriggerArguments,
@@ -282,6 +284,7 @@ func removeTriggerThroughAPI(t *testing.T, space *TestSpace, resourceType string
 // Changing only the space replaces the trigger. The project of the plan belongs to
 // the old space, so the plan is not applied.
 func TestAccTriggerSpaceChangeIsPlannedAsReplacement(t *testing.T) {
+	t.Parallel()
 	for resourceType, arguments := range map[string]string{
 		scheduledTriggerType: scheduledTriggerArguments,
 		webhookTriggerType:   webhookTriggerArguments,
@@ -327,6 +330,7 @@ func checkScheduledDays(t *testing.T, space *TestSpace, expected string) resourc
 // Octopus answers days in the order of the week, times to the millisecond, and
 // intervals only when the schedule uses them. None of that may show as a change.
 func TestAccProjectScheduledTriggerScheduleValues(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := func(schedule string) string {
 		return scheduledTriggerWith(space, "trigger", "", scheduledTriggerLatestRelease, schedule)
@@ -384,6 +388,7 @@ func TestAccProjectScheduledTriggerScheduleValues(t *testing.T) {
 }
 
 func TestAccProjectScheduledTriggerValues(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	lowerCaseAction := `
   deploy_latest_release_action {
@@ -442,6 +447,7 @@ func TestAccProjectScheduledTriggerValues(t *testing.T) {
 
 // The same collection holds every kind of trigger, so an import can name another one.
 func TestAccTriggerImportOfAnotherKind(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := triggerConfig(space, webhookTriggerType, space.ID, webhookTriggerArguments) + fmt.Sprintf(`
 resource %q "test" {
@@ -469,6 +475,7 @@ resource %q "test" {
 }
 
 func TestAccWebhookTriggerValues(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := func(name, extra, environments string) string {
 		return triggerConfig(space, webhookTriggerType, space.ID, fmt.Sprintf(`
@@ -515,6 +522,7 @@ func TestAccWebhookTriggerValues(t *testing.T) {
 
 // package_reference can be left out, and Octopus accepts IDs in any case.
 func TestAccBuiltInTriggerValues(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	runTriggerTest(t, space,
 		resource.TestStep{
@@ -529,6 +537,7 @@ func TestAccBuiltInTriggerValues(t *testing.T) {
 }
 
 func TestAccGitTriggerAcceptsIDsInAnotherCase(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := gitTriggerSpaceTest{project: "first", slug: "run"}.config(space)
 	config = strings.NewReplacer(
@@ -545,6 +554,7 @@ func TestAccGitTriggerAcceptsIDsInAnotherCase(t *testing.T) {
 // The client library does not know the values of prompted runbook variables, and
 // Octopus clears them when an update leaves them out.
 func TestAccTriggerUpdateKeepsRunbookFormValues(t *testing.T) {
+	t.Parallel()
 	scheduled := `
   name = "trigger"
   run_runbook_action {

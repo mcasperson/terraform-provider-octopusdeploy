@@ -19,6 +19,7 @@ type googleFeedTestData struct {
 }
 
 func TestAccOctopusDeployGoogleFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_google_container_registry." + localName
 	createData := googleFeedTestData{
@@ -56,6 +57,7 @@ func TestAccOctopusDeployGoogleFeed(t *testing.T) {
 }
 
 func TestAccOctopusDeployGoogleFeedWithOIDC(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_google_container_registry." + localName
 

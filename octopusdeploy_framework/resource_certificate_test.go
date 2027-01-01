@@ -23,6 +23,7 @@ import (
 // which Octopus answers in an order of its own (lowest id first) however it was
 // written; the attribute is a set so that the author's order cannot disagree with it.
 func TestAccCertificateTenantOrderIsNotSignificant(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_certificate." + resourceID
 
@@ -84,6 +85,7 @@ func TestAccCertificateTenantOrderIsNotSignificant(t *testing.T) {
 // text has to be encoded on the way there, and the certificate is replaced under
 // the same id.
 func TestAccCertificateImportAndPEMReplacement(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_certificate." + resourceID
 
@@ -233,6 +235,7 @@ func generateTestCertificatePEM(t *testing.T, commonName string) string {
 }
 
 func TestAccOctopusDeployCertificateBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_certificate." + localName
 
@@ -259,6 +262,7 @@ func TestAccOctopusDeployCertificateBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployCertificateReplace(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_certificate." + localName
 

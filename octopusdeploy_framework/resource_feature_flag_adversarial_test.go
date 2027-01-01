@@ -12,8 +12,8 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	frameworkresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	frameworkresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	resourceSchema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -625,6 +625,7 @@ func TestFeatureFlagImportRefusesMalformedIDs(t *testing.T) {
 // the next plan holding a change that cannot be made. The state now keeps the
 // spelling the configuration wrote.
 func TestAccFeatureFlagIdentifiersKeepTheConfigurationCasing(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 
@@ -777,6 +778,7 @@ resource "octopusdeploy_feature_flag" "%[1]s" {
 // own are now refused before they are sent, with a message naming the phase and
 // the attribute at fault.
 func TestAccFeatureFlagRejectsTriggersOctopusWouldAnswerDifferently(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	steps := []struct {
@@ -934,6 +936,7 @@ func TestAccFeatureFlagRejectsTriggersOctopusWouldAnswerDifferently(t *testing.T
 // The shapes a schema validator can see are refused while planning, so no apply
 // happens and nothing is left behind.
 func TestAccFeatureFlagRefusesWhatThePlanCanRefuse(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	buildConfig := func(name string, phases string) string {
@@ -1037,6 +1040,7 @@ resource "octopusdeploy_feature_flag" "%[1]s" {
 // are what narrows a flag down to a cohort. The shape has to converge: Octopus
 // stores the environment without phases and the flag plans empty afterwards.
 func TestAccFeatureFlagEnvironmentWithNoPhasesConverges(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 

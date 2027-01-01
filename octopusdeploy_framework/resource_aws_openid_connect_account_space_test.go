@@ -62,6 +62,7 @@ func testAccCheckNoAccountNamed(space *TestSpace, name string) resource.TestChec
 
 // The provider stays on the default space while the account names another one.
 func TestAccAWSOIDCAccountInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	deleteAccount := func() {
@@ -125,6 +126,7 @@ func TestAccAWSOIDCAccountInAnotherSpace(t *testing.T) {
 
 // Every type of account shares one collection, so an import can name any of them.
 func TestAccAWSOIDCAccountImportRefusesAnotherAccountType(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	token, err := accounts.NewTokenAccount(name+"-token", core.NewSensitiveValue("secret"))
@@ -155,6 +157,7 @@ func TestAccAWSOIDCAccountImportRefusesAnotherAccountType(t *testing.T) {
 // Octopus trims text, drops repeated members and answers its own spelling of an
 // ID. The test framework requires an empty plan after every step.
 func TestAccAWSOIDCAccountIgnoresOctopusSpelling(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environment := `
@@ -202,6 +205,7 @@ resource "octopusdeploy_environment" "test" {
 }
 
 func TestAccAWSOIDCAccountRefusesUnusableNames(t *testing.T) {
+	t.Parallel()
 	for name, message := range map[string]string{
 		"  ":  "not be an empty string or whitespace",
 		"All": "not be any of",

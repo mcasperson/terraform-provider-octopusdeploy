@@ -13,6 +13,7 @@ import (
 // reports of a configuration this resource wrote is what the instance now holds
 // for it.
 func TestAccUpgradeConfigurationDataSource(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	dataSourceName := "data.octopusdeploy_upgrade_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -39,6 +40,7 @@ func TestAccUpgradeConfigurationDataSource(t *testing.T) {
 // it stands, which is what an instance no configuration of this type has ever
 // been written for holds.
 func TestAccUpgradeConfigurationDataSourceAlone(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	dataSourceName := "data.octopusdeploy_upgrade_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{

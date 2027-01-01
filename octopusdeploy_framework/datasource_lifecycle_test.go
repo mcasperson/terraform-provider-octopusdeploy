@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccDataSourceLifecycles(t *testing.T) {
+	t.Parallel()
 	spaceName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := "Default Lifecycle"
 	resourceName := "data.octopusdeploy_lifecycles.lifecycle_default_lifecycle"

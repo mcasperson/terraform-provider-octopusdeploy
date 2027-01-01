@@ -25,6 +25,7 @@ resource "octopusdeploy_open_telemetry_trace_file_export_configuration" %q {
 // fetches the singleton, so importing "bogus" adopted the instance's
 // configuration and rewrote the ID in state.
 func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialImportRefusesWrongID(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	for _, id := range []string{"bogus", "opentelemetry-trace-file-export/extra", "Spaces-1", "Opentelemetry-Trace-File-Export"} {
 		resource.Test(t, resource.TestCase{
 			PreCheck:                 func() { TestAccPreCheck(t) },
@@ -51,6 +52,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialImportRefusesWro
 // and checks no version of the configuration, so both of two overlapping
 // writes are answered with the settings it accepted last.
 func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialConflictingResourcesRefused(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resourceNameA := "octopusdeploy_open_telemetry_trace_file_export_configuration.a"
 
 	resource.Test(t, resource.TestCase{
@@ -85,6 +87,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialConflictingResou
 // age limit nor the storage budget removes a trace file again. The provider
 // refuses such an age at plan time, where the instance is left alone.
 func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialRefusesAnAgeCleanupCannotCompute(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	for _, days := range []int64{730001, 739975, 739976, 1000000, 2147483647} {
 		resource.Test(t, resource.TestCase{
 			PreCheck:                 func() { TestAccPreCheck(t) },
@@ -107,6 +110,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialRefusesAnAgeClea
 // the resource is created and the instance is untouched. The provider
 // refuses one at plan time instead.
 func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialRefusesValuesOctopusCannotRead(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	cases := []struct {
 		config string
 		expect string
@@ -137,6 +141,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialRefusesValuesOct
 // instance accepts and its cleanup can compute, so a configuration at the
 // boundary writes rather than being refused.
 func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialAcceptsTheBoundaries(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resourceName := "octopusdeploy_open_telemetry_trace_file_export_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -160,6 +165,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialAcceptsTheBounda
 // A change made in Octopus after the resource was written must show in the
 // next plan, not be silently kept: Read reports what the instance holds.
 func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialOutOfBandChangeShown(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -190,6 +196,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialOutOfBandChangeS
 // Destroy leaves the singleton in Octopus: there is no DELETE, and the
 // configuration survives the resource.
 func TestAccOpenTelemetryTraceFileExportConfigurationAdversarialDestroyLeavesConfiguration(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

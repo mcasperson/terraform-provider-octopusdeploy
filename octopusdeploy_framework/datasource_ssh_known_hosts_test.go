@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccDataSourceSSHKnownHosts(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := fmt.Sprintf("octopusdeploy_ssh_known_host.%s", localName)

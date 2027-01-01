@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccUsernamePasswordBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_username_password_account." + localName
 

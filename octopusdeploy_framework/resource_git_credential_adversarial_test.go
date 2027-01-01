@@ -69,6 +69,7 @@ func saveGitCredentialIDAndSpace(name string, id, spaceID *string) resource.Test
 // creates a username and password credential whatever the dead `type` attribute says. Each of these ended in an
 // inconsistent result, a database error, or a credential of a type the configuration never asked for.
 func TestAccGitCredentialRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	base := []string{`username = "git_user"`, `password = "secret"`}
 	attribute := func(extra ...string) []string {
 		return append(append([]string{}, base...), extra...)
@@ -110,6 +111,7 @@ func TestAccGitCredentialRefusesWhilePlanning(t *testing.T) {
 // The scp form and a trailing wildcard are the entry shapes Octopus accepts, and the credential converges through an
 // update and an import.
 func TestAccGitCredentialAcceptsTheRepositoryForms(t *testing.T) {
+	t.Parallel()
 	name := gitCredentialTestName()
 	id := ""
 	config := func(repositories string) string {
@@ -151,6 +153,7 @@ func TestAccGitCredentialAcceptsTheRepositoryForms(t *testing.T) {
 // Octopus keeps a credential in the space it was created in and refuses to move it, so a space change replaces it. A
 // credential of another space imports as <space-id>:<id>, and an ID that would change the address is refused.
 func TestAccGitCredentialSpaceChangeReplaces(t *testing.T) {
+	t.Parallel()
 	name := gitCredentialTestName()
 	space := NewTestSpace(t)
 	address := gitCredentialAddress(name)
@@ -190,6 +193,7 @@ func TestAccGitCredentialSpaceChangeReplaces(t *testing.T) {
 
 // A credential deleted in Octopus after the plan was made failed the destroy, because the delete answered a 404.
 func TestAccGitCredentialDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name, id, spaceID := gitCredentialTestName(), "", ""
 	gitCredentialTest(t,
 		resource.TestStep{
@@ -207,6 +211,7 @@ func TestAccGitCredentialDeletedBetweenPlanAndApply(t *testing.T) {
 
 // A rename and a restriction change made in Octopus are shown by the next plan and written back by the apply.
 func TestAccGitCredentialChangedOutsideTerraform(t *testing.T) {
+	t.Parallel()
 	name, id := gitCredentialTestName(), ""
 	config := gitCredentialConfig(name,
 		fmt.Sprintf("name = %q", name),

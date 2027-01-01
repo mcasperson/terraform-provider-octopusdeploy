@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployProjectGroupBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_group." + localName
 
@@ -37,6 +38,7 @@ func TestAccOctopusDeployProjectGroupBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectGroupUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_group." + localName
 
@@ -72,6 +74,7 @@ func TestAccOctopusDeployProjectGroupUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectGroupMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_group." + localName
 
@@ -96,6 +99,7 @@ func TestAccOctopusDeployProjectGroupMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectGroupSlugOnCreate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_group." + localName
 
@@ -123,6 +127,7 @@ func TestAccOctopusDeployProjectGroupSlugOnCreate(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectGroupImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_project_group." + localName
 

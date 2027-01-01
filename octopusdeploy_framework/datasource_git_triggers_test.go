@@ -57,6 +57,7 @@ func TestFlattenGitTriggerForDataSourceReportsAWholeRepositorySource(t *testing.
 }
 
 func TestAccDataSourceGitTriggers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	dataSource := fmt.Sprintf("data.octopusdeploy_git_triggers.%s_all", resourceID)
 	firstTrigger := "octopusdeploy_git_trigger." + resourceID + "_first"

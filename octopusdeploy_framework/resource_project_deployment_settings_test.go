@@ -179,6 +179,7 @@ func projectSettingsName() string {
 }
 
 func TestAccProjectTemplatesCanBeCleared(t *testing.T) {
+	t.Parallel()
 	name := projectSettingsName()
 	runProjectSettingsTest(t,
 		resource.TestStep{Config: projectSettingsConfig(name, projectTemplates("notes", "changes")), Check: checkProjectTemplates("notes", "changes")},
@@ -191,6 +192,7 @@ func TestAccProjectTemplatesCanBeCleared(t *testing.T) {
 // The configuration of upstream issue 300: neither template is configured and the
 // new default branch holds values of its own.
 func TestAccProjectCaCDefaultBranchWithOtherSettings(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name := projectSettingsName()
 	server.createRepository(name)
@@ -217,6 +219,7 @@ default_to_skip_if_already_installed = true`)
 }
 
 func TestAccProjectCaCConfiguredSettingsFollowDefaultBranch(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name := projectSettingsName()
 	server.createRepository(name)
@@ -286,6 +289,7 @@ func TestAccProjectCaCConfiguredSettingsFollowDefaultBranch(t *testing.T) {
 }
 
 func TestAccProjectConvertedToCaCKeepsConfiguredSettings(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name := projectSettingsName()
 	server.createRepository(name)
@@ -303,6 +307,7 @@ func TestAccProjectConvertedToCaCKeepsConfiguredSettings(t *testing.T) {
 }
 
 func TestAccProjectCaCUnreadableSettingsCanBeRepaired(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name := projectSettingsName()
 	server.createRepository(name)
@@ -323,6 +328,7 @@ func TestAccProjectCaCUnreadableSettingsCanBeRepaired(t *testing.T) {
 // Octopus writes OCL it cannot read back for a template with a line that is only
 // "EOT". The project exists by then, so it has to end up in the state.
 func TestAccProjectCaCCreateFailureKeepsProjectInState(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name := projectSettingsName()
 	server.createRepository(name)

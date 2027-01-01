@@ -14,6 +14,7 @@ import (
 // permission names in canonical case. The plan must show the implied grants
 // (and canonical case), otherwise every plan diffs.
 func TestAccUserRoleAdversarialImpliedViewPermissions(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	config := fmt.Sprintf(`resource "octopusdeploy_user_role" "%s" {
@@ -49,6 +50,7 @@ func TestAccUserRoleAdversarialImpliedViewPermissions(t *testing.T) {
 // Unknown, wrong-scope and blank permission names are refused at plan time
 // instead of failing (or, for a case variant, silently normalising) at apply.
 func TestAccUserRoleAdversarialPermissionValidation(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	mk := func(space, system string) string {
@@ -72,6 +74,7 @@ func TestAccUserRoleAdversarialPermissionValidation(t *testing.T) {
 
 // Names Octopus rejects (or rejects with a 500) are refused at plan time.
 func TestAccUserRoleAdversarialNameValidation(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	mk := func(name string) string {
 		return fmt.Sprintf("resource \"octopusdeploy_user_role\" \"%s\" {\n\tname = %q\n}", localName, name)
@@ -91,6 +94,7 @@ func TestAccUserRoleAdversarialNameValidation(t *testing.T) {
 // Octopus trims descriptions on save; a padded description must converge,
 // and an over-long one is refused at plan.
 func TestAccUserRoleAdversarialDescription(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	config := fmt.Sprintf(`resource "octopusdeploy_user_role" "%s" {
@@ -109,6 +113,7 @@ func TestAccUserRoleAdversarialDescription(t *testing.T) {
 }
 
 func TestAccUserRoleAdversarialDescriptionTooLong(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
@@ -126,6 +131,7 @@ func TestAccUserRoleAdversarialDescriptionTooLong(t *testing.T) {
 // Removing every permission in the configuration removes them in Octopus,
 // and an imported role reads back without perpetual diffs.
 func TestAccUserRoleAdversarialUpdateAndImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	withPerms := fmt.Sprintf(`resource "octopusdeploy_user_role" "%s" {
@@ -160,6 +166,7 @@ func TestAccUserRoleAdversarialUpdateAndImport(t *testing.T) {
 // A duplicate name (case-insensitively) is refused by Octopus; the error
 // surfaces and no second role is created.
 func TestAccUserRoleAdversarialDuplicateName(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		CheckDestroy:             testAccUserRoleCheckDestroy,

@@ -14,6 +14,7 @@ import (
 // blank/padded protected patterns), then confirms branch protection survives a branch-only
 // update and that the settings import.
 func TestAccPlatformHubVersionControlAnonymousSettingsAdversarial(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	url := "https://github.com/acme/hello-world.git"
 	adv := func(u, branch, basePath, extra string) string {
 		return fmt.Sprintf(`

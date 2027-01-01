@@ -80,6 +80,7 @@ func TestGitTriggerReadAddressesItsOwnSpaceAndReportsFailures(t *testing.T) {
 
 // The provider stays on the default space while the trigger names another one.
 func TestAccGitTriggerInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	resourceName := "octopusdeploy_git_trigger.test"
 	first := gitTriggerSpaceTest{project: "first", description: `description = "the first description"`, slug: "run"}
@@ -150,6 +151,7 @@ func TestAccGitTriggerInAnotherSpace(t *testing.T) {
 }
 
 func TestAccGitTriggerReportsARefusedUpdate(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	resourceName := "octopusdeploy_git_trigger.test"
 	valid := gitTriggerSpaceTest{project: "first", slug: "run"}
@@ -177,6 +179,7 @@ func TestAccGitTriggerReportsARefusedUpdate(t *testing.T) {
 // Octopus trims the name and the description, and a heredoc always ends in a
 // line break.
 func TestAccGitTriggerKeepsSurroundingWhiteSpaceAndRefusesUnusableValues(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	padded := gitTriggerSpaceTest{project: "first", slug: "run", name: "  padded  ", description: "description = <<-EOT\n    one\n    two\n  EOT"}
 
@@ -206,6 +209,7 @@ func TestAccGitTriggerKeepsSurroundingWhiteSpaceAndRefusesUnusableValues(t *test
 }
 
 func TestAccGitTriggerImportRefusesAnotherKindOfTrigger(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	config := testAccGitTriggerFixtures(resourceID) + testAccOtherTriggerKindsConfig(resourceID)
 

@@ -59,6 +59,7 @@ func checkBuiltInFeedDays(space *TestSpace, feedID string, days int64) resource.
 }
 
 func TestAccBuiltInFeedRefusesUnsafeValues(t *testing.T) {
+	t.Parallel()
 	space, other := NewTestSpace(t), NewTestSpace(t)
 	provider := space.ProviderConfig()
 	steps := []resource.TestStep{}
@@ -79,6 +80,7 @@ func TestAccBuiltInFeedRefusesUnsafeValues(t *testing.T) {
 
 // The API creates a second built-in feed. Octopus lists it first when its name sorts first, and does not use it.
 func TestAccBuiltInFeedManagesTheFeedThatOctopusUses(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	original, err := findBuiltInFeed(space.Client, space.ID)
 	require.NoError(t, err)
@@ -98,6 +100,7 @@ func TestAccBuiltInFeedManagesTheFeedThatOctopusUses(t *testing.T) {
 }
 
 func TestAccBuiltInFeedRenamedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	feed, err := findBuiltInFeed(space.Client, space.ID)
 	require.NoError(t, err)
@@ -119,6 +122,7 @@ func TestAccBuiltInFeedRenamedBetweenPlanAndApply(t *testing.T) {
 }
 
 func TestAccBuiltInFeedIgnoresTheCaseOfTheSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	lower := builtInFeedHCL("test", fmt.Sprintf(`space_id = %q`, strings.ToLower(space.ID)), `delete_unreleased_packages_after_days = 50`)
 	upper := builtInFeedHCL("test", fmt.Sprintf(`space_id = %q`, space.ID), `delete_unreleased_packages_after_days = 50`)
@@ -132,6 +136,7 @@ func TestAccBuiltInFeedIgnoresTheCaseOfTheSpace(t *testing.T) {
 
 // The writes overlapped and one failed, or each apply undid the last one without an error.
 func TestAccBuiltInFeedRefusesTwoResourcesWithDifferentSettings(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	first := space.ProviderConfig() + builtInFeedHCL("test", `delete_unreleased_packages_after_days = 10`)
 	builtInFeedTest(t,
@@ -147,6 +152,7 @@ func TestAccBuiltInFeedRefusesTwoResourcesWithDifferentSettings(t *testing.T) {
 
 // Octopus refuses the second of two writes that overlap.
 func TestAccBuiltInFeedInManyResourcesWithTheSameSettings(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := space.ProviderConfig()
 	for i := range 8 {
@@ -156,6 +162,7 @@ func TestAccBuiltInFeedInManyResourcesWithTheSameSettings(t *testing.T) {
 }
 
 func TestAccBuiltInFeedRefusesToImportAPath(t *testing.T) {
+	t.Parallel()
 	space, other := NewTestSpace(t), NewTestSpace(t)
 	config := space.ProviderConfig() + builtInFeedHCL("test", `delete_unreleased_packages_after_days = 10`)
 	steps := []resource.TestStep{{Config: config}}

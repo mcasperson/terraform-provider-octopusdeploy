@@ -57,6 +57,7 @@ func TestFlattenExternalFeedCreateReleaseTriggerForDataSourceReportsNoPackagesAs
 }
 
 func TestAccDataSourceExternalFeedCreateReleaseTriggers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	dataSource := fmt.Sprintf("data.octopusdeploy_external_feed_create_release_triggers.%s_all", resourceID)
 	firstTrigger := "octopusdeploy_external_feed_create_release_trigger." + resourceID + "_first"

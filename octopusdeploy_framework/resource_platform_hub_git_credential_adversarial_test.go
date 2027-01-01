@@ -56,6 +56,7 @@ func savePlatformHubGitCredentialID(name string, id *string) resource.TestCheckF
 // discards the allow list of a disabled restriction. Each of these ended in an inconsistent result, a database error,
 // a refusal at apply rather than at plan, or a configuration that could never converge.
 func TestAccPlatformHubGitCredentialRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	base := []string{`username = "git_user"`, `password = "secret"`}
 	attribute := func(extra ...string) []string {
 		return append(append([]string{}, base...), extra...)
@@ -96,6 +97,7 @@ func TestAccPlatformHubGitCredentialRefusesWhilePlanning(t *testing.T) {
 // The scp form and a trailing wildcard are the entry shapes Octopus accepts, and the credential converges through an
 // update and an import.
 func TestAccPlatformHubGitCredentialAcceptsTheRepositoryForms(t *testing.T) {
+	t.Parallel()
 	name := platformHubGitCredentialTestName()
 	address := platformHubGitCredentialAddress(name)
 	config := func(repositories string) string {
@@ -140,6 +142,7 @@ func TestAccPlatformHubGitCredentialAcceptsTheRepositoryForms(t *testing.T) {
 // whitespace-only password round-trip and the configuration converges, unlike the name and the description, which
 // Octopus trims.
 func TestAccPlatformHubGitCredentialPaddedUsernameConverges(t *testing.T) {
+	t.Parallel()
 	name := platformHubGitCredentialTestName()
 	address := platformHubGitCredentialAddress(name)
 	config := platformHubGitCredentialConfig(name,
@@ -166,6 +169,7 @@ func TestAccPlatformHubGitCredentialPaddedUsernameConverges(t *testing.T) {
 
 // A credential deleted in Octopus after the plan was made failed the destroy, because the delete answered a 404.
 func TestAccPlatformHubGitCredentialDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := platformHubGitCredentialTestName()
 	id := ""
 	resource.Test(t, resource.TestCase{
@@ -191,6 +195,7 @@ func TestAccPlatformHubGitCredentialDeletedBetweenPlanAndApply(t *testing.T) {
 
 // A rename and a restriction change made in Octopus are shown by the next plan and written back by the apply.
 func TestAccPlatformHubGitCredentialChangedOutsideTerraform(t *testing.T) {
+	t.Parallel()
 	name := platformHubGitCredentialTestName()
 	id := ""
 	config := platformHubGitCredentialConfig(name,
@@ -321,6 +326,7 @@ func TestPlatformHubGitCredentialDeleteToleratesAMissingCredential(t *testing.T)
 // The v1 endpoint refuses an SSH key credential in the same collection, and the read names the resource that manages
 // one instead of passing Octopus's message through.
 func TestAccPlatformHubGitCredentialImportRefusesSshKeyCredential(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	sshKeyLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	sshKeyName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

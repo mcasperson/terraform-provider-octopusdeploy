@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployMachinePolicyBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_machine_policy." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -36,6 +37,7 @@ func TestAccOctopusDeployMachinePolicyBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployMachinePolicyUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_machine_policy." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -70,6 +72,7 @@ func TestAccOctopusDeployMachinePolicyUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployMachinePolicyWithConnectivitySettings(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_machine_policy." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -96,6 +99,7 @@ func TestAccOctopusDeployMachinePolicyWithConnectivitySettings(t *testing.T) {
 }
 
 func TestAccOctopusDeployMachinePolicyImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_machine_policy." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -120,6 +124,7 @@ func TestAccOctopusDeployMachinePolicyImport(t *testing.T) {
 }
 
 func TestAccOctopusDeployMachinePolicyKubernetesAgentUpdateBehaviorBlock(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_machine_policy." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

@@ -48,6 +48,23 @@ Execute from repository's root directory with additional parameter `-createShare
 go test -run "^(?:TestAccResourceBuiltInTrigger)$" -timeout 0 ./... -createSharedContainer=true
 ```
 
+## Parallel tests
+The tests run in parallel, one per CPU core by default. Most of the time goes to the CPU, so a higher `-parallel` doesn't help. Use `-parallel 1` to run them one at a time.
+
+How to write a new test:
+
+| The test | Start it with |
+|---|---|
+| Only touches what it creates, with random names or in a space from `NewTestSpace` | `t.Parallel()` |
+| Writes something that exists once on the server, such as the SMTP configuration | `parallelExclusive(t, "smtp_configuration")`. It waits for the other tests that name the same setting |
+| Changes how the server treats all other tests, such as maintenance mode, a feature toggle or the license, or calls `t.Setenv` | Nothing. It runs alone, before the parallel tests |
+
+A test that counts everything of a kind, such as all workers, needs its own space.
+
+The tests run in a shuffled order that is the same each time. Use `-shuffle off` for the order of the source.
+
+The test run turns off the telemetry of the server, and restores it at the end when you brought your own server. Without internet access, Octopus otherwise takes more than 30 seconds to answer each request that sends telemetry, such as the creation of an approval rule.
+
 ## Testing Environment
 Test may require elevated privileges to create symlinks for schema directories
 

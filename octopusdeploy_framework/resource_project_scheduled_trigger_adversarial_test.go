@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployProjectScheduledTriggerRefusesAtPlan(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	deps := testAccProjectScheduledTriggerDependencies(space.ID, "lc", "lc", "pg", "pg", "pr", "pr", "desc", "env", "env", "desc")

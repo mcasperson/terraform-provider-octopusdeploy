@@ -74,6 +74,7 @@ func TestProcessPopulateStateSetsSpaceAndRunbook(t *testing.T) {
 }
 
 func TestAccProcessPlanRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		projectID string

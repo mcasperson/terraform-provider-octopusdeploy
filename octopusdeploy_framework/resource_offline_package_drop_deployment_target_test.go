@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -49,6 +50,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -87,6 +89,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetUpdate(t *testing.T) 
 }
 
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -112,6 +115,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetMinimal(t *testing.T)
 }
 
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -144,6 +148,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetImport(t *testing.T) 
 // Import also takes <space-id>:<machine-id> for a target outside the space of the
 // provider.
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetImportWithSpace(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -182,6 +187,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetImportWithSpace(t *te
 // Octopus refuses an update that names no encryption password; an update that leaves
 // the password out keeps the one Octopus holds.
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetPasswordKeptOnUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -221,6 +227,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetPasswordKeptOnUpdate(
 // A write replaces the destination with the Artifact default when it names none, so a
 // target that leaves the block out keeps the destination Octopus holds.
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetDestinationKeptOnUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -264,6 +271,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetDestinationKeptOnUpda
 // The member lists are sets: Octopus answers them in an order of its own, so the order
 // they are written in makes no difference, and a written order survives a refresh.
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetOrderIsNotSignificant(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -304,6 +312,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetOrderIsNotSignificant
 // Octopus trims the directories as it stores them, so a padded value must not show a
 // difference on every plan.
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetPaddedDirectoriesConverge(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_offline_package_drop_deployment_target." + localName
 
@@ -333,6 +342,7 @@ func TestAccOctopusDeployOfflinePackageDropDeploymentTargetPaddedDirectoriesConv
 // The refusals that Octopus makes the plan carry, so a configuration that can never
 // converge, or that only fails during the apply, is refused before anything is written.
 func TestAccOctopusDeployOfflinePackageDropDeploymentTargetRefusals(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)

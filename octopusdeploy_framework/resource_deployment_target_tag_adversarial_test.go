@@ -48,6 +48,7 @@ func targetTagAction(action plancheck.ResourceActionType) acc.ConfigPlanChecks {
 // Octopus stores a tag that is not ASCII and then answers 500. The apply failed, the tag stayed, and every later apply
 // failed because the tag existed.
 func TestAccDeploymentTargetTagThatIsNotAscii(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	for _, tag := range []string{name + " Straße", name + " 日本 😀", name + strings.Repeat("é", 190)} {
 		config := targetTagHCL("test", tag, "")
@@ -66,6 +67,7 @@ func TestAccDeploymentTargetTagThatIsNotAscii(t *testing.T) {
 
 // Octopus accepts a space ID in any case. The apply ended in an inconsistent result, and left the tag behind.
 func TestAccDeploymentTargetTagInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	tag := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lower, exact := targetTagHCL("test", tag, fmt.Sprintf("space_id = %q", strings.ToLower(space.ID))), targetTagHCL("test", tag, fmt.Sprintf("space_id = %q", space.ID))
@@ -94,6 +96,7 @@ func TestAccDeploymentTargetTagInAnotherSpace(t *testing.T) {
 
 // Terraform does not order the create and the destroy, so the create found the old tag.
 func TestAccDeploymentTargetTagRenamedResource(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	tag := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []acc.TestStep
 	for i := range 4 {
@@ -103,6 +106,7 @@ func TestAccDeploymentTargetTagRenamedResource(t *testing.T) {
 }
 
 func TestAccDeploymentTargetTagDeletedBeforeTheDestroy(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	tag := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := targetTagHCL("test", tag, "")
 	targetTagTest(t,
@@ -119,6 +123,7 @@ func TestAccDeploymentTargetTagDeletedBeforeTheDestroy(t *testing.T) {
 
 // "." and ".." are the address of another collection. They were imported as an empty tag that could not be destroyed.
 func TestAccDeploymentTargetTagImportRefusesWhatOctopusCannotAddress(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	config := targetTagHCL("test", acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), "")
 	steps := []acc.TestStep{{Config: config}}
 	for _, id := range []string{".", "..", "a/b", octoClient.GetSpaceID() + ":."} {
@@ -129,6 +134,7 @@ func TestAccDeploymentTargetTagImportRefusesWhatOctopusCannotAddress(t *testing.
 
 // The warning of the provider says this. When it fails, Octopus uses these tags again, and the warning has to go.
 func TestAccOctopusDoesNotUseDeploymentTargetTags(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	path := "/api/" + space.ID
 	session := octoClient.HttpSession()
@@ -162,6 +168,7 @@ func TestDeploymentTargetTagProblem(t *testing.T) {
 }
 
 func TestDeploymentTargetTagRefusesASpaceThatIsNotAnID(t *testing.T) {
+	t.Parallel()
 	for _, spaceID := range []string{"", " ", "Default", "Spaces-1/../Spaces-2"} {
 		acc.UnitTest(t, acc.TestCase{ProtoV6ProviderFactories: ProtoV6ProviderFactories(), Steps: []acc.TestStep{{
 			Config: targetTagHCL("test", "web", fmt.Sprintf("space_id = %q", spaceID)), PlanOnly: true, ExpectError: regexp.MustCompile("must be the ID of a\\s+space"),
@@ -230,6 +237,7 @@ func TestDeploymentTargetTagRegisteredAtTheSameTime(t *testing.T) {
 
 // The acceptance test for a renamed resource also passes when the destroy happens to come first.
 func TestDeploymentTargetTagWaitsForTheRemovalOfTheOldTag(t *testing.T) {
+	t.Parallel()
 	server := &targetTagServer{tags: map[string]string{"web": "web"}}
 	tagResource := server.resource(t)
 	time.AfterFunc(200*time.Millisecond, func() {

@@ -18,6 +18,7 @@ import (
 // Issue #265: the data source could only read the space of the provider. For a target of another space it answered
 // nothing, without an error, or the target of the same name in the space of the provider.
 func TestAccMachineDataSourceInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	target := func(label, spaceID, thumbprint string) string {
@@ -63,6 +64,7 @@ data "octopusdeploy_machine" "own" {
 
 // An update that leaves the space out looked for the tag set in the space of the provider.
 func TestAccTagUpdateStaysInItsSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	const tag = "octopusdeploy_tag.test"
 	config := func(color, tagSetSpace string) string {
@@ -110,6 +112,7 @@ resource "octopusdeploy_tag" "test" {
 
 // A tenant is cloned with a request to the space it names, whether or not the provider uses that space.
 func TestAccTenantCloneInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	const clone = "octopusdeploy_tenant.clone"
 
@@ -148,6 +151,7 @@ resource "octopusdeploy_tenant" "clone" {
 // Leaving out the environment groups made it impossible to create a report, and an update cleared every list that the
 // configuration does not name.
 func TestAccInsightsReportWithOnlyAName(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	const prefix = "octopusdeploy_insights_report.test"
 	config := func(description string) string {
@@ -207,6 +211,7 @@ resource "octopusdeploy_insights_report" "test" {
 
 // A report that becomes untenanted cannot keep its tenants, so leaving them out has to remove them.
 func TestAccInsightsReportBecomesUntenanted(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	const prefix = "octopusdeploy_insights_report.test"
 	config := func(attributes string) string {

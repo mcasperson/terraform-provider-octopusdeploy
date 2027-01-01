@@ -75,6 +75,7 @@ func runOIDCIdentityTest(t *testing.T, steps ...resource.TestStep) {
 
 // An identity made outside Terraform is imported with every value it holds, and the import plans no change.
 func TestAccServiceAccountOIDCIdentityImportOfAnExistingIdentity(t *testing.T) {
+	t.Parallel()
 	configuration := Config{Client: octoClient}
 	configuration.SetFeatureToggles(context.Background())
 	if !configuration.FeatureToggleEnabled("oidc-claim-conditions") {
@@ -147,6 +148,7 @@ func TestAccServiceAccountOIDCIdentityImportOfAnExistingIdentity(t *testing.T) {
 // Octopus rewrites the issuer, answers no audience for an empty one, and ignores the case of an ID. Each of these ended the
 // apply in "Provider produced inconsistent result after apply".
 func TestAccServiceAccountOIDCIdentityKeepsConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	user := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	step := func(name, serviceAccountID, issuer, audience string, action plancheck.ResourceActionType) resource.TestStep {
 		return resource.TestStep{
@@ -168,6 +170,7 @@ func TestAccServiceAccountOIDCIdentityKeepsConfiguredSpelling(t *testing.T) {
 
 // The identity was deleted in Octopus after the plan was made, which failed the destroy.
 func TestAccServiceAccountOIDCIdentityDestroyOfADeletedIdentity(t *testing.T) {
+	t.Parallel()
 	user := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var userID, identityID string
 	runOIDCIdentityTest(t,
@@ -194,6 +197,7 @@ func TestAccServiceAccountOIDCIdentityDestroyOfADeletedIdentity(t *testing.T) {
 // The claim conditions the configuration leaves out were changed in Octopus after the plan was made. The update must keep
 // them and must not fail.
 func TestAccServiceAccountOIDCIdentityConditionsChangedAfterThePlan(t *testing.T) {
+	t.Parallel()
 	configuration := Config{Client: octoClient}
 	configuration.SetFeatureToggles(context.Background())
 	if !configuration.FeatureToggleEnabled("oidc-claim-conditions") {
@@ -244,6 +248,7 @@ func TestAccServiceAccountOIDCIdentityConditionsChangedAfterThePlan(t *testing.T
 // Octopus created the identity and then failed to answer it. It must stay in the state, or nothing removes it and the next
 // apply is refused as a duplicate.
 func TestAccServiceAccountOIDCIdentityCreatedButNotRead(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	target, err := url.Parse(os.Getenv("OCTOPUS_URL"))
 	require.NoError(t, err)

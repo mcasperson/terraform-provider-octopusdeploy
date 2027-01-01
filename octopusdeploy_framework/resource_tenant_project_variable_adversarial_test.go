@@ -15,6 +15,7 @@ import (
 // the provider (only scope[0] is sent), and a blank scope member is an
 // environment Octopus has not connected to the tenant and project.
 func TestAccTenantProjectVariableAdversarialValidatesPlan(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

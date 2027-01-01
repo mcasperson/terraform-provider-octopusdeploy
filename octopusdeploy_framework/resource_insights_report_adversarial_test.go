@@ -35,6 +35,7 @@ func refusalPattern(phrase string) *regexp.Regexp {
 // 'Provider produced inconsistent result after apply', or was refused by Octopus with a message a client cannot act
 // on. All of them were measured against a running instance before the provider grew the plan-time refusals.
 func TestAccInsightsReportRefusesWhatOctopusRewritesOrRefuses(t *testing.T) {
+	t.Parallel()
 	refusal := func(body string, expected string) resource.TestStep {
 		return resource.TestStep{
 			Config: fmt.Sprintf(`
@@ -88,6 +89,7 @@ resource "octopusdeploy_insights_report" "test" {
 // that writes another spelling - upper(octopusdeploy_environment.x.id), for instance - ended every apply with an
 // inconsistent result and left a permanent difference in the plan. The provider restates the configured spelling.
 func TestAccInsightsReportKeepsTheConfiguredCasing(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	reportPrefix := "octopusdeploy_insights_report." + name
 	id := ""
@@ -168,6 +170,7 @@ resource "octopusdeploy_insights_report" "%[1]s" {
 // lists out of the configuration planned the lists it already held, and the apply ended with an inconsistent result;
 // the plan now empties them, and the report converges.
 func TestAccInsightsReportAllTenantsConverges(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	reportPrefix := "octopusdeploy_insights_report." + name
 	id := ""
@@ -232,6 +235,7 @@ resource "octopusdeploy_insights_report" "%[1]s" {
 // Octopus cannot move a report between spaces, so a PUT naming another space is refused. The plan used to carry the
 // space change as an update that always failed; it now replaces the report.
 func TestAccInsightsReportSpaceChangeReplaces(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	other := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -281,17 +285,17 @@ resource "octopusdeploy_insights_report" "%[1]s" {
 
 func TestKeepInsightsReportIDCasing(t *testing.T) {
 	report := &insightsReport{
-		SpaceID:         "Spaces-1",
-		ProjectIDs:      []string{"Projects-1", "projects-2"},
-		TenantTags:      []string{"set/azure"},
+		SpaceID:    "Spaces-1",
+		ProjectIDs: []string{"Projects-1", "projects-2"},
+		TenantTags: []string{"set/azure"},
 		EnvironmentGroups: []insightsReportEnvironmentGroup{
 			{Name: "Production", Environments: []string{"Environments-5"}},
 		},
 	}
 	configured := schemas.InsightsReportResourceModel{
-		SpaceID:       types.StringValue("spaces-1"),
-		ProjectIDs:    util.FlattenStringList([]string{"projects-1", "PROJECTS-2"}),
-		TenantTags:    util.FlattenStringList([]string{"SET/AZURE"}),
+		SpaceID:    types.StringValue("spaces-1"),
+		ProjectIDs: util.FlattenStringList([]string{"projects-1", "PROJECTS-2"}),
+		TenantTags: util.FlattenStringList([]string{"SET/AZURE"}),
 		EnvironmentGroups: insightsReportGroups(
 			insightsReportEnvironmentGroup{Name: "production", Environments: []string{"environments-5"}},
 		),
@@ -403,4 +407,3 @@ func TestValidateInsightsReportPlan(t *testing.T) {
 	}
 	require.Empty(t, validate(sound, sound))
 }
-

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployPollingSubscriptionIdBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_subscription_id." + localName
 
@@ -33,6 +34,7 @@ func TestAccOctopusDeployPollingSubscriptionIdBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployPollingSubscriptionIdWithDependencies(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_subscription_id." + localName
 
@@ -56,6 +58,7 @@ func TestAccOctopusDeployPollingSubscriptionIdWithDependencies(t *testing.T) {
 }
 
 func TestAccOctopusDeployPollingSubscriptionIdDependenciesForceNew(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_subscription_id." + localName
 
@@ -163,11 +166,11 @@ func testAccPollingSubscriptionIdCheckIdChanged(prefix string, originalId *strin
 		if !ok {
 			return fmt.Errorf("Not found: %s", prefix)
 		}
-		
+
 		if rs.Primary.ID == *originalId {
 			return fmt.Errorf("polling subscription ID should have changed due to dependencies ForceNew, but it didn't")
 		}
-		
+
 		return nil
 	}
 }

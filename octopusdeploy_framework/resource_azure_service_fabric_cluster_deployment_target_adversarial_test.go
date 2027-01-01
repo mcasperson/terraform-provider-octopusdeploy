@@ -111,6 +111,7 @@ func serviceFabricAction(action plancheck.ResourceActionType, checks ...planchec
 // A write replaces the whole target. It used the plan for what the configuration does not name, so a target that was
 // secured after the plan was connected to without security again, and it always removed the worker pool.
 func TestAccServiceFabricTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	var certificateID, workerPoolID string
 	f.test(t,
@@ -148,6 +149,7 @@ func TestAccServiceFabricTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 // The certificate of the previous mode stayed behind, and stops every deployment once it is deleted. Removing the
 // client secret, which Octopus stores as plain text, or setting any value to "" changed nothing.
 func TestAccServiceFabricTargetClearsWhatIsRemoved(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	f.test(t,
 		resource.TestStep{
@@ -171,6 +173,7 @@ func TestAccServiceFabricTargetClearsWhatIsRemoved(t *testing.T) {
 }
 
 func TestAccServiceFabricTargetWorkerPool(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	f.test(t,
 		resource.TestStep{
@@ -189,6 +192,7 @@ func TestAccServiceFabricTargetWorkerPool(t *testing.T) {
 
 // Removing the mode does not switch off the security, and neither does an empty one.
 func TestAccServiceFabricTargetKeepsItsMode(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	secure := f.holds(t, map[string]string{"SecurityMode": "SecureClientCertificate", "ServerCertThumbprint": serviceFabricThumbprint})
 	f.test(t,
@@ -200,6 +204,7 @@ func TestAccServiceFabricTargetKeepsItsMode(t *testing.T) {
 
 // Octopus sorts the lists, ignores case and trims texts. Every step fails when the next plan is not empty.
 func TestAccServiceFabricTargetReachesAnEmptyPlan(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	f.test(t,
 		resource.TestStep{
@@ -221,6 +226,7 @@ func TestAccServiceFabricTargetReachesAnEmptyPlan(t *testing.T) {
 }
 
 func TestAccServiceFabricTargetRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	refused := func(message string, attributes ...string) resource.TestStep {
 		return resource.TestStep{Config: f.config(attributes...), PlanOnly: true, ExpectError: regexp.MustCompile(message)}
@@ -242,6 +248,7 @@ func TestAccServiceFabricTargetRefusesWhilePlanning(t *testing.T) {
 
 // A mode that is only known during the apply decides which credentials stay, so the plan must not promise them.
 func TestAccServiceFabricTargetWithAModeKnownDuringTheApply(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	mode := func(value string) string {
 		return fmt.Sprintf("\nresource \"terraform_data\" \"mode\" {\n  input = %q\n}\n", value)
@@ -259,6 +266,7 @@ func TestAccServiceFabricTargetWithAModeKnownDuringTheApply(t *testing.T) {
 
 // The client library cannot read a mode that is a number, which blocked every plan and the destroy.
 func TestAccServiceFabricTargetWithANumberAsMode(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.config(serviceFabricSecure), Check: f.saveID()},
@@ -272,6 +280,7 @@ func TestAccServiceFabricTargetWithANumberAsMode(t *testing.T) {
 }
 
 func TestAccServiceFabricTargetPlansAPasswordThatOctopusLost(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.config(`security_mode = "Unsecure"`, serviceFabricPassword), Check: f.saveID()},
@@ -295,6 +304,7 @@ func TestAccServiceFabricTargetPlansAPasswordThatOctopusLost(t *testing.T) {
 // An import does not know the password. Every update failed, although Octopus can keep it. It must not follow the
 // target to another cluster, because the cluster decides where Octopus signs in.
 func TestAccServiceFabricTargetKeepsAnUnknownPassword(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	var environmentID string
 	fixtures := strings.Split(f.config(), `resource "octopusdeploy_azure`)[0]
@@ -332,6 +342,7 @@ func TestAccServiceFabricTargetKeepsAnUnknownPassword(t *testing.T) {
 }
 
 func TestAccServiceFabricTargetAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	f := newServiceFabricFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.config(), Check: f.saveID()},
@@ -347,6 +358,7 @@ func TestAccServiceFabricTargetAlreadyDeleted(t *testing.T) {
 
 // A new space_id replaces the target, and the new one would be unsecured when only Octopus holds the mode.
 func TestAccServiceFabricTargetInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(spaceID string, attributes string) string {

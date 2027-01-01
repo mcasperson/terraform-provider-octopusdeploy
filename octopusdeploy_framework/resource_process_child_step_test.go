@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployProcessChildStepManualIntervention(t *testing.T) {
+	t.Parallel()
 	scenario := newProcessChildStepTestDependenciesConfiguration("child")
 	step := fmt.Sprintf("child_%s", acctest.RandStringFromCharSet(8, acctest.CharSetAlpha))
 	instruction1 := fmt.Sprintf(`Create: %s`, acctest.RandStringFromCharSet(20, acctest.CharSetAlpha))

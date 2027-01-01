@@ -28,6 +28,7 @@ import (
 
 // Issue #275: each of these configurations passed "terraform validate" and then crashed the provider.
 func TestAccConfigurationsThatCrashedTheProvider(t *testing.T) {
+	t.Parallel()
 	name := projectSettingsName()
 
 	// The value is unknown while planning, so that the value is checked again in the apply.
@@ -161,6 +162,7 @@ resource "octopusdeploy_tag" "test" {
 // octopusdeploy_worker_pools refuses a blank element on purpose, because Octopus would answer every pool;
 // datasource_worker_pools_adversarial_test.go covers that refusal.
 func TestAccDataSourcesAcceptAnEmptyID(t *testing.T) {
+	t.Parallel()
 	config := ""
 	for _, dataSource := range []string{"teams", "certificates", "channels", "accounts", "deployment_targets", "machine_policies", "user_roles"} {
 		config += fmt.Sprintf("data \"octopusdeploy_%s\" \"test\" {\n  ids = [\"\"]\n}\n", dataSource)
@@ -175,6 +177,7 @@ func TestAccDataSourcesAcceptAnEmptyID(t *testing.T) {
 // Octopus creates each entity and then fails the request that follows. The entity must stay in the state. Otherwise nothing
 // removes it from Octopus, and the next apply fails because the name is taken.
 func TestAccCreatedEntityStaysInTheStateWhenTheCreateFails(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	target, err := url.Parse(os.Getenv("OCTOPUS_URL"))
 	require.NoError(t, err)
@@ -275,6 +278,7 @@ resource "octopusdeploy_project_group" "test" {
 
 // The provider deletes a project that it could not convert, so the project must not stay in the state either.
 func TestAccProjectThatCannotBeConvertedIsRemoved(t *testing.T) {
+	t.Parallel()
 	name := projectSettingsName()
 	runProjectSettingsTest(t,
 		resource.TestStep{

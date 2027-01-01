@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployRunbookBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -41,6 +42,7 @@ func TestAccOctopusDeployRunbookBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployRunbookUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -76,6 +78,7 @@ func TestAccOctopusDeployRunbookUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployRunbookWithConnectivityPolicy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -105,6 +108,7 @@ func TestAccOctopusDeployRunbookWithConnectivityPolicy(t *testing.T) {
 }
 
 func TestAccOctopusDeployRunbookWithLegacyCountRetentionPolicy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -133,6 +137,7 @@ func TestAccOctopusDeployRunbookWithLegacyCountRetentionPolicy(t *testing.T) {
 }
 
 func TestAccOctopusDeployRunbookWithLegacyForeverRetentionPolicy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -162,6 +167,7 @@ func TestAccOctopusDeployRunbookWithLegacyForeverRetentionPolicy(t *testing.T) {
 }
 
 func TestAccOctopusDeployRunbookWithCountStrategyRetentionPolicy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -192,6 +198,7 @@ func TestAccOctopusDeployRunbookWithCountStrategyRetentionPolicy(t *testing.T) {
 }
 
 func TestAccOctopusDeployRunbookWithCountStrategyRetentionPolicyWithoutUnit(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -213,6 +220,7 @@ func TestAccOctopusDeployRunbookWithCountStrategyRetentionPolicyWithoutUnit(t *t
 }
 
 func TestAccOctopusDeployRunbookWithCountStrategyRetentionPolicyWithoutQuantity(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -234,6 +242,7 @@ func TestAccOctopusDeployRunbookWithCountStrategyRetentionPolicyWithoutQuantity(
 }
 
 func TestAccOctopusDeployRunbookWithForeverStrategyRetentionPolicyWithQuantity(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -255,6 +264,7 @@ func TestAccOctopusDeployRunbookWithForeverStrategyRetentionPolicyWithQuantity(t
 }
 
 func TestAccOctopusDeployRunbookWithForeverStrategyRetentionPolicy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -283,6 +293,7 @@ func TestAccOctopusDeployRunbookWithForeverStrategyRetentionPolicy(t *testing.T)
 }
 
 func TestAccOctopusDeployRunbookWithDefaultStrategyRetentionPolicy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -310,6 +321,7 @@ func TestAccOctopusDeployRunbookWithDefaultStrategyRetentionPolicy(t *testing.T)
 	})
 }
 func TestAccOctopusDeployRunbookImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_runbook." + localName
 	projectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -337,6 +349,7 @@ func TestAccOctopusDeployRunbookImport(t *testing.T) {
 }
 
 func TestAccOctopusDeployRunbookWithTags(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook." + localName
 

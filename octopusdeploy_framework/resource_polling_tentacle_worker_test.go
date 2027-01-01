@@ -22,6 +22,7 @@ type pollingTentacleWorkerTestData struct {
 }
 
 func TestAccOctopusDeployPollingTentacleWorker(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_tentacle_worker." + localName
 	subscription := strings.ToLower(acctest.RandStringFromCharSet(20, acctest.CharSetAlphaNum))
@@ -84,6 +85,7 @@ func TestAccOctopusDeployPollingTentacleWorker(t *testing.T) {
 // answer it - upper-case host, no trailing slash - and asserts that the configuration is kept and re-applying is a
 // no-op, rather than a permanent diff against "poll://<lowercase>/".
 func TestAccOctopusDeployPollingTentacleWorkerKeepsANormalisedUri(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_tentacle_worker." + localName
 	data := pollingTentacleWorkerTestData{
@@ -114,6 +116,7 @@ func TestAccOctopusDeployPollingTentacleWorkerKeepsANormalisedUri(t *testing.T) 
 }
 
 func TestAccDataSourcePollingTentacleWorkers(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	dataPrefix := "data.octopusdeploy_polling_tentacle_workers." + localName
 	workerName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

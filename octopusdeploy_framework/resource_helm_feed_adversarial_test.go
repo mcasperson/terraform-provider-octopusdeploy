@@ -59,6 +59,7 @@ func helmFeedHoldsPassword(t *testing.T, id string, expected bool) resource.Test
 // Octopus clears the password of a Helm feed on any update that names no new one, so an update of an imported
 // feed - whose password Terraform cannot read - removed the credentials the feed authenticates with.
 func TestAccHelmFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addHelmFeed(t, name, "imported-user", "imported-secret")
 	body := "username = \"imported-user\""
@@ -76,6 +77,7 @@ func TestAccHelmFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 // A password removed in Octopus was invisible: the state kept the configured one, so the feed authenticated with a
 // password Octopus no longer held and no plan showed it.
 func TestAccHelmFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	body := "username = \"a\"\npassword = \"b\""
@@ -97,6 +99,7 @@ func TestAccHelmFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 
 // Each of these was stored although the feed can never work, or ended the apply with an inconsistent result.
 func TestAccHelmFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(resourceName, body string) string {
 		return fmt.Sprintf("resource %q \"test\" {\n name = %q\n %s\n}\n", helmFeedType, resourceName, body)
@@ -122,6 +125,7 @@ func TestAccHelmFeedRefusesWhatCannotWork(t *testing.T) {
 // registries refuse. The acceptance framework cannot read a diagnostic, so the warnings themselves are checked in
 // TestHelmFeedCredentialDiagnostics and TestHelmFeedURIValidator; here the configurations at least converge.
 func TestAccHelmFeedWarnsAboutWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for label, config := range map[string]string{
 		"file uri":           fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"file:///srv/charts\"\n}\n", helmFeedType, name),
@@ -138,6 +142,7 @@ func TestAccHelmFeedWarnsAboutWhatCannotWork(t *testing.T) {
 
 // The address is trimmed by Octopus and the configured spelling is kept, and a change made in Octopus is planned.
 func TestAccHelmFeedFeedURIConverges(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	padded := fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \" https://charts.example.org/stable \"\n}\n", helmFeedType, name)

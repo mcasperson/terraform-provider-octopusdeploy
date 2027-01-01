@@ -90,6 +90,7 @@ func TestEveryRequestGoesToTheSpaceOfTheResource(t *testing.T) {
 
 // The test above can only fail if it recognises a request to the space of the provider. Here every resource names that space.
 func TestRequestsToTheSpaceOfTheProviderAreFound(t *testing.T) {
+	t.Parallel()
 	found := map[string]bool{}
 	run := newSpaceRequestRun(t)
 	run.all(t, providerSpace, func(name string, _ []string, wrong []string, _ string) {

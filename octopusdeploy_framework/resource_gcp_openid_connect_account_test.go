@@ -19,6 +19,7 @@ import (
 )
 
 func TestAccGcpOpenIDConnectAccountBasic(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourcePrefix := "octopusdeploy_gcp_openid_connect_account." + name
 
@@ -63,6 +64,7 @@ func TestAccGcpOpenIDConnectAccountBasic(t *testing.T) {
 // delete an environment an account still references; only the account's
 // reference to it is dropped.
 func TestAccGcpOpenIDConnectAccountUpdate(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourcePrefix := "octopusdeploy_gcp_openid_connect_account." + name
 
@@ -107,6 +109,7 @@ func TestAccGcpOpenIDConnectAccountUpdate(t *testing.T) {
 // created in the space the second configuration names. Both spaces stay declared
 // so that the deletion can be read back from the space that held the account.
 func TestAccGcpOpenIDConnectAccountReplacementOnSpaceChange(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourcePrefix := "octopusdeploy_gcp_openid_connect_account." + name
 	firstSpace := "octopusdeploy_space." + name + "_first"
@@ -157,6 +160,7 @@ func TestAccGcpOpenIDConnectAccountReplacementOnSpaceChange(t *testing.T) {
 // before anything is sent. The claims it rejects with a server error rather than
 // a validation message are refused here as well.
 func TestAccGcpOpenIDConnectAccountValidatesConfiguration(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

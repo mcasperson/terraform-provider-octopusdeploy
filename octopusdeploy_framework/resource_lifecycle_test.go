@@ -144,6 +144,7 @@ func TestExpandAndFlattenMultiplePhasesWithSensibleDefaults_UsingNewRetentionBlo
 //integration tests
 
 func TestAccLifecycleBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_lifecycle." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -170,6 +171,7 @@ func TestAccLifecycleBasic(t *testing.T) {
 }
 
 func TestAccLifecycleWithUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_lifecycle." + localName
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -267,6 +269,7 @@ func TestAccLifecycleWithUpdate(t *testing.T) {
 }
 
 func TestAccLifecycleComplex_usingNewRetention(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_lifecycle." + localName
 

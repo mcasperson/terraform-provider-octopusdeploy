@@ -59,6 +59,7 @@ func genericOIDCError(message string) *regexp.Regexp {
 // Octopus keeps the stored secret when a write names none, and sends it to the server of the new issuer. The secret
 // belongs to the server it was issued for, so moving the issuer to another one needs the secret named.
 func TestAccGenericOIDCSecretStaysWithItsServer(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := resetGenericOIDC(t, nil)
 	issuer := func(value string) string { return fmt.Sprintf("issuer = %q", value) }
 	holds := func(issuer string, secret string) resource.TestCheckFunc {
@@ -86,6 +87,7 @@ func TestAccGenericOIDCSecretStaysWithItsServer(t *testing.T) {
 // every space, and drops a blank one, so the settings end with a different list than the configuration names. It
 // refuses a display name and a resource it cannot use the same way. All are refused while planning instead.
 func TestAccGenericOIDCRefusesUnusableValuesWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	refused := func(line string, message string) resource.TestStep {
 		return resource.TestStep{Config: genericOIDCConfig("test", line), PlanOnly: true, ExpectError: genericOIDCError(message)}
 	}
@@ -117,6 +119,7 @@ func TestAccGenericOIDCRefusesUnusableValuesWhilePlanning(t *testing.T) {
 // The scopes are stored as one text and read back by splitting at every space, so a scope with characters that
 // survive that round trip has to come back exactly as it was written, duplicates and the order included.
 func TestAccGenericOIDCScopesRoundTrip(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := resetGenericOIDC(t, nil)
 	list := `["openid", "profile", "email", "groups", "a!b#c", "urn:x:y", "groups"]`
 	testGenericOIDC(t,

@@ -10,6 +10,7 @@ import (
 )
 
 func TestGitHubRepositoryFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_github_repository_feed." + localName
 

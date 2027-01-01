@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccDataSourceFeeds(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(50, acctest.CharSetAlpha)
 	prefix := fmt.Sprintf("data.octopusdeploy_feeds.%s", localName)
 	take := 10

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_AdversarialQuantityOverflow(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -22,6 +23,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_AdversarialQuantityO
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_AdversarialCountMissingOneField(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	qty := int64(5)
 	unit := "Days"
@@ -36,6 +38,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_AdversarialCountMiss
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_AdversarialInvalidSpaceID(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for _, bad := range []string{"", "foo", "Spaces-1/extra", "Spaces-1?x=1", "../Spaces-1", "Spaces-", "Spaces-1 "} {
 		t.Run(fmt.Sprintf("space_id=%q", bad), func(t *testing.T) {
@@ -51,6 +54,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_AdversarialInvalidSp
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_AdversarialSpaceChangeReplaces(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_runbook_retention_policy.policy_" + localName
 	resource.Test(t, resource.TestCase{

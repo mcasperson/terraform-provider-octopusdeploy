@@ -24,6 +24,7 @@ resource "octopusdeploy_upgrade_configuration" %q {
 // fetches the singleton, so importing "bogus" adopted the instance's
 // configuration and rewrote the ID in state.
 func TestAccUpgradeConfigurationAdversarialImportRefusesWrongID(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	for _, id := range []string{"bogus", "Upgrades", "upgrades/extra", "Spaces-1"} {
 		resource.Test(t, resource.TestCase{
 			PreCheck:                 func() { TestAccPreCheck(t) },
@@ -48,6 +49,7 @@ func TestAccUpgradeConfigurationAdversarialImportRefusesWrongID(t *testing.T) {
 // Two resources for the one singleton undid each other in every apply,
 // without an error, because Octopus replaces the whole configuration.
 func TestAccUpgradeConfigurationAdversarialConflictingResourcesRefused(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -77,6 +79,7 @@ func TestAccUpgradeConfigurationAdversarialConflictingResourcesRefused(t *testin
 // config value), so the provider must refuse it at plan time instead of
 // writing it and failing the apply as an inconsistent result.
 func TestAccUpgradeConfigurationAdversarialNonCanonicalModeRefused(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	for _, mode := range []string{"alwaysShow", " showonlymajorminor ", "0", "1", "ALWAYSSHOW"} {
 		resource.Test(t, resource.TestCase{
 			PreCheck:                 func() { TestAccPreCheck(t) },
@@ -97,6 +100,7 @@ func TestAccUpgradeConfigurationAdversarialNonCanonicalModeRefused(t *testing.T)
 // A change made in Octopus after the resource was written must show in the
 // next plan, not be silently kept: Read reports what the instance holds.
 func TestAccUpgradeConfigurationAdversarialOutOfBandChangeShown(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -125,6 +129,7 @@ func TestAccUpgradeConfigurationAdversarialOutOfBandChangeShown(t *testing.T) {
 // Destroy leaves the singleton in Octopus: there is no DELETE, and the
 // configuration survives the resource.
 func TestAccUpgradeConfigurationAdversarialDestroyLeavesConfiguration(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

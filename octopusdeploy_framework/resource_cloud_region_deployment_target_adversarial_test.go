@@ -89,6 +89,7 @@ func cloudRegionAction(action plancheck.ResourceActionType, checks ...plancheck.
 // disabled and limited to a tenant after the plan was opened again, and its steps ran on the Octopus Server instead of
 // its worker pool.
 func TestAccCloudRegionTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
+	t.Parallel()
 	f := newCloudRegionFixture()
 	var tenantID, workerPoolID string
 	f.test(t,
@@ -133,6 +134,7 @@ func TestAccCloudRegionTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 
 // Octopus stores any text as the worker pool. A blank one means that steps run on the default worker pool.
 func TestAccCloudRegionTargetRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	f := newCloudRegionFixture()
 	refused := func(message string, attributes ...string) resource.TestStep {
 		return resource.TestStep{Config: f.config(attributes...), PlanOnly: true, ExpectError: regexp.MustCompile(message)}
@@ -148,6 +150,7 @@ func TestAccCloudRegionTargetRefusesWhilePlanning(t *testing.T) {
 }
 
 func TestAccCloudRegionTargetRefusesABlankPoolKnownDuringTheApply(t *testing.T) {
+	t.Parallel()
 	f := newCloudRegionFixture()
 	pool := "\nresource \"terraform_data\" \"pool\" {\n  input = \" \"\n}\n"
 	f.test(t,
@@ -160,6 +163,7 @@ func TestAccCloudRegionTargetRefusesABlankPoolKnownDuringTheApply(t *testing.T) 
 }
 
 func TestAccCloudRegionTargetWorkerPool(t *testing.T) {
+	t.Parallel()
 	f := newCloudRegionFixture()
 	const pool = "octopusdeploy_static_worker_pool.test"
 	named := `default_worker_pool_id = octopusdeploy_static_worker_pool.test.id`
@@ -191,6 +195,7 @@ func TestAccCloudRegionTargetWorkerPool(t *testing.T) {
 
 // Octopus sorts the lists, ignores case and trims texts. Every step fails when the next plan is not empty.
 func TestAccCloudRegionTargetReachesAnEmptyPlan(t *testing.T) {
+	t.Parallel()
 	f := newCloudRegionFixture()
 	f.test(t,
 		resource.TestStep{
@@ -210,6 +215,7 @@ func TestAccCloudRegionTargetReachesAnEmptyPlan(t *testing.T) {
 }
 
 func TestAccCloudRegionTargetAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	f := newCloudRegionFixture()
 	f.test(t,
 		resource.TestStep{Config: f.config(), Check: f.saveID()},
@@ -225,6 +231,7 @@ func TestAccCloudRegionTargetAlreadyDeleted(t *testing.T) {
 
 // A new space_id replaces the target, and the new one would be enabled when only Octopus holds that it is disabled.
 func TestAccCloudRegionTargetInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(spaceID string, attributes string) string {

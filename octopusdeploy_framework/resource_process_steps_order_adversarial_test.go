@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccProcessStepsOrderPlanRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		processID string

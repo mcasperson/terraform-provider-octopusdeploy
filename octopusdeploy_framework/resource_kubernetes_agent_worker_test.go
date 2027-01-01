@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccOctopusDeployKubernetesAgentWorkerBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -44,6 +45,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployKubernetesAgentWorkerUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -95,6 +97,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployKubernetesAgentWorkerWithUpgradeLocked(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -127,6 +130,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerWithUpgradeLocked(t *testing.T) {
 // suppression on uri that mismatch surfaces as a permanent in-place update.
 // See https://github.com/OctopusDeploy/terraform-provider-octopusdeploy/issues/269.
 func TestAccOctopusDeployKubernetesAgentWorkerUriCasing(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -166,6 +170,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerUriCasing(t *testing.T) {
 }
 
 func TestAccOctopusDeployKubernetesAgentWorkerImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -206,6 +211,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerImport(t *testing.T) {
 // the EqualFold suppressor the schema used to carry did not cover the missing slash,
 // and every plan carried a permanent `~ uri` that re-applying never fixed).
 func TestAccOctopusDeployKubernetesAgentWorkerUriWithoutTrailingSlash(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -244,6 +250,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerUriWithoutTrailingSlash(t *testing
 // the trimmed value the state holds (adversarial test: without the suppressor every
 // plan carried a permanent `~ name` and re-applying never converged).
 func TestAccOctopusDeployKubernetesAgentWorkerPaddedName(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -283,6 +290,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerPaddedName(t *testing.T) {
 // The schema now refuses them while planning. The test ends on the valid configuration
 // so that the destroy does not run against an invalid one.
 func TestAccOctopusDeployKubernetesAgentWorkerRefusesInvalidValues(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -347,6 +355,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerRefusesInvalidValues(t *testing.T)
 // machine_policy_id and space_id are in the state right after the apply, not only
 // after the next refresh.
 func TestAccOctopusDeployKubernetesAgentWorkerCreateWritesServerValues(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_worker." + localName
 
@@ -379,6 +388,7 @@ func TestAccOctopusDeployKubernetesAgentWorkerCreateWritesServerValues(t *testin
 // The import takes the ID of the worker, or `<space-id>:<worker-id>` for a worker
 // outside the space of the provider.
 func TestAccOctopusDeployKubernetesAgentWorkerImportWithSpace(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_kubernetes_agent_worker." + localName
 

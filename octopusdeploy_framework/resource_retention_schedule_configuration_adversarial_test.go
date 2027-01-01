@@ -37,6 +37,7 @@ func testRetentionSchedule(t *testing.T, steps ...resource.TestStep) {
 // from Octopus at apply time. The expressions were probed against a live
 // server: each one was refused there.
 func TestAccRetentionScheduleRefusesInvalidCron(t *testing.T) {
+	parallelExclusive(t, "retention_schedule_configuration")
 	for _, cron := range []string{
 		"", " ", " 0 2 * * * ", "0  2 * * *", "0 2 * *", "0 2 * * * * * *",
 		"@daily", "0 2 * * 8", "0 24 * * *", "60 * * * *", "*/0 * * * *",
@@ -55,6 +56,7 @@ func TestAccRetentionScheduleRefusesInvalidCron(t *testing.T) {
 // of names), while the state keeps the configured spelling, so the plan is
 // empty after the apply.
 func TestAccRetentionScheduleKeepsConfiguredSpelling(t *testing.T) {
+	parallelExclusive(t, "retention_schedule_configuration")
 	section := configurationSectionByName(t, "retention_schedule_configuration")
 	configured := "0 2 * * 1"
 	canonical := "0 2 * * Mon"
@@ -78,6 +80,7 @@ func TestAccRetentionScheduleKeepsConfiguredSpelling(t *testing.T) {
 // A change made in Octopus after the apply is shown in the next plan, and the
 // next apply writes the configured value back.
 func TestAccRetentionScheduleShowsOutOfBandChange(t *testing.T) {
+	parallelExclusive(t, "retention_schedule_configuration")
 	section := configurationSectionByName(t, "retention_schedule_configuration")
 	config := retentionScheduleConfig("0 3 * * *")
 	testRetentionSchedule(t,

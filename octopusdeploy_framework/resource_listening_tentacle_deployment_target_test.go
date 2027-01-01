@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccOctopusDeployListeningTentacleDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_listening_tentacle_deployment_target." + localName
 
@@ -45,6 +46,7 @@ func TestAccOctopusDeployListeningTentacleDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployListeningTentacleDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_listening_tentacle_deployment_target." + localName
 
@@ -88,6 +90,7 @@ func TestAccOctopusDeployListeningTentacleDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployListeningTentacleDeploymentTargetWithTenants(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_listening_tentacle_deployment_target." + localName
 
@@ -119,6 +122,7 @@ func TestAccOctopusDeployListeningTentacleDeploymentTargetWithTenants(t *testing
 }
 
 func TestAccOctopusDeployListeningTentacleDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_listening_tentacle_deployment_target." + localName
 
@@ -279,6 +283,7 @@ func testAccListeningTentacleDeploymentTargetImportStateIdFunc(resourceName stri
 // normalizes the address and the name as it stores them. A configuration that differs
 // only in those ways must still plan empty, and the state keeps what was written.
 func TestAccOctopusDeployListeningTentacleDeploymentTargetOrderAndSpellingIsNotSignificant(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_listening_tentacle_deployment_target." + localName
 
@@ -347,6 +352,7 @@ func TestAccOctopusDeployListeningTentacleDeploymentTargetOrderAndSpellingIsNotS
 // The provider refuses during the plan what Octopus refuses during the apply, or changes
 // without an error.
 func TestAccOctopusDeployListeningTentacleDeploymentTargetRefusesWhatOctopusRefuses(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	envLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tenantLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

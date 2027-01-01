@@ -35,6 +35,7 @@ import (
 // shares their schema, and these pin that the tag set kind is wired to the
 // same validators.
 func TestAccTagSetSortOrderRefusesInvalidValues(t *testing.T) {
+	parallelExclusive(t, "tag_set_sort_order")
 	for name, test := range map[string]struct{ space, ids, want string }{
 		"ID repeated exactly":         {"Spaces-1", `["TagSets-1", "TagSets-1"]`, "Repeated ID"},
 		"ID repeated in another case": {"Spaces-1", `["TagSets-1", "tagsets-1"]`, "Repeated ID"},
@@ -111,6 +112,7 @@ func TestTagSetSortOrderWriteOrderRetriesTheRaceRefusal(t *testing.T) {
 // so the write carries the server's spelling, while state keeps the
 // configuration's. The space's system tag set stays in the tail.
 func TestAccTagSetSortOrderLowerCaseIDs(t *testing.T) {
+	parallelExclusive(t, "tag_set_sort_order")
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_tag_set_sort_order." + localName
 

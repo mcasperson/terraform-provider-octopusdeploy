@@ -62,6 +62,7 @@ func nugetFeedHoldsPassword(t *testing.T, id string, expected bool) resource.Tes
 // Octopus clears the password of a NuGet feed on an update that names no new one, so an update of an imported
 // feed - whose password Terraform cannot read - removed the credentials the feed authenticates with.
 func TestAccNuGetFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addNugetFeed(t, name, "imported-user", "imported-secret")
 	body := "username = \"imported-user\""
@@ -79,6 +80,7 @@ func TestAccNuGetFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 // A password removed in Octopus was invisible: the state kept the configured one, so no plan showed the feed
 // reaching the server anonymously.
 func TestAccNuGetFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	body := "username = \"a\"\npassword = \"b\""
@@ -100,6 +102,7 @@ func TestAccNuGetFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 
 // Each of these was stored although the feed can never work, or ended the apply with an inconsistent result.
 func TestAccNuGetFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(resourceName, body string) string {
 		return fmt.Sprintf("resource %q \"test\" {\n name = %q\n %s\n}\n", nugetFeedType, resourceName, body)
@@ -146,6 +149,7 @@ func TestAccNuGetFeedRefusesWhatCannotWork(t *testing.T) {
 // diagnostic, so the warnings themselves are checked in TestNuGetFeedCredentialDiagnostics and
 // TestNuGetFeedURIValidator; here the configurations at least converge.
 func TestAccNuGetFeedWarnsAboutWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for label, config := range map[string]string{
 		"userinfo uri":     fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"https://user:pass@example.org/nuget\"\n}\n", nugetFeedType, name),
@@ -162,6 +166,7 @@ func TestAccNuGetFeedWarnsAboutWhatCannotWork(t *testing.T) {
 // The name and the username are stored as Octopus writes them - it trims neither - so the configured spelling is
 // kept and the plan is empty, and a change made in Octopus is planned.
 func TestAccNuGetFeedKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	padded := fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = %q\n username = \"  user  \"\n download_retry_backoff_seconds = 0\n download_attempts = 1\n}\n", nugetFeedType, "  "+name+"  ", nugetFeedURI)
@@ -211,12 +216,12 @@ func TestNuGetFeedCredentialDiagnostics(t *testing.T) {
 		"user, unknown uri":       {value, null, unknownURI, 0, 1},
 		// Octopus refuses credentials with an address that is not an HTTP address, whatever their shape, and the
 		// credential shapes do not matter once the feed cannot be created.
-		"local, user":            {value, null, localURI, 1, 0},
-		"local, user and pass":   {value, value, localURI, 1, 0},
-		"local, blank user":      {blank, value, localURI, 1, 0},
-		"local, password":        {null, value, localURI, 1, 0},
-		"local, nothing":         {null, null, localURI, 0, 0},
-		"local, unknown user":    {unknown, value, localURI, 1, 0},
+		"local, user":          {value, null, localURI, 1, 0},
+		"local, user and pass": {value, value, localURI, 1, 0},
+		"local, blank user":    {blank, value, localURI, 1, 0},
+		"local, password":      {null, value, localURI, 1, 0},
+		"local, nothing":       {null, null, localURI, 0, 0},
+		"local, unknown user":  {unknown, value, localURI, 1, 0},
 	} {
 		t.Run(label, func(t *testing.T) {
 			state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}

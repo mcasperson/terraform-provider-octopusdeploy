@@ -22,6 +22,7 @@ import (
 // Octopus answers an omitted optional value of a template and an empty one the same way, so an
 // apply must leave each of them as the configuration writes it.
 func TestAccProjectTemplateEmptyValues(t *testing.T) {
+	t.Parallel()
 	name := "tf-" + acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	address := "octopusdeploy_project.test"
 	control := map[string]string{"Octopus.ControlType": "SingleLineText"}

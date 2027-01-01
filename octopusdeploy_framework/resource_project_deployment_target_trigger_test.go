@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployProjectDeploymentTargetTriggerBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_deployment_target_trigger." + localName
 
@@ -47,6 +48,7 @@ func TestAccOctopusDeployProjectDeploymentTargetTriggerBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectDeploymentTargetTriggerUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_deployment_target_trigger." + localName
 
@@ -87,6 +89,7 @@ func TestAccOctopusDeployProjectDeploymentTargetTriggerUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectDeploymentTargetTriggerWithFilters(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_deployment_target_trigger." + localName
 
@@ -129,6 +132,7 @@ func TestAccOctopusDeployProjectDeploymentTargetTriggerWithFilters(t *testing.T)
 }
 
 func TestAccOctopusDeployProjectDeploymentTargetTriggerImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_project_deployment_target_trigger." + localName
 
@@ -151,10 +155,10 @@ func TestAccOctopusDeployProjectDeploymentTargetTriggerImport(t *testing.T) {
 				Config: testAccProjectDeploymentTargetTriggerBasic(localName, lifecycleLocalName, lifecycleName, projectGroupLocalName, projectGroupName, projectLocalName, projectName, projectDescription, triggerName),
 			},
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateIdFunc:       testAccProjectDeploymentTargetTriggerImportStateIdFunc(resourceName),
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testAccProjectDeploymentTargetTriggerImportStateIdFunc(resourceName),
 			},
 		},
 	})
@@ -213,7 +217,7 @@ func testAccProjectDeploymentTargetTriggerDependencies(lifecycleLocalName, lifec
 		lifecycle_id     = octopusdeploy_lifecycle.%s.id
 		name             = "%s"
 		project_group_id = octopusdeploy_project_group.%s.id
-	}`, 
+	}`,
 		lifecycleLocalName, lifecycleName,
 		projectGroupLocalName, projectGroupName,
 		projectLocalName, projectDescription, lifecycleLocalName, projectName, projectGroupLocalName)

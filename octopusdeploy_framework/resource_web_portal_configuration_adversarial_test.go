@@ -67,6 +67,7 @@ func checkWebPortal(expected map[string]string) resource.TestCheckFunc {
 // and answers the origin it matched. An entry that is not an origin can never match, so a list that holds one looks
 // like it covers what it does not, and every one of these is refused while planning.
 func TestAccWebPortalInvalidCorsWhitelistRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	for _, problem := range []struct {
 		value   string
 		message string
@@ -102,6 +103,7 @@ func TestAccWebPortalInvalidCorsWhitelistRefusedWhilePlanning(t *testing.T) {
 // not know, so the portal then sends no policy at all instead of the one the setting names. Only the policies a
 // browser knows are accepted.
 func TestAccWebPortalInvalidReferrerPolicyRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	for _, value := range []string{
 		`"banana"`,
 		`"no-referrer "`,
@@ -124,6 +126,7 @@ func TestAccWebPortalInvalidReferrerPolicyRefusedWhilePlanning(t *testing.T) {
 // Content-Security-Policy header without escaping it, so a quote or a semicolon in it adds directives of its own,
 // such as a script-src that allows any script, to the policy of every page of the portal.
 func TestAccWebPortalInvalidAllowFromRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	for _, problem := range []struct {
 		value   string
 		message string
@@ -156,6 +159,7 @@ func TestAccWebPortalInvalidAllowFromRefusedWhilePlanning(t *testing.T) {
 // request behind it is attributed to the address of the proxy. A blank entry is dropped when Octopus saves the list,
 // which makes the planned value and the stored one differ, so it is refused too.
 func TestAccWebPortalInvalidTrustedProxyRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	for _, problem := range []struct {
 		value   string
 		message string
@@ -182,6 +186,7 @@ func TestAccWebPortalInvalidTrustedProxyRefusedWhilePlanning(t *testing.T) {
 // Octopus stores a negative max-age and writes it to the Strict-Transport-Security header as it is, every browser
 // then ignores the header, and HSTS is silently off. Only 0 and above are accepted; 0 removes the policy at once.
 func TestAccWebPortalNegativeMaxAgeRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	testWebPortal(t, resource.TestStep{
 		Config:      webPortalConfig("test", "security = {\n    http_strict_transport_security_max_age = -1\n  }"),
 		PlanOnly:    true,
@@ -193,6 +198,7 @@ func TestAccWebPortalNegativeMaxAgeRefusedWhilePlanning(t *testing.T) {
 // x_frame_options is None, a referrer policy in upper case, a max-age of 0, IPv6 proxies. Importing with any other
 // ID is refused, because there is only one set of these settings per server.
 func TestAccWebPortalEdgeValuesApply(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	config := webPortalConfig("test", `
   security = {
     cors_whitelist                         = "https://a.example.com,https://b.example.com"
@@ -257,6 +263,7 @@ func TestAccWebPortalEdgeValuesApply(t *testing.T) {
 // A value the configuration leaves out is not written, so a whitelist set in Octopus after the plan survives an
 // update of the resource.
 func TestAccWebPortalLeftOutKeepsTheValueInOctopus(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	testWebPortal(t,
 		resource.TestStep{
 			Config: webPortalConfig("test", "security = {\n    cors_whitelist = \"https://first.example.com\"\n  }"),
@@ -278,6 +285,7 @@ func TestAccWebPortalLeftOutKeepsTheValueInOctopus(t *testing.T) {
 // A whitelist changed in Octopus out of band is read back into the state, so the next plan of the same
 // configuration puts it back.
 func TestAccWebPortalOutOfBandChangeIsPlanned(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	config := webPortalConfig("test", "security = {\n    cors_whitelist = \"https://first.example.com\"\n  }")
 	testWebPortal(t,
 		resource.TestStep{

@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccOctopusDeployAzureSubscriptionAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_subscription_account." + localName
 
@@ -49,6 +50,7 @@ func TestAccOctopusDeployAzureSubscriptionAccountBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureSubscriptionAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_subscription_account." + localName
 
@@ -89,6 +91,7 @@ func TestAccOctopusDeployAzureSubscriptionAccountUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureSubscriptionAccountMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_subscription_account." + localName
 
@@ -116,6 +119,7 @@ func TestAccOctopusDeployAzureSubscriptionAccountMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureSubscriptionAccountTenanted(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_subscription_account." + localName
 
@@ -147,6 +151,7 @@ func TestAccOctopusDeployAzureSubscriptionAccountTenanted(t *testing.T) {
 // lower-case form. A configuration spelled any other way could never reach an empty
 // plan, so the value is refused while planning.
 func TestAccOctopusDeployAzureSubscriptionAccountSubscriptionIDMustBeCanonical(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 
@@ -172,6 +177,7 @@ resource "octopusdeploy_azure_subscription_account" "%s" {
 // "Service Management Endpoint Base URI can't be empty if an isolated Azure Environment
 // was selected", which this provider refuses while planning.
 func TestAccOctopusDeployAzureSubscriptionAccountEnvironmentNeedsBothEndpoints(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 
@@ -195,6 +201,7 @@ resource "octopusdeploy_azure_subscription_account" "%s" {
 }
 
 func TestAccOctopusDeployAzureSubscriptionAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_azure_subscription_account." + localName
 

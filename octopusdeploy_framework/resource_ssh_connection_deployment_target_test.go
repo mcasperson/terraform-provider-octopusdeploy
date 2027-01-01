@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeploySSHConnectionDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -47,6 +48,7 @@ func TestAccOctopusDeploySSHConnectionDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeploySSHConnectionDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -90,6 +92,7 @@ func TestAccOctopusDeploySSHConnectionDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeploySSHConnectionDeploymentTargetWithAccount(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -124,6 +127,7 @@ func TestAccOctopusDeploySSHConnectionDeploymentTargetWithAccount(t *testing.T) 
 }
 
 func TestAccOctopusDeploySSHConnectionDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

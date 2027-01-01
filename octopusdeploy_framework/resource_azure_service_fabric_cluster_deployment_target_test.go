@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployAzureServiceFabricClusterDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_fabric_cluster_deployment_target." + localName
 
@@ -40,6 +41,7 @@ func TestAccOctopusDeployAzureServiceFabricClusterDeploymentTargetBasic(t *testi
 }
 
 func TestAccOctopusDeployAzureServiceFabricClusterDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_fabric_cluster_deployment_target." + localName
 
@@ -76,6 +78,7 @@ func TestAccOctopusDeployAzureServiceFabricClusterDeploymentTargetUpdate(t *test
 }
 
 func TestAccOctopusDeployAzureServiceFabricClusterDeploymentTargetMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_fabric_cluster_deployment_target." + localName
 
@@ -103,6 +106,7 @@ func TestAccOctopusDeployAzureServiceFabricClusterDeploymentTargetMinimal(t *tes
 }
 
 func TestAccOctopusDeployAzureServiceFabricClusterDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_azure_service_fabric_cluster_deployment_target." + localName
 
@@ -144,7 +148,6 @@ func testAccAzureServiceFabricClusterDeploymentTargetBasic(localName, environmen
 			connection_endpoint = "%s"
 		}`, environmentLocalName, environmentName, localName, name, environmentLocalName, connectionEndpoint)
 }
-
 
 func testAccAzureServiceFabricClusterDeploymentTargetExists(prefix string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {

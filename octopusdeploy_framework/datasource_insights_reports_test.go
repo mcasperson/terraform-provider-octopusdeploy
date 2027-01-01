@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceInsightsReports(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	reportName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	reportResourceName := fmt.Sprintf("octopusdeploy_insights_report.%s", localName)

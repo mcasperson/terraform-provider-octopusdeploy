@@ -145,6 +145,7 @@ func TestAuthorizationServerConfigurationWarnsWhenTheListIsNotEnforced(t *testin
 }
 
 func TestAccAuthorizationServerConfigurationAdversarial(t *testing.T) {
+	parallelExclusive(t, "authorization_server_configuration")
 	TestAccPreCheck(t)
 	section := configurationSectionByName(t, "authorization_server_configuration")
 	before, err := readConfigurationSection(octoClient, section)

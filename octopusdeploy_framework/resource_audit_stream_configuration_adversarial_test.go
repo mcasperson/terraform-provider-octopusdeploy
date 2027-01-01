@@ -45,6 +45,7 @@ func testAuditStream(t *testing.T, steps ...resource.TestStep) {
 
 // The destroy of the old address ran after the create of the new one, and stopped the stream in every apply.
 func TestAccAuditStreamSurvivesARename(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	streams := resource.ComposeTestCheckFunc(
 		testAccCheckAuditStreamConfigurationHasDestination("splunkEndpoint"),
 		testAccCheckAuditStreamConfigurationActive(true),
@@ -57,6 +58,7 @@ func TestAccAuditStreamSurvivesARename(t *testing.T) {
 }
 
 func TestAccAuditStreamInTwoResourcesIsRefused(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	first := auditStreamConfig("first", auditStreamSplunk(auditStreamTestEndpoint, "token"))
 	testAuditStream(t, resource.TestStep{
 		Config:      first + auditStreamConfig("second", auditStreamSplunk("https://other.example.com", "token")),
@@ -66,6 +68,7 @@ func TestAccAuditStreamInTwoResourcesIsRefused(t *testing.T) {
 
 // Removing active planned nothing, and a change in Octopus was not shown.
 func TestAccAuditStreamDefaultsAreManaged(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	name := "octopusdeploy_audit_stream_configuration.test"
 	leftOut := auditStreamConfig("test", fmt.Sprintf("open_telemetry = { endpoint = %q }", auditStreamTestEndpoint))
 	inactive := resource.ComposeTestCheckFunc(
@@ -90,6 +93,7 @@ func TestAccAuditStreamDefaultsAreManaged(t *testing.T) {
 }
 
 func TestAccAuditStreamImportNeedsTheRightID(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	testAuditStream(t,
 		resource.TestStep{Config: auditStreamConfig("test", auditStreamSplunk(auditStreamTestEndpoint, "token"))},
 		resource.TestStep{
@@ -128,6 +132,7 @@ func auditStreamCollector(t *testing.T) (string, func(expected string) resource.
 
 // Octopus kept the token when the configuration named none, and sent it to the new server.
 func TestAccAuditStreamTokenDoesNotFollowTheEndpoint(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	if os.Getenv("TF_ACC_LOCAL") == "" {
 		t.Skip("Octopus has to reach a server on this machine")
 	}
@@ -154,6 +159,7 @@ func TestAccAuditStreamTokenDoesNotFollowTheEndpoint(t *testing.T) {
 
 // Octopus accepts most of these and then stops streaming, or stores another value.
 func TestAccAuditStreamRefusesWhatStopsTheStream(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	openTelemetry := func(body string) string {
 		return auditStreamConfig("test", fmt.Sprintf("open_telemetry = {\nendpoint = %q\n%s\n}", auditStreamTestEndpoint, body))
 	}

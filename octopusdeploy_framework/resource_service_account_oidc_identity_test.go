@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccOctopusDeployServiceAccountOIDCIdentity(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_service_account_oidc_identity." + localName
 
@@ -103,6 +104,7 @@ func testServiceAccountIdentityUpdate(localName string, localUserName string, da
 }
 
 func TestAccOctopusDeployServiceAccountOIDCIdentityClaimConditions(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	configuration := Config{Client: octoClient}
 	configuration.SetFeatureToggles(context.Background())

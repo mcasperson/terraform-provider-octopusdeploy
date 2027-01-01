@@ -29,6 +29,7 @@ import (
 //     an in-place update against the wrong space).
 //   - Import accepts Spaces-N:TagSets-N/Tags-M as well as a bare TagSets-N/Tags-M.
 func TestAccTagAdversarialPlanRefusals(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	tag := func(extra string) string {
 		return fmt.Sprintf(`
@@ -67,6 +68,7 @@ resource "octopusdeploy_tag" "test" {
 }
 
 func TestAccTagAdversarialSortOrderZero(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	const resourceName = "octopusdeploy_tag.test"
 
@@ -122,6 +124,7 @@ resource "octopusdeploy_tag" "test" {
 }
 
 func TestAccTagAdversarialFreeTextTransfer(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	config := func(destination string) string {
 		return fmt.Sprintf(`
@@ -159,6 +162,7 @@ resource "octopusdeploy_tag" "test" {
 }
 
 func TestAccTagAdversarialCompositeImport(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_tag." + name
 	var tagID string

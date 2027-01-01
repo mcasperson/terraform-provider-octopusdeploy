@@ -191,6 +191,7 @@ func TestRunbookSnapshotDeleteOfMissingSnapshotIsSuccess(t *testing.T) {
 // padded or blank project or runbook ID names nothing, so all of them are
 // refused while planning rather than failing at apply.
 func TestAccRunbookSnapshotRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	config := func(attributes ...string) string {
 		return fmt.Sprintf(`
 provider "octopusdeploy" {

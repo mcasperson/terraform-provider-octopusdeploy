@@ -67,6 +67,7 @@ func testPlatformHubAzureServicePrincipalAccountCheckDestroy(s *terraform.State)
 }
 
 func TestAccPlatformHubAzureServicePrincipalAccountCreate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_service_principal_account." + localName
 
@@ -95,6 +96,7 @@ func TestAccPlatformHubAzureServicePrincipalAccountCreate(t *testing.T) {
 }
 
 func TestAccPlatformHubAzureServicePrincipalAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_service_principal_account." + localName
 
@@ -130,6 +132,7 @@ func TestAccPlatformHubAzureServicePrincipalAccountUpdate(t *testing.T) {
 }
 
 func TestAccPlatformHubAzureServicePrincipalAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_service_principal_account." + localName
 

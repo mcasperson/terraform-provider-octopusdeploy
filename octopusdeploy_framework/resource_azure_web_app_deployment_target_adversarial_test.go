@@ -99,6 +99,7 @@ func webAppAction(action plancheck.ResourceActionType, checks ...plancheck.PlanC
 // A write replaces the whole target. It used the plan for what the configuration does not name, so a target that was
 // disabled and limited to a tenant after the plan was opened again, and deployed to production instead of its slot.
 func TestAccWebAppTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
+	t.Parallel()
 	f := newWebAppFixture()
 	var tenantID, workerPoolID string
 	f.test(t,
@@ -144,6 +145,7 @@ func TestAccWebAppTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 
 // A step reads a slot from the name of the web app and then ignores the slot of the target.
 func TestAccWebAppTargetRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	f := newWebAppFixture()
 	refused := func(message string, attributes ...string) resource.TestStep {
 		return resource.TestStep{Config: f.config(attributes...), PlanOnly: true, ExpectError: regexp.MustCompile(message)}
@@ -159,6 +161,7 @@ func TestAccWebAppTargetRefusesWhilePlanning(t *testing.T) {
 }
 
 func TestAccWebAppTargetRefusesASlotKnownDuringTheApply(t *testing.T) {
+	t.Parallel()
 	f := newWebAppFixture()
 	name := "\nresource \"terraform_data\" \"name\" {\n  input = \"shop/\"\n}\n"
 	f.test(t,
@@ -172,6 +175,7 @@ func TestAccWebAppTargetRefusesASlotKnownDuringTheApply(t *testing.T) {
 
 // Octopus stored an account ID in lower case, and then refused every deployment because it did not find the account.
 func TestAccWebAppTargetCorrectsTheAccountID(t *testing.T) {
+	t.Parallel()
 	f := newWebAppFixture()
 	lower := `account_id = lower(octopusdeploy_azure_openid_connect.test.id)`
 	correct := f.holds(t, map[string]string{"AccountId": "octopusdeploy_azure_openid_connect.test"})
@@ -195,6 +199,7 @@ func TestAccWebAppTargetCorrectsTheAccountID(t *testing.T) {
 }
 
 func TestAccWebAppTargetWorkerPool(t *testing.T) {
+	t.Parallel()
 	f := newWebAppFixture()
 	held := f.holds(t, map[string]string{"DefaultWorkerPoolId": "octopusdeploy_static_worker_pool.test"})
 	f.test(t,
@@ -213,6 +218,7 @@ func TestAccWebAppTargetWorkerPool(t *testing.T) {
 
 // Octopus sorts the lists, ignores case and trims texts. Every step fails when the next plan is not empty.
 func TestAccWebAppTargetReachesAnEmptyPlan(t *testing.T) {
+	t.Parallel()
 	f := newWebAppFixture()
 	f.test(t,
 		resource.TestStep{
@@ -232,6 +238,7 @@ func TestAccWebAppTargetReachesAnEmptyPlan(t *testing.T) {
 }
 
 func TestAccWebAppTargetAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	f := newWebAppFixture()
 	f.test(t,
 		resource.TestStep{Config: f.config(), Check: f.saveID()},
@@ -247,6 +254,7 @@ func TestAccWebAppTargetAlreadyDeleted(t *testing.T) {
 
 // A new space_id replaces the target, and the new one would be enabled when only Octopus holds that it is disabled.
 func TestAccWebAppTargetInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(spaceID string, attributes string) string {

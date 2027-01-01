@@ -109,6 +109,7 @@ func staticPoolAction(action plancheck.ResourceActionType, checks ...plancheck.P
 // Octopus trims names and descriptions, assigns a sort order for 0, and ignores
 // a sort order on update: none of those may leave a permanent diff.
 func TestAccStaticWorkerPoolReachesAnEmptyPlan(t *testing.T) {
+	t.Parallel()
 	f := newStaticWorkerPoolFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.pool("test", `name = " padded "`, `description = " a line\n"`, `sort_order = 0`, fmt.Sprintf(`space_id = %q`, strings.ToLower(f.space.ID)))},
@@ -117,6 +118,7 @@ func TestAccStaticWorkerPoolReachesAnEmptyPlan(t *testing.T) {
 }
 
 func TestAccStaticWorkerPoolKeepsADefaultItDoesNotName(t *testing.T) {
+	t.Parallel()
 	f := newStaticWorkerPoolFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.pool("test"), Check: f.saveID()},
@@ -134,6 +136,7 @@ func TestAccStaticWorkerPoolKeepsADefaultItDoesNotName(t *testing.T) {
 }
 
 func TestAccStaticWorkerPoolMovesTheDefault(t *testing.T) {
+	t.Parallel()
 	f := newStaticWorkerPoolFixture(t)
 	config := func(first, second bool) string {
 		return f.pool("first", fmt.Sprintf("is_default = %v", first)) + f.pool("second", fmt.Sprintf("is_default = %v", second))
@@ -147,6 +150,7 @@ func TestAccStaticWorkerPoolMovesTheDefault(t *testing.T) {
 }
 
 func TestAccStaticWorkerPoolRefusesInvalidNamesAndSpaces(t *testing.T) {
+	t.Parallel()
 	f := newStaticWorkerPoolFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.pool("test"), Check: f.saveID()},
@@ -160,6 +164,7 @@ func TestAccStaticWorkerPoolRefusesInvalidNamesAndSpaces(t *testing.T) {
 }
 
 func TestAccStaticWorkerPoolImportFromAnotherSpace(t *testing.T) {
+	t.Parallel()
 	f := newStaticWorkerPoolFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.pool("test", `description = "imported"`), Check: f.saveID()},
@@ -174,6 +179,7 @@ func TestAccStaticWorkerPoolImportFromAnotherSpace(t *testing.T) {
 }
 
 func TestAccStaticWorkerPoolDestroyAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	f := newStaticWorkerPoolFixture(t)
 	f.test(t,
 		resource.TestStep{Config: f.pool("test"), Check: f.saveID()},

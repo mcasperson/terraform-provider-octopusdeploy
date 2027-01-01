@@ -13,6 +13,7 @@ import (
 // what it reports of a configuration this resource wrote is what the instance
 // now holds for it.
 func TestAccSigningKeyConfigurationDataSource(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	dataSourceName := "data.octopusdeploy_signing_key_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -40,6 +41,7 @@ func TestAccSigningKeyConfigurationDataSource(t *testing.T) {
 // as it stands, which is what an instance no configuration of this type has ever
 // been written for holds.
 func TestAccSigningKeyConfigurationDataSourceAlone(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	dataSourceName := "data.octopusdeploy_signing_key_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{

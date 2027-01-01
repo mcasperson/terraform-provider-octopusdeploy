@@ -10,6 +10,7 @@ import (
 )
 
 func TestSSHKeyBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_ssh_key_account." + localName
 

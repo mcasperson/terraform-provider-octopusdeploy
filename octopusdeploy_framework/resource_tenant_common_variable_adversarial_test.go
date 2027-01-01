@@ -15,6 +15,7 @@ import (
 // ignored (only scope[0] is sent), and a blank scope member is an
 // environment Octopus has not connected to the tenant.
 func TestAccTenantCommonVariableAdversarialValidatesPlan(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -28,7 +29,7 @@ func TestAccTenantCommonVariableAdversarialValidatesPlan(t *testing.T) {
 				ExpectError: regexp.MustCompile(`'value' must be set`),
 			},
 			{
-				Config:      testAccTenantCommonVariableAdvConfig("v3", "x", `scope { environment_ids = ["Environments-1"] }
+				Config: testAccTenantCommonVariableAdvConfig("v3", "x", `scope { environment_ids = ["Environments-1"] }
 	scope { environment_ids = ["Environments-2"] }`),
 				ExpectError: regexp.MustCompile(`Only one 'scope' block`),
 			},

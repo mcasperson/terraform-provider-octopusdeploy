@@ -12,6 +12,7 @@ import (
 // channel and back. The update must keep the resource ID stable, which Terraform checks because
 // the ID is computed and unknown in an update plan.
 func TestAccProjectAutoCreateReleaseChannelUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	prefix := fmt.Sprintf("octopusdeploy_project_auto_create_release.%s", localName)
 

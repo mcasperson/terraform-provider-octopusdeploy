@@ -27,6 +27,7 @@ import (
 // Octopus fails every read while the project group has been renamed outside Terraform. The plan must fail instead of
 // answering that nothing changed, and must find the new name once Octopus answers again.
 func TestAccFailedReadIsReported(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	target, err := url.Parse(os.Getenv("OCTOPUS_URL"))
 	require.NoError(t, err)
@@ -110,6 +111,7 @@ resource "octopusdeploy_project_group" "test" {
 // Octopus deletes what belongs to a project, runbook, tenant or step together with it. All of it has to be planned
 // again, where the read of the children used to fail because the parent was gone.
 func TestAccChildrenOfADeletedParentAreCreatedAgain(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := readFailureParentsConfig(space.ID)
 

@@ -74,6 +74,7 @@ func saveApprovalRuleID(name string, id *string) resource.TestCheckFunc {
 
 // An approver removed from the configuration planned nothing and kept approving, and one added in Octopus was not shown.
 func TestAccApprovalRuleApproversOutsideTheConfigurationAreRemoved(t *testing.T) {
+	t.Parallel()
 	name, id := approvalRuleTestName(), ""
 	config := approvalRuleConfig(name, fmt.Sprintf(`name = %q`, name), approvalRuleTeam(name), approvalRuleScope(name))
 	noUsers := func(*terraform.State) error {
@@ -101,6 +102,7 @@ func TestAccApprovalRuleApproversOutsideTheConfigurationAreRemoved(t *testing.T)
 
 // Octopus trims the texts and answers its own spelling of an ID. Each of these ended in an inconsistent result.
 func TestAccApprovalRuleKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := approvalRuleTestName()
 	config := func(description string) string {
 		return approvalRuleConfig(name,
@@ -124,6 +126,7 @@ func TestAccApprovalRuleKeepsTheConfiguredSpelling(t *testing.T) {
 
 // The scoping strategy follows from the scopes, so the plan knows it. A rule that loses its scopes keeps the one it has.
 func TestAccApprovalRulePlansTheScopingStrategy(t *testing.T) {
+	t.Parallel()
 	name := approvalRuleTestName()
 	strategy := func(value string) resource.TestCheckFunc {
 		return resource.TestCheckResourceAttr(approvalRuleAddress(name), "scoping_strategy", value)
@@ -144,6 +147,7 @@ func TestAccApprovalRulePlansTheScopingStrategy(t *testing.T) {
 
 // Octopus can hold the same scope twice. A Terraform set cannot, so neither an import nor a refresh worked.
 func TestAccApprovalRuleWithRepeatedScopes(t *testing.T) {
+	t.Parallel()
 	name, id := approvalRuleTestName(), ""
 	config := approvalRuleConfig(name, fmt.Sprintf(`name = %q`, name), approvalRuleTeam(name), approvalRuleScope(name))
 	approvalRuleTest(t,
@@ -167,6 +171,7 @@ func TestAccApprovalRuleWithRepeatedScopes(t *testing.T) {
 
 // Moving a rule planned an update, which Octopus refuses. A rule of another space could not be imported.
 func TestAccApprovalRuleInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	name, space := approvalRuleTestName(), NewTestSpace(t)
 	config := func(attributes ...string) string {
 		return approvalRuleConfig(name, append(attributes, fmt.Sprintf(`name = %q`, name), `is_disabled = true`, `approving_user_ids = ["Users-1"]`)...)
@@ -192,6 +197,7 @@ func TestAccApprovalRuleInAnotherSpace(t *testing.T) {
 
 // A rule deleted after the plan was made failed the destroy.
 func TestAccApprovalRuleDeletedOutsideTerraform(t *testing.T) {
+	t.Parallel()
 	name, id := approvalRuleTestName(), ""
 	config := approvalRuleConfig(name, fmt.Sprintf(`name = %q`, name), approvalRuleTeam(name), approvalRuleScope(name))
 	approvalRuleTest(t,
@@ -263,6 +269,7 @@ func approvalRuleState(name any) tfsdk.State {
 }
 
 func TestAccApprovalRuleRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	scope, team := `id_scopes = [{ project_id = "Projects-1", environment_ids = ["Environments-1"] }]`, `approving_team_ids = ["Teams-1"]`
 	for name, test := range map[string]struct{ attributes, message string }{
 		"null approver":      {scope + "\napproving_team_ids = [\"Teams-1\", null]", `Null Set Element`},

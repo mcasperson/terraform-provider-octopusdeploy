@@ -18,6 +18,7 @@ import (
 )
 
 func TestAccDeploymentTargetTagBasic(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	tag := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourcePrefix := "octopusdeploy_deployment_target_tag." + tag
 
@@ -47,6 +48,7 @@ func TestAccDeploymentTargetTagBasic(t *testing.T) {
 // A tag has nothing but its own value, so changing it replaces the tag; Octopus
 // has no modify endpoint to change it in place.
 func TestAccDeploymentTargetTagReplacement(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourcePrefix := "octopusdeploy_deployment_target_tag." + name
 
@@ -76,6 +78,7 @@ func TestAccDeploymentTargetTagReplacement(t *testing.T) {
 // deployment target before Terraform gets to it, so the provider looks the tag
 // up rather than surfacing the database duplicate key error.
 func TestAccDeploymentTargetTagRejectsTagThatAlreadyExists(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -91,6 +94,7 @@ func TestAccDeploymentTargetTagRejectsTagThatAlreadyExists(t *testing.T) {
 }
 
 func TestAccDeploymentTargetTagValidatesTag(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

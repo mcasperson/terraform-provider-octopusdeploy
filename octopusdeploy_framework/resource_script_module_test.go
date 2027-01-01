@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployScriptModuleBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_script_module." + localName
 

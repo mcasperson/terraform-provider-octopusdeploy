@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployUserRoleBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_user_role." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -35,6 +36,7 @@ func TestAccOctopusDeployUserRoleBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployUserRoleUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_user_role." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -67,6 +69,7 @@ func TestAccOctopusDeployUserRoleUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployUserRoleWithPermissions(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_user_role." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -92,6 +95,7 @@ func TestAccOctopusDeployUserRoleWithPermissions(t *testing.T) {
 }
 
 func TestAccOctopusDeployUserRoleImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user_role." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

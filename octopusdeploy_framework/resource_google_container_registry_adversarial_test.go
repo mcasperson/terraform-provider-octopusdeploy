@@ -66,6 +66,7 @@ func gcrImport(name, body, id string) resource.TestStep {
 // plan, import and destroy of one failed, and a create with an OIDC block and a password left the feed in Octopus
 // without it being in the state.
 func TestAccGcrFeedReadsCredentialsThatDoNotPair(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addGcrFeed(t, name, "", core.NewSensitiveValue("p"))
 	feedTest(t, name,
@@ -83,6 +84,7 @@ func TestAccGcrFeedReadsCredentialsThatDoNotPair(t *testing.T) {
 
 // The refresh failed when the password was removed in Octopus, so nothing could be planned, applied, destroyed or imported.
 func TestAccGcrFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := gcrFeedHCL(name, gcrURI+gcrUser)
@@ -100,6 +102,7 @@ func TestAccGcrFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 // The plan of an imported feed has no password when the configuration ignores changes to it, and the update used the
 // one Octopus holds with the new username or address.
 func TestAccGcrFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addGcrFeed(t, name, "u", core.NewSensitiveValue("p"))
 	ignore := "lifecycle {\n ignore_changes = [password]\n}\n"
@@ -121,6 +124,7 @@ func TestAccGcrFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 
 // A destroy starts with a normal plan, so refusing the change while planning would block it.
 func TestAccGcrFeedCanBeDestroyedWithARefusedChange(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addGcrFeed(t, name, "u", core.NewSensitiveValue("p"))
 	config := gcrFeedHCL(name, "feed_uri = \"https://other.example.org\"\n"+gcrUser+"lifecycle {\n ignore_changes = [password]\n}\n")
@@ -132,6 +136,7 @@ func TestAccGcrFeedCanBeDestroyedWithARefusedChange(t *testing.T) {
 // A create stores the username as it is sent, and the old version of the provider sent the white space. The registry
 // refuses such a username, and an update trims it, so a feed that holds one is corrected.
 func TestAccGcrFeedTrimsTheUsername(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := gcrFeedHCL(name, gcrURI+strings.Replace(gcrUser, `"u"`, `" u "`, 1))
@@ -148,6 +153,7 @@ func TestAccGcrFeedTrimsTheUsername(t *testing.T) {
 
 // None of these changes appeared in a plan.
 func TestAccGcrFeedShowsWhatChangedInOctopus(t *testing.T) {
+	t.Parallel()
 	for label, test := range map[string]struct {
 		body   string
 		change func(map[string]any)
@@ -171,6 +177,7 @@ func TestAccGcrFeedShowsWhatChangedInOctopus(t *testing.T) {
 
 // Each of these was stored although it can't work, failed after the feed was created, or was only refused by the apply.
 func TestAccGcrFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for body, message := range map[string]string{

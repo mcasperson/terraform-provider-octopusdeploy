@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccPlatformHubGenericOidcAccountCreate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_generic_oidc_account." + localName
 
@@ -40,6 +41,7 @@ func TestAccPlatformHubGenericOidcAccountCreate(t *testing.T) {
 }
 
 func TestAccPlatformHubGenericOidcAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_generic_oidc_account." + localName
 
@@ -85,6 +87,7 @@ func TestAccPlatformHubGenericOidcAccountUpdate(t *testing.T) {
 }
 
 func TestAccPlatformHubGenericOidcAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_generic_oidc_account." + localName
 

@@ -13,6 +13,7 @@ import (
 // holds, however it came by it, so what it reports of a configuration this
 // resource wrote is what the instance now holds for it.
 func TestAccOpenTelemetryTraceFileExportConfigurationDataSource(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	dataSourceName := "data.octopusdeploy_open_telemetry_trace_file_export_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -40,6 +41,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationDataSource(t *testing.T) {
 // of this type has ever been written for answers with: the export Octopus installs
 // writes no trace files anywhere.
 func TestAccOpenTelemetryTraceFileExportConfigurationDataSourceAlone(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	dataSourceName := "data.octopusdeploy_open_telemetry_trace_file_export_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{

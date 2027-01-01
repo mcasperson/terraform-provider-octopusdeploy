@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccSubscriptionWebhook(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	updatedName := name + "-updated"
 	resourceName := "octopusdeploy_subscription." + name
@@ -60,6 +61,7 @@ func TestAccSubscriptionWebhook(t *testing.T) {
 }
 
 func TestAccSubscriptionEmailAndWebhook(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_subscription." + name
 
@@ -86,6 +88,7 @@ func TestAccSubscriptionEmailAndWebhook(t *testing.T) {
 }
 
 func TestAccSubscriptionSlack(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_subscription." + name
 
@@ -124,6 +127,7 @@ func TestAccSubscriptionSlack(t *testing.T) {
 }
 
 func TestAccSubscriptionTeams(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_subscription." + name
 
@@ -157,9 +161,9 @@ func TestAccSubscriptionTeams(t *testing.T) {
 				),
 			},
 			{
-				ResourceName:            resourceName,
-				ImportState:             true,
-				ImportStateVerify:       true,
+				ResourceName:      resourceName,
+				ImportState:       true,
+				ImportStateVerify: true,
 				ImportStateVerifyIgnore: []string{
 					"event_notification_subscription.teams_channels.0.webhook_url",
 					"event_notification_subscription.teams_channels.1.webhook_url",
@@ -317,6 +321,7 @@ resource "octopusdeploy_subscription" "%s" {
 // /api/events/{categories,groups,agents} and Octopus document type names for
 // the remaining filters.
 func TestAccSubscriptionFilters(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_subscription." + name
 

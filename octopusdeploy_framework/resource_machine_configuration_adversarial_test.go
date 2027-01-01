@@ -128,6 +128,7 @@ func TestMachineConfigurationImport(t *testing.T) {
 
 // A setting the configuration leaves out keeps the value the server holds, and the plan is empty.
 func TestAccMachineConfigurationLeftOutKeepsTheServerValue(t *testing.T) {
+	parallelExclusive(t, "machine_configuration")
 	TestAccPreCheck(t)
 	section := machineConfigurationSection()
 	server, err := readConfigurationSection(octoClient, section)
@@ -155,6 +156,7 @@ func TestAccMachineConfigurationLeftOutKeepsTheServerValue(t *testing.T) {
 
 // A change made in Octopus after the apply is planned, and the next apply writes the configured value back.
 func TestAccMachineConfigurationShowsAnOutOfBandChange(t *testing.T) {
+	parallelExclusive(t, "machine_configuration")
 	testMachineConfiguration(t,
 		resource.TestStep{
 			Config: machineConfigurationConfig("test", "  allow_sha1_certificates = false"),

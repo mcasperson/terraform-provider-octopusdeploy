@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeploySpace_AdversarialInvalidValues(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	mk := func(attrs string) string {
 		return fmt.Sprintf("resource \"octopusdeploy_space\" \"%s\" {\n%s\n}", localName, attrs)
@@ -66,6 +67,7 @@ func TestAccOctopusDeploySpace_AdversarialInvalidValues(t *testing.T) {
 }
 
 func TestAccOctopusDeploySpace_AdversarialNoManagers(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -83,6 +85,7 @@ func TestAccOctopusDeploySpace_AdversarialNoManagers(t *testing.T) {
 }
 
 func TestAccOctopusDeploySpace_AdversarialMembersOnly(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_space." + localName
 	resource.Test(t, resource.TestCase{
@@ -107,6 +110,7 @@ func TestAccOctopusDeploySpace_AdversarialMembersOnly(t *testing.T) {
 }
 
 func TestAccOctopusDeploySpace_AdversarialIsDefault(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

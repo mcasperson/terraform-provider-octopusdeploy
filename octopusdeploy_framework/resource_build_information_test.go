@@ -21,6 +21,7 @@ import (
 // configuration declares round-trips, including the commits, which Octopus
 // answers with in the order they were declared and with a link it built itself.
 func TestAccBuildInformationDescribesAPackage(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 	prefix := "octopusdeploy_build_information." + resourceID
 
@@ -69,6 +70,7 @@ func TestAccBuildInformationDescribesAPackage(t *testing.T) {
 // that replaces it, so the identifier Octopus gave it and the date it was created
 // both survive, and the values that were changed are the only ones left behind.
 func TestAccBuildInformationEditKeepsTheRecord(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 	prefix := "octopusdeploy_build_information." + resourceID
 
@@ -111,6 +113,7 @@ func TestAccBuildInformationEditKeepsTheRecord(t *testing.T) {
 // either one changing means a different record: the old one goes and a new one
 // arrives with a new identifier.
 func TestAccBuildInformationIdentityChangeReplacesTheRecord(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 	prefix := "octopusdeploy_build_information." + resourceID
 
@@ -150,6 +153,7 @@ func TestAccBuildInformationIdentityChangeReplacesTheRecord(t *testing.T) {
 // Leaving an attribute out of the configuration asks for it to be absent, which is
 // what the replace-the-whole-record update then does.
 func TestAccBuildInformationOmittedAttributeIsCleared(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 	prefix := "octopusdeploy_build_information." + resourceID
 
@@ -179,6 +183,7 @@ func TestAccBuildInformationOmittedAttributeIsCleared(t *testing.T) {
 // told to overwrite it, so a second resource claiming the same pair fails with
 // the reason rather than quietly taking the record over.
 func TestAccBuildInformationRejectsADuplicatePackageAndVersion(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -196,6 +201,7 @@ func TestAccBuildInformationRejectsADuplicatePackageAndVersion(t *testing.T) {
 // A version Octopus cannot parse is refused while planning, before a replacement
 // deletes the old record.
 func TestAccBuildInformationRejectsAnUnparseableVersion(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 
 	resource.Test(t, resource.TestCase{

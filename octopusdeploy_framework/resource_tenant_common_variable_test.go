@@ -17,6 +17,7 @@ import (
 
 // TestAccTenantCommonVariableBasic tests V1 API
 func TestAccTenantCommonVariableBasic(t *testing.T) {
+	t.Parallel()
 	//SkipCI(t, "A managed resource \"octopusdeploy_project_group\" \"ewtxiwplhaenzmhpaqyx\" has\n        not been declared in the root module.")
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -244,6 +245,7 @@ func testAccTenantCommonVariableCheckDestroy(s *terraform.State) error {
 
 // TestAccTenantCommonVariableMigration tests migration from V1 to V2 API
 func TestAccTenantCommonVariableMigration(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -438,6 +440,7 @@ func testAccTenantCommonVariableMigrationV2(lifecycleLocalName, lifecycleName, p
 
 // TestAccTenantCommonVariableWithScope tests V2 API with environment scoping
 func TestAccTenantCommonVariableWithScope(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -619,6 +622,7 @@ func testAccTenantCommonVariableCheckDestroyV2(s *terraform.State) error {
 // TestAccTenantCommonVariableImportV1
 // Covers the existing v1 import not having a space id, failing v2 updates after the import.
 func TestAccTenantCommonVariableImportV1(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

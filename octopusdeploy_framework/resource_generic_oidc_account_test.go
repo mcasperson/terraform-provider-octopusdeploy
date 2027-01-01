@@ -109,6 +109,7 @@ func limitGenericOidcAccountInOctopus(t *testing.T, name string, id string) {
 // so every update wiped the keys Octopus held, and the update wrote the limits of the plan and
 // so opened an account that was limited after it.
 func TestAccGenericOidcAccountUpdateKeepsUnnamedScope(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	holds := func(mode string, tenants int) resource.TestCheckFunc {
 		return func(*terraform.State) error {
@@ -154,6 +155,7 @@ func TestAccGenericOidcAccountUpdateKeepsUnnamedScope(t *testing.T) {
 // server error, and the mode combinations Octopus rewrites or refuses all ended in an
 // apply-time failure, or worse, in an account that does not hold what the configuration writes.
 func TestAccGenericOidcAccountRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	named := strconv.Quote(name)
 	var steps []resource.TestStep
@@ -194,6 +196,7 @@ func TestAccGenericOidcAccountRefusesWhilePlanning(t *testing.T) {
 // these ended in an inconsistent result, with the account left in Octopus, or in a plan that
 // never became empty.
 func TestAccGenericOidcAccountAcceptsOtherSpellings(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lowered := strings.ToLower(octoClient.GetSpaceID())
 	config := genericOidcAccountHCLWith(name, strconv.Quote(" "+name+" "), `" padded-audience "`,
@@ -220,6 +223,7 @@ func TestAccGenericOidcAccountAcceptsOtherSpellings(t *testing.T) {
 // The replacement in another space was created without the limits that only Octopus held,
 // and an account in another space could not be imported.
 func TestAccGenericOidcAccountKeepsItsLimitsInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	moved := fmt.Sprintf("space_id = %q", space.ID)
@@ -247,6 +251,7 @@ func TestAccGenericOidcAccountKeepsItsLimitsInAnotherSpace(t *testing.T) {
 // A destroy of an account that Octopus no longer holds failed with its 404. The account is
 // deleted in Octopus after the plan has read it and before the destroy is applied.
 func TestAccGenericOidcAccountDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	genericOidcAccountTest(t,
 		resource.TestStep{Config: genericOidcAccountHCL(name), Check: saveGenericOidcAccountID(&id)},

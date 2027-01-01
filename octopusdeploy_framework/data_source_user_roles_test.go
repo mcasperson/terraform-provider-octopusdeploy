@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployDataSourceUserRoles(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_user_roles.%s", localName)
 	take := 10
@@ -31,6 +32,7 @@ func TestAccOctopusDeployDataSourceUserRoles(t *testing.T) {
 }
 
 func TestAccOctopusDeployDataSourceUserRolesWithFilters(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_user_roles.%s", localName)
 	partialName := "admin"
@@ -52,6 +54,7 @@ func TestAccOctopusDeployDataSourceUserRolesWithFilters(t *testing.T) {
 }
 
 func TestAccOctopusDeployDataSourceUserRolesWithSpaceId(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_user_roles.%s", localName)
 	space := NewTestSpace(t)

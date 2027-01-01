@@ -12,6 +12,7 @@ import (
 // whatever the resource of the same test wrote, and leaves out the credentials
 // Octopus never returns.
 func TestAccDataSourceAuditStreamConfiguration(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	resourceName := "octopusdeploy_audit_stream_configuration.acceptance"
 	dataSourceName := "data.octopusdeploy_audit_stream_configuration.acceptance"
 
@@ -111,6 +112,7 @@ func TestFlattenAuditStreamConfigurationDataSource(t *testing.T) {
 // A configuration with no destination is reported as one that streams nothing,
 // which is what an instance without a resource of this type looks like.
 func TestAccDataSourceAuditStreamConfigurationWithoutDestination(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	dataSourceName := "data.octopusdeploy_audit_stream_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{

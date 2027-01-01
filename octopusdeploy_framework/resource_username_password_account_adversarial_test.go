@@ -30,6 +30,7 @@ resource "octopusdeploy_username_password_account" "test" {
 }
 
 func TestAccUsernamePasswordAccountRefusesUntenantedWithTenantTags(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -42,6 +43,7 @@ func TestAccUsernamePasswordAccountRefusesUntenantedWithTenantTags(t *testing.T)
 }
 
 func TestAccUsernamePasswordAccountRefusesTenantedWithoutTenants(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -54,6 +56,7 @@ func TestAccUsernamePasswordAccountRefusesTenantedWithoutTenants(t *testing.T) {
 }
 
 func TestAccUsernamePasswordAccountRefusesInvalidValues(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, attr, want string }{
 		{"mode", `tenanted_deployment_participation = "Bogus"`, "must be one of"},
 		{"blank-env", `environments = [""]`, "must not be blank"},
@@ -88,6 +91,7 @@ func TestAccUsernamePasswordAccountRefusesInvalidValues(t *testing.T) {
 }
 
 func TestAccUsernamePasswordAccountUpdateKeepsUnnamedEnvironments(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	var id string
 	holdsEnv := func() resource.TestCheckFunc {
@@ -132,6 +136,7 @@ func TestAccUsernamePasswordAccountUpdateKeepsUnnamedEnvironments(t *testing.T) 
 }
 
 func TestAccUsernamePasswordAccountLowercaseEnvironmentIDConverges(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	config := usernamePasswordAccountHCL(name, `environments = [lower(octopusdeploy_environment.test.id)]`)
 	resource.Test(t, resource.TestCase{
@@ -145,6 +150,7 @@ func TestAccUsernamePasswordAccountLowercaseEnvironmentIDConverges(t *testing.T)
 }
 
 func TestAccUsernamePasswordAccountImport(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	config := usernamePasswordAccountHCL(name, `environments = [octopusdeploy_environment.test.id]`)
 	resource.Test(t, resource.TestCase{

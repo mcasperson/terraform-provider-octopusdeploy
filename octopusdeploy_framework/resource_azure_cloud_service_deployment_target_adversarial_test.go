@@ -96,6 +96,7 @@ func cloudServiceAction(action plancheck.ResourceActionType, checks ...plancheck
 // Octopus still updates these targets after it stopped creating them. A replacement deleted the target and then failed,
 // and nothing could bring it back. A space ID in another case was enough for that.
 func TestAccAzureCloudServiceTargetIsNotReplacedWhenOctopusCannotCreateIt(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	retired := func() { c.octopus.use(azureCloudServiceRetired) }
 	c.run(t,
@@ -112,6 +113,7 @@ func TestAccAzureCloudServiceTargetIsNotReplacedWhenOctopusCannotCreateIt(t *tes
 }
 
 func TestAccAzureCloudServiceTargetIsUpdatedAfterOctopusStoppedCreatingIt(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	c.run(t,
 		resource.TestStep{Config: c.target(`roles = ["web"]`, `slot = "Staging"`), Check: c.saveID},
@@ -131,6 +133,7 @@ func TestAccAzureCloudServiceTargetIsUpdatedAfterOctopusStoppedCreatingIt(t *tes
 
 // Without the shim, this is what every current server does.
 func TestAccAzureCloudServiceTargetIsRefusedWhilePlanning(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	c.octopus.use(azureCloudServiceRemoved)
 	refused := func(message string, attributes ...string) resource.TestStep {
@@ -154,6 +157,7 @@ func TestAccAzureCloudServiceTargetIsRefusedWhilePlanning(t *testing.T) {
 // The upgrade of Octopus turns the target into a cloud region. The read failed on that, which blocked every plan of the
 // configuration and also the destroy.
 func TestAccAzureCloudServiceTargetConvertedByAnUpgrade(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	c.run(t,
 		resource.TestStep{Config: c.target(`roles = ["web"]`, `slot = "Staging"`), Check: c.saveID},
@@ -176,6 +180,7 @@ func TestAccAzureCloudServiceTargetConvertedByAnUpgrade(t *testing.T) {
 }
 
 func TestAccAzureCloudServiceTargetConvertedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	c.run(t,
 		resource.TestStep{Config: c.target(`roles = ["web"]`), Check: c.saveID},
@@ -193,6 +198,7 @@ func TestAccAzureCloudServiceTargetConvertedBetweenPlanAndApply(t *testing.T) {
 // An update wrote the values of the plan for what the configuration does not name, and enabled a target that was disabled
 // after the plan.
 func TestAccAzureCloudServiceTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	c.run(t,
 		resource.TestStep{Config: c.target(`roles = ["web"]`), Check: c.saveID},
@@ -220,6 +226,7 @@ func TestAccAzureCloudServiceTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 
 // Every step of the test fails when the next plan is not empty.
 func TestAccAzureCloudServiceTargetReachesAnEmptyPlan(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	c.run(t,
 		resource.TestStep{
@@ -232,6 +239,7 @@ func TestAccAzureCloudServiceTargetReachesAnEmptyPlan(t *testing.T) {
 }
 
 func TestAccAzureCloudServiceTargetAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	c := newCloudServiceTest(t)
 	c.run(t,
 		resource.TestStep{Config: c.target(`roles = ["web"]`), Check: c.saveID},

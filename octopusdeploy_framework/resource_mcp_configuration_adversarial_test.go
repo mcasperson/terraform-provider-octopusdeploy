@@ -111,6 +111,7 @@ func TestMcpConfigurationImportStateRefusesWrongID(t *testing.T) {
 }
 
 func TestAccMcpConfigurationAdversarialImportRefusesWrongID(t *testing.T) {
+	parallelExclusive(t, "mcp_configuration")
 	section := mcpConfigurationSection()
 	address := "octopusdeploy_mcp_configuration.test"
 	testMcpConfiguration(t,
@@ -145,6 +146,7 @@ func TestAccMcpConfigurationAdversarialImportRefusesWrongID(t *testing.T) {
 // pair; resources that agree, or that each manage a different control, are
 // fine.
 func TestAccMcpConfigurationAdversarialConflictingResourcesRefused(t *testing.T) {
+	parallelExclusive(t, "mcp_configuration")
 	section := mcpConfigurationSection()
 	conflict := mcpConfigurationConfig("a", "  enable_remote_mcp = true") +
 		mcpConfigurationConfig("b", "  enable_remote_mcp = false")
@@ -180,6 +182,7 @@ func TestAccMcpConfigurationAdversarialConflictingResourcesRefused(t *testing.T)
 // when that value changes between the plan and the apply: the write sends
 // what the server holds for it, and the next refresh reads it into the state.
 func TestAccMcpConfigurationLeftOutKeepsTheValueInOctopus(t *testing.T) {
+	parallelExclusive(t, "mcp_configuration")
 	section := mcpConfigurationSection()
 	setMcpControls(t, true, true)
 	address := "octopusdeploy_mcp_configuration.test"
@@ -212,6 +215,7 @@ func TestAccMcpConfigurationLeftOutKeepsTheValueInOctopus(t *testing.T) {
 // next plan, and the apply must rewrite it: the read reports what the
 // instance holds.
 func TestAccMcpConfigurationAdversarialOutOfBandChangeShown(t *testing.T) {
+	parallelExclusive(t, "mcp_configuration")
 	section := mcpConfigurationSection()
 	config := mcpConfigurationConfig("test", "  enable_remote_mcp = false\n  enable_local_mcp  = false")
 	testMcpConfiguration(t,
@@ -235,6 +239,7 @@ func TestAccMcpConfigurationAdversarialOutOfBandChangeShown(t *testing.T) {
 // A resource that names no control adopts what the server holds without
 // changing it: the write sends the settings back as they are.
 func TestAccMcpConfigurationAdversarialCreateWithNothingNamedKeepsServerValues(t *testing.T) {
+	parallelExclusive(t, "mcp_configuration")
 	section := mcpConfigurationSection()
 	setMcpControls(t, false, true)
 	address := "octopusdeploy_mcp_configuration.test"
@@ -254,6 +259,7 @@ func TestAccMcpConfigurationAdversarialCreateWithNothingNamedKeepsServerValues(t
 // enable_local_mcp off, a request from the user agent the local MCP server
 // sends is refused with a 403, and with it on the same request gets through.
 func TestAccMcpConfigurationAdversarialLocalMcpServerBlockedWhenDisabled(t *testing.T) {
+	parallelExclusive(t, "mcp_configuration")
 	section := mcpConfigurationSection()
 	setMcpControls(t, true, true)
 	config := func(local bool) string {

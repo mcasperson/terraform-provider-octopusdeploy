@@ -64,6 +64,7 @@ func npmFeedHoldsPassword(t *testing.T, id string, expected bool) resource.TestC
 // Octopus clears the password of an npm feed on an update that names no new one, so an update of an imported
 // feed - whose password Terraform cannot read - removed the credentials the feed authenticates with.
 func TestAccNpmFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addNpmFeed(t, name, "imported-user", "imported-secret")
 	body := "username = \"imported-user\""
@@ -81,6 +82,7 @@ func TestAccNpmFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 // A password removed in Octopus was invisible: the state kept the configured one, so no plan showed the feed
 // reaching the registry anonymously.
 func TestAccNpmFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	body := "username = \"a\"\npassword = \"b\""
@@ -102,6 +104,7 @@ func TestAccNpmFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 
 // Each of these was stored although the feed can never work, or ended the apply with an inconsistent result.
 func TestAccNpmFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(resourceName, body string) string {
 		return fmt.Sprintf("resource %q \"test\" {\n name = %q\n %s\n}\n", npmFeedType, resourceName, body)
@@ -140,6 +143,7 @@ func TestAccNpmFeedRefusesWhatCannotWork(t *testing.T) {
 // understand. The acceptance framework cannot read a diagnostic, so the warnings themselves are checked in
 // TestNpmFeedCredentialDiagnostics and TestNpmFeedURIValidator; here the configurations at least converge.
 func TestAccNpmFeedWarnsAboutWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for label, config := range map[string]string{
 		"file uri":           fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"file:///srv/registry\"\n}\n", npmFeedType, name),
@@ -161,6 +165,7 @@ func TestAccNpmFeedWarnsAboutWhatCannotWork(t *testing.T) {
 // The address and the username are stored as Octopus trims or keeps them, the configured spelling is kept, and a
 // change made in Octopus is planned.
 func TestAccNpmFeedKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	padded := fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \" %s \"\n username = \"  user  \"\n download_retry_backoff_seconds = 0\n download_attempts = 1\n}\n", npmFeedType, name, npmFeedURI)

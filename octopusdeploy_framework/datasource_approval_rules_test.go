@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceApprovalRules(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	ruleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	ruleResourceName := fmt.Sprintf("octopusdeploy_approval_rule.%s", localName)

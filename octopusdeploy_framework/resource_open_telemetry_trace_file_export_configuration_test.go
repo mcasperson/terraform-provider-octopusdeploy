@@ -22,6 +22,7 @@ var openTelemetryTraceFileExportConfigurationHeld *openTelemetryTraceFileExportC
 // The instance holds one trace file export configuration, so these tests write
 // it, change it and put it back at the end of each one.
 func TestAccOpenTelemetryTraceFileExportConfiguration(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resourceName := "octopusdeploy_open_telemetry_trace_file_export_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -68,6 +69,7 @@ func TestAccOpenTelemetryTraceFileExportConfiguration(t *testing.T) {
 // whole three of them, because Octopus requires every setting of a request it
 // accepts, so what such a configuration holds is what the instance already held.
 func TestAccOpenTelemetryTraceFileExportConfigurationKeepsWhatTheInstanceHolds(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resourceName := "octopusdeploy_open_telemetry_trace_file_export_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -110,6 +112,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationKeepsWhatTheInstanceHolds(t
 // trace files land without the export being switched off, and a change to the
 // export land without the storage budget of the instance being reset.
 func TestAccOpenTelemetryTraceFileExportConfigurationNamesOneSettingOfThree(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resourceName := "octopusdeploy_open_telemetry_trace_file_export_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -147,6 +150,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationNamesOneSettingOfThree(t *t
 // rather than with a configuration saying so, and the provider refuses one before
 // asking, which leaves the configuration of the instance alone.
 func TestAccOpenTelemetryTraceFileExportConfigurationRefusesASmallStorageBudget(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -165,6 +169,7 @@ func TestAccOpenTelemetryTraceFileExportConfigurationRefusesASmallStorageBudget(
 // no age at all as asking for an age of zero, so the provider refuses a negative
 // age before asking, which leaves the configuration of the instance alone.
 func TestAccOpenTelemetryTraceFileExportConfigurationRefusesANegativeAge(t *testing.T) {
+	parallelExclusive(t, "open_telemetry_trace_file_export_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

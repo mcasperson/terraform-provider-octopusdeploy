@@ -38,6 +38,7 @@ func artifactoryFeedHasPassword(t *testing.T, id *string, expected bool) resourc
 
 // A password that was removed in Octopus planned no change, so the feed stayed anonymous.
 func TestAccArtifactoryFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := artifactoryFeedHCL(name, "https://example.org", "username = \"u\"\npassword = \"p\"")
@@ -60,6 +61,7 @@ func TestAccArtifactoryFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 
 // The first change after an import removed the password from Octopus, and the plan did not say so.
 func TestAccArtifactoryFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feed, err := feeds.NewArtifactoryGenericFeed(name)
 	require.NoError(t, err)
@@ -98,6 +100,7 @@ func TestAccArtifactoryFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 
 // Octopus does not trim these values, but a change of the white space was not shown.
 func TestAccArtifactoryFeedShowsAChangeOfWhiteSpace(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := artifactoryFeedHCL(name, "https://example.org", "username = \"u\"\npassword = \"p\"\nlayout_regex = \"a\"")
@@ -114,6 +117,7 @@ func TestAccArtifactoryFeedShowsAChangeOfWhiteSpace(t *testing.T) {
 
 // Each of these was created first and failed afterwards, or was stored although Octopus can't use it.
 func TestAccArtifactoryFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for extra, message := range map[string]string{

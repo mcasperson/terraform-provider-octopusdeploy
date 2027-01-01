@@ -82,6 +82,7 @@ func holdsAzureCertificate(t *testing.T, id *string, thumbprint *string) resourc
 // An update that names no certificate made Octopus generate another one, and the uploaded one was gone for good. The
 // plan and the next refresh showed nothing.
 func TestAccAzureSubscriptionAccountUpdateKeepsTheCertificate(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	first, firstThumbprint := newAzureCertificate(t)
 	second, secondThumbprint := newAzureCertificate(t)
@@ -117,6 +118,7 @@ func TestAccAzureSubscriptionAccountUpdateKeepsTheCertificate(t *testing.T) {
 
 // Octopus never returns the certificate, so one that was replaced there was not shown.
 func TestAccAzureSubscriptionAccountRestoresTheCertificate(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	first, firstThumbprint := newAzureCertificate(t)
 	second, secondThumbprint := newAzureCertificate(t)
@@ -143,6 +145,7 @@ func TestAccAzureSubscriptionAccountRestoresTheCertificate(t *testing.T) {
 // A thumbprint in another spelling ended in an inconsistent result, with the account left in Octopus. One that does not
 // match is refused before an update writes anything.
 func TestAccAzureSubscriptionAccountComparesTheThumbprint(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	certificate, thumbprint := newAzureCertificate(t)
 	config := func(expected string, more ...string) string {
@@ -165,6 +168,7 @@ func TestAccAzureSubscriptionAccountComparesTheThumbprint(t *testing.T) {
 
 // An update of something else removed the limits that somebody added in Octopus after the plan.
 func TestAccAzureSubscriptionAccountUpdateKeepsTheLimits(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	named := fmt.Sprintf("name = %q", name)
 	holds := func(environments, tenants int, mode string) resource.TestCheckFunc {
@@ -204,6 +208,7 @@ func TestAccAzureSubscriptionAccountUpdateKeepsTheLimits(t *testing.T) {
 // Octopus trims the texts, ignores the case of IDs, and drops repeated ones. Each of these ended in an inconsistent
 // result, with the account left in Octopus.
 func TestAccAzureSubscriptionAccountKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := azureSubscriptionHCL(name,
 		fmt.Sprintf("name = \"  %s \"", name),
@@ -219,6 +224,7 @@ func TestAccAzureSubscriptionAccountKeepsTheConfiguredSpelling(t *testing.T) {
 }
 
 func TestAccAzureSubscriptionAccountRefusesValuesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	named := fmt.Sprintf("name = %q", name)
 	cloud := func(endpoint, suffix string) string {
@@ -249,6 +255,7 @@ func TestAccAzureSubscriptionAccountRefusesValuesWhilePlanning(t *testing.T) {
 
 // With a certificate, Octopus does not put the name into one, so the limits of a generated certificate do not apply.
 func TestAccAzureSubscriptionAccountNameWithACertificate(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	certificate, _ := newAzureCertificate(t)
 	long := name + `, "EU" + \ ` + strings.Repeat("x", 48)
@@ -261,6 +268,7 @@ func TestAccAzureSubscriptionAccountNameWithACertificate(t *testing.T) {
 
 // A changed space_id was sent as an update, which Octopus refuses each time. An account in another space could not be imported.
 func TestAccAzureSubscriptionAccountMovesToAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	named := fmt.Sprintf("name = %q", name)
@@ -289,6 +297,7 @@ func TestAccAzureSubscriptionAccountMovesToAnotherSpace(t *testing.T) {
 }
 
 func TestAccAzureSubscriptionAccountDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	azureSubscriptionTest(t,
 		resource.TestStep{Config: azureSubscriptionHCL(name, fmt.Sprintf("name = %q", name)), Check: saveAzureSubscriptionID(&id)},

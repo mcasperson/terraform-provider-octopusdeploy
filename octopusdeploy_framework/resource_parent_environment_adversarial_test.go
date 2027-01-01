@@ -51,6 +51,7 @@ func saveParentEnvironmentID(id *string) resource.TestCheckFunc {
 // order. None of those configurations could ever reach an empty plan, and a slug over the column width
 // fails with a database 500 rather than a refusal, so the provider refuses them while planning.
 func TestAccParentEnvironmentRefusesValuesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	// space_id is required; the value is irrelevant to plan-time validation, and these steps never
 	// apply, so the default space stands in.
@@ -98,6 +99,7 @@ func TestAccParentEnvironmentRefusesValuesWhilePlanning(t *testing.T) {
 // apply ended with "Provider produced inconsistent result after apply". The provider now writes the
 // configured value with a follow-up update, and the resource converges.
 func TestAccParentEnvironmentSortOrderOnCreateIsWritten(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
@@ -136,6 +138,7 @@ func TestAccParentEnvironmentSortOrderOnCreateIsWritten(t *testing.T) {
 // A parent environment created with every attribute converges, and an in-place description change
 // converges too.
 func TestAccParentEnvironmentConverges(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
@@ -193,6 +196,7 @@ func TestAccParentEnvironmentConverges(t *testing.T) {
 // replaces the parent environment when the space changes beyond its case, and a space ID that differs
 // only in case is kept as written.
 func TestAccParentEnvironmentSpaceIDCaseIsKeptAndSpaceChangeReplaces(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	second := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -259,6 +263,7 @@ func TestAccParentEnvironmentSpaceIDCaseIsKeptAndSpaceChangeReplaces(t *testing.
 // Octopus answers a 404 for a parent environment that is already gone; the delete now treats a missing
 // parent environment as deleted so an out-of-band deletion does not block `terraform destroy`.
 func TestAccParentEnvironmentDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
@@ -292,6 +297,7 @@ func TestAccParentEnvironmentDeletedBeforeTheDestroy(t *testing.T) {
 // Import reads every attribute. Both the plain ID (imported into the space the provider is configured
 // with) and the `<space-id>:<id>` pair are accepted.
 func TestAccParentEnvironmentImport(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
@@ -332,6 +338,7 @@ func TestAccParentEnvironmentImport(t *testing.T) {
 // leaves it out. The provider plans the removal as unknown, accepts the default the API answers, and
 // converges.
 func TestAccParentEnvironmentRuleRemovedResetsToDefault(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -360,6 +367,7 @@ func TestAccParentEnvironmentRuleRemovedResetsToDefault(t *testing.T) {
 // parent environment whose name a static environment already holds is refused. The provider surfaces the
 // refusal and leaves nothing half-created.
 func TestAccParentEnvironmentNameCollidesWithAStaticEnvironment(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 

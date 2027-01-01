@@ -25,6 +25,7 @@ import (
 // fail with the "Cannot update deployment settings" error.
 // Requires GIT_URL, GIT_USERNAME, and GIT_PASSWORD or GIT_CREDENTIAL env vars.
 func TestAccProjectCaCUpdate(t *testing.T) {
+	t.Parallel()
 	gitURL, gitUsername, gitPassword := requireGitSettings(t, internaltest.ServiceGit)
 
 	localName := acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)
@@ -66,6 +67,7 @@ func TestAccProjectCaCUpdate(t *testing.T) {
 // Protection in this test is exclusively Octopus ProtectedBranchNamePatterns;
 // the Git repository does not need GitHub branch protection.
 func TestAccProjectCaCProtectedMainAllowsDatabaseBackedUpdates(t *testing.T) {
+	t.Parallel()
 	gitURL, gitUsername, gitPassword := requireGitSettings(t, internaltest.ServiceGit)
 
 	localName := acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)
@@ -188,6 +190,7 @@ func TestAccProjectCaCProtectedMainAllowsDatabaseBackedUpdates(t *testing.T) {
 // GitHub is used only to create disposable refs with exact or missing content;
 // Octopus ProtectedBranchNamePatterns is the only protection under test.
 func TestAccProjectCaCDefaultBranchFeatureToProtectedMainWithValidOCL(t *testing.T) {
+	t.Parallel()
 	gitURL, gitUsername, gitPassword := requireGitSettings(t, internaltest.ServiceGitHub)
 
 	github, err := newGitHubRefFixture(gitURL, gitPassword)

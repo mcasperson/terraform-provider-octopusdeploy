@@ -3,6 +3,7 @@ package octopusdeploy_framework
 import (
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -63,6 +64,14 @@ func newTestProjectTemplate(t *testing.T, managed bool) *testProjectTemplate {
 	TestAccPreCheck(t)
 
 	before := hubRequest(t, http.MethodGet, "platformhub/versioncontrol", nil)
+	// A full run points Platform Hub at a repository anyway, in TestAccPlatformHubVersionControlAnonymousSettingsBasic. Do
+	// the same here, because that test can run later.
+	if (before["Url"] == nil || before["Url"] == "") && flag.Lookup("test.run").Value.String() == "" {
+		before = map[string]any{
+			"Url": "https://github.com/acme/hello-world.git", "DefaultBranch": "main", "BasePath": ".octopus",
+			"Credentials": map[string]any{"Type": "Anonymous"}, "ProtectedDefaultBranch": false, "ProtectedBranchNamePatterns": []string{},
+		}
+	}
 	credentials, _ := before["Credentials"].(map[string]any)
 	switch {
 	case before["Url"] == nil || before["Url"] == "":
@@ -107,7 +116,8 @@ func (p *testProjectTemplate) setTenantedMode(mode string) {
 func (p *testProjectTemplate) publish(version string, parameters ...[3]string) {
 	p.t.Helper()
 	documents := []any{}
-	for _, parameter := range append([][3]string{{"Worker.Pool", "WorkerPool", ""}}, parameters...) {
+	// Without a default, Octopus only fills in the worker pool while the space has a single one, and other tests add more.
+	for _, parameter := range append([][3]string{{"Worker.Pool", "WorkerPool", "WorkerPools-1"}}, parameters...) {
 		values := []any{}
 		if parameter[2] != "" {
 			values = append(values, map[string]any{"Value": parameter[2], "Scope": map[string]any{}})
@@ -213,6 +223,7 @@ func changeTemplateValues(t *testing.T, projectID string, values ...map[string]a
 
 // Issue #311: a project could not be created from a Platform Hub project template.
 func TestAccProjectFromProjectTemplate(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := serviceTemplate(t)
 	name := projectSettingsName()
 	config := func(values, more string) string {
@@ -294,6 +305,7 @@ func TestAccProjectFromProjectTemplate(t *testing.T) {
 }
 
 func TestAccProjectTemplateMistakesAreRefused(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := serviceTemplate(t)
 	name := projectSettingsName()
 	config := func(values string) string { return projectSettingsConfig(name, template.attribute("1.X", values)) }
@@ -321,6 +333,7 @@ func TestAccProjectTemplateMistakesAreRefused(t *testing.T) {
 
 // A project cannot be moved to another template, or be linked to one afterwards.
 func TestAccProjectIsReplacedForAnotherProjectTemplate(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := newTestProjectTemplate(t, false)
 	template.publish("1.0.0", [3]string{"A", "SingleLineText", "a"})
 	name := projectSettingsName()
@@ -347,6 +360,7 @@ func TestAccProjectIsReplacedForAnotherProjectTemplate(t *testing.T) {
 
 // The next version of the template can add and remove parameters, and Octopus refuses a value that is left over.
 func TestAccProjectFollowsVersionsOfItsProjectTemplate(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := newTestProjectTemplate(t, false)
 	template.publish("1.0.0", [3]string{"A", "SingleLineText", ""}, [3]string{"B", "SingleLineText", "b"})
 	name := projectSettingsName()
@@ -382,6 +396,7 @@ func TestAccProjectFollowsVersionsOfItsProjectTemplate(t *testing.T) {
 }
 
 func TestAccProjectTemplateDecidesTenantedDeploymentMode(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := newTestProjectTemplate(t, false)
 	template.setTenantedMode("Tenanted")
 	template.publish("1.0.0")
@@ -402,6 +417,7 @@ func TestAccProjectTemplateDecidesTenantedDeploymentMode(t *testing.T) {
 
 // The template can manage the lifecycles. Octopus then answers a slug from the template instead of the configured ID.
 func TestAccProjectTemplateManagesLifecycles(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	requireProjectTemplateLifecycles(t)
 	template := newTestProjectTemplate(t, true)
 	template.publish("1.0.0", [3]string{"Envs", "Environments", ""})
@@ -429,6 +445,7 @@ func TestAccProjectTemplateManagesLifecycles(t *testing.T) {
 
 // A version controlled project keeps the values in its repository.
 func TestAccVersionControlledProjectFromProjectTemplate(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := serviceTemplate(t)
 	template.git.createRepository("app")
 	name := projectSettingsName()
@@ -468,6 +485,7 @@ func TestAccVersionControlledProjectFromProjectTemplate(t *testing.T) {
 
 // Octopus refuses to convert a project that holds a secret, so the value has to be replaced first.
 func TestAccProjectFromProjectTemplateIsConvertedToCaC(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := serviceTemplate(t)
 	template.git.createRepository("app")
 	name := projectSettingsName()
@@ -483,6 +501,7 @@ func TestAccProjectFromProjectTemplateIsConvertedToCaC(t *testing.T) {
 }
 
 func TestAccDataSourceProjectsAnswersProjectTemplate(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	template := newTestProjectTemplate(t, false)
 	template.publish("1.0.0")
 	name := projectSettingsName()

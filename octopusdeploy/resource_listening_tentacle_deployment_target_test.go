@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccListeningTentacleDeploymentTarget(t *testing.T) {
+	t.Parallel()
 	internalTest.SkipCI(t, "Error: Missing required argument")
 	options := internalTest.NewListeningTentacleDeploymentTargetTestOptions()
 

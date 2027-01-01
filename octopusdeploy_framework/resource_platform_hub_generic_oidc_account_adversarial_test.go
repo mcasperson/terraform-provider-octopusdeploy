@@ -53,6 +53,7 @@ func savePlatformHubGenericOidcAccountID(id *string) resource.TestCheckFunc {
 // Hub accounts are not scoped to a space. Every one of those ended the apply with an error that named neither the
 // attribute nor the reason, or left a change on every later plan. The plan now refuses them.
 func TestAccPlatformHubGenericOidcAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	steps := []resource.TestStep{
 		{
@@ -114,6 +115,7 @@ func TestAccPlatformHubGenericOidcAccountRefusesWhatOctopusTrimsRefusesOrRewrite
 // Unlike the GCP OpenID Connect account, Octopus stores a blank audience for this account type instead of refusing
 // it, so the plan accepts one and the account converges on the empty audience Octopus holds.
 func TestAccPlatformHubGenericOidcAccountAcceptsABlankAudience(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	config := platformHubGenericOidcAccountHCL(name, `audience = ""`)
@@ -150,6 +152,7 @@ func TestAccPlatformHubGenericOidcAccountAcceptsABlankAudience(t *testing.T) {
 // The account was deleted in Octopus after the plan was made, and destroying it then failed with a 404. An account
 // that is already gone is a successful delete.
 func TestAccPlatformHubGenericOidcAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 
@@ -178,6 +181,7 @@ func TestAccPlatformHubGenericOidcAccountDeletedBetweenPlanAndApply(t *testing.T
 // The update reads the account back from Octopus rather than keeping the planned values in the state, so the state
 // always holds what Octopus holds and the next plan is empty.
 func TestAccPlatformHubGenericOidcAccountUpdateStoresWhatOctopusHolds(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	config := func(description string) string {
@@ -239,6 +243,7 @@ func TestAccPlatformHubGenericOidcAccountUpdateStoresWhatOctopusHolds(t *testing
 // manage the custom claims or the health check and account test subject keys. An update of the attributes this
 // resource manages used to wipe all three; the update now sends back what Octopus holds for them.
 func TestAccPlatformHubGenericOidcAccountUpdateKeepsUnmanagedFields(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	config := func(description string) string {

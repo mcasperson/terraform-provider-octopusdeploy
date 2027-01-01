@@ -95,6 +95,7 @@ func TestFlattenWebhookTriggerForDataSourceCarriesNoSecret(t *testing.T) {
 }
 
 func TestAccDataSourceWebhookTriggers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	dataSource := fmt.Sprintf("data.octopusdeploy_webhook_triggers.%s_all", resourceID)
 	firstTrigger := "octopusdeploy_webhook_trigger." + resourceID + "_first"

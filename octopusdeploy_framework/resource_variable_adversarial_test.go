@@ -28,6 +28,7 @@ const variableTestResource = "octopusdeploy_variable.test"
 // Octopus reports whether the calling user can edit a variable, so a caller that can only view it must
 // not get a different plan (issue #303).
 func TestAccVariableIsEditableDoesNotDependOnTheCaller(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	viewer := space.ProviderConfig()
 	viewer = strings.Replace(viewer, "{", fmt.Sprintf("{\n\tapi_key = %q", newVariableViewerAPIKey(t, space)), 1)
@@ -65,6 +66,7 @@ func TestAccVariableIsEditableDoesNotDependOnTheCaller(t *testing.T) {
 
 // The provider stays on the default space, so the import has to name the space of the variable.
 func TestAccVariableImportReadsEveryAttribute(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	bodies := map[string]string{
 		"plain":    `value = "x"`,
@@ -130,6 +132,7 @@ resource "octopusdeploy_variable" "sensitive" {
 // A new variable used to take the ID of a sibling whose scope covers its own, and a padded name used to
 // leave a variable in Octopus that Terraform did not know about.
 func TestAccVariableCreateFindsItsOwnID(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	wide := variableTestOwner(space, "first") + variableTestConfig(space, "wide", "first", "Example", "value = \"x\"\nscope { roles = [\"web\", \"db\"] }")
 	narrow := variableTestConfig(space, "test", "first", "Example", "value = \"x\"\nscope { roles = [\"web\"] }")
@@ -162,6 +165,7 @@ func TestAccVariableCreateFindsItsOwnID(t *testing.T) {
 }
 
 func TestAccVariableMovesToAnotherOwner(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	owners := variableTestOwner(space, "first") + variableTestOwner(space, "second")
 	first := owners + variableTestConfig(space, "test", "first", "Example", `value = "x"`)
@@ -196,6 +200,7 @@ func TestAccVariableMovesToAnotherOwner(t *testing.T) {
 // Octopus keeps scopes as sets and drops empty values. The framework plans after every step, which is
 // where a value that Octopus answers differently shows up.
 func TestAccVariableKeepsTheConfiguredShape(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := func(body string) string {
 		return variableTestOwner(space, "first") + variableTestConfig(space, "test", "first", "Example", "value = \"x\"\n"+body)
@@ -233,6 +238,7 @@ func TestAccVariableKeepsTheConfiguredShape(t *testing.T) {
 }
 
 func TestAccVariableRefusesValuesThatNeverReachOctopus(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := func(body string) string {
 		return variableTestOwner(space, "first") + variableTestConfig(space, "test", "first", "Example", body)
@@ -267,6 +273,7 @@ func TestAccVariableRefusesValuesThatNeverReachOctopus(t *testing.T) {
 // a blank scope member (silently dropped by Octopus); a tenant tag without a tag set; a name
 // that is blank or over 200 characters once trimmed; and switching to Sensitive without a value.
 func TestAccVariableRefusesServerSideScopeAndPromptRules(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := func(body string) string {
 		return variableTestOwner(space, "first") + variableTestConfig(space, "test", "first", "Example", body)
@@ -290,6 +297,7 @@ func TestAccVariableRefusesServerSideScopeAndPromptRules(t *testing.T) {
 }
 
 func TestAccVariableRefusesWorkerPoolScopesAndSensitiveWithoutValue(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	workerPool := variableTestOwner(space, "first") + fmt.Sprintf(`
 resource "octopusdeploy_variable" "test" {
@@ -326,6 +334,7 @@ resource "octopusdeploy_variable" "test" {
 
 // Octopus finds a tenant tag in any case and answers its own spelling, which gave a change on every plan.
 func TestAccVariableTenantTagInAnotherCase(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := func(tags string) string {
 		return space.ProviderConfig() + fmt.Sprintf(`
@@ -374,6 +383,7 @@ resource "octopusdeploy_tag" "region" {
 // A read that fails says nothing about the variable. It must be an error, and the variable must stay in
 // the state. A variable that is gone must not fail the destroy either.
 func TestAccVariableReadFailureIsReported(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	target, err := url.Parse(os.Getenv("OCTOPUS_URL"))
 	require.NoError(t, err)

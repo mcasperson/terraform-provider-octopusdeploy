@@ -30,6 +30,7 @@ func feedTriggerPackage(reference string) string {
 
 // The provider stays on the default space while the trigger names another one.
 func TestAccExternalFeedCreateReleaseTriggerInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	created := feedTriggerSpaceTest{project: "first", packages: feedTriggerPrimaryPackage + feedTriggerPackage("console.two")}
 	updated := feedTriggerSpaceTest{project: "first", name: "renamed", disabled: true, packages: feedTriggerPackage("console.three")}
@@ -101,6 +102,7 @@ func TestAccExternalFeedCreateReleaseTriggerInAnotherSpace(t *testing.T) {
 
 // Leaving space_id out uses the space of the provider, and must reach an empty plan.
 func TestAccExternalFeedCreateReleaseTriggerWithoutSpaceID(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	omitted := feedTriggerSpaceTest{project: "first", omitSpace: true, packages: feedTriggerPrimaryPackage}
 	named := feedTriggerSpaceTest{project: "first", packages: feedTriggerPrimaryPackage}
@@ -125,6 +127,7 @@ func TestAccExternalFeedCreateReleaseTriggerWithoutSpaceID(t *testing.T) {
 }
 
 func TestAccExternalFeedCreateReleaseTriggerRefusesUnusableValues(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	padded := feedTriggerSpaceTest{project: "first", name: "  padded  ", packages: feedTriggerPrimaryPackage}
 	refused := func(name, packages, message string) resource.TestStep {
@@ -160,6 +163,7 @@ func TestAccExternalFeedCreateReleaseTriggerRefusesUnusableValues(t *testing.T) 
 }
 
 func TestAccExternalFeedCreateReleaseTriggerImportRefusesAnotherKindOfTrigger(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := providerSpaceConfig(space.ID) + feedTriggerSpaceTest{project: "first", packages: feedTriggerPrimaryPackage}.config(space) + `
 resource "octopusdeploy_project_deployment_target_trigger" "other" {

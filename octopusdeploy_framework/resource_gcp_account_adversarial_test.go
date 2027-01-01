@@ -81,6 +81,7 @@ func limitGCPAccount(t *testing.T, name string, id string) {
 
 // An update wrote the limits of the plan, and so opened an account that was limited after it.
 func TestAccGCPAccountUpdateKeepsTheLimitsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	holds := func(mode string, environments int, tenants int) resource.TestCheckFunc {
 		return func(*terraform.State) error {
@@ -116,6 +117,7 @@ func TestAccGCPAccountUpdateKeepsTheLimitsItDoesNotName(t *testing.T) {
 // A blank environment was dropped, which left an account for every environment. A key, a
 // name or a description that looks like a date was stored in another form.
 func TestAccGCPAccountRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for _, refused := range [][2]string{
@@ -152,6 +154,7 @@ func TestAccGCPAccountRefusesWhilePlanning(t *testing.T) {
 
 // These never reached an empty plan.
 func TestAccGCPAccountAcceptsOtherSpellings(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := gcpAccountHCL(name, `description = " padded "`,
 		fmt.Sprintf("space_id = %q", strings.ToLower(octoClient.GetSpaceID())),
@@ -163,6 +166,7 @@ func TestAccGCPAccountAcceptsOtherSpellings(t *testing.T) {
 // An imported account with ignore_changes for the key could not be updated: Octopus refuses
 // a write that clears the key.
 func TestAccGCPAccountKeepsAnUnknownKey(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	ignored := "lifecycle {\n    ignore_changes = [json_key]\n  }"
 	forgotten := strings.Replace(gcpAccountHCL(name, `description = "one"`, ignored), `resource "octopusdeploy_gcp_account" "test"`, `resource "octopusdeploy_gcp_account" "other"`, 1)
@@ -191,6 +195,7 @@ func TestAccGCPAccountKeepsAnUnknownKey(t *testing.T) {
 // The replacement in another space was created without the limits that only Octopus held,
 // and an account in another space could not be imported.
 func TestAccGCPAccountKeepsItsLimitsInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	moved := fmt.Sprintf("space_id = %q", space.ID)
@@ -219,6 +224,7 @@ func TestAccGCPAccountKeepsItsLimitsInAnotherSpace(t *testing.T) {
 // A destroy of an account that Octopus no longer holds failed with its 404. The account is
 // deleted in Octopus after the plan has read it and before the destroy is applied.
 func TestAccGCPAccountDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	gcpAccountTest(t,
 		resource.TestStep{Config: gcpAccountHCL(name), Check: saveGCPAccountID(&id)},

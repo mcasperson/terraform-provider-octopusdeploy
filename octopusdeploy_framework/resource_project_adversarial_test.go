@@ -15,6 +15,7 @@ import (
 // before any API call, so they pass on the unlicensed instance where project
 // creation is refused.
 func TestAccProjectPlanRefusals(t *testing.T) {
+	t.Parallel()
 	base := func(extra string) string {
 		return fmt.Sprintf(`
 resource "octopusdeploy_project" "test" {

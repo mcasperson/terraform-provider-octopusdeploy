@@ -358,6 +358,7 @@ func TestAccCommunityStepTemplateLibraryChangesDuringTheApply(t *testing.T) {
 
 // Somebody upgraded it in Octopus. That is no reason to refuse terraform destroy, which the end of the test runs.
 func TestAccCommunityStepTemplateUpgradedPastTheVersion(t *testing.T) {
+	t.Parallel()
 	c := newCommunityTest(t)
 	entry := "CommunityActionTemplates-1"
 	c.run(
@@ -377,6 +378,7 @@ func TestAccCommunityStepTemplateUpgradedPastTheVersion(t *testing.T) {
 
 // Terraform does not order the create and the destroy of a renamed resource.
 func TestAccCommunityStepTemplateRename(t *testing.T) {
+	t.Parallel()
 	c := newCommunityTest(t)
 	entry := "CommunityActionTemplates-1"
 	c.run(
@@ -461,6 +463,7 @@ func TestAccCommunityStepTemplateVersionFromTheRealLibrary(t *testing.T) {
 
 // A step can name the version that the same apply creates. The plan failed because Octopus did not have it yet.
 func TestAccProcessTemplatedStepNamesAVersionThatTheApplyCreates(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(script string, version int) string {
 		return fmt.Sprintf(`

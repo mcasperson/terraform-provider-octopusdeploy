@@ -16,6 +16,7 @@ import (
 // encrypted key with a missing/wrong passphrase at apply, so all three are
 // refused while planning now. An encrypted key with the right passphrase works.
 func TestAccPlatformHubSshKeyGitCredentialRejectsInvalidPrivateKey(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(privateKey, passphrase string) string {
@@ -52,6 +53,7 @@ EOT
 // Adversarial: deleting the credential in Octopus after the plan was made must
 // be a successful destroy, not a 404.
 func TestAccPlatformHubSshKeyGitCredentialDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
@@ -85,6 +87,7 @@ func TestAccPlatformHubSshKeyGitCredentialDeletedBetweenPlanAndApply(t *testing.
 // Adversarial: importing a username/password Platform Hub credential, or an ID
 // that names nothing, must fail rather than adopt it.
 func TestAccPlatformHubSshKeyGitCredentialImportRefuses(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 

@@ -35,6 +35,7 @@ func testAccUserApiKeyExpiry(days int) string {
 var testAccUserApiKeyTimestampPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`)
 
 func TestAccUserApiKeyBasic(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user_api_key." + name
 	purpose := "Deploy the " + name + " project"
@@ -82,6 +83,7 @@ func TestAccUserApiKeyBasic(t *testing.T) {
 // with the text Octopus stores for no purpose, the default expiry period the
 // instance is configured with and the actor type it chose for the user.
 func TestAccUserApiKeyDefaults(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user_api_key." + name
 
@@ -108,6 +110,7 @@ func TestAccUserApiKeyDefaults(t *testing.T) {
 // a key and offers no endpoint that changes them, so each of those changes
 // generates a new key and revokes the one the state held.
 func TestAccUserApiKeyReplacement(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user_api_key." + name
 	purpose := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
@@ -162,6 +165,7 @@ func TestAccUserApiKeyReplacement(t *testing.T) {
 // only when the user is an agent service account, so the attribute has to name
 // one of the two types Octopus knows.
 func TestAccUserApiKeyValidatesAttributes(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	expires := testAccUserApiKeyExpiry(60)
 

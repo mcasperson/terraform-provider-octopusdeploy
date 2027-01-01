@@ -13,6 +13,7 @@ import (
 
 // See https://github.com/OctopusDeploy/terraform-provider-octopusdeploy/issues/273
 func TestAccAzureServiceFabricClusterMasksClientSecret(t *testing.T) {
+	t.Parallel()
 	const target = "octopusdeploy_azure_service_fabric_cluster_deployment_target.test"
 	const secret = "aad_client_credential_secret"
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)

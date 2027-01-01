@@ -63,6 +63,7 @@ func saveAzureOIDCAccountID(id *string) resource.TestCheckFunc {
 
 // An update wrote the limits of the plan, and so opened an account that was limited after it.
 func TestAccAzureOIDCAccountUpdateKeepsTheLimitsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	holds := func(mode string, environments int, tenants int) resource.TestCheckFunc {
 		return func(*terraform.State) error {
@@ -98,6 +99,7 @@ func TestAccAzureOIDCAccountUpdateKeepsTheLimitsItDoesNotName(t *testing.T) {
 // The environment stayed in the state when the configuration left it out, and Octopus then refused every
 // update without the endpoints. Changes of the audience were not shown, and an update removed the claims.
 func TestAccAzureOIDCAccountShowsWhatChangedInOctopus(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	isReset := func(*terraform.State) error {
 		held := octopusDocument(t, "accounts/"+id, nil)
@@ -150,6 +152,7 @@ func TestAccAzureOIDCAccountShowsWhatChangedInOctopus(t *testing.T) {
 
 // A blank environment was dropped, which left an account for every environment.
 func TestAccAzureOIDCAccountRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for _, refused := range [][2]string{
@@ -176,6 +179,7 @@ func TestAccAzureOIDCAccountRefusesWhilePlanning(t *testing.T) {
 // The replacement in another space was created without the limits that only Octopus held, and
 // an account in another space could not be imported.
 func TestAccAzureOIDCAccountInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	moved := fmt.Sprintf("space_id = %q", space.ID)

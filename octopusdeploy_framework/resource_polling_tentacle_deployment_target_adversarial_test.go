@@ -26,6 +26,7 @@ import (
 // Create/update/delete acceptance cannot run on this unlicensed instance: the
 // license refuses every deployment target (`You cannot create another target`).
 func TestAccPollingTentacleDeploymentTargetAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
 

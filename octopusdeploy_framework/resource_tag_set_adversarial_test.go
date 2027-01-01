@@ -28,6 +28,7 @@ import (
 //     Octopus answers the canonical Spaces-N spelling.
 //   - The system tag set cannot be renamed, re-scoped, re-typed or deleted.
 func TestAccTagSetAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	for testName, test := range map[string]struct{ config, want string }{
 		"padded name": {fmt.Sprintf(`resource "octopusdeploy_tag_set" "%s" {
@@ -112,6 +113,7 @@ func TestAccTagSetAdversarialRefusals(t *testing.T) {
 // negative sort_order is accepted on update; space_id replacement is refused
 // by recreating (RequiresReplace) rather than silently failing.
 func TestAccTagSetAdversarialRoundTrip(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	addr := "octopusdeploy_tag_set." + name
 	config := func(sortOrder int, scopes string) string {
@@ -155,6 +157,7 @@ resource "octopusdeploy_tag_set" "%s" {
 // Import accepts a bare ID and the Spaces-N:TagSets-N form, and refuses the
 // system tag set and malformed IDs.
 func TestAccTagSetAdversarialImport(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	addr := "octopusdeploy_tag_set." + name
 	config := fmt.Sprintf(`

@@ -121,6 +121,7 @@ func TestGitHubIssueTrackerWarnsAboutSwitchedOffSettings(t *testing.T) {
 }
 
 func TestAccGitHubIssueTrackerConfigurationAdversarial(t *testing.T) {
+	parallelExclusive(t, "github_issue_tracker_configuration")
 	TestAccPreCheck(t)
 	section := configurationSectionByName(t, "github_issue_tracker_configuration")
 	before, err := readConfigurationSection(octoClient, section)

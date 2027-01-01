@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccOctopusDeployAzureOIDCAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_openid_connect." + localName
 
@@ -49,6 +50,7 @@ func TestAccOctopusDeployAzureOIDCAccountBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureOIDCAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_openid_connect." + localName
 
@@ -90,6 +92,7 @@ func TestAccOctopusDeployAzureOIDCAccountUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureOIDCAccountWithSubjectKeys(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_openid_connect." + localName
 
@@ -124,6 +127,7 @@ func TestAccOctopusDeployAzureOIDCAccountWithSubjectKeys(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureOIDCAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_azure_openid_connect." + localName
 

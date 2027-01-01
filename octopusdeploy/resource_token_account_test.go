@@ -11,6 +11,7 @@ import (
 )
 
 func TestTokenAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_token_account." + localName
 
@@ -43,6 +44,7 @@ func TestTokenAccountBasic(t *testing.T) {
 // An update that leaves environments out must keep the environments Octopus
 // holds, not clear them and open the account to every environment.
 func TestTokenAccountUpdateKeepsUnnamedEnvironments(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_token_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -91,6 +93,7 @@ resource "octopusdeploy_token_account" "%s" {
 }
 
 func TestTokenAccountRejectsBlankToken(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -105,6 +108,7 @@ func TestTokenAccountRejectsBlankToken(t *testing.T) {
 }
 
 func TestTokenAccountRejectsTenantedWithoutTenants(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

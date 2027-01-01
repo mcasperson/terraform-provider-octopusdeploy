@@ -28,6 +28,7 @@ var serverConfigurationHeld *serverConfiguration
 // nothing reaches, which is what keeps a test writing one from pointing the
 // instance at anything it would rather not be pointed at.
 func TestAccServerConfiguration(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resourceName := "octopusdeploy_server_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -69,6 +70,7 @@ func TestAccServerConfiguration(t *testing.T) {
 // clearing it, which is what a configuration written around a URI set in the web
 // interface has to do to adopt it, and is not the same as naming nothing at all.
 func TestAccServerConfigurationKeepsTheURITheInstanceHolds(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resourceName := "octopusdeploy_server_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -102,6 +104,7 @@ func TestAccServerConfigurationKeepsTheURITheInstanceHolds(t *testing.T) {
 // instance is installed holding, and is what returning it to answering wherever
 // a URI is needed with one of its own listen prefixes is.
 func TestAccServerConfigurationClearsTheURI(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resourceName := "octopusdeploy_server_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -143,6 +146,7 @@ func TestAccServerConfigurationClearsTheURI(t *testing.T) {
 // leaves a URI written with a trailing slash with nothing left to change the next
 // time the configuration is planned.
 func TestAccServerConfigurationTrimsTheURIOctopusStores(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resourceName := "octopusdeploy_server_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -183,6 +187,7 @@ func TestAccServerConfigurationTrimsTheURIOctopusStores(t *testing.T) {
 // corrected, because the configuration of the instance is what this resource
 // reads rather than anything it remembers of its last write.
 func TestAccServerConfigurationCorrectsAChangeMadeOutsideTerraform(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resourceName := "octopusdeploy_server_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -213,6 +218,7 @@ func TestAccServerConfigurationCorrectsAChangeMadeOutsideTerraform(t *testing.T)
 // Octopus refuses a name it cannot read as a URI, and it refuses it without
 // changing what it holds, so the URI of the instance is left as it was.
 func TestAccServerConfigurationRefusesANameThatIsNotAURI(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

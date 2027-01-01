@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_AdversarialQuantityOverflow(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -23,6 +24,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_Adversaria
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_AdversarialCountMissingOneField(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	qty := int64(5)
 	unit := "Days"
@@ -37,6 +39,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_Adversaria
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_AdversarialInvalidSpaceID(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for _, bad := range []string{"", "foo", "Spaces-1/extra", "Spaces-1?x=1", "../Spaces-1", "Spaces-", "Spaces-1 "} {
 		t.Run(fmt.Sprintf("space_id=%q", bad), func(t *testing.T) {
@@ -52,6 +55,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_Adversaria
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_AdversarialSpaceChangeReplaces(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_lifecycle_tentacle_retention_policy.policy_" + localName
 	resource.Test(t, resource.TestCase{
@@ -72,6 +76,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_Adversaria
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_AdversarialLowercaseSpaceID(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_lifecycle_tentacle_retention_policy.policy_" + localName
 	resource.Test(t, resource.TestCase{

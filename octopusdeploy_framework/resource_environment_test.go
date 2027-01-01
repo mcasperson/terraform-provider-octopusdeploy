@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccOctopusDeployEnvironmentBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_environment." + localName
 
@@ -45,6 +46,7 @@ func TestAccOctopusDeployEnvironmentBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployEnvironmentMinimum(t *testing.T) {
+	t.Parallel()
 	allowDynamicInfrastructure := false
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -70,6 +72,7 @@ func TestAccOctopusDeployEnvironmentMinimum(t *testing.T) {
 }
 
 func TestAccOctopusDeployEnvironmentReplacement(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	spaceResourceName := "octopusdeploy_space." + localName
 	environmentResourceName := "octopusdeploy_environment." + localName

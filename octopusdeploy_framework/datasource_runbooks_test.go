@@ -18,6 +18,7 @@ import (
 )
 
 func TestAccDataSourceRunbooks(t *testing.T) {
+	t.Parallel()
 	prefix := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	config := testAccDataSourceRunbooksConfig(prefix)
 
@@ -62,6 +63,7 @@ func TestAccDataSourceRunbooks(t *testing.T) {
 }
 
 func TestAccDataSourceRunbooksGitRefRequiresProject(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

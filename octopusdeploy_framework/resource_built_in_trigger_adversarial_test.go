@@ -153,6 +153,7 @@ func runBuiltInTriggerTest(t *testing.T, project *builtInTriggerProject, steps .
 // The create and the destroy of a renamed trigger can run in any order, and with create_before_destroy the destroy is
 // always the last. The trigger was off afterwards, and the apply did not always report it.
 func TestAccBuiltInTriggerSurvivesAReplacement(t *testing.T) {
+	t.Parallel()
 	project := newBuiltInTriggerProject(t, NewTestSpace(t), "project")
 	keep := "lifecycle { create_before_destroy = true }"
 	deprecated := fmt.Sprintf(`
@@ -181,6 +182,7 @@ resource "octopusdeploy_project_auto_create_release" "test" {
 // Every write of the resource cleared the edition of PowerShell, which the client library does not know. project.check
 // looks at it after each step and after the destroy.
 func TestAccBuiltInTriggerChangesNothingElseInTheProject(t *testing.T) {
+	t.Parallel()
 	project := newBuiltInTriggerProject(t, NewTestSpace(t), "project")
 	runBuiltInTriggerTest(t, project,
 		resource.TestStep{Config: project.config("test", project.first, "one", "one"), Check: project.check(project.first)},
@@ -190,6 +192,7 @@ func TestAccBuiltInTriggerChangesNothingElseInTheProject(t *testing.T) {
 
 // Both resources read the project and write it back, and one undid the other.
 func TestAccBuiltInTriggerWithAnotherSettingOfTheProject(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := ""
 	checks := []resource.TestCheckFunc{}
@@ -224,6 +227,7 @@ resource "octopusdeploy_project_versioning_strategy" "test%d" {
 
 // Octopus stores these and answers other values, so the trigger was active and the apply failed.
 func TestAccBuiltInTriggerRefusesValuesThatOctopusRewrites(t *testing.T) {
+	t.Parallel()
 	project := newBuiltInTriggerProject(t, NewTestSpace(t), "project")
 	refused := func(config, message string) resource.TestStep {
 		return resource.TestStep{Config: config, ExpectError: regexp.MustCompile(message)}
@@ -247,6 +251,7 @@ func TestAccBuiltInTriggerRefusesValuesThatOctopusRewrites(t *testing.T) {
 }
 
 func TestAccBuiltInTriggerRefusesTwoTriggersThatDiffer(t *testing.T) {
+	t.Parallel()
 	project := newBuiltInTriggerProject(t, NewTestSpace(t), "project")
 	one := project.config("test", project.first, "one", "one")
 	runBuiltInTriggerTest(t, project,
@@ -257,6 +262,7 @@ func TestAccBuiltInTriggerRefusesTwoTriggersThatDiffer(t *testing.T) {
 
 // Somebody switched the trigger off after the plan was made. An update switched it on again.
 func TestAccBuiltInTriggerThatWasSwitchedOffStaysOff(t *testing.T) {
+	t.Parallel()
 	project := newBuiltInTriggerProject(t, NewTestSpace(t), "project")
 	changed := project.config("test", project.second, "one", "one")
 	runBuiltInTriggerTest(t, project,
@@ -282,6 +288,7 @@ func TestAccBuiltInTriggerThatWasSwitchedOffStaysOff(t *testing.T) {
 
 // The slug became the ID in the state, so the next plan replaced the trigger.
 func TestAccBuiltInTriggerImportStoresTheIDOfTheProject(t *testing.T) {
+	t.Parallel()
 	project := newBuiltInTriggerProject(t, NewTestSpace(t), "project")
 	steps := []resource.TestStep{{Config: project.config("test", project.first, "one", "one")}}
 	for _, id := range []string{"project", strings.ToLower(project.id), project.space.ID + ":" + project.id} {

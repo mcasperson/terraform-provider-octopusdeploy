@@ -50,6 +50,7 @@ var callsOfAnySpace = map[string]string{
 // own works until somebody points the provider at another space. The functions of the packages, such as
 // `projects.GetByID(client, spaceID, id)`, take the space.
 func TestNoCallIsBoundToTheSpaceOfTheProvider(t *testing.T) {
+	t.Parallel()
 	checker := newSpaceBoundCallChecker(t)
 	unused := map[string]bool{}
 	for call := range callsOfAnySpace {
@@ -80,6 +81,7 @@ func TestNoCallIsBoundToTheSpaceOfTheProvider(t *testing.T) {
 
 // Every way to reach a service that the provider could use, and what looks like one and is not.
 func TestSpaceBoundCallsAreFound(t *testing.T) {
+	t.Parallel()
 	const source = `package example
 
 import (

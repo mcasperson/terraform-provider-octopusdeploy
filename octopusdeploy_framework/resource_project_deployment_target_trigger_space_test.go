@@ -76,6 +76,7 @@ func expectTargetTriggerAction(action plancheck.ResourceActionType) resource.Con
 
 // The provider stays on the default space while the trigger names another one.
 func TestAccProjectDeploymentTargetTriggerInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	created := targetTriggerSpaceTest{project: "first", arguments: `event_groups = ["Machine"]`}
 	updated := targetTriggerSpaceTest{project: "first", name: "renamed", arguments: `
@@ -143,6 +144,7 @@ func TestAccProjectDeploymentTargetTriggerInAnotherSpace(t *testing.T) {
 
 // Leaving space_id out uses the space of the provider, and must reach an empty plan.
 func TestAccProjectDeploymentTargetTriggerWithoutSpaceID(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	omitted := targetTriggerSpaceTest{project: "first", omitSpace: true, arguments: `event_groups = ["Machine"]`}
 	named := targetTriggerSpaceTest{project: "first", arguments: `event_groups = ["Machine"]`}
@@ -166,6 +168,7 @@ func TestAccProjectDeploymentTargetTriggerWithoutSpaceID(t *testing.T) {
 
 // Octopus keeps the filters as sets: it answers them in its own order, once each.
 func TestAccProjectDeploymentTargetTriggerFilterValues(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := func(arguments string) string {
 		return targetTriggerSpaceTest{project: "first", name: "  padded  ", arguments: arguments}.config(space)
@@ -208,6 +211,7 @@ func TestAccProjectDeploymentTargetTriggerFilterValues(t *testing.T) {
 
 // The resource has no attribute for these, so an update must leave them alone.
 func TestAccProjectDeploymentTargetTriggerUpdateKeepsWhatItDoesNotManage(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 
 	resource.Test(t, resource.TestCase{
@@ -237,6 +241,7 @@ func TestAccProjectDeploymentTargetTriggerUpdateKeepsWhatItDoesNotManage(t *test
 }
 
 func TestAccProjectDeploymentTargetTriggerImportRefusesAnotherKindOfTrigger(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	config := targetTriggerSpaceTest{project: "first", arguments: `event_groups = ["Machine"]`}.config(space) + fmt.Sprintf(`
 resource "octopusdeploy_project_scheduled_trigger" "other" {

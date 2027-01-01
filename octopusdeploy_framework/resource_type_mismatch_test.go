@@ -129,6 +129,7 @@ var mismatchArguments = map[string]string{
 
 // Issue #283: importing the ID of an account or a worker pool of another type crashed the provider.
 func TestAccImportRefusesAnotherAccountType(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	token, err := accounts.NewTokenAccount(name+"-token", core.NewSensitiveValue("secret"))
@@ -159,6 +160,7 @@ func TestAccImportRefusesAnotherAccountType(t *testing.T) {
 }
 
 func TestAccImportRefusesAnotherPlatformHubAccountType(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	generic, err := platformhubaccounts.NewPlatformHubGenericOidcAccount(name)
@@ -198,6 +200,7 @@ func TestAccImportRefusesAnotherPlatformHubAccountType(t *testing.T) {
 
 // Most servers offer no dynamic workers, so the unit test in octopusdeploy covers the other direction.
 func TestAccDynamicWorkerPoolImportRefusesAStaticPool(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	static := fmt.Sprintf("resource \"octopusdeploy_static_worker_pool\" \"static\" {\n  name = %q\n}\n", name)
 	step := mismatchedImport("octopusdeploy_dynamic_worker_pool", "", "is a StaticWorkerPool")
@@ -215,6 +218,7 @@ func TestAccDynamicWorkerPoolImportRefusesAStaticPool(t *testing.T) {
 
 // The space_id of an SSH key account was not sent, so the account was created in the provider's space.
 func TestAccSSHKeyAccountInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(description string) string {
@@ -252,6 +256,7 @@ resource "octopusdeploy_ssh_key_account" "test" {
 
 // A token that Octopus refused was kept in the state, so the next plan was empty and the token was never written.
 func TestAccTokenAccountRefusedUpdateIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(token, extra string) string {
 		return fmt.Sprintf("resource \"octopusdeploy_token_account\" \"test\" {\n  name = %q\n  token = %q\n%s\n}", name, token, extra)
@@ -281,6 +286,7 @@ func TestAccTokenAccountRefusedUpdateIsPlannedAgain(t *testing.T) {
 // Leaving out execution_subject_keys, audience or custom_claims, or writing them empty, ended the apply in "Provider
 // produced inconsistent result after apply".
 func TestAccGenericOidcAccountOptionalValues(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	const resourceName = "octopusdeploy_generic_oidc_account.test"
 	config := func(extra string) string {
@@ -310,6 +316,7 @@ func TestAccGenericOidcAccountOptionalValues(t *testing.T) {
 
 // The client answers a nil account for a blank name, which crashed the provider.
 func TestAccAccountRefusesABlankName(t *testing.T) {
+	t.Parallel()
 	var steps []resource.TestStep
 	for _, resourceType := range []string{"octopusdeploy_username_password_account", "octopusdeploy_generic_oidc_account", "octopusdeploy_azure_subscription_account",
 		"octopusdeploy_gcp_account", "octopusdeploy_token_account", "octopusdeploy_ssh_key_account", "octopusdeploy_azure_openid_connect", "octopusdeploy_azure_service_principal"} {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceProjectGroups(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := fmt.Sprintf("data.octopusdeploy_project_groups.%s", localName)
 	groupResourceName := fmt.Sprintf("octopusdeploy_project_group.%s", localName)

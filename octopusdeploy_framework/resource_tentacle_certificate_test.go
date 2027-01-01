@@ -19,6 +19,7 @@ import (
 // usages must be present, the serial must be positive (RFC 5280), and the
 // reported thumbprint must be the SHA1 of the DER certificate in the PFX.
 func TestGenerateCertificate(t *testing.T) {
+	t.Parallel()
 	for i := 0; i < 10; i++ {
 		base64Cert, thumbprint, err := generateCertificate("Octopus Tentacle")
 		require.NoError(t, err)
@@ -44,6 +45,7 @@ func TestGenerateCertificate(t *testing.T) {
 }
 
 func TestAccOctopusDeployTentacleCertificate(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

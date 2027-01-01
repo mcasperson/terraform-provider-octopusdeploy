@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployProjectScheduledTriggerBasic(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_scheduled_trigger." + localName
@@ -57,6 +58,7 @@ func TestAccOctopusDeployProjectScheduledTriggerBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectScheduledTriggerUpdate(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_scheduled_trigger." + localName
@@ -106,6 +108,7 @@ func TestAccOctopusDeployProjectScheduledTriggerUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployProjectScheduledTriggerOnceDailySchedule(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_project_scheduled_trigger." + localName
@@ -146,6 +149,7 @@ func TestAccOctopusDeployProjectScheduledTriggerOnceDailySchedule(t *testing.T) 
 }
 
 func TestAccOctopusDeployProjectScheduledTriggerImport(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_project_scheduled_trigger." + localName

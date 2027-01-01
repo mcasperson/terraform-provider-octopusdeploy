@@ -57,6 +57,7 @@ qTVJ6N+znn9HfPT7waRGG2pCSpAUUtLULga+XFmliJGDxNCulZf1NHTqpsWc7Tdu753Ocy
 // ---- acceptance tests -----------------------------------------------------------
 
 func TestAccSshKeyGitCredentialBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -94,6 +95,7 @@ func TestAccSshKeyGitCredentialBasic(t *testing.T) {
 // Every attribute except the username is changed in place, including the key:
 // Octopus keeps the credential's ID, and the fingerprint follows the new key.
 func TestAccSshKeyGitCredentialUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -139,6 +141,7 @@ func TestAccSshKeyGitCredentialUpdate(t *testing.T) {
 // Octopus ignores an empty username on modify, so removing one replaces the
 // credential instead of leaving the old username behind.
 func TestAccSshKeyGitCredentialRemovingUsernameReplaces(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -171,6 +174,7 @@ func TestAccSshKeyGitCredentialRemovingUsernameReplaces(t *testing.T) {
 // Octopus decrypts an encrypted key with the passphrase and stores the
 // decrypted key, so the fingerprint is that of the key pair, not the file.
 func TestAccSshKeyGitCredentialEncryptedKey(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -199,6 +203,7 @@ func TestAccSshKeyGitCredentialEncryptedKey(t *testing.T) {
 // Allowed repositories of an SSH key credential must be SSH URLs whose hosts are
 // known hosts, so the fixture registers the host first.
 func TestAccSshKeyGitCredentialRepositoryRestrictions(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -234,6 +239,7 @@ func TestAccSshKeyGitCredentialRepositoryRestrictions(t *testing.T) {
 // so both are refused while planning rather than surfacing as an
 // inconsistent result or a database error at apply.
 func TestAccSshKeyGitCredentialRejectsPaddedName(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -259,6 +265,7 @@ resource "octopusdeploy_ssh_key_git_credential" "%[1]s" {
 // Octopus, and a disabled restriction discards its list, so both shapes are
 // refused while planning instead of failing or never converging.
 func TestAccSshKeyGitCredentialRejectsUnusableRestrictions(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(enabled bool, repos string) string {
@@ -288,6 +295,7 @@ resource "octopusdeploy_ssh_key_git_credential" "%[1]s" {
 // Adversarial: import accepts <space-id>:<id> as well as a bare ID, looked up
 // in the provider's space.
 func TestAccSshKeyGitCredentialImportCompositeID(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -315,6 +323,7 @@ func TestAccSshKeyGitCredentialImportCompositeID(t *testing.T) {
 }
 
 func TestAccSshKeyGitCredentialRejectsHttpsRepository(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 

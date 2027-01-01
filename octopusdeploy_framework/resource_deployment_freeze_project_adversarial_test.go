@@ -108,6 +108,7 @@ func freezeScopeAction(action plancheck.ResourceActionType) resource.ConfigPlanC
 // Octopus answers its own spelling of an ID. The scope was then not found: the apply failed, and a destroy reported success
 // and left the project frozen.
 func TestAccDeploymentFreezeProjectIDsInAnotherCase(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	config := f.with(freezeScope("test", "lower("+firstProject+")", "upper("+secondEnvironment+"), "+firstEnvironment+", "+firstEnvironment, ""))
 	f.run(t,
@@ -124,6 +125,7 @@ func TestAccDeploymentFreezeProjectIDsInAnotherCase(t *testing.T) {
 
 // The destroy comes last with create_before_destroy, and removed the scope that was just written.
 func TestAccDeploymentFreezeProjectSurvivesItsReplacement(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	config := f.with(freezeScope("test", firstProject, firstEnvironment, "lifecycle {\ncreate_before_destroy = true\n}"))
 	f.run(t,
@@ -135,6 +137,7 @@ func TestAccDeploymentFreezeProjectSurvivesItsReplacement(t *testing.T) {
 
 // A replacement removed the old scope before Octopus refused the new one.
 func TestAccDeploymentFreezeProjectMovesInPlace(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.with(freezeScope("test", firstProject, firstEnvironment, "")), Check: f.holds("0:0")},
@@ -157,6 +160,7 @@ func TestAccDeploymentFreezeProjectMovesInPlace(t *testing.T) {
 
 // Only the environments of the last resource were frozen, and every apply changed which ones.
 func TestAccDeploymentFreezeProjectRefusesASecondScope(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	first := freezeScope("test", firstProject, firstEnvironment, "")
 	f.run(t,
@@ -167,6 +171,7 @@ func TestAccDeploymentFreezeProjectRefusesASecondScope(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeProjectDrift(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	config := f.with(freezeScope("test", firstProject, firstEnvironment+", "+secondEnvironment, ""))
 	setScope := func(scope func() map[string]any) func() {
@@ -199,6 +204,7 @@ func TestAccDeploymentFreezeProjectDrift(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeProjectImport(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	config := f.with(freezeScope("test", firstProject, firstEnvironment+", "+secondEnvironment, ""))
 	imported := func(id func() string, want string) resource.TestStep {
@@ -221,6 +227,7 @@ func TestAccDeploymentFreezeProjectImport(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeProjectOfADeletedFreeze(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.with(freezeScope("test", firstProject, firstEnvironment, "")), Check: f.holds("0:0")},
@@ -237,6 +244,7 @@ func TestAccDeploymentFreezeProjectOfADeletedFreeze(t *testing.T) {
 
 // The plan did not say that a new resource takes over a scope, or that a freeze blocks nothing in another space.
 func TestAccDeploymentFreezeProjectWarnings(t *testing.T) {
+	t.Parallel()
 	f := newFreezeScopeTest(t)
 	other := NewTestSpace(t)
 	elsewhere, err := newclient.Post[struct{ ID string }](octoClient.HttpSession(), "/api/"+other.ID+"/environments", map[string]any{"Name": "Elsewhere"})
@@ -261,6 +269,7 @@ func TestAccDeploymentFreezeProjectWarnings(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeProjectRefusesInvalidValues(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct{ freeze, project, environments, want string }{
 		"freeze":              {"DeploymentFreezes-1?x=1", "Projects-1", `["Environments-1"]`, "must be the ID of a deployment freeze"},
 		"project slug":        {"DeploymentFreezes-1", "my-project", `["Environments-1"]`, "must be the ID of a project"},
@@ -317,6 +326,7 @@ func freezeServer(t *testing.T, scope map[string][]string, intercept func(write 
 
 // Two Terraform runs that add scopes to one freeze reported success, and half of the scopes were missing.
 func TestDeploymentFreezeProjectScopeIsNotLostToAnotherClient(t *testing.T) {
+	t.Parallel()
 	want := map[string][]string{"Projects-1": {"Environments-1"}, "Projects-2": {"Environments-2"}}
 
 	t.Run("refused write", func(t *testing.T) {
@@ -387,6 +397,7 @@ func TestDeploymentFreezeProjectScopeIsNotLostToAnotherClient(t *testing.T) {
 }
 
 func TestDeploymentFreezeProjectKeepsAScopeOfTheSameRun(t *testing.T) {
+	t.Parallel()
 	scopes, held := freezeServer(t, map[string][]string{"Projects-1": {"Environments-1"}, "Projects-2": {"Environments-1"}, "Projects-3": {"Environments-1"}}, func(int, map[string][]string) string { return "" })
 	// The first of three elements of count is removed, and the later one is written first.
 	require.NoError(t, scopes.writeProjectScope(t.Context(), "DeploymentFreezes-1", "Projects-2", "Projects-1", []string{"Environments-1"}))

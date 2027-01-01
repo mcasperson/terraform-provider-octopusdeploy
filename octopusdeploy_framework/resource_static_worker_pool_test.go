@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployStaticWorkerPoolBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_static_worker_pool." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -41,6 +42,7 @@ func TestAccOctopusDeployStaticWorkerPoolBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployStaticWorkerPoolUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_static_worker_pool." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -76,6 +78,7 @@ func TestAccOctopusDeployStaticWorkerPoolUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployStaticWorkerPoolMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_static_worker_pool." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -98,6 +101,7 @@ func TestAccOctopusDeployStaticWorkerPoolMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployStaticWorkerPoolImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_static_worker_pool." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

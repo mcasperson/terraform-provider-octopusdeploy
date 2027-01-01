@@ -12,6 +12,7 @@ import (
 // TestAccOctopusDeployProjectGroupAdversarialRefusals covers values Octopus trims or refuses
 // as it stores them, which must be refused while planning instead of at apply.
 func TestAccOctopusDeployProjectGroupAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		config  string
@@ -43,6 +44,7 @@ func TestAccOctopusDeployProjectGroupAdversarialRefusals(t *testing.T) {
 // TestAccOctopusDeployProjectGroupSpaceIDCaseKeepsConfiguredCase checks that a lower-case
 // space_id is not rewritten to Octopus's canonical spelling in state, which would diff forever.
 func TestAccOctopusDeployProjectGroupSpaceIDCaseKeepsConfiguredCase(t *testing.T) {
+	t.Parallel()
 	localName := "pgcase"
 	name := "PGCaseGroup"
 	config := fmt.Sprintf(`resource "octopusdeploy_project_group" "%s" {

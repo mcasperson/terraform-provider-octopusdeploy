@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccKubernetesClusterDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	accountLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	accountName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	accountUsername := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -41,6 +42,7 @@ func TestAccKubernetesClusterDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccKubernetesClusterDeploymentTargetAws(t *testing.T) {
+	t.Parallel()
 	accountLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	accountName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	accountAccessKey := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -80,6 +82,7 @@ func TestAccKubernetesClusterDeploymentTargetAws(t *testing.T) {
 }
 
 func TestAccKubernetesClusterDeploymentTargetGcp(t *testing.T) {
+	t.Parallel()
 	accountLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	accountName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	accountUsername := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -273,6 +276,7 @@ func testAccKubernetesClusterTargetFixtures(suffix, accountName string, environm
 // so status_summary carries a timestamp that moves, health_status is not stable, and
 // has_latest_calamari is answered differently by the create and by a later read.
 func TestAccKubernetesClusterDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	suffix := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	name := "k8sct-import-" + suffix
 	accountName := "k8sct-account-" + suffix
@@ -316,6 +320,7 @@ resource "octopusdeploy_kubernetes_cluster_deployment_target" "%s" {
 // ids, and answers them in an order of its own. A configuration that writes white space
 // around the text and the lists in another order must still converge to an empty plan.
 func TestAccKubernetesClusterDeploymentTargetPaddedValuesConverge(t *testing.T) {
+	t.Parallel()
 	suffix := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	name := "k8sct-pad-" + suffix
 	accountName := "k8sct-account-" + suffix
@@ -355,6 +360,7 @@ resource "octopusdeploy_kubernetes_cluster_deployment_target" "%s" {
 // putting the secret into the state for no reason, so the provider refuses it while
 // planning.
 func TestAccKubernetesClusterDeploymentTargetRefusesCredentialsInClusterURL(t *testing.T) {
+	t.Parallel()
 	suffix := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	localName := "k8sct_target_" + suffix
 
@@ -384,6 +390,7 @@ resource "octopusdeploy_kubernetes_cluster_deployment_target" "%s" {
 // Octopus refuses a namespace that is not a lowercase RFC 1123 label, so the provider
 // refuses it while planning with the same message.
 func TestAccKubernetesClusterDeploymentTargetRefusesInvalidNamespace(t *testing.T) {
+	t.Parallel()
 	suffix := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	localName := "k8sct_target_" + suffix
 

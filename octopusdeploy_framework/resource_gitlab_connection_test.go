@@ -30,6 +30,7 @@ func gitLabConnectionTestSettings(t *testing.T) (string, string) {
 }
 
 func TestAccGitLabConnection(t *testing.T) {
+	t.Parallel()
 	baseURL, token := gitLabConnectionTestSettings(t)
 
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)

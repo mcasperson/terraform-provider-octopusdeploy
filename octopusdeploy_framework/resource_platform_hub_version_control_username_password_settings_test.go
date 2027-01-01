@@ -20,6 +20,7 @@ func testPlatformHubVersionControlSettingsExists(resourceName string) resource.T
 }
 
 func TestAccPlatformHubVersionControlUsernamePasswordSettingsBasic(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	resourceName := "octopusdeploy_platform_hub_version_control_username_password_settings.test"
 
 	url := "https://github.com/acme/hello-world.git"

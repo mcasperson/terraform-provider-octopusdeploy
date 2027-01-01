@@ -59,6 +59,7 @@ func saveAzureServicePrincipalID(id *string) resource.TestCheckFunc {
 
 // An update wrote the limits of the plan, and so opened an account that was limited after it.
 func TestAccAzureServicePrincipalUpdateKeepsTheLimitsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	holds := func(mode string, environments int, tenants int) resource.TestCheckFunc {
 		return func(*terraform.State) error {
@@ -90,6 +91,7 @@ func TestAccAzureServicePrincipalUpdateKeepsTheLimitsItDoesNotName(t *testing.T)
 // A blank environment was dropped, which left an account for every environment. A password
 // that looks like a date was stored as another text.
 func TestAccAzureServicePrincipalRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for _, refused := range [][]string{
@@ -119,6 +121,7 @@ func TestAccAzureServicePrincipalRefusesWhilePlanning(t *testing.T) {
 
 // These never reached an empty plan.
 func TestAccAzureServicePrincipalAcceptsOtherSpellings(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := azureServicePrincipalHCL(name, azureServicePrincipalPassword, `description = " padded "`, fmt.Sprintf("space_id = %q", strings.ToLower(octoClient.GetSpaceID())),
 		`environments = [octopusdeploy_environment.test.id, lower(octopusdeploy_environment.test.id)]`)
@@ -128,6 +131,7 @@ func TestAccAzureServicePrincipalAcceptsOtherSpellings(t *testing.T) {
 // An imported account with ignore_changes for the password could not be updated. Keeping the
 // password must not send it to another server.
 func TestAccAzureServicePrincipalKeepsAnUnknownPassword(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	ignored := azureServicePrincipalPassword + "\n  lifecycle {\n    ignore_changes = [password]\n  }"
 	forgotten := strings.Replace(azureServicePrincipalHCL(name, ignored), `resource "octopusdeploy_azure_service_principal" "test"`, `resource "octopusdeploy_azure_service_principal" "other"`, 1)
@@ -162,6 +166,7 @@ func TestAccAzureServicePrincipalKeepsAnUnknownPassword(t *testing.T) {
 // The replacement in another space was created without the limits that only Octopus held, and
 // an account in another space could not be imported.
 func TestAccAzureServicePrincipalInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	moved := fmt.Sprintf("space_id = %q", space.ID)

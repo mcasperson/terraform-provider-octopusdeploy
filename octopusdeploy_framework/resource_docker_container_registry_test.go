@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccOctopusDeployDockerContainerRegistry(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_docker_container_registry." + localName
 

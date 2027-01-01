@@ -43,6 +43,7 @@ func testStepTemplateParameter(id, name string) string {
 // TestAccOctopusStepTemplateAdversarialActionTypeReplace: Octopus silently ignores an
 // action_type sent on update, so changing it must replace the template, not update in place.
 func TestAccOctopusStepTemplateAdversarialActionTypeReplace(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + localName
 
@@ -72,6 +73,7 @@ func TestAccOctopusStepTemplateAdversarialActionTypeReplace(t *testing.T) {
 // TestAccOctopusStepTemplateAdversarialPlanErrors: values Octopus rejects on write are
 // refused at plan, before anything is sent.
 func TestAccOctopusStepTemplateAdversarialPlanErrors(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	dupName := testStepTemplateParameter("11111111-1111-1111-1111-111111111111", "Same") + "," +
@@ -119,6 +121,7 @@ func TestAccOctopusStepTemplateAdversarialPlanErrors(t *testing.T) {
 // TestAccOctopusStepTemplateAdversarialImportWithSpace: importing with a <space-id>:<id>
 // identifier records the space, and a subsequent apply is a no-op.
 func TestAccOctopusStepTemplateAdversarialImportWithSpace(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + localName
 	var templateID string

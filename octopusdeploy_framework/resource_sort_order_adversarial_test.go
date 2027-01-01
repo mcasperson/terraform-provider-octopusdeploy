@@ -19,6 +19,7 @@ import (
 // ended in an inconsistent result, a write that could never converge, or a
 // request to an endpoint the configuration does not name.
 func TestAccEnvironmentSortOrderRefusesInvalidValues(t *testing.T) {
+	parallelExclusive(t, "environment_sort_order")
 	for name, test := range map[string]struct{ space, ids, want string }{
 		"ID repeated exactly":         {"Spaces-1", `["Environments-1", "Environments-1"]`, "Repeated ID"},
 		"ID repeated in another case": {"Spaces-1", `["Environments-1", "environments-1"]`, "Repeated ID"},

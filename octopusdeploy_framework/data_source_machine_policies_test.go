@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployDataSourceMachinePolicies(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_machine_policies.%s", localName)
 	take := 10
@@ -31,6 +32,7 @@ func TestAccOctopusDeployDataSourceMachinePolicies(t *testing.T) {
 }
 
 func TestAccOctopusDeployDataSourceMachinePoliciesWithFilters(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_machine_policies.%s", localName)
 	partialName := "default"
@@ -52,6 +54,7 @@ func TestAccOctopusDeployDataSourceMachinePoliciesWithFilters(t *testing.T) {
 }
 
 func TestAccOctopusDeployDataSourceMachinePoliciesWithSpaceId(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_machine_policies.%s", localName)
 	space := NewTestSpace(t)

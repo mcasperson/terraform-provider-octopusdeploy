@@ -25,6 +25,7 @@ var customTestEnvironment = map[string]string{}
 
 func TestMain(m *testing.M) {
 	flag.Parse() // Parse the flags
+	configureTestRun()
 	err := os.Setenv("TF_ACC", "1")
 	if err != nil {
 		log.Printf("Failed to set OCTOPUS_URL env: (%s)", err.Error())
@@ -61,6 +62,15 @@ func TestMain(m *testing.M) {
 			log.Fatalf("Failed to set OCTOPUS_APIKEY env: (%s)", err.Error())
 			return
 		}
+		if err := cacheStartupDocuments(octoContainer.URI); err != nil {
+			log.Fatalf("Failed to parse the address of the server: (%s)", err.Error())
+		}
+		// The writes of this client have to go through the cache.
+		octoClient, err = octoclient.CreateClient(octoContainer.URI, "", test.ApiKey)
+		if err != nil {
+			log.Fatalf("Failed to create client: (%s)", err.Error())
+		}
+		stopTelemetry(octoClient)
 		code := m.Run()
 		ctx := context.Background()
 
@@ -76,9 +86,14 @@ func TestMain(m *testing.M) {
 		log.Printf("Exit code: (%d)", code)
 		os.Exit(code)
 	} else {
+		restoreTelemetry := func() {}
 		if os.Getenv("TF_ACC_LOCAL") != "" {
 			var url = os.Getenv("OCTOPUS_URL")
 			var apikey = os.Getenv("OCTOPUS_APIKEY")
+			if err := cacheStartupDocuments(url); err != nil {
+				log.Printf("Failed to parse the address of the server: (%s)", err.Error())
+				panic(m)
+			}
 			octoClient, err = octoclient.CreateClient(url, "", apikey)
 			if err != nil {
 				log.Printf("Failed to create client: (%s)", err.Error())
@@ -88,8 +103,10 @@ func TestMain(m *testing.M) {
 				Container: nil,
 				URI:       url,
 			}
+			restoreTelemetry = stopTelemetry(octoClient)
 		}
 		code := m.Run()
+		restoreTelemetry()
 		os.Exit(code)
 	}
 }

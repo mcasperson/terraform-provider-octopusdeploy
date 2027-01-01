@@ -17,6 +17,7 @@ import (
 // channel and still has both watched packages, so the trigger applies cleanly and
 // the packages round-trip.
 func TestAccOctopusDeployExternalFeedCreateReleaseTriggerWatchesPackage(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	prefix := "octopusdeploy_external_feed_create_release_trigger.test"
 
@@ -46,6 +47,7 @@ func TestAccOctopusDeployExternalFeedCreateReleaseTriggerWatchesPackage(t *testi
 // the trigger but never acts on it. The warning must not turn the apply into a
 // failure, and the watched packages must still round-trip.
 func TestAccOctopusDeployExternalFeedCreateReleaseTriggerWatchesDisabledStep(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	prefix := "octopusdeploy_external_feed_create_release_trigger.test"
 

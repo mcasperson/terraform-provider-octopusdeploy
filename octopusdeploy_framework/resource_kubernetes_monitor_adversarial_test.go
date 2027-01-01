@@ -215,6 +215,7 @@ func TestKubernetesMonitorMapKeepsConfiguredSpelling(t *testing.T) {
 // other on every apply, without an error. The plan refuses the second resource when the
 // machine ID is known.
 func TestAccKubernetesMonitorRefusesTwoMonitorsForOneMachine(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesMonitorFixture()
 	f.test(t,
 		resource.TestStep{Config: f.config(), Check: f.saveID()},
@@ -230,6 +231,7 @@ func TestAccKubernetesMonitorRefusesTwoMonitorsForOneMachine(t *testing.T) {
 // plan cannot refuse the second monitor; the create does, before it registers, because by
 // then the ID is known.
 func TestAccKubernetesMonitorRefusesTwoMonitorsCreatedInOneRun(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesMonitorFixture()
 	f.test(t,
 		resource.TestStep{
@@ -243,6 +245,7 @@ func TestAccKubernetesMonitorRefusesTwoMonitorsCreatedInOneRun(t *testing.T) {
 // apply is legitimate: the registration of the new address replaces the monitor of the old
 // one, which is what Octopus does anyway.
 func TestAccKubernetesMonitorMoveToAnotherAddressInOneApply(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesMonitorFixture()
 	moved := fmt.Sprintf(`
 resource "octopusdeploy_environment" "test" {
@@ -274,6 +277,7 @@ resource "octopusdeploy_kubernetes_monitor" "moved" {
 // spelling, so each of these steps reaches an empty plan - the testing framework plans after
 // the apply and fails on any difference.
 func TestAccKubernetesMonitorReachesAnEmptyPlanWithAnotherIDCase(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesMonitorFixture()
 	upper := strings.ToUpper(f.installation)
 	f.test(t,
@@ -304,6 +308,7 @@ func TestAccKubernetesMonitorReachesAnEmptyPlanWithAnotherIDCase(t *testing.T) {
 // to replace the resource, and the replacement would have deleted the monitor - and with it
 // the token the agent authenticates with - before registering again.
 func TestAccKubernetesMonitorPreserveFlagIsAbsorbedInPlace(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesMonitorFixture()
 	f.test(t,
 		resource.TestStep{Config: f.config(`preserve_authentication_token = true`), Check: f.saveID()},
@@ -325,6 +330,7 @@ func TestAccKubernetesMonitorPreserveFlagIsAbsorbedInPlace(t *testing.T) {
 // than the one the provider is configured for. The token and the thumbprint are answered
 // only when a monitor is registered, so an import cannot read them.
 func TestAccKubernetesMonitorImport(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesMonitorFixture()
 	ignored := []string{"authentication_token", "certificate_thumbprint", "preserve_authentication_token"}
 	f.test(t,

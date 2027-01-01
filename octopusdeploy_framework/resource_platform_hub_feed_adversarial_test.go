@@ -287,6 +287,7 @@ func TestPlatformHubFeedRequestTrimsTheEcrAccessKey(t *testing.T) {
 // is where a replacement has to be refused: a configuration that replaces a
 // feed destroys it before the new one is created.
 func TestAccPlatformHubFeedRefusesInvalidNamesAndSlugs(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -321,6 +322,7 @@ func TestAccPlatformHubFeedRefusesInvalidNamesAndSlugs(t *testing.T) {
 // refused by the plan, so a replacement of a feed is never destroyed for a
 // configuration that could not be created.
 func TestAccPlatformHubFeedRefusesIncompleteConfigurations(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	cases := map[string]struct {
@@ -456,6 +458,7 @@ resource "octopusdeploy_platform_hub_feed" "test" {
 // inconsistent result after apply", and each now converges: the apply succeeds
 // and the plan after it is empty.
 func TestAccPlatformHubFeedKeepsTheConfiguredValue(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"padded docker uri": `
 resource "octopusdeploy_platform_hub_feed" "test" {
@@ -542,6 +545,7 @@ func skipUnlessPlatformHubFeedsHoldAnEndpoint(t *testing.T) {
 // that named none cleared the endpoint a feed held. The endpoint is read back
 // and sent with the update to keep it.
 func TestAccPlatformHubFeedS3EndpointSurvivesUpdate(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	skipUnlessPlatformHubFeedsHoldAnEndpoint(t)
 

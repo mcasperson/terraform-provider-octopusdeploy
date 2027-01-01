@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccTenantBasic(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -58,6 +59,7 @@ func TestAccTenantBasic(t *testing.T) {
 }
 
 func TestAccTenantClone(t *testing.T) {
+	t.Parallel()
 	firstSourceLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	secondSourceLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

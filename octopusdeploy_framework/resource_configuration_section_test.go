@@ -184,6 +184,7 @@ func configurationJSONText(value any) string {
 }
 
 func TestAccAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "authentication_configuration",
 		set: `
@@ -244,6 +245,7 @@ func TestAccAuthenticationConfiguration(t *testing.T) {
 // blank element would never come back and core would reject the apply. The
 // provider refuses one while planning instead.
 func TestAccAuthenticationConfigurationRejectsBlankRedirectUrl(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -260,6 +262,7 @@ resource "octopusdeploy_authentication_configuration" "test" {
 }
 
 func TestAccUsernamePasswordAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName:  "username_password_authentication_configuration",
 		set:           `  is_enabled = false`,
@@ -271,6 +274,7 @@ func TestAccUsernamePasswordAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccGuestAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName:  "guest_authentication_configuration",
 		set:           `  is_enabled = true`,
@@ -282,6 +286,7 @@ func TestAccGuestAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccEntraIDAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "entra_id_authentication_configuration",
 		set: `
@@ -333,6 +338,7 @@ func TestAccEntraIDAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccGoogleWorkspaceAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	test := configurationSectionAccTest{
 		resourceName: "google_workspace_authentication_configuration",
 		set: `
@@ -402,6 +408,7 @@ func configurationSectionHasSetting(t *testing.T, resourceName string, setting s
 // "example.com&prompt=consent&redirect_uri=https://evil.example.com" built a sign-in address carrying the injected
 // redirect_uri and prompt parameters.
 func TestAccGoogleWorkspaceAuthenticationConfigurationRejectsInjectedHostedDomain(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -420,6 +427,7 @@ resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
 // The token's hd claim is compared with the stored hosted domain case-sensitively, and Google reports the domain in
 // lower case, so an upper-case value never matches and no sign-in succeeds. Octopus stores it without an error.
 func TestAccGoogleWorkspaceAuthenticationConfigurationRejectsUppercaseHostedDomain(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -438,6 +446,7 @@ resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
 // Octopus reads the sign-in addresses and the signing keys from /.well-known/openid-configuration below the issuer,
 // adding that path to the stored text, and stores a value with a query without an error, so nobody can then sign in.
 func TestAccGoogleWorkspaceAuthenticationConfigurationRejectsIssuerWithQuery(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -458,6 +467,7 @@ resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
 // the secret out, the next sign-in posted the stored secret to that server's token endpoint. The provider refuses the
 // issuer move while the configuration does not name the secret.
 func TestAccGoogleWorkspaceAuthenticationConfigurationRefusesIssuerChangeWithoutSecret(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -499,6 +509,7 @@ resource "octopusdeploy_google_workspace_authentication_configuration" "test" {
 }
 
 func TestAccOktaAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "okta_authentication_configuration",
 		set: `
@@ -534,6 +545,7 @@ func TestAccOktaAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccGenericOidcAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "generic_oidc_authentication_configuration",
 		set: `
@@ -572,6 +584,7 @@ func TestAccGenericOidcAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccLdapAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "ldap_authentication_configuration",
 		set: `
@@ -623,6 +636,7 @@ func TestAccLdapAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccOctopusIDAuthenticationConfiguration(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "octopus_id_authentication_configuration",
 		set: `
@@ -653,6 +667,7 @@ func TestAccOctopusIDAuthenticationConfiguration(t *testing.T) {
 }
 
 func TestAccAuthorizationServerConfiguration(t *testing.T) {
+	parallelExclusive(t, "authorization_server_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "authorization_server_configuration",
 		set: `
@@ -680,6 +695,7 @@ func TestAccAuthorizationServerConfiguration(t *testing.T) {
 // Octopus lower-cases the hosts as it saves them, so an upper-case entry would
 // come back differently from the configuration and core would reject the apply.
 func TestAccAuthorizationServerConfigurationRejectsUppercaseHost(t *testing.T) {
+	parallelExclusive(t, "authorization_server_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -696,6 +712,7 @@ resource "octopusdeploy_authorization_server_configuration" "test" {
 }
 
 func TestAccJiraIntegrationConfiguration(t *testing.T) {
+	parallelExclusive(t, "jira_integration_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "jira_integration_configuration",
 		set: `
@@ -745,6 +762,7 @@ func TestAccJiraIntegrationConfiguration(t *testing.T) {
 // "Invalid URI: The format of the URI could not be determined.", and a padded address answers 500 "Invalid port
 // specified.". The plan refuses what Octopus would store and then break on.
 func TestAccJiraIntegrationConfigurationRejectsInvalidBaseURL(t *testing.T) {
+	parallelExclusive(t, "jira_integration_configuration")
 	for name, config := range map[string]string{
 		"not a uri":    `base_url = "not a uri"`,
 		"relative":     `base_url = "/jira"`,
@@ -774,6 +792,7 @@ resource "octopusdeploy_jira_integration_configuration" "test" {
 // linked work item. Measured on the local server: a stored "[" answers 400 "Invalid pattern '^[' at offset 2.
 // Unterminated [] set." on every read of a build information with work items.
 func TestAccJiraIntegrationConfigurationRejectsInvalidReleaseNotePrefix(t *testing.T) {
+	parallelExclusive(t, "jira_integration_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -815,6 +834,7 @@ resource "octopusdeploy_jira_integration_configuration" "test" {
 // information read posted the stored user name and password to that host as Basic authentication. The provider refuses
 // the move while the configuration does not name the password.
 func TestAccJiraIntegrationConfigurationRefusesBaseURLChangeWithoutPassword(t *testing.T) {
+	parallelExclusive(t, "jira_integration_configuration")
 	resourceName := "octopusdeploy_jira_integration_configuration.test"
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -883,6 +903,7 @@ resource "octopusdeploy_jira_integration_configuration" "test" {
 }
 
 func TestAccJiraServiceManagementIntegrationConfiguration(t *testing.T) {
+	parallelExclusive(t, "jira_service_management_integration_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "jira_service_management_integration_configuration",
 		set: `
@@ -944,6 +965,7 @@ func TestAccJiraServiceManagementIntegrationConfiguration(t *testing.T) {
 // store, and JsmHttpClientFactory then hands the address to new Uri and sends "username:token" to it, so the
 // connectivity check and every deployment that uses the connection fail. The plan refuses what Octopus would store.
 func TestAccJiraServiceManagementIntegrationConfigurationRejectsInvalidConnectionValues(t *testing.T) {
+	parallelExclusive(t, "jira_service_management_integration_configuration")
 	for name, tc := range map[string]struct {
 		element string
 		matcher *regexp.Regexp
@@ -1014,6 +1036,7 @@ resource "octopusdeploy_jira_service_management_integration_configuration" "test
 // another host while keeping the token, the stored token was answered against the new address on every later read.
 // The provider refuses the move while the configuration does not name the token.
 func TestAccJiraServiceManagementIntegrationConfigurationRefusesBaseURLChangeWithoutToken(t *testing.T) {
+	parallelExclusive(t, "jira_service_management_integration_configuration")
 	section := configurationSectionByName(t, "jira_service_management_integration_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -1149,6 +1172,7 @@ resource "octopusdeploy_jira_service_management_integration_configuration" "test
 }
 
 func TestAccServiceNowIntegrationConfiguration(t *testing.T) {
+	parallelExclusive(t, "servicenow_integration_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "servicenow_integration_configuration",
 		set: `
@@ -1197,6 +1221,7 @@ func TestAccServiceNowIntegrationConfiguration(t *testing.T) {
 }
 
 func TestAccAzureDevOpsIssueTrackerConfiguration(t *testing.T) {
+	parallelExclusive(t, "azure_devops_issue_tracker_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "azure_devops_issue_tracker_configuration",
 		set: `
@@ -1233,6 +1258,7 @@ func TestAccAzureDevOpsIssueTrackerConfiguration(t *testing.T) {
 // 'inconsistent values for sensitive attribute'. It refuses the repeat while
 // planning instead.
 func TestAccAzureDevOpsIssueTrackerConfigurationRejectsDuplicateBaseUrl(t *testing.T) {
+	parallelExclusive(t, "azure_devops_issue_tracker_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -1256,6 +1282,7 @@ resource "octopusdeploy_azure_devops_issue_tracker_configuration" "test" {
 }
 
 func TestAccGitHubIssueTrackerConfiguration(t *testing.T) {
+	parallelExclusive(t, "github_issue_tracker_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "github_issue_tracker_configuration",
 		set: `
@@ -1288,6 +1315,7 @@ func TestAccGitHubIssueTrackerConfiguration(t *testing.T) {
 	})
 }
 
+// Not parallel: while approvals are off, Octopus answers 404 for the approval rules of every other test.
 func TestAccOctopusApprovalsConfiguration(t *testing.T) {
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName:  "octopus_approvals_configuration",
@@ -1300,6 +1328,7 @@ func TestAccOctopusApprovalsConfiguration(t *testing.T) {
 }
 
 func TestAccEventRetentionConfiguration(t *testing.T) {
+	parallelExclusive(t, "event_retention_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName:  "event_retention_configuration",
 		set:           `  event_retention_days = 120`,
@@ -1311,6 +1340,7 @@ func TestAccEventRetentionConfiguration(t *testing.T) {
 }
 
 func TestAccArchiveLimitConfiguration(t *testing.T) {
+	parallelExclusive(t, "archive_limit_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "archive_limit_configuration",
 		set: `
@@ -1326,6 +1356,7 @@ func TestAccArchiveLimitConfiguration(t *testing.T) {
 }
 
 func TestAccWebPortalConfiguration(t *testing.T) {
+	parallelExclusive(t, "web_portal_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "web_portal_configuration",
 		set: `
@@ -1374,6 +1405,7 @@ func TestAccWebPortalConfiguration(t *testing.T) {
 }
 
 func TestAccMachineConfiguration(t *testing.T) {
+	parallelExclusive(t, "machine_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName:  "machine_configuration",
 		set:           `  allow_sha1_certificates = false`,
@@ -1385,6 +1417,7 @@ func TestAccMachineConfiguration(t *testing.T) {
 }
 
 func TestAccMcpConfiguration(t *testing.T) {
+	parallelExclusive(t, "mcp_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName: "mcp_configuration",
 		set: `
@@ -1400,6 +1433,7 @@ func TestAccMcpConfiguration(t *testing.T) {
 }
 
 func TestAccRetentionScheduleConfiguration(t *testing.T) {
+	parallelExclusive(t, "retention_schedule_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName:  "retention_schedule_configuration",
 		set:           `  cron_expression = "0 2 * * *"`,
@@ -1411,6 +1445,7 @@ func TestAccRetentionScheduleConfiguration(t *testing.T) {
 }
 
 func TestAccPerformanceConfiguration(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	testAccConfigurationSection(t, configurationSectionAccTest{
 		resourceName:  "performance_configuration",
 		set:           `  default_dashboard_render_mode = "VirtualizeRowsAndColumns"`,
@@ -1422,6 +1457,7 @@ func TestAccPerformanceConfiguration(t *testing.T) {
 }
 
 func TestAccDeprecationsConfiguration(t *testing.T) {
+	parallelExclusive(t, "deprecations_configuration")
 	section := configurationSectionByName(t, "deprecations_configuration")
 	if octoClient != nil {
 		configuration := Config{Client: octoClient}
@@ -1443,6 +1479,7 @@ func TestAccDeprecationsConfiguration(t *testing.T) {
 
 // TestAccLicense re-applies the license the server was started with, so it leaves the server unchanged.
 func TestAccLicense(t *testing.T) {
+	t.Parallel()
 	encoded := os.Getenv("OCTOPUS_SERVER_BASE64_LICENSE")
 	if encoded == "" {
 		encoded = os.Getenv("LICENSE")

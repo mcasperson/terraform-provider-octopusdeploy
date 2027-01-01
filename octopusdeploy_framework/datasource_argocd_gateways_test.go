@@ -15,6 +15,7 @@ import (
 // so the exact name, the ids, the environments and the health statuses are all
 // applied by the provider.
 func TestAccDataSourceArgoCDGatewaysByFilter(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	firstClientID := uuid.NewString()
 	secondClientID := uuid.NewString()
@@ -100,6 +101,7 @@ func TestAccDataSourceArgoCDGatewaysByFilter(t *testing.T) {
 // A space with no gateway at all answers with an empty list rather than an error,
 // which is what a configuration that has not registered one yet expects.
 func TestAccDataSourceArgoCDGatewaysWithNoGateways(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -119,6 +121,7 @@ func TestAccDataSourceArgoCDGatewaysWithNoGateways(t *testing.T) {
 // Reading by ID narrows the space to the gateways that were asked for, which is
 // how the ID of a gateway registered outside Terraform is read back.
 func TestAccDataSourceArgoCDGatewaysByID(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	firstClientID := uuid.NewString()
 	secondClientID := uuid.NewString()

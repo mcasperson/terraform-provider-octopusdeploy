@@ -73,6 +73,7 @@ func TestMapProcessStepFromStateNilContainerDoesNotPanic(t *testing.T) {
 }
 
 func TestAccProcessStepPlanRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		processID string

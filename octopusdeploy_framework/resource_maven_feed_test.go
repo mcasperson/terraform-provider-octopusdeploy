@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployMavenFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_maven_feed." + localName
 

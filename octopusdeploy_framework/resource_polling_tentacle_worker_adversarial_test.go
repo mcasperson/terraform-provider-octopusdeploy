@@ -53,6 +53,7 @@ func TestPollingTentacleWorkerImportRejectsMalformedID(t *testing.T) {
 }
 
 func TestAccPollingTentacleWorkerAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	worker := func(name, thumbprint, uri, policy string, pools string) string {
 		return fmt.Sprintf(`resource "octopusdeploy_polling_tentacle_worker" "test" {
@@ -103,6 +104,7 @@ func TestAccPollingTentacleWorkerAdversarialRefusals(t *testing.T) {
 // A worker deleted out of band between the plan and the apply must not block
 // `terraform destroy` with a 404.
 func TestAccPollingTentacleWorkerDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_polling_tentacle_worker." + localName
 	id := ""
@@ -163,6 +165,7 @@ resource "octopusdeploy_polling_tentacle_worker" "%[1]s" {
 // is_disabled = false must answer only enabled workers: the typed query dropped
 // the false as a zero value and Octopus read a missing filter as "either state".
 func TestAccDataSourcePollingTentacleWorkersDisabledFalse(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	dataPrefix := "data.octopusdeploy_polling_tentacle_workers." + localName
 

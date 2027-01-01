@@ -16,6 +16,7 @@ import (
 // attributes of one feed type at a time, which is how Octopus reads them.
 
 func TestAccPlatformHubFeedDocker(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 
@@ -86,6 +87,7 @@ func TestAccPlatformHubFeedDocker(t *testing.T) {
 // A NuGet feed has a download policy of its own, and its enhanced mode is read
 // back as it was written.
 func TestAccPlatformHubFeedNuGet(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 
@@ -124,6 +126,7 @@ func TestAccPlatformHubFeedNuGet(t *testing.T) {
 // username and a password, and names its bucket in feed_uri without Octopus
 // reporting it back, so the configuration is what state holds it in.
 func TestAccPlatformHubFeedS3(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 
@@ -166,6 +169,7 @@ func TestAccPlatformHubFeedS3(t *testing.T) {
 // secret key or with a workload identity, which Octopus reports with the session
 // duration it defaults to and the other identity properties left empty.
 func TestAccPlatformHubFeedAwsElasticContainerRegistry(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 
@@ -209,6 +213,7 @@ func TestAccPlatformHubFeedAwsElasticContainerRegistry(t *testing.T) {
 // A Google Cloud storage bucket names its project rather than a URI, and reads
 // its packages with a service account key Octopus never reports.
 func TestAccPlatformHubFeedGcsStorage(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 
@@ -237,6 +242,7 @@ func TestAccPlatformHubFeedGcsStorage(t *testing.T) {
 // replaces the feed when feed_type changes, which is the only way the platform
 // accepts a different type.
 func TestAccPlatformHubFeedTypeChangeReplacesFeed(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 	var id string
@@ -272,6 +278,7 @@ func TestAccPlatformHubFeedTypeChangeReplacesFeed(t *testing.T) {
 // Naming the slug keeps the address of a feed stable while its name changes,
 // which is how a feed referenced by name from a project outlives a rename.
 func TestAccPlatformHubFeedSlugRetained(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_feed." + name
 	var id string
@@ -303,6 +310,7 @@ func TestAccPlatformHubFeedSlugRetained(t *testing.T) {
 // "The field Name must be a string with a maximum length of 44.", which the
 // resource answers before the API is called.
 func TestAccPlatformHubFeedNameTooLong(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -321,6 +329,7 @@ func TestAccPlatformHubFeedNameTooLong(t *testing.T) {
 // another with "Unable to determine type to deserialize.", which is what the list
 // of types the resource validates against is taken from.
 func TestAccPlatformHubFeedUnsupportedType(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -344,6 +353,7 @@ resource "octopusdeploy_platform_hub_feed" "%s" {
 // Octopus refuses a name another Platform Hub feed already has, which is the
 // instance wide uniqueness a space scoped feed does not have to answer to.
 func TestAccPlatformHubFeedDuplicateName(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

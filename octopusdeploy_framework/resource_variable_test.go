@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployVariableBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_variable." + localName
 
@@ -244,6 +245,7 @@ func testVariableDestroy(s *terraform.State) error {
 }
 
 func TestAccOctopusDeployVariableGenericOidcAccount(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_variable." + localName
 	accountLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

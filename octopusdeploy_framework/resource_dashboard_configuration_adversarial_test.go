@@ -107,6 +107,7 @@ func dashboardAction(action plancheck.ResourceActionType) resource.ConfigPlanChe
 
 // A space that the configuration leaves out was unknown in every update, which replaced the resource.
 func TestAccDashboardConfigurationWithoutASpaceIsUpdated(t *testing.T) {
+	t.Parallel()
 	f := newDashboardFixtures(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(`project_limit = 1`), Check: resource.TestCheckResourceAttr(dashboardAddress, "space_id", f.space.ID)},
@@ -116,6 +117,7 @@ func TestAccDashboardConfigurationWithoutASpaceIsUpdated(t *testing.T) {
 
 // Octopus answers its own spelling, and has no order.
 func TestAccDashboardConfigurationKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	f := newDashboardFixtures(t)
 	config := f.config(fmt.Sprintf(`
   space_id                   = %q
@@ -145,6 +147,7 @@ func TestAccDashboardConfigurationKeepsTheConfiguredSpelling(t *testing.T) {
 // Octopus filters by a deleted tag, and does not say so. Neither the configuration nor the plan showed why the dashboard
 // was empty.
 func TestAccDashboardConfigurationRemovesADeletedTag(t *testing.T) {
+	t.Parallel()
 	f := newDashboardFixtures(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(`included_project_tags = ["Region/APAC"]`), Check: f.isFiltered(true)},
@@ -159,6 +162,7 @@ func TestAccDashboardConfigurationRemovesADeletedTag(t *testing.T) {
 
 // The destroy left the filters behind, and the deletion of what they name then emptied the dashboard.
 func TestAccDashboardConfigurationDestroyUnfiltersTheDashboard(t *testing.T) {
+	t.Parallel()
 	f := newDashboardFixtures(t)
 	f.run(t, resource.TestStep{
 		Config: f.config(`
@@ -184,6 +188,7 @@ resource "octopusdeploy_tag" "test" {
 // Terraform does not order the destroy and the create of a renamed resource, so the destroy must not clear what the
 // create has written. Here it comes last, because it waits for something that depends on the old resource.
 func TestAccDashboardConfigurationSurvivesARename(t *testing.T) {
+	t.Parallel()
 	f := newDashboardFixtures(t)
 	config := func(name, dependency string) string {
 		return strings.ReplaceAll(f.config(fmt.Sprintf("  included_environment_ids = [%q]", f.environment)), `"test"`, `"`+name+`"`) + fmt.Sprintf(`
@@ -204,6 +209,7 @@ resource "terraform_data" "slow" {
 
 // Octopus stored these and then could not read them, or matched nothing.
 func TestAccDashboardConfigurationRefusesBrokenFilters(t *testing.T) {
+	t.Parallel()
 	f := newDashboardFixtures(t)
 	var steps []resource.TestStep
 	for settings, problem := range map[string]string{
@@ -226,6 +232,7 @@ func TestAccDashboardConfigurationRefusesBrokenFilters(t *testing.T) {
 
 // The provider and Octopus could not read the configuration any more, so nothing but a write from outside repaired it.
 func TestAccDashboardConfigurationRepairsAnUnreadableOne(t *testing.T) {
+	t.Parallel()
 	f := newDashboardFixtures(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(`included_project_tags = ["Region/EU"]`)},
@@ -242,6 +249,7 @@ func TestAccDashboardConfigurationRepairsAnUnreadableOne(t *testing.T) {
 
 // Two clients that write the first configuration of a user at the same moment both add it, and Octopus refuses one.
 func TestDashboardConfigurationRepeatsTheFirstWrite(t *testing.T) {
+	t.Parallel()
 	writes := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if writes++; writes == 1 {

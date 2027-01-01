@@ -47,6 +47,7 @@ func importedEndpoint(resourceType, spaceID, id, scope, style string) resource.T
 
 // Issue #286: importing the ID of a target or worker of another kind crashed the provider or took the target over.
 func TestAccImportRefusesAnotherKindOfEndpoint(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	environment, err := environments.Add(space.Client, environments.NewEnvironment("Mismatch"))
 	require.NoError(t, err)
@@ -93,6 +94,7 @@ func TestAccImportRefusesAnotherKindOfEndpoint(t *testing.T) {
 // Changing the kind of authentication left the old one in Octopus, or was not planned at all, and a kind that was changed
 // in Octopus was not noticed. An empty block crashed the provider, and a refused update was kept in the state.
 func TestAccKubernetesClusterAuthenticationKinds(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	const target = "octopusdeploy_kubernetes_cluster_deployment_target.test"
 	const pod = "pod_authentication {\n    token_path = \"/token\"\n  }"

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceRunbookSnapshots(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	emptyProjectLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	snapshotName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

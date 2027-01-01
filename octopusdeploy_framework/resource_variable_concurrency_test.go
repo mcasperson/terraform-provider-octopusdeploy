@@ -147,6 +147,7 @@ func sameMembers(a, b []string) bool {
 }
 
 func TestAccVariableSurvivesALostWrite(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	proxy := newVariableSetProxy(t)
 	owner := proxy.providerConfig(space) + variableTestOwner(space, "first")
@@ -172,6 +173,7 @@ func TestAccVariableSurvivesALostWrite(t *testing.T) {
 
 // The set that Octopus keeps holds the variable of the other client, which used to be taken for the new one.
 func TestAccVariableIsNotMistakenForThatOfAnotherClient(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	proxy := newVariableSetProxy(t)
 	config := proxy.providerConfig(space) + variableTestOwner(space, "first") + variableTestConfig(space, "test", "first", "Example", `value = "one"`)
@@ -194,6 +196,7 @@ func TestAccVariableIsNotMistakenForThatOfAnotherClient(t *testing.T) {
 
 // Octopus refuses a write when the set has changed since it was read.
 func TestAccVariableRepeatsARefusedWrite(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	proxy := newVariableSetProxy(t)
 	owner := proxy.providerConfig(space) + variableTestOwner(space, "first")
@@ -222,6 +225,7 @@ func TestAccVariableRepeatsARefusedWrite(t *testing.T) {
 
 // The proxy between Terraform and Octopus gives up after Octopus stored the variable.
 func TestAccVariableIsKeptWhenTheAnswerIsLost(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	proxy := newVariableSetProxy(t)
 	owner := proxy.providerConfig(space) + variableTestOwner(space, "first")
@@ -246,6 +250,7 @@ func TestAccVariableIsKeptWhenTheAnswerIsLost(t *testing.T) {
 // Octopus never returns a secret, so the provider cannot see that it was lost. It writes it again when another client
 // changed the set.
 func TestAccVariableWritesASecretAgainAfterAForeignWrite(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	proxy := newVariableSetProxy(t)
 	config := func(secret string) string {
@@ -300,6 +305,7 @@ func TestAccVariableWritesASecretAgainAfterAForeignWrite(t *testing.T) {
 
 // The real race: another client keeps changing the set during the apply.
 func TestAccVariablesSurviveAnotherClient(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	const count = 8
 	config := func(value string, count int) string {

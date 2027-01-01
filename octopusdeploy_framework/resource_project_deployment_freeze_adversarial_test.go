@@ -207,6 +207,7 @@ const projectFreezeWindow = "start = \"2030-03-04T06:00:00+10:00\"\nend = \"2030
 
 // A rename alone used to reset the schedule offset to 0, moving a Monday 06:00 +10:00 freeze to Tuesday.
 func TestAccProjectDeploymentFreezeKeepsItsOffset(t *testing.T) {
+	t.Parallel()
 	f := newSeededFreezeTest(t)
 	settings := f.settings(0, 0) + "recurring_schedule = { type = \"Weekly\", unit = 1, end_type = \"Never\", days_of_week = [\"Monday\"] }\n"
 	first := f.config(settings)
@@ -224,6 +225,7 @@ func TestAccProjectDeploymentFreezeKeepsItsOffset(t *testing.T) {
 
 // The offset follows start, so moving start to another offset has to move the schedule too.
 func TestAccProjectDeploymentFreezeOffsetFollowsStart(t *testing.T) {
+	t.Parallel()
 	f := newSeededFreezeTest(t)
 	base := f.settings(0, 0) + "recurring_schedule = { type = \"Weekly\", unit = 1, end_type = \"Never\", days_of_week = [\"Monday\"] }\n"
 	f.run(t,
@@ -237,6 +239,7 @@ func TestAccProjectDeploymentFreezeOffsetFollowsStart(t *testing.T) {
 }
 
 func TestAccProjectDeploymentFreezeImport(t *testing.T) {
+	t.Parallel()
 	f := newSeededFreezeTest(t)
 	settings := f.settings(0, 0) +
 		"recurring_schedule = { type = \"Weekly\", unit = 1, end_type = \"OnDate\", days_of_week = [\"Monday\"], end_on_date = \"2031-01-01T08:00:00+10:00\" }\n"
@@ -248,6 +251,7 @@ func TestAccProjectDeploymentFreezeImport(t *testing.T) {
 }
 
 func TestAccProjectDeploymentFreezeOwnerMovesScope(t *testing.T) {
+	t.Parallel()
 	f := newSeededFreezeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(f.settings(0, 0)), Check: f.scope(0, 0)},
@@ -260,6 +264,7 @@ func TestAccProjectDeploymentFreezeOwnerMovesScope(t *testing.T) {
 }
 
 func TestAccProjectDeploymentFreezeAlreadyGoneCanBeDestroyed(t *testing.T) {
+	t.Parallel()
 	f := newSeededFreezeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(f.settings(0, 0)), Check: f.saveID},
@@ -277,6 +282,7 @@ func planOnlyProjectFreezeConfig(name, settings string) string {
 }
 
 func TestAccProjectDeploymentFreezeRefusesWhatOctopusCannotUse(t *testing.T) {
+	t.Parallel()
 	base := "owner_id = \"Projects-1\"\nenvironment_ids = [\"Environments-1\"]\n" + projectFreezeWindow
 	for name, test := range map[string]struct{ settings, want string }{
 		"unit zero":           {base + "recurring_schedule = { type = \"Weekly\", unit = 0, end_type = \"Never\", days_of_week = [\"Monday\"] }\n", "at least 1"},
@@ -301,6 +307,7 @@ func TestAccProjectDeploymentFreezeRefusesWhatOctopusCannotUse(t *testing.T) {
 }
 
 func TestAccProjectDeploymentFreezeRefusesBadNames(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct{ name, want string }{
 		"blank": {" ", "must not be blank"},
 		"all":   {"ALL", "must be none of"},

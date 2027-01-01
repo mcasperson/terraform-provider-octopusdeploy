@@ -13,9 +13,9 @@ import (
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	fwresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	fwresource "github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -49,6 +49,7 @@ import (
 // shares their schema, and these pin that the worker pool kind is wired to
 // the same validators.
 func TestAccWorkerPoolSortOrderRefusesInvalidValues(t *testing.T) {
+	parallelExclusive(t, "worker_pool_sort_order")
 	for name, test := range map[string]struct{ space, ids, want string }{
 		"ID repeated exactly":         {"Spaces-1", `["WorkerPools-1", "WorkerPools-1"]`, "Repeated ID"},
 		"ID repeated in another case": {"Spaces-1", `["WorkerPools-1", "workerpools-1"]`, "Repeated ID"},
@@ -248,6 +249,7 @@ func testAccWorkerPoolFullOrderInOctopus(spaceID *string, ids map[string]string,
 // configuration spells in lower case must apply and converge, with the state
 // keeping the configured spelling.
 func TestAccWorkerPoolSortOrderWithTheDefaultPool(t *testing.T) {
+	parallelExclusive(t, "worker_pool_sort_order")
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_worker_pool_sort_order." + localName
 	attribute := schemas.WorkerPoolSortOrderKind.Attribute
@@ -358,6 +360,7 @@ resource "octopusdeploy_worker_pool_sort_order" "%[1]s" {
 // must all be in the order the resource writes; were the read truncated, the
 // body would leave pools out and Octopus would refuse it.
 func TestAccWorkerPoolSortOrderOrdersACollectionLargerThanTheDefaultPage(t *testing.T) {
+	parallelExclusive(t, "worker_pool_sort_order")
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	const count = 12
 
@@ -460,6 +463,7 @@ resource "octopusdeploy_worker_pool_sort_order" "%[1]s" {
 // store a new one. That is the defect the static worker pool's own schema
 // describes, and this test works around it rather than repeating it.
 func TestAccWorkerPoolSortOrderPoolCreatedWithSortOrderJoinsTheOrder(t *testing.T) {
+	parallelExclusive(t, "worker_pool_sort_order")
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_worker_pool_sort_order." + localName
 	attribute := schemas.WorkerPoolSortOrderKind.Attribute

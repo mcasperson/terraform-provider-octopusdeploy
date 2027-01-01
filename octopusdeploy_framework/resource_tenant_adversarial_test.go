@@ -21,6 +21,7 @@ import (
 // same tag by its "TagSets-N/Tags-M" ID used to fail with "Provider
 // produced inconsistent result after apply"; the spelling in state is kept.
 func TestAccTenantAdversarialTagByID(t *testing.T) {
+	t.Parallel()
 	suffix := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -50,6 +51,7 @@ resource "octopusdeploy_tenant" "t" {
 // A whitespace-padded name is trimmed by Octopus (Tenant.ChangeName), so
 // state disagreed with the plan. It is refused at plan now.
 func TestAccTenantAdversarialPaddedName(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -66,6 +68,7 @@ func TestAccTenantAdversarialPaddedName(t *testing.T) {
 
 // Blank and padded tags fail Octopus's tag lookup at apply; refused at plan.
 func TestAccTenantAdversarialBlankTag(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	base := fmt.Sprintf("resource \"octopusdeploy_tenant\" \"t\" {\n name = \"%s\"\n is_disabled = true\n tenant_tags = [%s]\n}", name, "%s")
 	for _, tag := range []string{`""`, `" "`, `" TenantTagsAdv/east "`} {
@@ -82,6 +85,7 @@ func TestAccTenantAdversarialBlankTag(t *testing.T) {
 
 // ModifyTenantCommandHandler refuses descriptions of 10240+ characters.
 func TestAccTenantAdversarialLongDescription(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
@@ -96,6 +100,7 @@ func TestAccTenantAdversarialLongDescription(t *testing.T) {
 // Changing space_id used to attempt an in-place update against the new
 // space and fail with "unable to load tenant". It must replace.
 func TestAccTenantAdversarialSpaceChangeReplaces(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 	resource.Test(t, resource.TestCase{
@@ -109,6 +114,7 @@ func TestAccTenantAdversarialSpaceChangeReplaces(t *testing.T) {
 }
 
 func TestAccTenantAdversarialImportWithSpace(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },

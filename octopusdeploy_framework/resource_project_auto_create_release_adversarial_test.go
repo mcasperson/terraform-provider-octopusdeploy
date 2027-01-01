@@ -19,6 +19,7 @@ import (
 // before any API call, so they pass on the unlicensed instance where project
 // creation is refused.
 func TestAccProjectAutoCreateReleasePlanRefusals(t *testing.T) {
+	t.Parallel()
 	body := func(extra string) string {
 		return fmt.Sprintf(`
 resource "octopusdeploy_project_auto_create_release" "test" {
@@ -65,6 +66,7 @@ resource "octopusdeploy_project_auto_create_release" "test" {
 // The ID of a deployment process is not a number after its kind, as other IDs are: every
 // configuration with the ID of a real process was refused.
 func TestAccProjectAutoCreateReleaseAcceptsADeploymentProcessID(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		PreCheck:                 func() { TestAccPreCheck(t) },

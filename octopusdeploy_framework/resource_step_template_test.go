@@ -46,6 +46,7 @@ type stepTemplateTestData struct {
 }
 
 func TestAccOctopusStepTemplateBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + localName
 	data := stepTemplateTestData{
@@ -128,6 +129,7 @@ func TestAccOctopusStepTemplateBasic(t *testing.T) {
 // UI) must survive a `terraform apply` that leaves `version` unset in config and
 // only changes an unrelated attribute.
 func TestAccOctopusStepTemplatePreservesExternallyPinnedVersion(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_step_template." + localName
 	var actionTemplateID string

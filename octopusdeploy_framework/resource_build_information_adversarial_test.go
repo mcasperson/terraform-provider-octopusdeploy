@@ -70,6 +70,7 @@ func overwriteBuildInformation(packageID string, version string, branch string) 
 
 // Octopus removes every .git from a root that ends with it, which sent the links to wwwhub.com.
 func TestAccBuildInformationKeepsTheHostOfARepository(t *testing.T) {
+	t.Parallel()
 	name := testAccBuildInformationResourceID()
 	config := buildInformationHCL(name, "1.0.0", `vcs_type = "Git"`, `vcs_commit_number = "abc"`, `vcs_root = "https://www.github.com/acme/checkout.git"`)
 	buildInformationTest(t, name,
@@ -86,6 +87,7 @@ func TestAccBuildInformationKeepsTheHostOfARepository(t *testing.T) {
 
 // An overwrite of a record that is gone creates another one.
 func TestAccBuildInformationDeletedBeforeAnUpdateIsNotCreatedAgain(t *testing.T) {
+	t.Parallel()
 	name := testAccBuildInformationResourceID()
 	var id string
 	buildInformationTest(t, name,
@@ -106,6 +108,7 @@ func TestAccBuildInformationDeletedBeforeAnUpdateIsNotCreatedAgain(t *testing.T)
 
 // A build server can overwrite the record with the same package in another case.
 func TestAccBuildInformationIgnoresTheCaseOfItsIdentity(t *testing.T) {
+	t.Parallel()
 	name := testAccBuildInformationResourceID()
 	upper := strings.ToUpper(name)
 	var id string
@@ -136,6 +139,7 @@ func TestAccBuildInformationIgnoresTheCaseOfItsIdentity(t *testing.T) {
 
 // The old record is deleted before Octopus refuses the new version.
 func TestAccBuildInformationRefusedVersionKeepsTheRecord(t *testing.T) {
+	t.Parallel()
 	name := testAccBuildInformationResourceID()
 	buildInformationTest(t, name,
 		resource.TestStep{Config: buildInformationHCL(name, "1.0.0")},
@@ -145,6 +149,7 @@ func TestAccBuildInformationRefusedVersionKeepsTheRecord(t *testing.T) {
 }
 
 func TestAccBuildInformationRefusesUnsafeValues(t *testing.T) {
+	t.Parallel()
 	name := testAccBuildInformationResourceID()
 	steps := []resource.TestStep{}
 	for config, message := range map[string]string{
@@ -164,6 +169,7 @@ func TestAccBuildInformationRefusesUnsafeValues(t *testing.T) {
 }
 
 func TestAccBuildInformationNamesTheRecordThatIsInTheWay(t *testing.T) {
+	t.Parallel()
 	name := testAccBuildInformationResourceID()
 	var id string
 	buildInformationTest(t, name,
@@ -194,6 +200,7 @@ func TestAccBuildInformationNamesTheRecordThatIsInTheWay(t *testing.T) {
 }
 
 func TestAccBuildInformationImportFromASpace(t *testing.T) {
+	t.Parallel()
 	name := testAccBuildInformationResourceID()
 	space := NewTestSpace(t)
 	config := buildInformationHCL(name, "1.0.0", fmt.Sprintf("space_id = %q", space.ID))

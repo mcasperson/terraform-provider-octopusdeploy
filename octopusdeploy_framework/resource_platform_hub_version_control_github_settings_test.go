@@ -21,6 +21,7 @@ const platformHubGitHubConnectionIDVariable = "OCTOPUS_PLATFORM_HUB_GITHUB_CONNE
 // source. It does not call t.Parallel(): every Platform Hub version control test writes the same
 // server singleton.
 func TestAccPlatformHubVersionControlGitHubSettingsBasic(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	connectionID := os.Getenv(platformHubGitHubConnectionIDVariable)
 	internaltest.SkipWithout(t, internaltest.ServiceGitHubApp, connectionID != "",
 		platformHubGitHubConnectionIDVariable+" is not set; a Platform Hub GitHub App connection cannot be created by the provider")

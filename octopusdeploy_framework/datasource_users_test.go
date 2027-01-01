@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceUsers(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_users.%s", localName)
 	username := "d"
@@ -51,6 +52,7 @@ func testAccDataSourceUsersConfig(localName string, username string) string {
 
 // The users collection ignores the ids query, so the data source must narrow the result to the requested ids.
 func TestAccDataSourceUsersFilteredByIds(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_users.%s", localName)
 	resourceName := fmt.Sprintf("octopusdeploy_user.%s", localName)

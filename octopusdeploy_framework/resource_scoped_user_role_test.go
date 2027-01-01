@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployScopedUserRoleBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_scoped_user_role." + localName
 
@@ -37,6 +38,7 @@ func TestAccOctopusDeployScopedUserRoleBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployScopedUserRoleWithScopes(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_scoped_user_role." + localName
 
@@ -69,6 +71,7 @@ func TestAccOctopusDeployScopedUserRoleWithScopes(t *testing.T) {
 }
 
 func TestAccOctopusDeployScopedUserRoleUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_scoped_user_role." + localName
 
@@ -105,6 +108,7 @@ func TestAccOctopusDeployScopedUserRoleUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployScopedUserRoleSystemLevel(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_scoped_user_role." + localName
 
@@ -130,6 +134,7 @@ func TestAccOctopusDeployScopedUserRoleSystemLevel(t *testing.T) {
 }
 
 func TestAccOctopusDeployScopedUserRoleImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_scoped_user_role." + localName
 

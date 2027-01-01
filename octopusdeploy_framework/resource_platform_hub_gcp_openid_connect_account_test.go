@@ -12,6 +12,7 @@ import (
 const platformHubGcpOpenIDConnectTestAudience = "//iam.googleapis.com/projects/000000000000/locations/global/workloadIdentityPools/octopus/providers/octopus"
 
 func TestAccPlatformHubGcpOpenIDConnectAccountCreateUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_gcp_openid_connect_account." + localName
 
@@ -81,6 +82,7 @@ func TestAccPlatformHubGcpOpenIDConnectAccountCreateUpdate(t *testing.T) {
 }
 
 func TestAccDataSourcePlatformHubGcpOpenIDConnectAccounts(t *testing.T) {
+	t.Parallel()
 	token := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	firstName := token + " first"
 	secondName := token + " second"

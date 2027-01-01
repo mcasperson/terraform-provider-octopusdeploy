@@ -25,6 +25,7 @@ func servicenowConnection(name, baseURL string) string {
 // Octopus stores every connection setting verbatim (measured on 2027.0.13669), so the plan must
 // refuse the values that store and then fail every deployment, or send secrets to the wrong place.
 func TestAccServiceNowIntegrationConfigurationAdversarialRefusals(t *testing.T) {
+	parallelExclusive(t, "servicenow_integration_configuration")
 	cases := map[string]string{
 		"unparseable base_url":            servicenowAdversarialConfig(servicenowConnection("Production", "not-a-url")),
 		"credentials in base_url":         servicenowAdversarialConfig(servicenowConnection("Production", "https://user:pass@example.service-now.com")),
@@ -55,6 +56,7 @@ func TestAccServiceNowIntegrationConfigurationAdversarialRefusals(t *testing.T) 
 // Moving base_url to another server without naming the secrets would send the stored OAuth client
 // secret and user password to the new server.
 func TestAccServiceNowIntegrationConfigurationSecretMoveRefused(t *testing.T) {
+	parallelExclusive(t, "servicenow_integration_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

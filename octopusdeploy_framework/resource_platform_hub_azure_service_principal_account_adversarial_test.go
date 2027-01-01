@@ -70,6 +70,7 @@ func savePlatformHubAzureServicePrincipalAccountID(id *string) resource.TestChec
 // attribute nor the reason, left a change on every later plan, or stored a value a deployment
 // could not use. The plan now refuses them.
 func TestAccPlatformHubAzureServicePrincipalAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	steps := []resource.TestStep{
 		{
@@ -201,6 +202,7 @@ func TestPlatformHubAzureServicePrincipalAccountPasswordWarningDoesNotShowThePas
 // The account was deleted in Octopus after the plan was made, and destroying it then failed
 // with a 404. An account that is already gone is a successful delete.
 func TestAccPlatformHubAzureServicePrincipalAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 
@@ -232,6 +234,7 @@ func TestAccPlatformHubAzureServicePrincipalAccountDeletedBetweenPlanAndApply(t 
 // Optional+Computed schema kept the state value in every plan, so an environment written once
 // could never be removed from Terraform.
 func TestAccPlatformHubAzureServicePrincipalAccountRoundTrips(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	full := func(description string) string {

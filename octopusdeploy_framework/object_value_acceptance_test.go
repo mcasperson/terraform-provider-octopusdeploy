@@ -60,6 +60,7 @@ func newAnswerEditingProxy(t *testing.T, route, collection string, edit func(ite
 
 // Issue #245: a value that is missing from an answer crashed the provider in the middle of a plan.
 func TestAccDataSourcesReadAnswersWithMissingValues(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 
 	worker := fmt.Sprintf(`
@@ -156,6 +157,7 @@ data "octopusdeploy_deployment_freezes" "test" {
 
 // Issue #166, which led to #245: the select options are the attribute that was missing.
 func TestAccVariablePromptWithoutSelectOptions(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	config := func(displaySettings string) string {
 		return fmt.Sprintf(`

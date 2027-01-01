@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccCloudRegionDeploymentTargetImportBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_cloud_region_deployment_target." + localName
 
@@ -33,6 +34,7 @@ func TestAccCloudRegionDeploymentTargetImportBasic(t *testing.T) {
 }
 
 func TestAccCloudRegionDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_cloud_region_deployment_target." + localName
 

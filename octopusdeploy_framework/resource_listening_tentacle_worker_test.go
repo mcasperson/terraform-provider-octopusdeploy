@@ -26,6 +26,7 @@ type listeningTentacleWorkerTestDependenciesData struct {
 }
 
 func TestAccOctopusDeployListeningTentacleWorker(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_listening_tentacle_worker." + localName
 	createData := listeningTentacleWorkerTestData{
@@ -195,6 +196,7 @@ func testListeningTentacleWorkerCheckDestroy(s *terraform.State) error {
 
 // Octopus answers the address the way .NET writes it. Found while testing issue #245.
 func TestAccListeningTentacleWorkerKeepsTheAddressAsWritten(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_listening_tentacle_worker." + localName
 	data := listeningTentacleWorkerTestData{name: localName, thumbprint: "96203ED84246201C26A2F4360D7CBC36AC1D232D"}

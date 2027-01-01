@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceStepTemplates(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(50, acctest.CharSetAlpha)
 	prefix := fmt.Sprintf("data.octopusdeploy_step_template.%s", localName)
 

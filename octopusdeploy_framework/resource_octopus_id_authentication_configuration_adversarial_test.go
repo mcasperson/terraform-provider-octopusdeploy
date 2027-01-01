@@ -60,6 +60,7 @@ func octopusIDError(message string) *regexp.Regexp {
 // named. Octopus ID patches octopus.com hosts with an "auth." prefix at run time, so account.octopus.com and
 // auth.account.octopus.com are the same server and moving between them keeps the secret without naming it.
 func TestAccOctopusIDSecretStaysWithItsServer(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := resetOctopusID(t, nil)
 	issuer := func(value string) string { return fmt.Sprintf("issuer = %q", value) }
 	holds := func(issuer string, secret string) resource.TestCheckFunc {
@@ -92,6 +93,7 @@ func TestAccOctopusIDSecretStaysWithItsServer(t *testing.T) {
 // or that holds white space or a URL character, is stored and then breaks every sign-in. All are refused while
 // planning instead.
 func TestAccOctopusIDRefusesUnusableValuesWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	refused := func(line string, message string) resource.TestStep {
 		return resource.TestStep{Config: octopusIDConfig("test", line), PlanOnly: true, ExpectError: octopusIDError(message)}
 	}

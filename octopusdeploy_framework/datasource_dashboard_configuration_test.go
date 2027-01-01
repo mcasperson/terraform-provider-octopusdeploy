@@ -11,6 +11,7 @@ import (
 // The data source reports the configuration of the space it names, which is the
 // one the resource of the same test wrote.
 func TestAccDataSourceDashboardConfiguration(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_dashboard_configuration." + resourceID
 	dataSourceName := "data.octopusdeploy_dashboard_configuration." + resourceID
@@ -44,6 +45,7 @@ func TestAccDataSourceDashboardConfiguration(t *testing.T) {
 // A space that has never been filtered has no configuration of its own, so the
 // data source reports the defaults Octopus applies to it rather than failing.
 func TestAccDataSourceDashboardConfigurationWithoutConfiguration(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	dataSourceName := "data.octopusdeploy_dashboard_configuration." + resourceID
 	space := NewTestSpace(t)

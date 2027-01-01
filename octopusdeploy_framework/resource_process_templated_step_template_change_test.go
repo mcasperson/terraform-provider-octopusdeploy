@@ -24,6 +24,7 @@ var templateChangeSteps = []string{templateChangeStep, templateChangeChildStep}
 // Both steps take the template version from the step template resource, so it is unknown while planning a change of the
 // template. See https://github.com/OctopusDeploy/terraform-provider-octopusdeploy/issues/343
 func TestAccProcessTemplatedStepsFollowTemplateChange(t *testing.T) {
+	t.Parallel()
 	config := templateChangeConfig{name: "tpl" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha), body: "echo 'one'", defaultValue: "first", parameters: `{ "P.Two" = "two" }`}
 
 	script := config
@@ -71,6 +72,7 @@ func TestAccProcessTemplatedStepsFollowTemplateChange(t *testing.T) {
 
 // A known version is planned with the values of that version, including its packages and git dependencies.
 func TestAccProcessTemplatedStepsMoveBetweenPinnedVersions(t *testing.T) {
+	t.Parallel()
 	first := templateChangeConfig{name: "tpl" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha), body: "echo 'one'", defaultValue: "first", version: "0"}
 
 	// The steps stay on the first version while the template moves on
@@ -104,6 +106,7 @@ func TestAccProcessTemplatedStepsMoveBetweenPinnedVersions(t *testing.T) {
 
 // Octopus doesn't store a property without a value, which must not look like a vanished parameter.
 func TestAccProcessTemplatedStepsKeepEmptyValues(t *testing.T) {
+	t.Parallel()
 	config := templateChangeConfig{name: "tpl" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha), body: "echo 'one'", defaultValue: "first", parameters: `{ "P.One" = "", "P.Two" = "" }`, executionProperty: `""`}
 
 	filled := config
@@ -149,6 +152,7 @@ func TestAccProcessTemplatedStepsKeepEmptyValues(t *testing.T) {
 
 // The whole map is unknown while planning when it is the output of a resource that changes in the same apply.
 func TestAccProcessTemplatedStepsWithUnknownMaps(t *testing.T) {
+	t.Parallel()
 	config := templateChangeConfig{name: "tpl" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha), body: "echo 'one'", defaultValue: "first", parameters: `{ "P.Two" = "two" }`, executionProperty: `"a"`, computedMaps: true}
 
 	changed := config
@@ -172,6 +176,7 @@ func TestAccProcessTemplatedStepsWithUnknownMaps(t *testing.T) {
 
 // A parameter the template doesn't have is refused before anything is written to the process.
 func TestAccProcessTemplatedStepsRejectUnknownParameter(t *testing.T) {
+	t.Parallel()
 	config := templateChangeConfig{name: "tpl" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha), body: "echo 'one'", defaultValue: "first"}
 
 	invalid := config

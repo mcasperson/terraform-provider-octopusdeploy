@@ -65,6 +65,7 @@ func addGcsFeed(t *testing.T, feed *feeds.FeedResource) string {
 
 // The key of a service account feed is write-only, so the plan of an imported feed holds none, and no update worked.
 func TestAccGcsFeedKeepsAKeyItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feed := feeds.NewFeedResource(name, feeds.FeedTypeGcsStorage)
 	feed.UseServiceAccountKey = true
@@ -84,6 +85,7 @@ func TestAccGcsFeedKeepsAKeyItDoesNotKnow(t *testing.T) {
 // A feed that uses the credentials of the Octopus Server itself could not be read at all, and one of those also
 // emptied the octopusdeploy_feeds data source for the whole space.
 func TestAccGcsFeedImportsFeedWithoutCredentials(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feed := feeds.NewFeedResource(name, feeds.FeedTypeGcsStorage)
 	feed.Project = "machine"
@@ -98,6 +100,7 @@ func TestAccGcsFeedImportsFeedWithoutCredentials(t *testing.T) {
 // Octopus stores the OIDC block of a feed that has a service account key, but a block removed there never appeared
 // in a plan, because the state kept the configured one.
 func TestAccGcsFeedRemovedOidcIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := gcsFeedHCL(name, gcsKeys+strings.Replace(gcsOidc, "use_service_account_key = false\n", "", 1))
@@ -119,12 +122,13 @@ func TestAccGcsFeedRemovedOidcIsPlannedAgain(t *testing.T) {
 
 // Each of these was stored although it can't work, failed after the feed was created, or was only refused by the apply.
 func TestAccGcsFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for body, message := range map[string]string{
-		"use_service_account_key = true":                                            `service_account_json_key\s+is\s+required`,
-		"use_service_account_key = true\nservice_account_json_key = \" \"":          `service_account_json_key\s+is\s+required`,
-		"use_service_account_key = false":                                           `oidc_authentication\s+is\s+required`,
+		"use_service_account_key = true":                                   `service_account_json_key\s+is\s+required`,
+		"use_service_account_key = true\nservice_account_json_key = \" \"": `service_account_json_key\s+is\s+required`,
+		"use_service_account_key = false":                                  `oidc_authentication\s+is\s+required`,
 		`use_service_account_key = false
 oidc_authentication = { audience = "2024-01-01T00:00:00Z" }`: `looks\s+like\s+a\s+date`,
 		`use_service_account_key = false
@@ -144,11 +148,12 @@ subject_keys = ["2024-01-01T00:00:00Z"] }`: `subject\s+key\s+looks\s+like\s+a\s+
 // framework cannot read a diagnostic, so the warnings themselves are checked in TestGcsFeedCredentialDiagnostics;
 // here the configurations at least apply and converge.
 func TestAccGcsFeedWarnsAboutWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for label, body := range map[string]string{
-		"no audience": "use_service_account_key = false\noidc_authentication = { subject_keys = [] }\n",
-		"invalid key": "use_service_account_key = false\noidc_authentication = { audience = \"https://gcs.googleapis.com\"\nsubject_keys = [\"target\"] }\n",
-		"unused key":  "service_account_json_key = \"s3cr3tv4lue\"\n" + gcsOidc,
+		"no audience":           "use_service_account_key = false\noidc_authentication = { subject_keys = [] }\n",
+		"invalid key":           "use_service_account_key = false\noidc_authentication = { audience = \"https://gcs.googleapis.com\"\nsubject_keys = [\"target\"] }\n",
+		"unused key":            "service_account_json_key = \"s3cr3tv4lue\"\n" + gcsOidc,
 		"stored but unused key": gcsKeys + `oidc_authentication = { audience = "https://gcs.googleapis.com" }`,
 	} {
 		t.Run(label, func(t *testing.T) {
@@ -178,22 +183,22 @@ func TestGcsFeedCredentialDiagnostics(t *testing.T) {
 		oidc                 types.Object
 		errors, warnings     int
 	}{
-		"key":                          {useKey, value, noOidc, 0, 0},
-		"OIDC":                         {noUse, null, goodOidc, 0, 0},
-		"key and OIDC":                 {useKey, value, goodOidc, 0, 1},
-		"key without use":              {noUse, value, goodOidc, 0, 1},
-		"nothing":                      {noUse, null, noOidc, 1, 0},
-		"no key":                       {useKey, null, noOidc, 1, 0},
-		"blank key":                    {useKey, types.StringValue(" "), noOidc, 1, 0},
-		"no audience":                  {noUse, null, oidc("", nil), 0, 1},
-		"date audience":                {noUse, null, oidc("2024-01-01T00:00:00Z", nil), 0, 0},
-		"date subject key":             {noUse, null, oidc("a", []attr.Value{types.StringValue("2024-01-01T00:00:00Z")}), 1, 0},
-		"invalid subject key":          {noUse, null, oidc("a", []attr.Value{types.StringValue("target")}), 0, 1},
-		"unknown use":                  {unknownBool, value, noOidc, 0, 0},
-		"unknown key":                  {useKey, unknown, noOidc, 0, 0},
-		"unknown OIDC":                 {noUse, null, unknownOidc, 0, 0},
-		"unknown OIDC next to a key":   {useKey, value, unknownOidc, 0, 0},
-		"unknown key next to nothing":  {noUse, unknown, noOidc, 1, 0},
+		"key":                         {useKey, value, noOidc, 0, 0},
+		"OIDC":                        {noUse, null, goodOidc, 0, 0},
+		"key and OIDC":                {useKey, value, goodOidc, 0, 1},
+		"key without use":             {noUse, value, goodOidc, 0, 1},
+		"nothing":                     {noUse, null, noOidc, 1, 0},
+		"no key":                      {useKey, null, noOidc, 1, 0},
+		"blank key":                   {useKey, types.StringValue(" "), noOidc, 1, 0},
+		"no audience":                 {noUse, null, oidc("", nil), 0, 1},
+		"date audience":               {noUse, null, oidc("2024-01-01T00:00:00Z", nil), 0, 0},
+		"date subject key":            {noUse, null, oidc("a", []attr.Value{types.StringValue("2024-01-01T00:00:00Z")}), 1, 0},
+		"invalid subject key":         {noUse, null, oidc("a", []attr.Value{types.StringValue("target")}), 0, 1},
+		"unknown use":                 {unknownBool, value, noOidc, 0, 0},
+		"unknown key":                 {useKey, unknown, noOidc, 0, 0},
+		"unknown OIDC":                {noUse, null, unknownOidc, 0, 0},
+		"unknown OIDC next to a key":  {useKey, value, unknownOidc, 0, 0},
+		"unknown key next to nothing": {noUse, unknown, noOidc, 1, 0},
 	} {
 		t.Run(label, func(t *testing.T) {
 			state := tfsdk.State{Schema: schema, Raw: tftypes.NewValue(schema.Type().TerraformType(ctx), nil)}

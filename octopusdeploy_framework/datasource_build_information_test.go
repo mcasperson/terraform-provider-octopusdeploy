@@ -15,6 +15,7 @@ import (
 // so the ids filter is applied by the provider and a whole package ID is a
 // request for one record per version.
 func TestAccDataSourceBuildInformationByFilter(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 	firstRecord := "octopusdeploy_build_information." + resourceID + "_first"
 	secondRecord := "octopusdeploy_build_information." + resourceID + "_second"
@@ -90,6 +91,7 @@ func TestAccDataSourceBuildInformationByFilter(t *testing.T) {
 // A filtered read pages the records the filters left, so skip and take count
 // against the filtered answer rather than against the whole collection.
 func TestAccDataSourceBuildInformationPaging(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccBuildInformationResourceID()
 
 	name := func(suffix string) string {
