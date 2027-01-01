@@ -183,7 +183,7 @@ jobs:
           path: ./junit-test-summary.xml
 
       - name: Report
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v3
         with:
           name: Go Tests
           path: junit-test-summary.xml
