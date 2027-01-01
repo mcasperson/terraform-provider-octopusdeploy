@@ -32,7 +32,7 @@ update. "Latest" is the newest release, and the tag to use is its major version 
 
 | Action | Workflows | Starting version | Latest | Group | Updated | Notes | Judge Result | Judge Notes |
 |---|---|---|---|---|---|---|---|---|
-| `actions/checkout` | `build.yml` (3), `codeql-analysis.yml`, `release.yml` | v3 | v7.0.1 |  |  |  |  |  |
+| `actions/checkout` | `build.yml` (3), `codeql-analysis.yml`, `release.yml` | v3 | v7.0.1 |  | ✓ | Updated all 5 uses from `@v3` to `@v7` (the `v7` tag, same commit as v7.0.1, the latest stable release, checked 2027-01-01). Breaking changes considered: v4 moved to the node20 runtime; v5 to node24 with a minimum runner of 2.327.1 (every job runs on the GitHub-hosted `ubuntu-latest`, so no self-hosted runner concern); v6 persists git credentials to a separate file (no step uses the checkout credentials afterwards); v7 refuses to check out fork PR code from `pull_request_target`/`workflow_run` workflows (no workflow here uses either event — `build.yml` uses push/workflow_dispatch, `release.yml` tag pushes, `codeql-analysis.yml` push/pull_request/schedule — confirmed in the v7 source, `src/unsafe-pr-checkout-helper.ts` returns early for other events). The only input used is `fetch-depth: 0`, still present with the same meaning; no step reads a checkout output; no default changed in a way that alters behaviour. No other workflow change was needed. Checks: actionlint reports no error for `actions/checkout@v7` and its former "runner too old" errors are gone; the remaining errors are the pre-existing ones for the actions not updated yet. | ✓ | Accepted (2027-01-01). Verified independently: `v7` is the highest tag in actions/checkout (`git ls-remote --tags`), points at the same commit as v7.0.1 (`3d3c42e5`), is a tag rather than a branch or prerelease, and all 5 uses are `@v7`. The only input used, `fetch-depth: 0`, exists in the v7.0.1 `action.yml` with the same meaning; outputs `ref`/`commit` are unchanged and no step reads them (no checkout step has an `id:`; the only `steps.*.outputs` references are `import_gpg` and `test_split`). Release notes of every major between v3 and v7 read: v4 node20 runtime; v5 node24 with minimum runner 2.327.1 (all 5 jobs run on GitHub-hosted `ubuntu-latest`, so satisfied); v6 persists credentials to a separate file (no step uses the checkout credentials — the `GITHUB_TOKEN` in release.yml is an env var for the import-gpg step); the v7 unsafe-PR-checkout refusal applies only to `pull_request_target`/`workflow_run`, confirmed in the v7 source (`src/unsafe-pr-checkout-helper.ts` returns early for other events) and neither event is used (build.yml push/workflow_dispatch, codeql-analysis.yml push/pull_request/schedule, release.yml tag pushes). actionlint run on the working directory and on an unmodified HEAD copy outside it: 7 errors in the working directory, all pre-existing "runner too old" for actions not updated yet; HEAD reports 12, a superset including the 5 checkout errors — no new errors introduced. Only the 3 workflow files and this state file changed; the workflow diff is version strings only; no job, step or check removed, disabled or weakened; no secrets or personal information in the changes. Nothing to fix. |
 | `actions/setup-go` | `build.yml` (2), `release.yml` | v5 in `build.yml`, v3 in `release.yml` | v7.1.0 |  |  |  |  |  |
 | `actions/setup-python` | `build.yml` | v4 | v7.1.0 |  |  |  |  |  |
 | `actions/setup-node` | `build.yml` | v3 | v7.2.0 |  |  |  |  |  |
@@ -111,3 +111,19 @@ remove notes that are no longer true.
 * The three `github/codeql-action` actions are a group because they come from one repository and share state during a run, so they have to
   be at the same version.
 * `dawidd6/action-download-artifact` releases major versions often, so read all of its release notes from v3 to the latest.
+
+### actions/checkout v3 → v7 (2027-01-01)
+
+* Latest is v7.0.1 and the `v7` major tag exists, pointing at the same commit (`3d3c42e5`), so `@v7` is the tag to use.
+* The v7 "unsafe PR checkout" refusal (and the v5.1.0/v6.1.0 backports) only applies to `pull_request_target` and `workflow_run`
+  events; `push`, `pull_request`, `schedule` and `workflow_dispatch` are not affected. None of these workflows uses the
+  first two, so no `allow-unsafe-pr-checkout` input is needed.
+* The only input any use passes is `fetch-depth: 0`, and no step reads a checkout output (no checkout step has an `id:`),
+  so the update is version-only.
+* `api.github.com` ran out of its unauthenticated rate limit quickly (shared IP). Use `git ls-remote --tags`,
+  `raw.githubusercontent.com`, or a shallow clone (`git clone --depth 1 --branch <tag>`) to read tags and sources instead.
+* IRC coordination (`localhost:6697`): this Ergo server requires SASL *before* registration — CAP REQ sasl,
+  AUTHENTICATE PLAIN, send the credentials, wait for 903, then CAP END, then NICK/USER. After login the nick is replaced
+  by the SASL account name (`macbook`). The checkout work was announced in #general; no other agent was connected.
+* After the update, actionlint no longer flags `actions/checkout` at all; the remaining "runner too old" errors are the
+  not-yet-updated actions listed in the table.
