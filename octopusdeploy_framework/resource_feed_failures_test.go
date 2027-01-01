@@ -127,6 +127,45 @@ func octopusDocument(t *testing.T, documentPath string, change func(map[string]a
 	return send(http.MethodPut, strings.NewReader(string(body)))
 }
 
+// octopusChangesFeedType reports whether Octopus turns a Docker feed into a feed of the given type. Some versions do, and
+// 2027.0.13668 refuses it. This tries it with a feed of its own, without the provider.
+func octopusChangesFeedType(t *testing.T, feedType feeds.FeedType) bool {
+	t.Helper()
+	send := func(method string, path string, document map[string]any) (int, string) {
+		var body io.Reader
+		if document != nil {
+			content, err := json.Marshal(document)
+			require.NoError(t, err)
+			body = strings.NewReader(string(content))
+		}
+		request, err := http.NewRequest(method, "/api/Spaces-1/feeds"+path, body)
+		require.NoError(t, err)
+		response, err := octoClient.HttpSession().DoRawRequest(request)
+		require.NoError(t, err)
+		defer response.Body.Close()
+		content, err := io.ReadAll(response.Body)
+		require.NoError(t, err)
+		return response.StatusCode, string(content)
+	}
+
+	status, content := send(http.MethodPost, "", map[string]any{
+		"Name": acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), "FeedType": "Docker", "FeedUri": "https://registry.example.com", "ApiVersion": "v2",
+	})
+	require.Equal(t, http.StatusCreated, status, content)
+	feed := map[string]any{}
+	require.NoError(t, json.Unmarshal([]byte(content), &feed))
+	path := "/" + feed["Id"].(string)
+	defer send(http.MethodDelete, path, nil)
+
+	feed["FeedType"] = string(feedType)
+	status, content = send(http.MethodPut, path, feed)
+	if status == http.StatusBadRequest && strings.Contains(content, "cannot change its type") {
+		return false
+	}
+	require.Equal(t, http.StatusOK, status, content)
+	return true
+}
+
 // editDeploymentTarget rewrites a deployment target in the client's space after its health checks end. Octopus checks the
 // health of every new target in the background. It reads the target, and then writes all of it back with the result, so
 // an edit in between is lost. A check can wait minutes for a target that does not answer, so this cancels it.
