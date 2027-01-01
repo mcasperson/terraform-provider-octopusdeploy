@@ -102,7 +102,7 @@ func (l LibraryVariableSetSchema) GetResourceSchema() resourceSchema.Schema {
 			"variable_set_id": resourceSchema.StringAttribute{
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 		},

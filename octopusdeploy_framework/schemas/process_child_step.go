@@ -45,7 +45,7 @@ func (p ProcessChildStepSchema) GetResourceSchema() resourceSchema.Schema {
 				Description("The human-readable unique identifier for the step.").
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"is_disabled": util.ResourceBool().
 				Description("Indicates the disabled status of this step.").

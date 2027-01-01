@@ -62,7 +62,7 @@ func (a AzureSubscriptionAccountSchema) GetResourceSchema() resourceSchema.Schem
 				noNullListElementsValidator{},
 				listvalidator.ValueStringsAre(stringvalidator.RegexMatches(azureSubscriptionNotBlank, "must not be blank")),
 			},
-			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 		}
 	}
 
@@ -160,7 +160,7 @@ func (a AzureSubscriptionAccountSchema) GetResourceSchema() resourceSchema.Schem
 						"Tenanted",
 					),
 				},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"tenants":     members("The IDs of the tenants whose deployments can use this account. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. An account without tenants and `tenant_tags` cannot be used for any tenant. Octopus ignores the order, the case and repeated IDs."),
 			"tenant_tags": members("The canonical names of tenant tags, such as `Region/APAC`. Deployments for a tenant with one of these tags can use this account. When this is left out, the tags that Octopus holds stay. Use `[]` to remove them."),

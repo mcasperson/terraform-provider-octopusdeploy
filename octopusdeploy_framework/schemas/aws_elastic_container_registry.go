@@ -49,7 +49,7 @@ func (a AwsElasticContainerRegistrySchema) GetResourceSchema() resourceSchema.Sc
 					fixedAcquisitionLocationsValidator{feed: "an Elastic Container Registry", locations: []string{"ExecutionTarget", "NotAcquired"}},
 				},
 				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
+					listplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"region": resourceSchema.StringAttribute{

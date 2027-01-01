@@ -64,7 +64,7 @@ func (t TagSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed().
 				Description("The Space ID of the associated tag set. Required if the tag set is not in the same space as what is configured on the provider. Changing it recreates the tag in the other space.").
 				Validators(tagSetSpaceIDValidator{}).
-				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
 		},
 	}

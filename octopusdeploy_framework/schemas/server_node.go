@@ -37,7 +37,7 @@ func ServerNodeResourceSchema() resourceSchema.Schema {
 			"id": resourceSchema.StringAttribute{
 				Description:   "The ID of the node, such as `OctopusServerNodes-MyNode`.",
 				Computed:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"name": resourceSchema.StringAttribute{
 				Description:   "The name the node registered with. Octopus does not allow a node to be renamed, so changing this adopts a different node.",
@@ -51,14 +51,14 @@ func ServerNodeResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				// Octopus stores this as a C# int; larger values are refused at apply.
 				Validators:    []validator.Int64{int64validator.Between(0, math.MaxInt32)},
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
 			},
 			"is_in_maintenance_mode": resourceSchema.BoolAttribute{
 				Description: "Whether the node is draining (shown as \"Drain\" in the Octopus web portal). A draining node starts no new " +
 					"tasks and finishes the ones it is running. This is separate from the server-wide maintenance mode.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
 			},
 		},
 	}

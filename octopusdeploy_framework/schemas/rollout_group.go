@@ -62,7 +62,7 @@ func (r RolloutGroupSchema) GetResourceSchema() resourceSchema.Schema {
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"project_id": resourceSchema.StringAttribute{

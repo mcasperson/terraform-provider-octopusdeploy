@@ -50,7 +50,7 @@ func (m MavenFeedSchema) GetResourceSchema() resourceSchema.Schema {
 				ElementType:   types.StringType,
 				Optional:      true,
 				Validators:    []validator.List{fixedAcquisitionLocationsValidator{feed: "a Maven feed", locations: []string{"Server", "ExecutionTarget"}}},
-				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"password": resourceSchema.StringAttribute{
 				Description: "The password Octopus authenticates with. Octopus sends it, with the username, as Basic " +

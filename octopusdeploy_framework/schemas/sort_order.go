@@ -119,14 +119,14 @@ func (s SortOrderSchema) GetResourceSchema() resourceSchema.Schema {
 			"id": util.ResourceString().
 				Computed().
 				Description("The ID of this resource, which is the ID of the space.").
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"space_id": resourceSchema.StringAttribute{
 				Description: "The ID of the space whose " + k.Plural + " are ordered. Defaults to the space the provider is configured with.",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 					stringplanmodifier.RequiresReplace(),
 				},
 			},

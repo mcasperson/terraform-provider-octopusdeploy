@@ -196,7 +196,7 @@ func (t TenantSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"name": resourceSchema.StringAttribute{
@@ -212,7 +212,7 @@ func (t TenantSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				Optional:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 					// A tenant is addressed by (space, id); an in-place space
 					// change would load it from the wrong space and fail.
 					stringplanmodifier.RequiresReplace(),
@@ -227,7 +227,7 @@ func (t TenantSchema) GetResourceSchema() resourceSchema.Schema {
 					setvalidator.ValueStringsAre(tenantTextValidator{label: "tag"}),
 				},
 				PlanModifiers: []planmodifier.Set{
-					setplanmodifier.UseStateForUnknown(),
+					setplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 		},

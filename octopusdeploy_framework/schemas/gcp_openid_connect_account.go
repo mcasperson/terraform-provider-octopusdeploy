@@ -322,21 +322,21 @@ func (s GcpOpenIDConnectAccountSchema) GetResourceSchema() resourceSchema.Schema
 			"tenant_tags": util.ResourceList(types.StringType).
 				Optional().
 				Computed().
-				PlanModifiers(listplanmodifier.UseStateForUnknown()).
+				PlanModifiers(listplanmodifier.UseNonNullStateForUnknown()).
 				Description("The tenant tags of this " + GcpOpenIDConnectAccountResourceDescription + ", in the form `TagSetName/TagName`. Deployments for a tenant with one of these tags can use the account. Each tag must exist in the account's space. Leaving this out keeps the tags Octopus holds; use `[]` to remove them. Octopus answers the spelling of its own tag sets, and drops repeated tags. The order is not significant.").
 				Validators(members...).
 				Build(),
 			"tenants": util.ResourceList(types.StringType).
 				Optional().
 				Computed().
-				PlanModifiers(listplanmodifier.UseStateForUnknown()).
+				PlanModifiers(listplanmodifier.UseNonNullStateForUnknown()).
 				Description("The IDs of the tenants whose deployments can use this account. An account without tenants and tenant tags cannot be used for any tenant. Leaving this out keeps the tenants Octopus holds; use `[]` to remove them. Every ID must name a tenant in the account's space; Octopus does not resolve the case of an ID, and drops repeated IDs. The order is not significant.").
 				Validators(members...).
 				Build(),
 			"tenanted_deployment_participation": util.ResourceString().
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Description("The kind of deployments that can use this account: with a tenant (`Tenanted`), without one (`Untenanted`) or both (`TenantedOrUntenanted`). When this is left out, `TenantedOrUntenanted` stays, and otherwise the mode is `Tenanted` with `tenants` or `tenant_tags` and `Untenanted` without, the way Octopus forces it. `Untenanted` removes the tenants and tags that the configuration does not name, and is refused together with ones that it names. `Tenanted` needs at least one of them.").
 				Validators(stringvalidator.OneOf("Untenanted", "TenantedOrUntenanted", "Tenanted")).
 				Build(),

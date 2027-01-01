@@ -74,7 +74,7 @@ func (s PlatformHubGcpOpenIDConnectAccountSchema) GetResourceSchema() resourceSc
 			"slug": util.ResourceString().
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Description("The slug of this GCP OpenID Connect account, which Platform Hub templates use to refer to it. It must contain only lower-case letters and numbers, with dashes between them, and is limited to 210 characters; Octopus refuses anything else, and stores a longer one nowhere but fails with a 500. " +
 					"It must be unique across the whole Octopus instance, and a second account with the same one is refused with `An account with this slug already exists. Please choose a different slug.` " +
 					"Octopus derives one from the name when the attribute is left out or the account is created without one, and keeps it when the account is renamed, so an empty value is refused here; leave the attribute out to have Octopus choose one.").

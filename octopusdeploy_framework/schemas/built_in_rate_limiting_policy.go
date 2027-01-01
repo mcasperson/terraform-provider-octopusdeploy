@@ -76,11 +76,11 @@ func (s BuiltInRateLimitingPolicySchema) GetResourceSchema() resourceSchema.Sche
 			"name": util.ResourceString().Description("The name Octopus gives the policy: `Unauthenticated requests`, " +
 				"`Authenticated requests` or `AI Agent requests`. A built-in policy cannot be renamed; a write naming a " +
 				"different one is refused with `The name of a built-in rate limiting policy cannot be changed.`").
-				Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
+				Computed().PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).Build(),
 			"scope_type": util.ResourceString().Description("The scope this policy applies to: `Unauthenticated`, " +
 				"`AuthenticatedHuman` or `AuthenticatedAgent`. A built-in policy cannot be re-scoped; a write naming a " +
 				"different one is refused with `The scope of a built-in rate limiting policy cannot be changed.`").
-				Computed().PlanModifiers(stringplanmodifier.UseStateForUnknown()).Build(),
+				Computed().PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).Build(),
 		},
 	}
 }

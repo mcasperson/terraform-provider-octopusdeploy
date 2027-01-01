@@ -34,7 +34,7 @@ func (p ProjectVersioningStrategySchema) GetResourceSchema() resourceSchema.Sche
 				Description("Space ID of the associated project. When omitted, the space the project belongs to is used.").
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Validators(versioningStrategyIDValidator{}).
 				Build(),
 			"donor_package_step_id": util.ResourceString().

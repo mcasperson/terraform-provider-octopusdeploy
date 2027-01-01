@@ -43,7 +43,7 @@ func (a ArtifactoryGenericFeedSchema) GetResourceSchema() resourceSchema.Schema 
 				ElementType:   types.StringType,
 				Optional:      true,
 				Validators:    []validator.List{fixedAcquisitionLocationsValidator{feed: "an Artifactory Generic feed", locations: []string{"Server", "ExecutionTarget"}}},
-				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"password": resourceSchema.StringAttribute{
 				Description: "The password or access token Octopus sends to Artifactory. Octopus never returns it, so an " +

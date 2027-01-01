@@ -76,7 +76,7 @@ func (p MachineProxySchema) GetResourceSchema() resourceSchema.Schema {
 				Description("Password of the proxy server. Octopus never returns it, so a password changed outside Terraform is invisible to a plan and an import reads every attribute except this one; the next apply writes the configured password back. A blank password stores the proxy without credentials, which this required attribute cannot express, so the provider refuses it while planning.").
 				Sensitive().
 				Validators(machineProxyPasswordValidator{}).
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"port": util.ResourceInt32().
 				Optional().

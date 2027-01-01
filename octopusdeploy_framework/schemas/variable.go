@@ -171,7 +171,7 @@ func (v VariableSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:           true,
 				DeprecationMessage: "This attribute will change to readonly in the future; please do not manually provide this value as it is not intended to be user managed, any value set will be ignored.",
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			VariableSchemaAttributeNames.IsSensitive: GetOptionalBooleanResourceAttribute("Indicates whether or not this resource is considered sensitive and should be kept secret.", false),

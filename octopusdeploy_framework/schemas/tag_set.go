@@ -67,7 +67,7 @@ func (t TagSetSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed().
 				Description("The space ID associated with this resource.").
 				Validators(tagSetSpaceIDValidator{}).
-				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
 			"type": util.ResourceString().
 				Optional().

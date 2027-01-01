@@ -29,7 +29,7 @@ func (g GitCredentialSchema) GetResourceSchema() resourceSchema.Schema {
 			"space_id": util.ResourceString().
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Description("The space ID associated with this Git Credential. Octopus keeps a credential in the space it was created in and refuses to move it, so changing this replaces the credential. Leave it out to use the space the provider connects with.").
 				Validators(gitCredentialSpaceIDValidator{}).
 				Build(),
@@ -52,13 +52,13 @@ func (g GitCredentialSchema) GetResourceSchema() resourceSchema.Schema {
 				Build(),
 			"username": util.ResourceString().
 				Required().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Description("The username for the Git credential. Octopus stores it exactly as it is written, and refuses a blank one.").
 				Validators(gitCredentialUsernameValidator{}).
 				Build(),
 			"password": util.ResourceString().
 				Required().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Sensitive().
 				Description("The password for the Git credential.").
 				Validators(stringvalidator.LengthAtLeast(1)).

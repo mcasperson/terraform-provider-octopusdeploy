@@ -65,7 +65,7 @@ func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
 				noNullElementsValidator{},
 				setvalidator.ValueStringsAre(stringvalidator.RegexMatches(certificateNotBlank, "must not be blank")),
 			},
-			PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.Set{setplanmodifier.UseNonNullStateForUnknown()},
 		}
 	}
 
@@ -139,7 +139,7 @@ func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:      true,
 				Optional:      true,
 				Validators:    []validator.String{stringvalidator.UTF8LengthAtMost(10240)},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"password": resourceSchema.StringAttribute{
 				Description: "The password of `certificate_data`, when it is a PKCS#12 file or a PEM private key that needs one. Octopus never returns it. To change the password, change `certificate_data` to a file with the new password in the same apply.",
@@ -199,7 +199,7 @@ func (c CertificateSchema) GetResourceSchema() resourceSchema.Schema {
 						"Tenanted",
 					),
 				},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"tenants": members("The IDs of the tenants whose deployments can use this certificate. When this is left out, the tenants that Octopus holds stay. Use `[]` to remove them. The order and the case of the IDs are not significant."),
 			"tenant_tags": resourceSchema.ListAttribute{

@@ -29,7 +29,7 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 			Optional().
 			Computed().
 			Description(description).
-			PlanModifiers(listplanmodifier.UseStateForUnknown()).
+			PlanModifiers(listplanmodifier.UseNonNullStateForUnknown()).
 			Build()
 	}
 
@@ -80,7 +80,7 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 						Optional().
 						Computed().
 						Description("Team IDs to notify via email.").
-						PlanModifiers(setplanmodifier.UseStateForUnknown()).
+						PlanModifiers(setplanmodifier.UseNonNullStateForUnknown()).
 						Build(),
 					"email_frequency_period": util.ResourceString().
 						Optional().
@@ -106,13 +106,13 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 						Optional().
 						Computed().
 						Description("Slack channel IDs to post to.").
-						PlanModifiers(listplanmodifier.UseStateForUnknown()).
+						PlanModifiers(listplanmodifier.UseNonNullStateForUnknown()).
 						Build(),
 					"slack_channel_names": util.ResourceList(types.StringType).
 						Optional().
 						Computed().
 						Description("Display names for the channels in slack_channel_ids, in the same order. If a name is omitted, the channel ID is shown instead.").
-						PlanModifiers(listplanmodifier.UseStateForUnknown()).
+						PlanModifiers(listplanmodifier.UseNonNullStateForUnknown()).
 						Build(),
 					"slack_frequency_period": util.ResourceString().
 						Optional().
@@ -183,7 +183,7 @@ func (s SubscriptionSchema) GetResourceSchema() resourceSchema.Schema {
 						Optional().
 						Computed().
 						Description("Team IDs to notify via webhook.").
-						PlanModifiers(setplanmodifier.UseStateForUnknown()).
+						PlanModifiers(setplanmodifier.UseNonNullStateForUnknown()).
 						Build(),
 					"webhook_timeout": util.ResourceString().
 						Optional().

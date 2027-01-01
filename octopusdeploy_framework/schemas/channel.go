@@ -66,7 +66,7 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 							Computed:    true,
 							Optional:    true,
 							PlanModifiers: []planmodifier.String{
-								stringplanmodifier.UseStateForUnknown(),
+								stringplanmodifier.UseNonNullStateForUnknown(),
 							},
 						},
 						"rules": resourceSchema.ListAttribute{
@@ -100,7 +100,7 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"lifecycle_id": resourceSchema.StringAttribute{
@@ -163,7 +163,7 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				Validators:  []validator.String{stringvalidator.OneOfCaseInsensitive("Lifecycle", "EphemeralEnvironment")},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 					replaceUnlessEqualFold("Replaces the channel when the type changes."),
 				},
 			},
@@ -178,7 +178,7 @@ func (c ChannelSchema) GetResourceSchema() resourceSchema.Schema {
 							Computed:    true,
 							Optional:    true,
 							PlanModifiers: []planmodifier.String{
-								stringplanmodifier.UseStateForUnknown(),
+								stringplanmodifier.UseNonNullStateForUnknown(),
 							},
 						},
 						"tag": resourceSchema.StringAttribute{

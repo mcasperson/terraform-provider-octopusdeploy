@@ -21,7 +21,7 @@ func (r ProjectAutoCreateReleaseSchema) GetResourceSchema() resourceSchema.Schem
 		Attributes: map[string]resourceSchema.Attribute{
 			"id": util.ResourceString().
 				Description("The unique identifier for this resource.").
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Computed().
 				Build(),
 			"deployment_process_id": util.ResourceString().

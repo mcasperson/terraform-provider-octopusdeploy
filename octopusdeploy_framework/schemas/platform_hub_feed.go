@@ -156,7 +156,7 @@ func (s PlatformHubFeedSchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.RegexMatches(platformHubFeedSlugPattern, "must contain only lowercase letters, numbers, and dashes, and must not start or end with a dash"),
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"use_machine_credentials": GetOptionalBooleanResourceAttribute("Indicates if this "+PlatformHubFeedResourceDescription+" authenticates with the AWS credentials configured on the worker that acquires the package.", false),

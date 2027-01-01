@@ -143,13 +143,13 @@ func (p ParentEnvironmentSchema) GetResourceSchema() schema.Schema {
 				Optional().
 				Computed().
 				Validators(parentEnvironmentSlugValidator{}).
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"use_guided_failure": util.ResourceBool().
 				Description("Indicates whether guided failure mode is enabled for this parent environment. Octopus resets it to false when an update leaves it out, so a configuration that manages it should keep naming it.").
 				Optional().
 				Computed(). // Allow it to be computed by the API
-				PlanModifiers(boolplanmodifier.UseStateForUnknown()).
+				PlanModifiers(boolplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			// AutomaticDeprovisioningRule is a nested attribute with days and hours
 			"automatic_deprovisioning_rule": schema.SingleNestedAttribute{
@@ -183,7 +183,7 @@ func (p ParentEnvironmentSchema) GetResourceSchema() schema.Schema {
 				Optional().
 				Computed().
 				Validators(int64validator.AtLeast(0)).
-				PlanModifiers(int64planmodifier.UseStateForUnknown()).
+				PlanModifiers(int64planmodifier.UseNonNullStateForUnknown()).
 				Build(),
 		},
 	}

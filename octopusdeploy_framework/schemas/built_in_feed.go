@@ -78,14 +78,14 @@ func (s BuiltInFeedSchema) GetResourceSchema() resourceSchema.Schema {
 					"If the space holds more than one built-in feed - the portal never offers one, but the API creates it - this resource manages the one that Octopus takes the package retention from, which is the one whose ID comes first as text, and the plan gives a warning.",
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"id": resourceSchema.StringAttribute{
 				Description: "The space whose built-in feed this is. A space has exactly one built-in feed, so the feed is addressed by its space, and this resource is imported by the space ID.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"is_built_in_repo_sync_enabled": resourceSchema.BoolAttribute{
@@ -98,7 +98,7 @@ func (s BuiltInFeedSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The name Octopus gives the built-in feed - `Octopus Server (built-in)` unless someone has renamed it. It is reported here and never changed, because this resource always writes back the name it read; another client can rename the feed through the same endpoint, and that rename is reported here.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"space_id": resourceSchema.StringAttribute{

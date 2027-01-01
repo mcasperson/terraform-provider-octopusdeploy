@@ -77,7 +77,7 @@ func (s PlatformHubAzureSubscriptionAccountSchema) GetResourceSchema() resourceS
 			"slug": util.ResourceString().
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Description("The slug of this Azure Subscription account, which Platform Hub templates use to refer to it. Octopus derives one from the name when none is given, and keeps it when the account is renamed. A configured slug must contain only lower-case letters, numbers and dashes between them; slugs are unique across the whole instance.").
 				Validators(platformHubAzureSubscriptionAccountSlugValidator{}).
 				Build(),
