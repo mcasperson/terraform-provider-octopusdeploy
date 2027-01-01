@@ -12,13 +12,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.25'
       - run: go build ./...
+        env:
+          GOTOOLCHAIN: auto
 
   # The tests are split to run across multiple nodes. This significantly reduces the testing time, as the tests require
   # starting Octopus, MSSQL, and then running Terraform against the Octopus instance.
@@ -39,14 +41,14 @@ jobs:
         index: [ 0, 1, 2, 3, 4, 5, 6, 7 ]
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
       - name: Install Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.23'
-      - uses: actions/setup-python@v4
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.10'
       - name: Install Python JWT module
@@ -74,7 +76,7 @@ jobs:
           GH_APP_INSTALLATION_ID: ${{ secrets.GH_APP_INSTALLATION_ID }}
       - name: Download JUnit Summary from Previous Workflow
         id: download-artifact
-        uses: dawidd6/action-download-artifact@v2
+        uses: dawidd6/action-download-artifact@v28
         with:
           workflow_conclusion: success
           name: junit-test-summary
@@ -82,16 +84,22 @@ jobs:
           branch: main
       - name: Split tests
         id: test_split
-        uses: hashicorp-forge/go-test-split-action@v1
+        uses: hashicorp-forge/go-test-split-action@v2.0.4
         with:
           index: ${{ matrix.index }}
           total: ${{ matrix.parallel }}
           junit-summary: ./junit-test-summary.xml
+        env:
+          GOTOOLCHAIN: auto
       - name: Install Dependencies
         run: go get ./...
         shell: bash
+        env:
+          GOTOOLCHAIN: auto
       - name: Build the Terraform provider from source
         run: go build -ldflags="-s -w" -o terraform-provider-octopusdeploy
+        env:
+          GOTOOLCHAIN: auto
       - name: Override the location used by Terraform provider
         run: |-
           cat <<EOT >> ~/.terraformrc
@@ -116,6 +124,7 @@ jobs:
           ./bin/gotestsum --junitfile node-summary.xml --format standard-verbose -- -run "${{ steps.test_split.outputs.run }}" -timeout 45m -parallel 3 ./... -createSharedContainer=true
         shell: bash
         env:
+          GOTOOLCHAIN: auto
           LICENSE: ${{ secrets.OCTOPUS_SERVER_BASE64_LICENSE }}
           OCTODISABLEOCTOCONTAINERLOGGING: true
           OCTOTESTSKIPINIT: true
@@ -128,7 +137,7 @@ jobs:
           TEST_REQUIRED_SERVICES: registry,community-library,git
       - name: Upload test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-test-summary-${{ matrix.index }}
           path: node-summary.xml
@@ -145,12 +154,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v3
+      - uses: actions/setup-node@v7
 
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
 
       - name: Install junit-report-merger
         run: npm install -g junit-report-merger
@@ -168,7 +177,7 @@ jobs:
           "junit-test-summary-7/*.xml"
 
       - name: Upload test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit-test-summary
           path: ./junit-test-summary.xml
