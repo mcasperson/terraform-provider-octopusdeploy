@@ -90,7 +90,7 @@ Terraform will scan the local plugins folder directory structure (first) to qual
 > [!IMPORTANT]
 > We're currently migrating all resources and data sources from Terraform SDK to Terraform Plugin Framework.
 > 
-> All new resources should be created using Framework, in the `octopusdeploy-framework` directory. [A GitHub action](.github/workflows/prevent-new-sdk-additions.yml) will detect and prevent any new additions to the old `octopusdeploy` SDK directory.
+> All new resources should be created using Framework, in the `octopusdeploy-framework` directory.
 
 ### Acceptance tests
 All new resources need an acceptance test that will ensure the lifecycle of the resource works correctly this includes Create, Read, Update and Delete.

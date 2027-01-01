@@ -11,12 +11,9 @@ make
 # Build only (without install)
 make build
 
-# Generate documentation
-make docs
-# In a checkout whose directory is not literally terraform-provider-octopusdeploy,
-# the directory name becomes the provider name, the schema lookup misses, and the
-# run deletes docs/ before it fails. Generate with an explicit name instead:
-GOFLAGS=-buildvcs=false go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs generate --provider-name octopusdeploy
+# Generate documentation (required after any change to the docs, see "Documentation")
+# Prefix it with GOFLAGS=-buildvcs=false when Go fails with "error obtaining VCS status"
+go generate main.go
 
 # Run unit tests
 go test -i $(go list ./... | grep -v 'vendor') || exit 1
@@ -51,7 +48,7 @@ The `main.go` combines both providers using `tf6muxserver`, allowing gradual mig
   - `util/` - Helper utilities
 - `octopusdeploy/` - SDK-based resources (legacy, do not add new resources here)
 - `internal/` - Shared utilities (errors, test helpers, deprecation)
-- `docs/` - Auto-generated documentation (run `make docs`)
+- `docs/` - Auto-generated documentation (run `go generate main.go`, do not edit by hand)
 - `examples/` - Terraform example configurations
 - `templates/` - Documentation templates for tfplugindocs
   - `guides/resource-comparison.md.tmpl` - Resource / data source coverage comparison, rendered to
@@ -59,7 +56,9 @@ The `main.go` combines both providers using `tf6muxserver`, allowing gradual mig
 
 ### Creating New Resources
 
-New resources MUST use Terraform Plugin Framework in `octopusdeploy_framework/`. A GitHub action blocks SDK additions.
+All new resources and data sources MUST use the Terraform Plugin Framework, in `octopusdeploy_framework/`. No new additions
+using the Terraform Plugin SDK are permitted. Only maintain what already exists in `octopusdeploy/`, such as fixing a defect
+in an existing resource. No workflow checks this.
 
 Resource pattern:
 1. Create resource file: `resource_<name>.go`
@@ -115,6 +114,16 @@ f.Config.EnsureResourceCompatibilityByFeature(resourceName, "FeatureToggleName")
 As agents work on the provider, they should document any information that will be useful to future maintainers in this file under the "Detailed knowledge" section.
 
 ## Documentation
+
+Any change to the docs must also run `go generate main.go` to regenerate the markdown files in `docs/`, and include the
+regenerated files in the same commit. This covers changes to:
+
+* A schema, such as a `Description`, or an attribute that is added, removed, or changes between required, optional and computed
+* A template in `templates/`
+* An example in `examples/`
+
+Do not edit the files in `docs/` by hand, because the next run overwrites them. No workflow checks that they
+are up to date.
 
 Every resource and data source must have an example usage snippet. Every snippet must include these blocks at the top, which ensure the snippet is as self contained as possible and can be copied into a Terraform configuration with minimal modification:
 
