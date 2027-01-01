@@ -84,7 +84,7 @@ jobs:
           branch: main
       - name: Split tests
         id: test_split
-        uses: hashicorp-forge/go-test-split-action@v1
+        uses: hashicorp-forge/go-test-split-action@v2.0.4
         with:
           index: ${{ matrix.index }}
           total: ${{ matrix.parallel }}
