@@ -36,7 +36,7 @@ func (l LifecycleSchema) GetResourceSchema() resourceSchema.Schema {
 			"\n	- the `release_retention_policy` and `tentacle_retention_policy` blocks can be used by adding the environment variable `\"TF_OCTOPUS_DEPRECATION_REVERSALS=octopusdeploy_lifecycles.retention_policy\"`",
 		Attributes: map[string]resourceSchema.Attribute{
 			"id":       GetIdResourceSchema(),
-			"space_id": util.ResourceString().Optional().Computed().Description("The space ID associated with this resource. Changing it creates a new lifecycle in the other space.").PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).Build(),
+			"space_id": util.ResourceString().Optional().Computed().Description("The space ID associated with this resource. Changing it creates a new lifecycle in the other space.").PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown(), stringplanmodifier.RequiresReplace()).Build(),
 			"name": util.ResourceString().Required().
 				Validators(lifecycleNameValidator{}).
 				Description("The name of this resource. Octopus keeps the surrounding white space as written, but refuses a name of more than 200 characters and derives the reserved slug \"all\" from a name that is \"all\" in any case, so the provider refuses those at plan.").
@@ -58,7 +58,7 @@ func getResourceSchemaPhaseBlock(allowDeprecatedRetention bool) resourceSchema.L
 				"id": util.ResourceString().
 					Optional().Computed().
 					Description("The unique ID for this resource.").
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"name": util.ResourceString().Required().
 					Validators(lifecyclePhaseNameValidator{}).

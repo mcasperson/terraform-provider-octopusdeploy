@@ -46,7 +46,7 @@ func (s ServerConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The ID this resource gives the server configuration of the instance. Octopus addresses that configuration by its route and reports only the fixed ID its singleton carries rather than one it allocated for it, so this attribute, and the ID this resource is imported by, is the same for every instance.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"server_uri": resourceSchema.StringAttribute{
@@ -57,7 +57,7 @@ func (s ServerConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 					serverURIValidator{},
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 		},

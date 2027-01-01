@@ -51,7 +51,7 @@ func (w WebhookTriggerSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The server generated identifier used in the webhook URL that invokes this trigger.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"tenant_ids": resourceSchema.ListAttribute{

@@ -63,7 +63,7 @@ func (n NugetFeedSchema) GetResourceSchema() resourceSchema.Schema {
 				ElementType:   types.StringType,
 				Optional:      true,
 				Validators:    []validator.List{fixedAcquisitionLocationsValidator{feed: "a NuGet feed", locations: []string{"Server", "ExecutionTarget"}}},
-				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"password": resourceSchema.StringAttribute{
 				Description: "The password Octopus authenticates with. With a username, Octopus sends the pair as " +

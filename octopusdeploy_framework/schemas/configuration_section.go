@@ -283,7 +283,7 @@ func (s ConfigurationSection) GetResourceSchema() resourceSchema.Schema {
 		Description: fmt.Sprintf("The ID of the settings, which is always `%s`.", s.ID),
 		Computed:    true,
 		PlanModifiers: []planmodifier.String{
-			stringplanmodifier.UseStateForUnknown(),
+			stringplanmodifier.UseNonNullStateForUnknown(),
 		},
 	}
 
@@ -348,7 +348,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			Description:   description,
 			Optional:      optional,
 			Computed:      true,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
 		}
 	case ConfigurationInt:
 		var validators []validator.Int64
@@ -360,7 +360,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			Optional:      optional,
 			Computed:      true,
 			Validators:    validators,
-			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
 		}
 	case ConfigurationSecret:
 		return resourceSchema.StringAttribute{
@@ -391,7 +391,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			Optional:      optional,
 			Computed:      true,
 			Validators:    validators,
-			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 		}
 	case ConfigurationObject:
 		return resourceSchema.SingleNestedAttribute{
@@ -399,7 +399,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 			Optional:      optional,
 			Computed:      true,
 			Attributes:    configurationResourceAttributes(field.Fields),
-			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseNonNullStateForUnknown()},
 		}
 	case ConfigurationObjectList:
 		var validators []validator.List
@@ -414,7 +414,7 @@ func configurationResourceAttribute(field ConfigurationField) resourceSchema.Att
 				Attributes: configurationResourceAttributes(field.Fields),
 			},
 			Validators:    validators,
-			PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 		}
 	}
 
@@ -429,7 +429,7 @@ func configurationStringPlanModifiers(field ConfigurationField) []planmodifier.S
 	if field.Key || field.Required || field.ReadOnly {
 		return nil
 	}
-	return []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
+	return []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()}
 }
 
 func configurationDataSourceAttributes(fields []ConfigurationField) map[string]datasourceSchema.Attribute {

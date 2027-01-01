@@ -94,7 +94,7 @@ func (s GitCommitSigningConfigurationSchema) GetResourceSchema() resourceSchema.
 				Description: "The ID this resource gives the configuration of the instance. Octopus addresses that configuration by its route and reports no ID of its own for it, so this attribute, and the ID this resource is imported by, is the same for every instance.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"key_id": resourceSchema.StringAttribute{

@@ -68,13 +68,13 @@ func (p ProcessTemplatedStepSchema) GetResourceSchema() resourceSchema.Schema {
 			"type": util.ResourceString().
 				Description("Execution type of the step copied from the template.").
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"slug": util.ResourceString().
 				Description("The human-readable unique identifier for the step.").
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"is_disabled": util.ResourceBool().
 				Description("Indicates the disabled status of this step.").
@@ -135,7 +135,7 @@ func (p ProcessTemplatedStepSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "References of git dependencies copied from the template",
 				Computed:    true,
 				PlanModifiers: []planmodifier.Map{
-					mapplanmodifier.UseStateForUnknown(),
+					mapplanmodifier.UseNonNullStateForUnknown(),
 				},
 				NestedObject: resourceActionGitDependencyNestedAttribute(),
 			},
@@ -143,7 +143,7 @@ func (p ProcessTemplatedStepSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "Package references copied from the template",
 				Computed:    true,
 				PlanModifiers: []planmodifier.Map{
-					mapplanmodifier.UseStateForUnknown(),
+					mapplanmodifier.UseNonNullStateForUnknown(),
 				},
 				NestedObject: resourceActionPackageReferenceNestedAttribute(),
 			},

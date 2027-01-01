@@ -170,7 +170,7 @@ func GetIdResourceSchema() resourceSchema.Attribute {
 		Description: "The unique ID for this resource.",
 		Computed:    true,
 		PlanModifiers: []planmodifier.String{
-			stringplanmodifier.UseStateForUnknown(),
+			stringplanmodifier.UseNonNullStateForUnknown(),
 		},
 	}
 }
@@ -181,7 +181,7 @@ func GetSpaceIdResourceSchema(resourceDescription string) resourceSchema.Attribu
 		Computed:    true,
 		Optional:    true,
 		PlanModifiers: []planmodifier.String{
-			stringplanmodifier.UseStateForUnknown(),
+			stringplanmodifier.UseNonNullStateForUnknown(),
 		},
 	}
 }
@@ -305,7 +305,7 @@ func GetPackageAcquisitionLocationOptionsResourceSchema() resourceSchema.Attribu
 		ElementType: types.StringType,
 		Optional:    true,
 		PlanModifiers: []planmodifier.List{
-			listplanmodifier.UseStateForUnknown(),
+			listplanmodifier.UseNonNullStateForUnknown(),
 		},
 	}
 }
@@ -505,7 +505,7 @@ func GetStepTemplatePackageResourceSchema(resourceType string) resourceSchema.Li
 					Optional:    true,
 					Computed:    true,
 					PlanModifiers: []planmodifier.String{
-						stringplanmodifier.UseStateForUnknown(),
+						stringplanmodifier.UseNonNullStateForUnknown(),
 					},
 				},
 				"properties": resourceSchema.SingleNestedAttribute{
@@ -556,7 +556,7 @@ func GetStepTemplateParameterResourceSchema(resourceType string) resourceSchema.
 					Optional().
 					Computed().
 					Default("").
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"default_sensitive_value": util.ResourceString().
 					Description("Use this attribute to set a sensitive default value for the parameter when display settings are set to 'Sensitive'. Octopus encrypts it and never returns it. For a variable reference such as `#{MyVariable}`, use `default_value` instead.").
@@ -574,7 +574,7 @@ func GetStepTemplateParameterResourceSchema(resourceType string) resourceSchema.
 					Computed:    true,
 					Default:     stringdefault.StaticString(""),
 					PlanModifiers: []planmodifier.String{
-						stringplanmodifier.UseStateForUnknown(),
+						stringplanmodifier.UseNonNullStateForUnknown(),
 					},
 				},
 				"id": resourceSchema.StringAttribute{
@@ -589,7 +589,7 @@ func GetStepTemplateParameterResourceSchema(resourceType string) resourceSchema.
 					Optional:    true,
 					Computed:    true,
 					PlanModifiers: []planmodifier.String{
-						stringplanmodifier.UseStateForUnknown(),
+						stringplanmodifier.UseNonNullStateForUnknown(),
 					},
 				},
 				"name": resourceSchema.StringAttribute{

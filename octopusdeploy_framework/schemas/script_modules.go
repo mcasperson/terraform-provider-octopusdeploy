@@ -194,7 +194,7 @@ func (s ScriptModuleSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:      true,
 				Description:   "The variable set ID for this script module. Octopus assigns it, so any other value is refused.",
 				Optional:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 		},
 		Blocks: map[string]resourceSchema.Block{

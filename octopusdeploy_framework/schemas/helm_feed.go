@@ -54,7 +54,7 @@ func (h HelmFeedSchema) GetResourceSchema() resourceSchema.Schema {
 				ElementType:   types.StringType,
 				Optional:      true,
 				Validators:    []validator.List{fixedAcquisitionLocationsValidator{feed: "a Helm feed", locations: []string{"ExecutionTarget", "Server", "NotAcquired"}}},
-				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"password": resourceSchema.StringAttribute{
 				Description: "The password Octopus authenticates with. Octopus sends it as Basic authentication when the " +

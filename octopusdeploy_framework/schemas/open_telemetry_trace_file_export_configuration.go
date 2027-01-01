@@ -93,14 +93,14 @@ func (s OpenTelemetryTraceFileExportConfigurationSchema) GetResourceSchema() res
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"id": resourceSchema.StringAttribute{
 				Description: "The ID this resource gives the OpenTelemetry trace file export configuration of the instance. Octopus addresses that configuration by its route, and reports no ID of it at all beyond the fixed ID its singleton carries internally, so this attribute, and the ID this resource is imported by, is the same for every instance.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"max_storage_size_megabytes": resourceSchema.Int64Attribute{
@@ -108,7 +108,7 @@ func (s OpenTelemetryTraceFileExportConfigurationSchema) GetResourceSchema() res
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{
-					int64planmodifier.UseStateForUnknown(),
+					int64planmodifier.UseNonNullStateForUnknown(),
 				},
 				Validators: []validator.Int64{
 					int64validator.AtLeast(OpenTelemetryTraceFileExportConfigurationMinimumStorageSizeMegabytes),
@@ -120,7 +120,7 @@ func (s OpenTelemetryTraceFileExportConfigurationSchema) GetResourceSchema() res
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{
-					int64planmodifier.UseStateForUnknown(),
+					int64planmodifier.UseNonNullStateForUnknown(),
 				},
 				Validators: []validator.Int64{
 					int64validator.AtLeast(OpenTelemetryTraceFileExportConfigurationMinimumRetentionDays),

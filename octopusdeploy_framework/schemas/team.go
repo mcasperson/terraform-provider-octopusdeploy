@@ -41,7 +41,7 @@ func (t TeamSchema) GetResourceSchema() resourceSchema.Schema {
 	// in-place change answers 200 and keeps the old space. A space change must replace the team.
 	spaceSchema := GetSpaceIdResourceSchema(TeamResourceDescription).(resourceSchema.StringAttribute)
 	spaceSchema.PlanModifiers = []planmodifier.String{
-		stringplanmodifier.UseStateForUnknown(),
+		stringplanmodifier.UseNonNullStateForUnknown(),
 		stringplanmodifier.RequiresReplace(),
 	}
 	return resourceSchema.Schema{

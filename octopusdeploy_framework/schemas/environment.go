@@ -211,7 +211,7 @@ func (e EnvironmentSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed().
 				Optional().
 				PlanModifiers(
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				).
 				Build(),
 			"environment_tags": resourceSchema.SetAttribute{

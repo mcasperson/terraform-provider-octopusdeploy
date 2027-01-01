@@ -46,7 +46,7 @@ func (s MaintenanceConfigurationSchema) GetResourceSchema() resourceSchema.Schem
 				Description: "The ID this resource gives the maintenance configuration of the instance. Octopus addresses that configuration by its route and reports only the fixed ID its singleton carries rather than one it allocated for it, so this attribute, and the ID this resource is imported by, is the same for every instance.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"is_in_maintenance_mode": resourceSchema.BoolAttribute{
@@ -54,7 +54,7 @@ func (s MaintenanceConfigurationSchema) GetResourceSchema() resourceSchema.Schem
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 		},

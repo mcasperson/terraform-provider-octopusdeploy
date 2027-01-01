@@ -20,7 +20,7 @@ func GetTenantCommonVariableResourceSchema() schema.Schema {
 				Optional().
 				Computed().
 				Description("The space ID associated with this Tenant Common Variable.").
-				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
 			"tenant_id": util.ResourceString().
 				Required().

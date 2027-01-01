@@ -61,7 +61,7 @@ func (t TenantProjectVariableSchema) GetResourceSchema() schema.Schema {
 				Optional().
 				Computed().
 				Description("The space ID associated with this Tenant Project Variable.").
-				PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown(), stringplanmodifier.RequiresReplace()).
 				Build(),
 			"tenant_id": util.ResourceString().
 				Required().

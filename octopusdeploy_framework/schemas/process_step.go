@@ -64,7 +64,7 @@ func (p ProcessStepSchema) GetResourceSchema() resourceSchema.Schema {
 			"action_id": util.ResourceString().
 				Description("The ID of the first action created in the step.").
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"type": util.ResourceString().
 				Description("Execution type of the step.").
@@ -74,7 +74,7 @@ func (p ProcessStepSchema) GetResourceSchema() resourceSchema.Schema {
 				Description("The human-readable unique identifier for the step.").
 				Optional().
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"is_disabled": util.ResourceBool().
 				Description("Indicates the disabled status of this step.").

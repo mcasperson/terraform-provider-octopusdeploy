@@ -282,14 +282,14 @@ func (r RunbookSchema) GetResourceSchema() resourceSchema.Schema {
 				Description: "The runbook process ID.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			RunbookSchemaAttributeNames.PublishedRunbookSnapshotID: resourceSchema.StringAttribute{
 				Description: "The published snapshot ID.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			RunbookSchemaAttributeNames.SpaceID: GetSpaceIdResourceSchema(RunbookResourceDescription),
@@ -301,7 +301,7 @@ func (r RunbookSchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.OneOf(tenantedDeploymentModes...),
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			RunbookSchemaAttributeNames.EnvironmentScope: resourceSchema.StringAttribute{
@@ -312,7 +312,7 @@ func (r RunbookSchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.OneOf(environmentScopeTypes...),
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			RunbookSchemaAttributeNames.Environments: resourceSchema.ListAttribute{
@@ -321,7 +321,7 @@ func (r RunbookSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				ElementType: types.StringType,
 				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
+					listplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			RunbookSchemaAttributeNames.DefaultGuidedFailureMode: resourceSchema.StringAttribute{
@@ -332,7 +332,7 @@ func (r RunbookSchema) GetResourceSchema() resourceSchema.Schema {
 					stringvalidator.OneOf(defaultGuidedFailureModes...),
 				},
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			RunbookSchemaAttributeNames.ForcePackageDownload: resourceSchema.BoolAttribute{
@@ -340,7 +340,7 @@ func (r RunbookSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				Optional:    true,
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			RunbookSchemaAttributeNames.RunbookTags: resourceSchema.SetAttribute{

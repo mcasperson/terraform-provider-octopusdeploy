@@ -190,12 +190,12 @@ func (s CommunityStepTemplateSchema) GetResourceSchema() rs.Schema {
 			"name": util.ResourceString().
 				Description("The name of the community step template.").
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"description": util.ResourceString().
 				Description("The description of this " + CommunityStepTemplateResourceDescription + ".").
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"space_id": rs.StringAttribute{
 				Description:   "The ID of the space the step template is installed into, such as `Spaces-1`. Defaults to the space of the provider. A space can hold one installed copy of each entry. Changing the space uninstalls the step template and installs it in the new space.",
@@ -208,12 +208,12 @@ func (s CommunityStepTemplateSchema) GetResourceSchema() rs.Schema {
 				Description:   "The version of the library entry to install. When it is set, the plan shows the script of that version, unless the entry uses a package, and the apply fails if the library holds another version by then. Octopus only keeps the latest version of each entry, so an older one cannot be installed. Changing the version upgrades the installed step template in place. When it is left out, the apply installs whatever version the library holds at that moment, and the step template keeps that version until somebody upgrades it in Octopus.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: []planmodifier.Int32{int32planmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.Int32{int32planmodifier.UseNonNullStateForUnknown()},
 			},
 			"action_type": util.ResourceString().
 				Description("The action type of the step template").
 				Computed().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 			"community_action_template_id": rs.StringAttribute{
 				Description:   "The ID of the entry in the copy of the community library that this Octopus instance holds, such as `CommunityActionTemplates-12`. The ID is different on every instance. Octopus does not accept the GUID in the address of the entry on library.octopus.com, so use the `octopusdeploy_community_step_template` data source to find the ID. Changing it uninstalls the step template and then installs the new entry. Add `create_before_destroy = true` to install the new one first, which is needed when steps use the step template.",
@@ -226,7 +226,7 @@ func (s CommunityStepTemplateSchema) GetResourceSchema() rs.Schema {
 			"properties": util.ResourceMap(types.StringType).
 				Description("Properties for the step template").
 				Computed().
-				PlanModifiers(mapplanmodifier.UseStateForUnknown()).
+				PlanModifiers(mapplanmodifier.UseNonNullStateForUnknown()).
 				Build(),
 		},
 	}
@@ -345,14 +345,14 @@ func GetReadOnlyStepTemplateParameters() rs.ListNestedAttribute {
 		Description: "List of parameters that can be used in the community step template.",
 		Computed:    true,
 		PlanModifiers: []planmodifier.List{
-			listplanmodifier.UseStateForUnknown(),
+			listplanmodifier.UseNonNullStateForUnknown(),
 		},
 		NestedObject: rs.NestedAttributeObject{
 			Attributes: map[string]rs.Attribute{
 				"default_value": util.ResourceString().
 					Description("A default value for the parameter, if applicable. This can be a hard-coded value or a variable reference.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"default_sensitive_value": util.ResourceString().
 					Description("Use this attribute to set a sensitive default value for the parameter when display settings are set to 'Sensitive'").
@@ -362,27 +362,27 @@ func GetReadOnlyStepTemplateParameters() rs.ListNestedAttribute {
 				"display_settings": util.ResourceMap(types.StringType).
 					Description("The display settings for the parameter.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"help_text": util.ResourceString().
 					Description("The help presented alongside the parameter input.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"id": util.ResourceString().
 					Description("The id for the property.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"label": util.ResourceString().
 					Description("The label shown beside the parameter when presented in the deployment process. Example: `Server name`.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"name": util.ResourceString().
 					Description("The name of the variable set by the parameter. The name can contain letters, digits, dashes and periods. Example: `ServerName`").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 			},
 		},
@@ -394,35 +394,35 @@ func GetReadOnlyStepTemplatePackageResourceSchema() rs.ListNestedAttribute {
 		Description: "Package information for the community step template",
 		Computed:    true,
 		PlanModifiers: []planmodifier.List{
-			listplanmodifier.UseStateForUnknown(),
+			listplanmodifier.UseNonNullStateForUnknown(),
 		},
 		NestedObject: rs.NestedAttributeObject{
 			Attributes: map[string]rs.Attribute{
 				"acquisition_location": util.ResourceString().
 					Description("Acquisition location for the package.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"feed_id": util.ResourceString().
 					Description("ID of the feed.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"id": GetIdResourceSchema(),
 				"name": util.ResourceString().
 					Description("Package name.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"package_id": util.ResourceString().
 					Description("The ID of the package to use.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"version": util.ResourceString().
 					Description("The version of the package to use. Only applies when the package's `selection_mode` property is `immediate`.").
 					Computed().
-					PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+					PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 					Build(),
 				"properties": rs.SingleNestedAttribute{
 					Description: "Properties for the package.",
@@ -431,22 +431,22 @@ func GetReadOnlyStepTemplatePackageResourceSchema() rs.ListNestedAttribute {
 						"extract": util.ResourceString().
 							Description("If the package should extract.").
 							Computed().
-							PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+							PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 							Build(),
 						"package_parameter_name": util.ResourceString().
 							Description("The name of the package parameter").
 							Computed().
-							PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+							PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 							Build(),
 						"purpose": util.ResourceString().
 							Description("The purpose of this property.").
 							Computed().
-							PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+							PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 							Build(),
 						"selection_mode": util.ResourceString().
 							Description("The selection mode.").
 							Computed().
-							PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+							PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 							Build(),
 					},
 				},

@@ -100,7 +100,7 @@ func (s DashboardConfigurationSchema) GetResourceSchema() resourceSchema.Schema 
 				Description: "The ID of the space.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"included_environment_ids":   ids("environments", "Environments-1", removed),

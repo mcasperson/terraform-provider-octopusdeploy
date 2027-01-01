@@ -191,7 +191,7 @@ func (a ActionTemplateParameterSchema) GetResourceSchema() resourceSchema.Schema
 			"variable_set_id": resourceSchema.StringAttribute{
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 		},
@@ -218,7 +218,7 @@ func GetActionTemplateParameterSchema() resourceSchema.ListNestedBlock {
 					Computed: true,
 					Default:  stringdefault.StaticString(""),
 					PlanModifiers: []planmodifier.String{
-						stringplanmodifier.UseStateForUnknown(),
+						stringplanmodifier.UseNonNullStateForUnknown(),
 					},
 				},
 				"display_settings": resourceSchema.MapAttribute{
@@ -232,7 +232,7 @@ func GetActionTemplateParameterSchema() resourceSchema.ListNestedBlock {
 					Computed:    true,
 					Default:     stringdefault.StaticString(""),
 					PlanModifiers: []planmodifier.String{
-						stringplanmodifier.UseStateForUnknown(),
+						stringplanmodifier.UseNonNullStateForUnknown(),
 					},
 				},
 				// Planned as unknown on purpose: an update matches the blocks to the stored parameters by name, so the
@@ -246,7 +246,7 @@ func GetActionTemplateParameterSchema() resourceSchema.ListNestedBlock {
 					Description: "The label shown beside the parameter when presented in the deployment process. Example: `Server name`.",
 					Optional:    true,
 					PlanModifiers: []planmodifier.String{
-						stringplanmodifier.UseStateForUnknown(),
+						stringplanmodifier.UseNonNullStateForUnknown(),
 					},
 				},
 				"name": resourceSchema.StringAttribute{

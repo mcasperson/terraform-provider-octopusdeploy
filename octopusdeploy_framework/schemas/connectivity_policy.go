@@ -57,7 +57,7 @@ func getConnectivityPolicySchema() map[string]resourceSchema.Attribute {
 			Optional: true,
 			Default:  booldefault.StaticBool(true),
 			PlanModifiers: []planmodifier.Bool{
-				boolplanmodifier.UseStateForUnknown(),
+				boolplanmodifier.UseNonNullStateForUnknown(),
 			},
 		},
 		runbookConnectivityPolicySchemeAttributeNames.ExcludeUnhealthyTargets: resourceSchema.BoolAttribute{
@@ -65,7 +65,7 @@ func getConnectivityPolicySchema() map[string]resourceSchema.Attribute {
 			Optional: true,
 			Default:  booldefault.StaticBool(false),
 			PlanModifiers: []planmodifier.Bool{
-				boolplanmodifier.UseStateForUnknown(),
+				boolplanmodifier.UseNonNullStateForUnknown(),
 			},
 		},
 		runbookConnectivityPolicySchemeAttributeNames.SkipMachineBehavior: resourceSchema.StringAttribute{
@@ -78,7 +78,7 @@ func getConnectivityPolicySchema() map[string]resourceSchema.Attribute {
 				),
 			},
 			PlanModifiers: []planmodifier.String{
-				stringplanmodifier.UseStateForUnknown(),
+				stringplanmodifier.UseNonNullStateForUnknown(),
 			},
 		},
 		runbookConnectivityPolicySchemeAttributeNames.TargetRoles: resourceSchema.ListAttribute{
@@ -86,7 +86,7 @@ func getConnectivityPolicySchema() map[string]resourceSchema.Attribute {
 			Optional:    true,
 			ElementType: types.StringType,
 			PlanModifiers: []planmodifier.List{
-				listplanmodifier.UseStateForUnknown(),
+				listplanmodifier.UseNonNullStateForUnknown(),
 			},
 		},
 	}

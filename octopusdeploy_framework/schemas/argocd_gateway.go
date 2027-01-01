@@ -120,7 +120,7 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 					// replaces them with whatever it is sent, so an unknown plan
 					// value would otherwise be answered as an empty set, which
 					// opens the gateway to every environment.
-					setplanmodifier.UseStateForUnknown(),
+					setplanmodifier.UseNonNullStateForUnknown(),
 				).
 				Validators(noNullElementsValidator{}, setvalidator.ValueStringsAre(stringvalidator.RegexMatches(argoCDGatewayEnvironmentID, "must be the ID of an environment, such as Environments-1. Use the id of an octopusdeploy_environment"))).
 				Build(),
@@ -130,7 +130,7 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				Computed().
 				// Whether a change replaces the gateway depends on
 				// preserve_authentication_token, see ModifyPlan of the resource.
-				PlanModifiers(setplanmodifier.UseStateForUnknown()).
+				PlanModifiers(setplanmodifier.UseNonNullStateForUnknown()).
 				Validators(noNullElementsValidator{}, setvalidator.ValueStringsAre(stringvalidator.RegexMatches(argoCDGatewayTenantID, "must be the ID of a tenant, such as Tenants-1. Use the id of an octopusdeploy_tenant"))).
 				Build(),
 			"web_ui_uri": resourceSchema.StringAttribute{
@@ -181,14 +181,14 @@ func (a ArgoCDGatewaySchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				Sensitive:   true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"certificate_thumbprint": resourceSchema.StringAttribute{
 				Description: "The thumbprint of the certificate the gateway uses to verify its connection to the Octopus server.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"preserve_authentication_token": resourceSchema.BoolAttribute{

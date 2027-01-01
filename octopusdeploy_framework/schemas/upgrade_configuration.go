@@ -80,14 +80,14 @@ func (s UpgradeConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"id": resourceSchema.StringAttribute{
 				Description: "The ID this resource gives the upgrade configuration of the instance. Octopus addresses that configuration by its route and reports only the fixed ID its singleton carries rather than one it allocated for it, so this attribute, and the ID this resource is imported by, is the same for every instance.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"include_statistics": resourceSchema.BoolAttribute{
@@ -95,7 +95,7 @@ func (s UpgradeConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
+					boolplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"notification_mode": resourceSchema.StringAttribute{
@@ -103,7 +103,7 @@ func (s UpgradeConfigurationSchema) GetResourceSchema() resourceSchema.Schema {
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 				Validators: []validator.String{
 					stringvalidator.OneOf(UpgradeConfigurationNotificationModes...),

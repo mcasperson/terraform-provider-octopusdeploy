@@ -36,13 +36,13 @@ func (g PlatformHubGitCredentialSchema) GetResourceSchema() resourceSchema.Schem
 				Build(),
 			"username": util.ResourceString().
 				Required().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Description("The username for the Git credential. Octopus stores it exactly as it is written, and refuses a blank one.").
 				Validators(gitCredentialUsernameValidator{}).
 				Build(),
 			"password": util.ResourceString().
 				Required().
-				PlanModifiers(stringplanmodifier.UseStateForUnknown()).
+				PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown()).
 				Sensitive().
 				Description("The password for the Git credential. Octopus never returns it, so an import cannot read one and the first apply writes the configured value back.").
 				Validators(stringvalidator.LengthAtLeast(1)).

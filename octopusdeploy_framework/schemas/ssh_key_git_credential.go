@@ -89,7 +89,7 @@ func (s SshKeyGitCredentialSchema) GetResourceSchema() resourceSchema.Schema {
 	attributes["space_id"] = util.ResourceString().
 		Optional().
 		Computed().
-		PlanModifiers(stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()).
+		PlanModifiers(stringplanmodifier.UseNonNullStateForUnknown(), stringplanmodifier.RequiresReplace()).
 		Description("The space ID associated with this SSH key Git credential. Octopus keeps a credential in the space it was created in and refuses to move it, so changing this replaces the credential. Leave it out to use the space the provider connects with.").
 		Validators(gitCredentialSpaceIDValidator{}).
 		Build()

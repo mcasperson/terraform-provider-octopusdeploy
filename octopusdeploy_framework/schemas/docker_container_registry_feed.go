@@ -56,7 +56,7 @@ func (d DockerContainerRegistryFeedSchema) GetResourceSchema() resourceSchema.Sc
 					fixedAcquisitionLocationsValidator{feed: "a Docker container registry", locations: []string{"ExecutionTarget", "NotAcquired"}},
 				},
 				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
+					listplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"password": resourceSchema.StringAttribute{

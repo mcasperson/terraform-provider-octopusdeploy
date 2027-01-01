@@ -161,7 +161,7 @@ func (s PlatformHubCertificateSchema) GetResourceSchema() resourceSchema.Schema 
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 				Validators: []validator.String{
 					platformHubCertificateSlugValidator{},

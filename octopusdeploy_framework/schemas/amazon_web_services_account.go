@@ -99,7 +99,7 @@ func (a AmazonWebServicesAccountSchema) GetResourceSchema() resourceSchema.Schem
 				Validators: []validator.String{
 					stringvalidator.OneOf("Untenanted", "TenantedOrUntenanted", "Tenanted"),
 				},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"tenants": resourceSchema.ListAttribute{
 				Description: "The IDs of the tenants whose deployments can use this AWS account. Every ID must name a tenant in the account's space. An account without tenants and tenant tags cannot be used for any tenant. " +
@@ -108,7 +108,7 @@ func (a AmazonWebServicesAccountSchema) GetResourceSchema() resourceSchema.Schem
 				Computed:      true,
 				ElementType:   types.StringType,
 				Validators:    members,
-				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"tenant_tags": resourceSchema.ListAttribute{
 				Description: "The tenant tags of this AWS account, in the form `TagSetName/TagName`. Deployments for a tenant with one of these tags can use the account. Each tag must exist in the account's space. " +
@@ -117,7 +117,7 @@ func (a AmazonWebServicesAccountSchema) GetResourceSchema() resourceSchema.Schem
 				Computed:      true,
 				ElementType:   types.StringType,
 				Validators:    members,
-				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseNonNullStateForUnknown()},
 			},
 		},
 	}

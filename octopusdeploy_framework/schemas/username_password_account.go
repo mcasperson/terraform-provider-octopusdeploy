@@ -53,7 +53,7 @@ func (u UsernamePasswordAccountSchema) GetResourceSchema() resourceSchema.Schema
 				Description:   "The description of this username/password account.",
 				Optional:      true,
 				Computed:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"environments": resourceSchema.ListAttribute{
 				Description: "The IDs of the environments whose deployments can use this account. **An account without environments can be used in every environment of the space**, so leaving this out or setting it to `[]` opens the account instead of closing it, and the plan warns when that happens. When this is left out, the environments that Octopus holds stay. Octopus ignores the order, the case and repeated IDs.",
@@ -62,7 +62,7 @@ func (u UsernamePasswordAccountSchema) GetResourceSchema() resourceSchema.Schema
 				ElementType: types.StringType,
 				Validators:  members,
 				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
+					listplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"password": resourceSchema.StringAttribute{
@@ -78,7 +78,7 @@ func (u UsernamePasswordAccountSchema) GetResourceSchema() resourceSchema.Schema
 				Validators: []validator.String{
 					stringvalidator.OneOf("Untenanted", "TenantedOrUntenanted", "Tenanted"),
 				},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
 			},
 			"tenants": resourceSchema.ListAttribute{
 				Description: "The IDs of the tenants whose deployments can use this account. Every ID must name a tenant in the account's space. Leaving this out keeps the tenants Octopus holds; use `[]` to remove them. Octopus ignores the order, the case and repeated IDs.",
@@ -87,7 +87,7 @@ func (u UsernamePasswordAccountSchema) GetResourceSchema() resourceSchema.Schema
 				ElementType: types.StringType,
 				Validators:  members,
 				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
+					listplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"tenant_tags": resourceSchema.ListAttribute{
@@ -97,7 +97,7 @@ func (u UsernamePasswordAccountSchema) GetResourceSchema() resourceSchema.Schema
 				ElementType: types.StringType,
 				Validators:  members,
 				PlanModifiers: []planmodifier.List{
-					listplanmodifier.UseStateForUnknown(),
+					listplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"username": resourceSchema.StringAttribute{

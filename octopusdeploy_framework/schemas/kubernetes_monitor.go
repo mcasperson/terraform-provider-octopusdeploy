@@ -37,7 +37,7 @@ func (s KubernetesMonitorSchema) GetResourceSchema() schema.Schema {
 				Description: "The unique ID for this resource.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"space_id": schema.StringAttribute{
@@ -46,7 +46,7 @@ func (s KubernetesMonitorSchema) GetResourceSchema() schema.Schema {
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"installation_id": schema.StringAttribute{
@@ -77,14 +77,14 @@ func (s KubernetesMonitorSchema) GetResourceSchema() schema.Schema {
 				Computed:    true,
 				Sensitive:   true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"certificate_thumbprint": schema.StringAttribute{
 				Description: "The thumbprint of the certificate the agent uses to verify the Octopus server, taken from the server's gRPC certificate configuration when the monitor was registered.",
 				Computed:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 				},
 			},
 			"preserve_authentication_token": schema.BoolAttribute{

@@ -94,7 +94,7 @@ func (t TenantProjectsSchema) GetResourceSchema() resourceSchema.Schema {
 				Computed:    true,
 				Optional:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.UseNonNullStateForUnknown(),
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
