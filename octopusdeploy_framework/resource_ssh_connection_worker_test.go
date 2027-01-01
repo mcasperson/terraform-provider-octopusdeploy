@@ -29,6 +29,7 @@ type sshConnectionTestDependenciesData struct {
 }
 
 func TestAccOctopusDeploySSHConnectionWorker(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_ssh_connection_worker." + localName
 	createData := sshConnectionWorkerTestData{

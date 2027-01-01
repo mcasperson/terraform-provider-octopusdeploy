@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccOctopusDeployChannelBasic(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -46,6 +47,7 @@ func TestAccOctopusDeployChannelBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployChannelBasicWithUpdate(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -86,6 +88,7 @@ func TestAccOctopusDeployChannelBasicWithUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployChannelWithOneRule(t *testing.T) {
+	t.Parallel()
 	internalTest.SkipCI(t, "action_package blocks required on rule, this test is out of date.")
 	const terraformNamePrefix = "octopusdeploy_channel.ch"
 	const channelName = "Funky Channel"
@@ -113,6 +116,7 @@ func TestAccOctopusDeployChannelWithOneRule(t *testing.T) {
 }
 
 func TestAccOctopusDeployChannelWithOneRuleWithUpdate(t *testing.T) {
+	t.Parallel()
 	internalTest.SkipCI(t, "action_package blocks required on rule, this test is out of date.")
 	const terraformNamePrefix = "octopusdeploy_channel.ch"
 	const channelName = "Funky Channel"
@@ -154,6 +158,7 @@ func TestAccOctopusDeployChannelWithOneRuleWithUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployChannelWithTwoRules(t *testing.T) {
+	t.Parallel()
 	internalTest.SkipCI(t, "action_package blocks required on rule, this test is out of date.")
 	const terraformNamePrefix = "octopusdeploy_channel.ch"
 	const channelName = "Funky Channel"

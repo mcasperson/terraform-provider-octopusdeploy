@@ -166,6 +166,7 @@ func answeredWorkerNames(dataSource *terraform.ResourceState) []string {
 // ask for more, so a data source that passes an empty query through drops every
 // worker past the first page without a word.
 func TestAccDataSourceWorkersReturnsEveryWorkerPastTheDefaultPage(t *testing.T) {
+	t.Parallel()
 	f := newWorkersFixture(t)
 	const count = 35
 	names := make([]string, 0, count)
@@ -200,6 +201,7 @@ func TestAccDataSourceWorkersReturnsEveryWorkerPastTheDefaultPage(t *testing.T) 
 // WorkersQuery holds IsDisabled as a bool that its query expansion omits when it
 // is false, and Octopus reads a missing isDisabled as "workers in either state".
 func TestAccDataSourceWorkersAppliesTheIsDisabledFilter(t *testing.T) {
+	t.Parallel()
 	f := newWorkersFixture(t)
 	f.addListeningWorker(t, "AdvEnabledA", false)
 	f.addListeningWorker(t, "AdvEnabledB", false)
@@ -229,6 +231,7 @@ func TestAccDataSourceWorkersAppliesTheIsDisabledFilter(t *testing.T) {
 // only once the query reaches it. The data source used to fail the apply with a
 // server error instead of refusing the plan with a message naming the attribute.
 func TestAccDataSourceWorkersRefusesInvalidPaging(t *testing.T) {
+	t.Parallel()
 	for testName, attribute := range map[string]string{
 		"negative skip":                "skip = -1",
 		"negative take":                "take = -1",
@@ -259,6 +262,7 @@ data "octopusdeploy_workers" "test" {
 // filter altogether: the data source used to answer every worker in the space
 // for a configuration that named no worker at all.
 func TestAccDataSourceWorkersRefusesEmptyFilterElements(t *testing.T) {
+	t.Parallel()
 	for testName, test := range map[string]struct{ attribute, expect string }{
 		"empty id element":          {`ids = [""]`, `at\s+least\s+1`},
 		"null id element":           {"ids = [null]", `must\s+not\s+contain\s+null`},
@@ -291,6 +295,7 @@ data "octopusdeploy_workers" "test" {
 // than a wildcard. The provider passes both through untouched; this locks that
 // behaviour in around the query rewrite.
 func TestAccDataSourceWorkersNameAndPartialNameFilters(t *testing.T) {
+	t.Parallel()
 	f := newWorkersFixture(t)
 	f.addListeningWorker(t, "ProbeAlpha", false)
 	f.addListeningWorker(t, "probe-beta", true)
@@ -326,6 +331,7 @@ func TestAccDataSourceWorkersNameAndPartialNameFilters(t *testing.T) {
 // A disabled worker keeps its endpoint details, and a polling Tentacle is answered
 // with its own endpoint shape. The happy-path test covers neither.
 func TestAccDataSourceWorkersEndpointDetails(t *testing.T) {
+	t.Parallel()
 	f := newWorkersFixture(t)
 	listening := f.addListeningWorker(t, "AdvDisabledListener", true)
 	polling := f.addPollingWorker(t, "AdvPoller")
@@ -373,6 +379,7 @@ data "octopusdeploy_workers" "polling" {
 // than answering nothing, and a data source without a space_id reads the space
 // the provider is pinned to.
 func TestAccDataSourceWorkersSpaceHandling(t *testing.T) {
+	t.Parallel()
 	f := newWorkersFixture(t)
 	f.addListeningWorker(t, "AdvSpaceWorker", false)
 
@@ -401,6 +408,7 @@ data "octopusdeploy_workers" "test" {
 // offers the rest behind a Page.Next link, must not lose the workers past the
 // cap. The data source follows the link instead of trusting the first answer.
 func TestAccDataSourceWorkersFollowsAPageCappingServer(t *testing.T) {
+	t.Parallel()
 	f := newWorkersFixture(t)
 	const count = 35
 	const pageCap = 30

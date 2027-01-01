@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccUserImportBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user." + localName
 
@@ -38,6 +39,7 @@ func TestAccUserImportBasic(t *testing.T) {
 }
 
 func TestAccUserBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user." + localName
 

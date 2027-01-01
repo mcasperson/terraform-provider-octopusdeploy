@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccTag(t *testing.T) {
+	t.Parallel()
 	tagSetName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tagSetMigrationName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tagName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -68,6 +69,7 @@ func TestAccTag(t *testing.T) {
 // has to reach it as a change to the existing tag rather than as a removal and an addition.
 // https://github.com/OctopusDeploy/terraform-provider-octopusdeploy/issues/304
 func TestAccTagUpdateKeepsID(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	const tag = "octopusdeploy_tag.used"
 	const sibling = "octopusdeploy_tag.sibling"
@@ -120,6 +122,7 @@ func TestAccTagUpdateKeepsID(t *testing.T) {
 
 // TestAccTagDeletedOutsideTerraform deletes the tag through the API, and expects it to be created again.
 func TestAccTagDeletedOutsideTerraform(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_tag." + name
 	var spaceID, tagSetID string

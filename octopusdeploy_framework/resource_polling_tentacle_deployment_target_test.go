@@ -12,13 +12,14 @@ import (
 )
 
 func TestAccOctopusDeployPollingTentacleDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_tentacle_deployment_target." + localName
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tentacleUrl := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -47,6 +48,7 @@ func TestAccOctopusDeployPollingTentacleDeploymentTargetBasic(t *testing.T) {
 // octopusdeploy_polling_subscription_id generates uppercase subscription IDs and
 // Octopus Server stores the URI with a lowercase host.
 func TestAccOctopusDeployPollingTentacleDeploymentTargetTentacleUrlCasing(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_tentacle_deployment_target." + localName
 
@@ -86,6 +88,7 @@ func TestAccOctopusDeployPollingTentacleDeploymentTargetTentacleUrlCasing(t *tes
 }
 
 func TestAccOctopusDeployPollingTentacleDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_tentacle_deployment_target." + localName
 
@@ -129,13 +132,14 @@ func TestAccOctopusDeployPollingTentacleDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployPollingTentacleDeploymentTargetWithTenants(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_polling_tentacle_deployment_target." + localName
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tentacleUrl := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tenantLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -160,13 +164,14 @@ func TestAccOctopusDeployPollingTentacleDeploymentTargetWithTenants(t *testing.T
 }
 
 func TestAccOctopusDeployPollingTentacleDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_polling_tentacle_deployment_target." + localName
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tentacleUrl := "poll://abcdef0123456789/"
 	thumbprint := "1234567890ABCDEF1234567890ABCDEF12345678"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 

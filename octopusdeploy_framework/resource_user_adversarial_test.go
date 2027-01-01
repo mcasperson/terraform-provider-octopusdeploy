@@ -26,6 +26,7 @@ func advUserConfig(localName, username, displayName, email, password string, isA
 }
 
 func TestAccUserAdversarialServiceAccountWithPassword(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	username := "svc" + acctest.RandStringFromCharSet(12, acctest.CharSetAlphaNum)
 	resource.Test(t, resource.TestCase{
@@ -54,6 +55,7 @@ func TestAccUserAdversarialServiceAccountWithPassword(t *testing.T) {
 }
 
 func TestAccUserAdversarialEmailRemoval(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	username := "em" + acctest.RandStringFromCharSet(12, acctest.CharSetAlphaNum)
 	resource.Test(t, resource.TestCase{
@@ -74,6 +76,7 @@ func TestAccUserAdversarialEmailRemoval(t *testing.T) {
 }
 
 func TestAccUserAdversarialPlanRefusals(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	username := "pr" + acctest.RandStringFromCharSet(12, acctest.CharSetAlphaNum)
 	for _, tc := range []struct {

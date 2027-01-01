@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccDataSourceUserApiKeys(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	purpose := "the " + localName + " automation key"
 	expires := testAccUserApiKeyExpiry(60)
@@ -80,6 +81,7 @@ func TestAccDataSourceUserApiKeys(t *testing.T) {
 // A key is addressed through the user it belongs to, so the user is what the
 // data source needs before it can answer with anything.
 func TestAccDataSourceUserApiKeysRequiresAUser(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

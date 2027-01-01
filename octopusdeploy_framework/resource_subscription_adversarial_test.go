@@ -32,6 +32,7 @@ import (
 //   - PUT to another space answers 404, so space_id must replace; DELETE of
 //     an already-deleted subscription answers 404.
 func TestAccSubscriptionAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	base := func(inner string) string {
 		return fmt.Sprintf(`
@@ -154,6 +155,7 @@ resource "octopusdeploy_subscription" "%s" {
 }
 
 func TestAccSubscriptionAdversarialRoundTrip(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	addr := "octopusdeploy_subscription." + name
 	config := fmt.Sprintf(`

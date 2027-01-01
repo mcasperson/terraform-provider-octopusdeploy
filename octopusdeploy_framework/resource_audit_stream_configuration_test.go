@@ -21,6 +21,7 @@ const (
 // The instance holds one audit stream configuration, so these tests write it,
 // change it and let the harness empty it again at the end of each test.
 func TestAccAuditStreamConfigurationSplunk(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	resourceName := "octopusdeploy_audit_stream_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -73,6 +74,7 @@ func TestAccAuditStreamConfigurationSplunk(t *testing.T) {
 // endpoint and the header values name with the substitution token Octopus
 // expands when it connects.
 func TestAccAuditStreamConfigurationOpenTelemetry(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	resourceName := "octopusdeploy_audit_stream_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -120,6 +122,7 @@ func TestAccAuditStreamConfigurationOpenTelemetry(t *testing.T) {
 // The URL of a Sumo Logic source is a credential, so Octopus writes it, keeps it
 // and reports that it holds one without reporting what it is.
 func TestAccAuditStreamConfigurationSumoLogic(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	resourceName := "octopusdeploy_audit_stream_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -153,6 +156,7 @@ func TestAccAuditStreamConfigurationSumoLogic(t *testing.T) {
 // Octopus holds one destination per configuration, so naming another replaces it
 // and clears everything the replaced destination carried.
 func TestAccAuditStreamConfigurationReplacesDestination(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	resourceName := "octopusdeploy_audit_stream_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -184,6 +188,7 @@ func TestAccAuditStreamConfigurationReplacesDestination(t *testing.T) {
 // Changing the endpoint of a destination rewrites the whole configuration, and a
 // credential Octopus never reports is re-applied from the state it keeps.
 func TestAccAuditStreamConfigurationUpdateDestination(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	resourceName := "octopusdeploy_audit_stream_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -210,6 +215,7 @@ func TestAccAuditStreamConfigurationUpdateDestination(t *testing.T) {
 }
 
 func TestAccAuditStreamConfigurationValidatesAttributes(t *testing.T) {
+	parallelExclusive(t, "audit_stream_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

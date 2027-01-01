@@ -52,6 +52,7 @@ func checkEventRetention(days string) resource.TestCheckFunc {
 // integer that does not fit an Int32 with a conversion error rather than a refusal
 // it can act on. Both are now refused while planning.
 func TestAccEventRetentionOutOfRangeIsRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "event_retention_configuration")
 	var steps []resource.TestStep
 	for _, value := range []string{"29", "0", "-5", "3651", "3000000000", "9223372036854775807"} {
 		steps = append(steps, resource.TestStep{
@@ -75,6 +76,7 @@ func TestAccEventRetentionOutOfRangeIsRefusedWhilePlanning(t *testing.T) {
 
 // Two resources for the one settings singleton would otherwise undo each other.
 func TestAccEventRetentionConflictingResourcesAreRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "event_retention_configuration")
 	conflict := eventRetentionConfig("a", "event_retention_days = 100") +
 		eventRetentionConfig("b", "event_retention_days = 200")
 	testEventRetention(t,
@@ -94,6 +96,7 @@ func TestAccEventRetentionConflictingResourcesAreRefusedWhilePlanning(t *testing
 // A value the configuration leaves out is not written, so a period set in Octopus
 // after the plan survives an update of the resource.
 func TestAccEventRetentionLeftOutKeepsTheValueInOctopus(t *testing.T) {
+	parallelExclusive(t, "event_retention_configuration")
 	testEventRetention(t,
 		resource.TestStep{
 			Config: eventRetentionConfig("test", "event_retention_days = 100"),

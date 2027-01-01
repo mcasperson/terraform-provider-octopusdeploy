@@ -17,6 +17,7 @@ import (
 // "all" (Team.ChangeName); the provider refuses all of these at plan instead of storing a
 // trimmed name and failing with an inconsistent result after apply.
 func TestAccOctopusDeployTeamAdversarialNameValidation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, pattern string }{
 		{"  padded  ", "Padded Team Name"},
 		{"   ", "Blank Team Name"},
@@ -40,6 +41,7 @@ func TestAccOctopusDeployTeamAdversarialNameValidation(t *testing.T) {
 
 // Octopus trims descriptions and refuses one over 10240 characters (Team.ChangeDescription).
 func TestAccOctopusDeployTeamAdversarialDescriptionValidation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ desc, pattern string }{
 		{" padded ", "Padded Team Description"},
 		{strings.Repeat("d", 10241), "Team Description Too Long"},
@@ -61,6 +63,7 @@ func TestAccOctopusDeployTeamAdversarialDescriptionValidation(t *testing.T) {
 // The can_be_* flags are derived by Octopus from the team type and ignored on write, so an
 // explicit false used to be stored in state while Octopus reported true.
 func TestAccOctopusDeployTeamAdversarialDerivedFlagRefused(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -77,6 +80,7 @@ func TestAccOctopusDeployTeamAdversarialDerivedFlagRefused(t *testing.T) {
 
 // A blank member is refused by Octopus at apply; refuse it at plan instead.
 func TestAccOctopusDeployTeamAdversarialBlankUser(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -90,6 +94,7 @@ func TestAccOctopusDeployTeamAdversarialBlankUser(t *testing.T) {
 
 // An unknown user ID is only discoverable by asking Octopus, so it fails at apply.
 func TestAccOctopusDeployTeamAdversarialUnknownUser(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -103,6 +108,7 @@ func TestAccOctopusDeployTeamAdversarialUnknownUser(t *testing.T) {
 // ModifyTeamCommandHandler never changes SpaceId, so a space change must replace the team
 // instead of answering 200 and keeping the old space.
 func TestAccOctopusDeployTeamAdversarialSpaceChangeReplaces(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 	space2 := NewTestSpace(t)
@@ -123,6 +129,7 @@ func TestAccOctopusDeployTeamAdversarialSpaceChangeReplaces(t *testing.T) {
 // Omitting external_security_group used to clear groups added outside Terraform, because the
 // update sent an empty collection. Groups added out-of-band must survive an unrelated update.
 func TestAccOctopusDeployTeamAdversarialOmittedSecurityGroupsKept(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team.team"
 	var teamID string
@@ -183,6 +190,7 @@ func testAccCheckTeamSecurityGroups(prefix, groupID string) resource.TestCheckFu
 
 // Destroying a team already deleted in Octopus answered 404 and failed; it must be idempotent.
 func TestAccOctopusDeployTeamAdversarialDestroyAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var teamID string
 	resource.Test(t, resource.TestCase{

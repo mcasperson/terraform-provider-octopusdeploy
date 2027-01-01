@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployGcsStorageFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcs_storage_feed." + localName
 
@@ -40,6 +41,7 @@ func TestAccOctopusDeployGcsStorageFeed(t *testing.T) {
 }
 
 func TestAccOctopusDeployGcsStorageFeedWithOIDC(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcs_storage_feed." + localName
 

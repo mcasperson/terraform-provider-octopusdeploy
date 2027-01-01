@@ -15,6 +15,7 @@ import (
 )
 
 func TestTenantResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
+	t.Parallel()
 	t.Skip("Skipping due to tag_set sort_order inconsistency issue")
 	internaltest.RequireRegistry(t)
 

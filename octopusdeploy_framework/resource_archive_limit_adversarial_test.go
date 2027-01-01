@@ -54,6 +54,7 @@ func checkArchiveLimits(server string, deploymentPackage string) resource.TestCh
 
 // Octopus multiplies the limit by 2^30 without checking for overflow. It stored 17179869185 GB as 1 GB.
 func TestAccArchiveLimitOutOfRangeIsRefusedWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "archive_limit_configuration")
 	var steps []resource.TestStep
 	for _, attribute := range []string{"octopus_server_gigabytes", "deployment_package_gigabytes"} {
 		for _, value := range []string{"-1", "0", "8589934592", "17179869185", "9223372036854775807"} {
@@ -72,6 +73,7 @@ func TestAccArchiveLimitOutOfRangeIsRefusedWhilePlanning(t *testing.T) {
 
 // Both resources read the section and wrote all of it back, so one undid what the other one had written.
 func TestAccArchiveLimitsInTwoResources(t *testing.T) {
+	parallelExclusive(t, "archive_limit_configuration")
 	config := func(server int, deploymentPackage int) string {
 		return archiveLimitConfig("server", fmt.Sprintf("octopus_server_gigabytes = %d", server)) +
 			archiveLimitConfig("package", fmt.Sprintf("deployment_package_gigabytes = %d", deploymentPackage))
@@ -84,6 +86,7 @@ func TestAccArchiveLimitsInTwoResources(t *testing.T) {
 }
 
 func TestAccArchiveLimitLeftOutKeepsTheValueInOctopus(t *testing.T) {
+	parallelExclusive(t, "archive_limit_configuration")
 	config := func(server int) string {
 		return archiveLimitConfig("test", fmt.Sprintf("octopus_server_gigabytes = %d", server))
 	}

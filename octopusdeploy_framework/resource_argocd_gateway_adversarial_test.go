@@ -91,6 +91,7 @@ const argoCDGatewayPreserve = "preserve_authentication_token = true"
 
 // Octopus answers its own spelling of an ID. Each of these ended in an inconsistent result, with the gateway left behind.
 func TestAccArgoCDGatewayKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name, clientID := testAccArgoCDGatewayResourceID(), uuid.NewString()
 	config := func(clientID string) string {
 		return testAccArgoCDGatewayFixtures(name) + argoCDGatewayHCL(name, clientID,
@@ -108,6 +109,7 @@ func TestAccArgoCDGatewayKeepsTheConfiguredSpelling(t *testing.T) {
 // Turning on preserve_authentication_token replaced the gateway, which replaced the token it is there to keep. So did a
 // change of the tenants while it was on.
 func TestAccArgoCDGatewayPreservesTheTokenOfItsClient(t *testing.T) {
+	t.Parallel()
 	name, clientID := testAccArgoCDGatewayResourceID(), uuid.NewString()
 	address, id, token := argoCDGatewayAddress(name), "", ""
 	config := func(attributes ...string) string {
@@ -147,6 +149,7 @@ func TestAccArgoCDGatewayPreservesTheTokenOfItsClient(t *testing.T) {
 
 // A registration that Octopus refuses must leave the old gateway in Octopus and in the state.
 func TestAccArgoCDGatewayRefusedRegistrationKeepsTheGateway(t *testing.T) {
+	t.Parallel()
 	name, clientID := testAccArgoCDGatewayResourceID(), uuid.NewString()
 	config := func(attributes ...string) string {
 		return testAccArgoCDGatewayFixtures(name) + argoCDGatewayHCL(name, clientID, append(attributes, argoCDGatewayPreserve)...)
@@ -166,6 +169,7 @@ func TestAccArgoCDGatewayRefusedRegistrationKeepsTheGateway(t *testing.T) {
 // A replacement forgot environments that the configuration does not name. Octopus lets a gateway without environments
 // deploy to all of them.
 func TestAccArgoCDGatewayReplacementDoesNotLoseTheScope(t *testing.T) {
+	t.Parallel()
 	name, clientID := testAccArgoCDGatewayResourceID(), uuid.NewString()
 	config := func(clientID string, attributes ...string) string {
 		return testAccArgoCDGatewayFixtures(name) + argoCDGatewayHCL(name, clientID, attributes...)
@@ -186,6 +190,7 @@ func TestAccArgoCDGatewayReplacementDoesNotLoseTheScope(t *testing.T) {
 // Two registrations of one client at the same time both tried to create its credential, and one failed. Two removals at
 // the same time left the credential behind.
 func TestAccArgoCDGatewaySharedClientInOneApply(t *testing.T) {
+	t.Parallel()
 	name, clientID := testAccArgoCDGatewayResourceID(), uuid.NewString()
 	other := name + "_other"
 	resource.Test(t, resource.TestCase{
@@ -229,6 +234,7 @@ func TestAccArgoCDGatewaySharedClientInOneApply(t *testing.T) {
 
 // Registering a known client without preserving its token replaces the token, and the state gets the new one.
 func TestAccArgoCDGatewayReplacesTheTokenOfAKnownClient(t *testing.T) {
+	t.Parallel()
 	name, clientID := testAccArgoCDGatewayResourceID(), uuid.NewString()
 	other := name + "_other"
 	first := argoCDGatewayTwoSpaces(name) + argoCDGatewayHCL(name, clientID)
@@ -252,6 +258,7 @@ func TestAccArgoCDGatewayReplacesTheTokenOfAKnownClient(t *testing.T) {
 }
 
 func TestAccArgoCDGatewayRefusesInvalidValues(t *testing.T) {
+	t.Parallel()
 	name := testAccArgoCDGatewayResourceID()
 	steps := []resource.TestStep{}
 	for _, test := range []struct{ attribute, expected string }{

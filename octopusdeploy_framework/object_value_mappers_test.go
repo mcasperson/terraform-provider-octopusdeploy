@@ -247,6 +247,7 @@ func TestObjectMappersSetEveryAttributeOfEachKind(t *testing.T) {
 
 // Keeps types.ObjectValueMust out of the provider, and the list of mappers complete.
 func TestEveryObjectIsBuiltWithoutPanicking(t *testing.T) {
+	t.Parallel()
 	known := map[string]bool{}
 	for name := range objectMappers {
 		known[name] = false

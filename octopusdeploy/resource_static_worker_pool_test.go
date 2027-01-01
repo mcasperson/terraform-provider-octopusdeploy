@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployStaticWorkerPoolBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_static_worker_pool." + localName
 

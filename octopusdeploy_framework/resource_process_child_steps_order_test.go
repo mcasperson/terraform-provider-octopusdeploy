@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployProcessChildStepsOrder(t *testing.T) {
+	t.Parallel()
 	scenario := newProcessChildStepsOrderTestDependenciesConfiguration("children")
 	order := fmt.Sprintf("children_%s", acctest.RandStringFromCharSet(8, acctest.CharSetAlpha))
 	orderedSteps1 := []string{scenario.child1, scenario.child2, scenario.child3}

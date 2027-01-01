@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccDataSourcePlatformHubFeeds(t *testing.T) {
+	t.Parallel()
 	localName := strings.ToLower(acctest.RandStringFromCharSet(12, acctest.CharSetAlpha))
 	token := strings.ToLower(acctest.RandStringFromCharSet(12, acctest.CharSetAlpha))
 	dockerName := fmt.Sprintf("%s docker", token)

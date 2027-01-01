@@ -146,6 +146,7 @@ func freezeAction(action plancheck.ResourceActionType) resource.ConfigPlanChecks
 // Octopus reset the offset to 0 in every write that did not change the start or the end. With a freeze on Monday at 06:00
 // in +10:00, that made it Tuesday. Adding a scope was enough.
 func TestAccDeploymentFreezeKeepsItsOffset(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	f := newFreezeTest(t)
 	first := f.scoped(space, mondayFreeze)
@@ -178,6 +179,7 @@ func TestAccDeploymentFreezeKeepsItsOffset(t *testing.T) {
 
 // The offset follows start, so moving start to another offset has to move the schedule too.
 func TestAccDeploymentFreezeOffsetFollowsStart(t *testing.T) {
+	t.Parallel()
 	f := newFreezeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(mondayFreeze), Check: f.next(firstMonday, 0)},
@@ -191,6 +193,7 @@ func TestAccDeploymentFreezeOffsetFollowsStart(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeValuesKnownDuringTheApply(t *testing.T) {
+	t.Parallel()
 	f := newFreezeTest(t)
 	f.run(t, resource.TestStep{
 		Config: `
@@ -204,6 +207,7 @@ resource "terraform_data" "test" {
 }
 
 func TestAccDeploymentFreezeScheduleRemovedInOctopusIsPlanned(t *testing.T) {
+	t.Parallel()
 	f := newFreezeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(mondayFreeze), Check: f.next(firstMonday, 0)},
@@ -217,6 +221,7 @@ func TestAccDeploymentFreezeScheduleRemovedInOctopusIsPlanned(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeImport(t *testing.T) {
+	t.Parallel()
 	f := newFreezeTest(t)
 	settings := strings.Replace(mondayFreeze, `"Never"`, "\"OnDate\"\nend_on_date = \"2031-01-01T08:00:00+10:00\"", 1)
 	f.run(t,
@@ -228,6 +233,7 @@ func TestAccDeploymentFreezeImport(t *testing.T) {
 
 // Octopus refuses to remove the scope of a freeze that has ended, which made it impossible to destroy.
 func TestAccDeploymentFreezeThatHasEndedCanBeDestroyed(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	f := newFreezeTest(t)
 	window := func(end time.Time) string {
@@ -251,6 +257,7 @@ func TestAccDeploymentFreezeThatHasEndedCanBeDestroyed(t *testing.T) {
 // Once Octopus cannot evaluate a freeze, it refuses the deployments of every project, and also to answer the freeze. This
 // blocked the plan, and with it the way to remove the freeze.
 func TestAccDeploymentFreezeThatOctopusCannotEvaluateCanBeReplaced(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	f := newFreezeTest(t)
 	f.run(t,
@@ -275,6 +282,7 @@ func TestAccDeploymentFreezeThatOctopusCannotEvaluateCanBeReplaced(t *testing.T)
 }
 
 func TestAccDeploymentFreezeThatIsAlreadyGoneCanBeDestroyed(t *testing.T) {
+	t.Parallel()
 	f := newFreezeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.config(mondayFreeze), Check: f.next(firstMonday, 0)},
@@ -288,6 +296,7 @@ func TestAccDeploymentFreezeThatIsAlreadyGoneCanBeDestroyed(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeRefusesWhatOctopusCannotUse(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct{ freeze, settings, want string }{
 		"unit":             {"Name", strings.Replace(mondayFreeze, "unit = 1", fmt.Sprintf("unit = %d", unusableFreezeUnit), 1), "no project can be"},
 		"end before start": {"Name", "start = \"2030-03-03T22:00:00Z\"\nend = \"2030-03-03T23:00:00+10:00\"", "end must be after start"},
@@ -309,6 +318,7 @@ func TestAccDeploymentFreezeRefusesWhatOctopusCannotUse(t *testing.T) {
 
 // The portal and other clients can send times with an offset.
 func TestAccDeploymentFreezeShiftedByTheServerIsCorrected(t *testing.T) {
+	t.Parallel()
 	f := newFreezeTest(t)
 	created, err := newclient.Post[deploymentFreezeDocument](octoClient.HttpSession(), "/api/deploymentfreezes", map[string]any{
 		"Name": f.name, "Start": "2030-03-04T06:00:00+10:00", "End": "2030-03-04T07:00:00+10:00",

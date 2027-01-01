@@ -17,6 +17,7 @@ import (
 // the configuration never wrote, or keeps in a form that can never fire. Every
 // case below fails while planning, before any trigger reaches Octopus.
 func TestAccGitTriggerRefusesValuesOctopusWouldStoreOrRefuse(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 
 	for _, test := range []struct {
@@ -50,6 +51,7 @@ func TestAccGitTriggerRefusesValuesOctopusWouldStoreOrRefuse(t *testing.T) {
 // separators and the two grammar rules that look like bugs and are not - applies
 // and round-trips through Octopus as written.
 func TestAccGitTriggerAcceptsPatternsTheMatcherParses(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	patterns := `["src/**", "*.cs", "{a,b}", "[abc]", "a/**/c.txt", "?.txt", "src/{a,b}/**/*.{cs,vb}"]`
 	want := []string{"src/**", "*.cs", "{a,b}", "[abc]", "a/**/c.txt", "?.txt", "src/{a,b}/**/*.{cs,vb}"}
@@ -84,6 +86,7 @@ func TestAccGitTriggerAcceptsPatternsTheMatcherParses(t *testing.T) {
 // refusing - refusing would break configurations Octopus itself accepts - and
 // the apply must still succeed, on the create and on every refresh that follows.
 func TestAccGitTriggerAppliesForShapesThatNeverFire(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 
 	for _, test := range []struct {

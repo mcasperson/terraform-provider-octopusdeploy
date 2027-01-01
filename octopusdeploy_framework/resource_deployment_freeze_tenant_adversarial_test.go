@@ -121,6 +121,7 @@ func tenantScopeAction(action plancheck.ResourceActionType) resource.ConfigPlanC
 // Octopus answers its own spelling of an ID. The scope was then not found, so every apply added a copy, and a destroy
 // reported success and left the tenant frozen.
 func TestAccDeploymentFreezeTenantIDsInAnotherCase(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	config := f.with(f.scope("test", strings.ToLower(f.tenants[0]), strings.ToUpper(f.environments[0])))
 	f.run(t,
@@ -137,6 +138,7 @@ func TestAccDeploymentFreezeTenantIDsInAnotherCase(t *testing.T) {
 
 // The destroy comes last with create_before_destroy, and removed the scope that was just written.
 func TestAccDeploymentFreezeTenantSurvivesItsReplacement(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	config := f.with(f.scope("test", f.tenants[0], f.environments[0], "lifecycle {\ncreate_before_destroy = true\n}"))
 	f.run(t,
@@ -147,6 +149,7 @@ func TestAccDeploymentFreezeTenantSurvivesItsReplacement(t *testing.T) {
 
 // A replacement removed the old scope before Octopus refused the new one.
 func TestAccDeploymentFreezeTenantMovesInPlace(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.with(f.scope("test", f.tenants[0], f.environments[0])), Check: f.holds("0 0")},
@@ -178,6 +181,7 @@ func TestAccDeploymentFreezeTenantMovesInPlace(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeTenantDrift(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	config := f.with(f.scope("test", f.tenants[0], f.environments[0]))
 	f.run(t,
@@ -196,6 +200,7 @@ func TestAccDeploymentFreezeTenantDrift(t *testing.T) {
 
 // Octopus checks every tenant scope in every write. Each destroy was refused because of the other scope, also when repeated.
 func TestAccDeploymentFreezeTenantOfDisconnectedTenants(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	scopes := f.scope("test", f.tenants[0], f.environments[0]) + f.scope("other", f.tenants[1], f.environments[0])
 	f.run(t,
@@ -212,6 +217,7 @@ func TestAccDeploymentFreezeTenantOfDisconnectedTenants(t *testing.T) {
 
 // A scope that still blocks deployments must not be dropped from the state while Octopus keeps it.
 func TestAccDeploymentFreezeTenantNextToADisconnectedTenant(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	config := f.with(f.scope("test", f.tenants[0], f.environments[0]))
 	f.run(t,
@@ -231,6 +237,7 @@ func TestAccDeploymentFreezeTenantNextToADisconnectedTenant(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeTenantImport(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	config := f.with(f.scope("test", f.tenants[0], f.environments[0]))
 	const format = "Expected <deployment-freeze-id>:<tenant-id>:<project-id>:<environment-id>"
@@ -257,6 +264,7 @@ func TestAccDeploymentFreezeTenantImport(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeTenantOfADeletedFreeze(t *testing.T) {
+	t.Parallel()
 	f := newTenantScopeTest(t)
 	f.run(t,
 		resource.TestStep{Config: f.with(f.scope("test", f.tenants[0], f.environments[0])), Check: f.holds("0 0")},
@@ -272,6 +280,7 @@ func TestAccDeploymentFreezeTenantOfADeletedFreeze(t *testing.T) {
 }
 
 func TestAccDeploymentFreezeTenantRefusesInvalidValues(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct{ freeze, tenant, project, environment, want string }{
 		"freeze":      {"DeploymentFreezes-1?x=1", "Tenants-1", "Projects-1", "Environments-1", "must be the ID of a deployment freeze"},
 		"tenant slug": {"DeploymentFreezes-1", "my-tenant", "Projects-1", "Environments-1", "must be the ID of a tenant"},
@@ -370,6 +379,7 @@ func (s *tenantFreezeServer) held() []string {
 
 // Two Terraform runs that add scopes to one freeze lost up to half of them.
 func TestDeploymentFreezeTenantScopeIsNotLostToAnotherClient(t *testing.T) {
+	t.Parallel()
 	t.Run("refused write", func(t *testing.T) {
 		s := newTenantFreezeServer(t)
 		s.intercept = func(write int) string {
@@ -396,6 +406,7 @@ func TestDeploymentFreezeTenantScopeIsNotLostToAnotherClient(t *testing.T) {
 
 // The published example created the scope and the connection of the tenant at the same time, and failed in 7 of 12 runs.
 func TestDeploymentFreezeTenantWaitsForTheConnection(t *testing.T) {
+	t.Parallel()
 	s := newTenantFreezeServer(t)
 	s.disconnected = []string{"Tenants-1"}
 	time.AfterFunc(700*time.Millisecond, func() {
@@ -412,6 +423,7 @@ func TestDeploymentFreezeTenantWaitsForTheConnection(t *testing.T) {
 
 // With -parallelism=1 the removals run one after the other, and the last one has to take the others with it.
 func TestDeploymentFreezeTenantRemovesDisconnectedTenantsTogether(t *testing.T) {
+	t.Parallel()
 	s := newTenantFreezeServer(t, "Tenants-1", "Tenants-2")
 	s.disconnected = []string{"Tenants-1", "Tenants-2"}
 
@@ -425,6 +437,7 @@ func TestDeploymentFreezeTenantRemovesDisconnectedTenantsTogether(t *testing.T) 
 }
 
 func TestDeploymentFreezeTenantKeepsAScopeOfTheSameRun(t *testing.T) {
+	t.Parallel()
 	s := newTenantFreezeServer(t, "Tenants-1", "Tenants-2")
 	first, second := tenantScope("Tenants-1"), tenantScope("Tenants-2")
 

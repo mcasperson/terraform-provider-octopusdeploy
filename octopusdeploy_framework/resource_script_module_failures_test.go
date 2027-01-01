@@ -87,6 +87,7 @@ func checkStoredScript(name, body string) resource.TestCheckFunc {
 
 // Issue #341: a name that is taken crashed the provider.
 func TestAccScriptModuleDuplicateName(t *testing.T) {
+	t.Parallel()
 	name := scriptModuleTestName()
 	const taken = `script\s+module\s+with\s+this\s+name\s+already\s+exists`
 	first := scriptModuleConfig("test", name, "Write-Host 'a'", "")
@@ -123,6 +124,7 @@ func TestAccScriptModuleDuplicateName(t *testing.T) {
 }
 
 func TestAccScriptModuleKeepsWhatIsConfigured(t *testing.T) {
+	t.Parallel()
 	name := scriptModuleTestName()
 	bracketed := name + "].Language[x"
 	setID := func(id string) string { return fmt.Sprintf("variable_set_id = %q", id) }
@@ -161,6 +163,7 @@ func TestAccScriptModuleKeepsWhatIsConfigured(t *testing.T) {
 
 // The provider stays on the default space while the module names another one.
 func TestAccScriptModuleInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := scriptModuleTestName()
 	inSpace := func(body string) string {
@@ -211,6 +214,7 @@ func TestAccScriptModuleInAnotherSpace(t *testing.T) {
 }
 
 func TestAccScriptModuleImport(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	name := scriptModuleTestName()
 	spaceID := octoClient.GetSpaceID()
@@ -266,6 +270,7 @@ func TestScriptChange(t *testing.T) {
 }
 
 func TestAccScriptModuleAdversarialNames(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("x", 201)
 	for _, name := range []string{"all", "ALL", "   ", long} {
 		runScriptModuleTest(t, resource.TestStep{

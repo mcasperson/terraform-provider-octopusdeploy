@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployKubernetesAgentDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_deployment_target." + localName
 
@@ -45,6 +46,7 @@ func TestAccOctopusDeployKubernetesAgentDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployKubernetesAgentDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_deployment_target." + localName
 
@@ -89,6 +91,7 @@ func TestAccOctopusDeployKubernetesAgentDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployKubernetesAgentDeploymentTargetWithTenants(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_agent_deployment_target." + localName
 
@@ -120,6 +123,7 @@ func TestAccOctopusDeployKubernetesAgentDeploymentTargetWithTenants(t *testing.T
 }
 
 func TestAccOctopusDeployKubernetesAgentDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_kubernetes_agent_deployment_target." + localName
 

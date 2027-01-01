@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployGCPAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcp_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -42,6 +43,7 @@ func TestAccOctopusDeployGCPAccountBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployGCPAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcp_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -79,6 +81,7 @@ func TestAccOctopusDeployGCPAccountUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployGCPAccountMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcp_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -103,6 +106,7 @@ func TestAccOctopusDeployGCPAccountMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployGCPAccountTenanted(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcp_account." + localName
 	tenantLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -131,6 +135,7 @@ func TestAccOctopusDeployGCPAccountTenanted(t *testing.T) {
 }
 
 func TestAccOctopusDeployGCPAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_gcp_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -147,11 +152,11 @@ func TestAccOctopusDeployGCPAccountImport(t *testing.T) {
 				Config: testAccGCPAccountBasic(localName, name, description, jsonKey, tenantedDeploymentParticipation),
 			},
 			{
-				ResourceName:      resourceName,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"json_key"}, // sensitive field
-				ImportStateIdFunc: testAccGCPAccountImportStateIdFunc(resourceName),
+				ImportStateIdFunc:       testAccGCPAccountImportStateIdFunc(resourceName),
 			},
 		},
 	})

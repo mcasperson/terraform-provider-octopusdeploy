@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceSpaceDefaultLifecycleReleaseRetentionPolicy(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	spaceName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "data.octopusdeploy_space_default_lifecycle_release_retention_policy.policy_test"
 

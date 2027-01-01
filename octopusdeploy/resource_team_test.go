@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccTeamBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_team." + localName
 
@@ -44,6 +45,7 @@ func TestAccTeamBasic(t *testing.T) {
 }
 
 func TestAccTeamUserRole(t *testing.T) {
+	t.Parallel()
 	internalTest.SkipCI(t, "error creating user role for team Teams-3: octopus deploy api returned an error on endpoint /api/scopeduserroles - [You cannot use a role with Space level permissions at the System level. Space level permissions: AccountCreate]")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_team." + localName

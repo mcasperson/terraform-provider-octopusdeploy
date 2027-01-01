@@ -13,6 +13,7 @@ import (
 // only fails padded, blank or wrong-kind IDs at apply (a TeamId of "users-1"
 // is accepted verbatim). Shape them at plan instead.
 func TestAccScopedUserRoleAdversarialPlanRefusals(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	cases := map[string]struct{ cfg, expect string }{
 		"team id that is a user": {fmt.Sprintf(`resource "octopusdeploy_scoped_user_role" "x" {
@@ -72,6 +73,7 @@ func TestAccScopedUserRoleAdversarialPlanRefusals(t *testing.T) {
 // are refused by Octopus at apply; the provider now refuses them before the
 // write, naming the mismatch.
 func TestAccScopedUserRoleAdversarialRoleLevelMismatch(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	for testName, cfg := range map[string]string{
 		"space-level role at system level": `resource "octopusdeploy_scoped_user_role" "x" {
@@ -100,6 +102,7 @@ func TestAccScopedUserRoleAdversarialRoleLevelMismatch(t *testing.T) {
 // Changing space_id replaces the resource instead of failing on the update
 // (Octopus resolves the space from SpaceId on update).
 func TestAccScopedUserRoleAdversarialSpaceChangeReplaces(t *testing.T) {
+	t.Parallel()
 	space1 := NewTestSpace(t)
 	space2 := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -124,6 +127,7 @@ resource "octopusdeploy_scoped_user_role" "%s" {
 
 // System-level scoped user roles can be updated (their SpaceId stays null).
 func TestAccScopedUserRoleAdversarialSystemLevelUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_scoped_user_role." + localName
 	cfg := func(team string) string {

@@ -46,6 +46,7 @@ func testGuestUserActive(want bool) resource.TestCheckFunc {
 }
 
 func TestAccGuestAuthenticationConfigurationLifecycle(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "guest_authentication_configuration")
 	testGuestAuthentication(t,
 		resource.TestStep{
@@ -71,6 +72,7 @@ func TestAccGuestAuthenticationConfigurationLifecycle(t *testing.T) {
 }
 
 func TestAccGuestAuthenticationConfigurationEmptyConfig(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "guest_authentication_configuration")
 	testGuestAuthentication(t,
 		resource.TestStep{
@@ -84,6 +86,7 @@ func TestAccGuestAuthenticationConfigurationEmptyConfig(t *testing.T) {
 }
 
 func TestAccGuestAuthenticationConfigurationOmittedAfterEnable(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "guest_authentication_configuration")
 	testGuestAuthentication(t,
 		resource.TestStep{Config: guestAuthenticationConfig("test", "is_enabled = true")},
@@ -98,6 +101,7 @@ func TestAccGuestAuthenticationConfigurationOmittedAfterEnable(t *testing.T) {
 }
 
 func TestAccGuestAuthenticationConfigurationTwoResourcesDisagree(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testGuestAuthentication(t,
 		resource.TestStep{
 			Config:      guestAuthenticationConfig("a", "is_enabled = true") + guestAuthenticationConfig("b", "is_enabled = false"),
@@ -108,6 +112,7 @@ func TestAccGuestAuthenticationConfigurationTwoResourcesDisagree(t *testing.T) {
 }
 
 func TestAccGuestAuthenticationConfigurationImportWrongIDs(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	for _, id := range []string{"authentication-guest ", "Authentication-Guest", "authentication", "authentication-usernamepassword"} {
 		t.Run(fmt.Sprintf("id=%q", id), func(t *testing.T) {
 			testGuestAuthentication(t,
@@ -127,6 +132,7 @@ func TestAccGuestAuthenticationConfigurationImportWrongIDs(t *testing.T) {
 // An out-of-band flip must show as a plan, not be silently adopted: the
 // refresh reads what Octopus holds and the next apply restores the config.
 func TestAccGuestAuthenticationConfigurationOutOfBandChange(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "guest_authentication_configuration")
 	testGuestAuthentication(t,
 		resource.TestStep{Config: guestAuthenticationConfig("test", "is_enabled = true")},
@@ -151,6 +157,7 @@ func TestAccGuestAuthenticationConfigurationOutOfBandChange(t *testing.T) {
 // no longer disables it, and re-enabling is refused while it exists, because
 // the new account takes the id `users-guest` the orphaned one holds.
 func TestAccGuestAuthenticationConfigurationRenamingOrphansTheAccount(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	TestAccPreCheck(t)
 	section := configurationSectionByName(t, "guest_authentication_configuration")
 	before, err := readConfigurationSection(octoClient, section)
@@ -204,6 +211,7 @@ func TestAccGuestAuthenticationConfigurationRenamingOrphansTheAccount(t *testing
 // account, so the next apply of a configuration that keeps it on heals the
 // server rather than reporting a difference.
 func TestAccGuestAuthenticationConfigurationRecreatesADeletedGuestUser(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "guest_authentication_configuration")
 	testGuestAuthentication(t,
 		resource.TestStep{

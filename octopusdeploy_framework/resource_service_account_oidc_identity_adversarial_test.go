@@ -26,6 +26,7 @@ resource "octopusdeploy_service_account_oidc_identity" "test" {
 // Every configuration here used to reach Octopus and fail there, or store a value that
 // never matches. Each is refused while planning instead.
 func TestServiceAccountOIDCIdentityRefusesUnusableValues(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"http issuer":           oidcIdentityRefusalConfig("test", "http://issuer.example.com", "repo:org/repo:*", "", ""),
 		"issuer with userinfo":  oidcIdentityRefusalConfig("test", "https://user:pass@issuer.example.com", "repo:org/repo:*", "", ""),
@@ -59,6 +60,7 @@ func TestServiceAccountOIDCIdentityRefusesUnusableValues(t *testing.T) {
 // Claim conditions are refused with a named reason when the server's feature toggle is
 // off, instead of Octopus's apply-time 400.
 func TestAccServiceAccountOIDCIdentityClaimConditionsToggleOff(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	configuration := Config{Client: octoClient}
 	configuration.SetFeatureToggles(context.Background())

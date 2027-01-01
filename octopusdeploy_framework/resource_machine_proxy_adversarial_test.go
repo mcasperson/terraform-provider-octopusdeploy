@@ -66,6 +66,7 @@ func TestMachineProxySpaceIDRequiresReplace(t *testing.T) {
 }
 
 func TestAccMachineProxyAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	proxy := func(name, host, username, password string, port int) string {
 		return fmt.Sprintf(`
 resource "octopusdeploy_machine_proxy" "test" {
@@ -126,6 +127,7 @@ resource "octopusdeploy_machine_proxy" "test" {
 // that space explicitly later does not plan a replacement; naming another space
 // replaces the proxy instead of failing every apply with a 404.
 func TestAccMachineProxySpaceIDConvergesAndReplaces(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	second := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -235,6 +237,7 @@ resource "octopusdeploy_machine_proxy" "%[1]s" {
 // Octopus answers its own casing, so the configured spelling is kept in the
 // state and the configuration converges.
 func TestAccMachineProxyCreatedWithCaseVariantSpaceID(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_proxy." + localName
@@ -276,6 +279,7 @@ resource "octopusdeploy_machine_proxy" "%[1]s" {
 // A proxy deleted out of band between the plan and the apply must not block
 // `terraform destroy` with a 404.
 func TestAccMachineProxyDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_proxy." + localName
@@ -329,6 +333,7 @@ resource "octopusdeploy_machine_proxy" "%[1]s" {
 // plan writes the configured password again instead of silently keeping a
 // credential Octopus no longer holds.
 func TestAccMachineProxyPasswordClearedOutOfBand(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_proxy." + localName
@@ -398,6 +403,7 @@ resource "octopusdeploy_machine_proxy" "%[1]s" {
 // ID (imported into the provider's space) and the `<space-id>:<proxy-id>` pair
 // are accepted.
 func TestAccMachineProxyImport(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_proxy." + localName

@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeploySSHKeyAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_ssh_key_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -43,6 +44,7 @@ func TestAccOctopusDeploySSHKeyAccountBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeploySSHKeyAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_ssh_key_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -82,6 +84,7 @@ func TestAccOctopusDeploySSHKeyAccountUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeploySSHKeyAccountWithDescription(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_ssh_key_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -110,6 +113,7 @@ func TestAccOctopusDeploySSHKeyAccountWithDescription(t *testing.T) {
 }
 
 func TestAccOctopusDeploySSHKeyAccountTenanted(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_ssh_key_account." + localName
 	tenantLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -139,6 +143,7 @@ func TestAccOctopusDeploySSHKeyAccountTenanted(t *testing.T) {
 }
 
 func TestAccOctopusDeploySSHKeyAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_key_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -156,11 +161,11 @@ func TestAccOctopusDeploySSHKeyAccountImport(t *testing.T) {
 				Config: testAccSSHKeyAccountBasic(localName, name, privateKeyFile, username, passphrase, tenantedDeploymentParticipation),
 			},
 			{
-				ResourceName:      resourceName,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"private_key_file", "private_key_passphrase"}, // sensitive fields
-				ImportStateIdFunc: testAccSSHKeyAccountImportStateIdFunc(resourceName),
+				ImportStateIdFunc:       testAccSSHKeyAccountImportStateIdFunc(resourceName),
 			},
 		},
 	})

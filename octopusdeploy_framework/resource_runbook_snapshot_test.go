@@ -21,6 +21,7 @@ import (
 // packages the runbook process uses, so everything the configuration declares
 // round-trips and everything Octopus freezes is reported back.
 func TestAccRunbookSnapshotCapturesARunbook(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook_snapshot." + localName
 	space := NewTestSpace(t)
@@ -92,6 +93,7 @@ func TestAccRunbookSnapshotCapturesARunbook(t *testing.T) {
 // that has gone is dropped from state and recreated rather than reported as an
 // error.
 func TestAccRunbookSnapshotDeletedWithItsRunbookIsRecreated(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook_snapshot." + localName
 	space := NewTestSpace(t)
@@ -137,6 +139,7 @@ func TestAccRunbookSnapshotDeletedWithItsRunbookIsRecreated(t *testing.T) {
 // so the second snapshot of that name is refused with the reason rather than
 // quietly renamed.
 func TestAccRunbookSnapshotNameMustBeUniqueWithinAProject(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 
@@ -155,6 +158,7 @@ func TestAccRunbookSnapshotNameMustBeUniqueWithinAProject(t *testing.T) {
 // The provider applies the limit Octopus applies to the notes, so an overlong
 // value is reported before a snapshot is taken.
 func TestAccRunbookSnapshotRejectsOverlongNotes(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 
@@ -173,6 +177,7 @@ func TestAccRunbookSnapshotRejectsOverlongNotes(t *testing.T) {
 // A snapshot belongs to the runbook it was taken from, and no endpoint repoints
 // it at another one, so naming a different runbook replaces the snapshot.
 func TestAccRunbookSnapshotChangeOfRunbookReplacesIt(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_runbook_snapshot." + localName
 	space := NewTestSpace(t)

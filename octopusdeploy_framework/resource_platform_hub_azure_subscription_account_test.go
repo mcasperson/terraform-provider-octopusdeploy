@@ -30,6 +30,7 @@ const (
 const platformHubAzureSubscriptionTestSubscriptionID = "00000000-0000-0000-0000-000000000001"
 
 func TestAccPlatformHubAzureSubscriptionAccountCreateUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_subscription_account." + localName
 
@@ -85,6 +86,7 @@ func TestAccPlatformHubAzureSubscriptionAccountCreateUpdate(t *testing.T) {
 // fails with a NullReferenceException), so the provider rejects a configuration
 // without one before anything is sent.
 func TestAccPlatformHubAzureSubscriptionAccountRequiresACertificate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -103,6 +105,7 @@ func TestAccPlatformHubAzureSubscriptionAccountRequiresACertificate(t *testing.T
 }
 
 func TestAccPlatformHubAzureSubscriptionAccountIsolatedEnvironment(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_subscription_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -141,6 +144,7 @@ func TestAccPlatformHubAzureSubscriptionAccountIsolatedEnvironment(t *testing.T)
 }
 
 func TestAccDataSourcePlatformHubAzureSubscriptionAccounts(t *testing.T) {
+	t.Parallel()
 	token := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	firstName := token + " first"
 	secondName := token + " second"

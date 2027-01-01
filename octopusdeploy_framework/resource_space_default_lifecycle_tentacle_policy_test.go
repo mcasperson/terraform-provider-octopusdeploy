@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateForever(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_lifecycle_tentacle_retention_policy.policy_" + localName
 
@@ -31,6 +32,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateFore
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateCountAndModifyToForever(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_lifecycle_tentacle_retention_policy.policy_" + localName
 
@@ -54,6 +56,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateCoun
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_ModifyStrategyFromCountToForever(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_lifecycle_tentacle_retention_policy.policy_" + localName
 
@@ -77,6 +80,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_ModifyStra
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_ModifyStrategyFromForeverToCount(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_lifecycle_tentacle_retention_policy.policy_" + localName
 
@@ -102,6 +106,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_ModifyStra
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateCountWithMissingFields(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -117,6 +122,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateCoun
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateForeverWithCountAttributes(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -132,6 +138,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateFore
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateCountWithInvalidQuantity(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -147,6 +154,7 @@ func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_CreateCoun
 }
 
 func TestAccOctopusDeploySpaceDefaultLifecycleTentacleRetentionPolicy_Delete(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_lifecycle_tentacle_retention_policy.policy_" + localName
 

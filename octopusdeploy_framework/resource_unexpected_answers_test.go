@@ -47,6 +47,7 @@ resource "octopusdeploy_tenant_project" "test" {
 // Issue #286: an import ID with too few parts crashed the provider, and a project that the tenant is not connected to was
 // taken for one without environments.
 func TestAccTenantProjectImportAndDisconnect(t *testing.T) {
+	t.Parallel()
 	name := projectSettingsName()
 	const connected = "environment_ids = [octopusdeploy_environment.test.id]"
 	config := connectedTenantConfig(name, connected, "")
@@ -108,6 +109,7 @@ func (change betweenPlanAndApply) CheckPlan(_ context.Context, _ plancheck.Check
 // The freezes were deleted in Octopus after the plan was made. Destroying a scope then wrote a freeze without an ID, and
 // destroying a freeze failed.
 func TestAccDestroyOfADeletedFreeze(t *testing.T) {
+	t.Parallel()
 	name := projectSettingsName()
 	freezes := fmt.Sprintf(`
 resource "octopusdeploy_deployment_freeze" "test" {
@@ -167,6 +169,7 @@ resource "octopusdeploy_deployment_freeze_tenant" "test" {
 // Octopus keeps the versioning strategy of a version controlled project in the repository and answers none, which crashed
 // the provider when the resource was created and on every plan after a project had been converted.
 func TestAccVersioningStrategyOfAVersionControlledProject(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name := projectSettingsName()
 	server.createRepository(name)
@@ -195,6 +198,7 @@ resource "octopusdeploy_project_versioning_strategy" "test" {
 
 // The read after an update dropped its error and used the space it did not get, which crashed the provider.
 func TestAccSpaceUpdateReportsAFailedRead(t *testing.T) {
+	t.Parallel()
 	target, err := url.Parse(os.Getenv("OCTOPUS_URL"))
 	require.NoError(t, err)
 
@@ -254,6 +258,7 @@ resource "octopusdeploy_space" "test" {
 // A retention policy that contradicts its strategy and a single misspelled day passed the plan, and a quantity that was
 // not known yet was refused as missing.
 func TestAccRetentionStrategyAndDaysAreValidated(t *testing.T) {
+	t.Parallel()
 	name := projectSettingsName()
 	runbook := func(policy string) string {
 		return projectSettingsConfig(name, "") + fmt.Sprintf(`

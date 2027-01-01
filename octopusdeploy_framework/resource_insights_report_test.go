@@ -18,6 +18,7 @@ import (
 )
 
 func TestAccInsightsReportBasic(t *testing.T) {
+	t.Parallel()
 	reportName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	reportPrefix := "octopusdeploy_insights_report." + reportName
 	environmentPrefix := "octopusdeploy_environment." + reportName
@@ -63,6 +64,7 @@ func TestAccInsightsReportBasic(t *testing.T) {
 }
 
 func TestAccInsightsReportWithMultipleEnvironmentGroups(t *testing.T) {
+	t.Parallel()
 	reportName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	reportPrefix := "octopusdeploy_insights_report." + reportName
 
@@ -86,6 +88,7 @@ func TestAccInsightsReportWithMultipleEnvironmentGroups(t *testing.T) {
 }
 
 func TestAccInsightsReportRejectsTenantTagsInUntenantedMode(t *testing.T) {
+	t.Parallel()
 	reportName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -101,6 +104,7 @@ func TestAccInsightsReportRejectsTenantTagsInUntenantedMode(t *testing.T) {
 }
 
 func TestAccInsightsReportValidatesTenantMode(t *testing.T) {
+	t.Parallel()
 	reportName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

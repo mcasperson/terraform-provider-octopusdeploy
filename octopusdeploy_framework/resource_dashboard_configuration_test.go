@@ -20,6 +20,7 @@ import (
 // user who set it, which is why every test here gets its own space: the
 // configuration the tests write belongs to the API key they run as.
 func TestAccDashboardConfigurationFilters(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_dashboard_configuration." + resourceID
 	space := NewTestSpace(t)
@@ -104,6 +105,7 @@ func TestAccDashboardConfigurationFilters(t *testing.T) {
 // it applies to it, so a resource that names a space and nothing else ends up
 // with no filters, no limit, and inactive projects shown.
 func TestAccDashboardConfigurationDefaults(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_dashboard_configuration." + resourceID
 	space := NewTestSpace(t)
@@ -148,6 +150,7 @@ func TestAccDashboardConfigurationDefaults(t *testing.T) {
 // because the modify endpoint replaces the whole configuration rather than the
 // filters a request happens to name.
 func TestAccDashboardConfigurationClearsFilters(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_dashboard_configuration." + resourceID
 	space := NewTestSpace(t)
@@ -191,6 +194,7 @@ func TestAccDashboardConfigurationClearsFilters(t *testing.T) {
 // Octopus holds one configuration per space, so a change of space manages the
 // configuration of another space rather than changing this one.
 func TestAccDashboardConfigurationChangesSpace(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_dashboard_configuration." + resourceID
 	firstSpace := NewTestSpace(t)
@@ -229,6 +233,7 @@ func TestAccDashboardConfigurationChangesSpace(t *testing.T) {
 // Octopus resolves a tag filter against the tags of its space, so it refuses a
 // tag named by its ID and a name that matches nothing.
 func TestAccDashboardConfigurationValidatesFilters(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 

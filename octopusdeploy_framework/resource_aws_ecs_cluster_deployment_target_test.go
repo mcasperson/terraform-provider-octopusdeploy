@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployAwsEcsClusterDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_ecs_cluster_deployment_target." + localName
 
@@ -50,6 +51,7 @@ func TestAccOctopusDeployAwsEcsClusterDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployAwsEcsClusterDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_ecs_cluster_deployment_target." + localName
 
@@ -90,6 +92,7 @@ func TestAccOctopusDeployAwsEcsClusterDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployAwsEcsClusterDeploymentTargetMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_ecs_cluster_deployment_target." + localName
 
@@ -119,6 +122,7 @@ func TestAccOctopusDeployAwsEcsClusterDeploymentTargetMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployAwsEcsClusterDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_aws_ecs_cluster_deployment_target." + localName
 

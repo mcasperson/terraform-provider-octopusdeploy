@@ -11,6 +11,7 @@ import (
 // holds, including what Octopus read out of a key it holds, which is the only
 // thing anyone is ever told of a private key.
 func TestAccGitCommitSigningConfigurationDataSource(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	dataSourceName := "data.octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -49,6 +50,7 @@ func TestAccGitCommitSigningConfigurationDataSource(t *testing.T) {
 // A configuration of no key at all is reported as the instance holds it, which
 // is the flag it was written with and nothing of a key.
 func TestAccGitCommitSigningConfigurationDataSourceWithoutAKey(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	dataSourceName := "data.octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{

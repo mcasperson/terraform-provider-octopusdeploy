@@ -16,6 +16,7 @@ import (
 // cover both; these tests cover the Platform Hub endpoints.
 
 func TestAccPlatformHubSshKeyGitCredentialBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -50,6 +51,7 @@ func TestAccPlatformHubSshKeyGitCredentialBasic(t *testing.T) {
 }
 
 func TestAccPlatformHubSshKeyGitCredentialUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_ssh_key_git_credential." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

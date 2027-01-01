@@ -58,6 +58,7 @@ import (
 //     Octopus uses for a policy it creates.
 
 func TestAccMachinePolicyAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	policy := func(body string) string {
 		return "resource \"octopusdeploy_machine_policy\" \"test\" {\n" + body + "\n}"
 	}
@@ -148,6 +149,7 @@ func TestAccMachinePolicyAdversarialRefusals(t *testing.T) {
 // A Quantities retention policy in a shape Octopus cannot store is refused while
 // planning, instead of failing the create and leaving the resource behind.
 func TestAccMachinePolicyQuantitiesRetentionRefusals(t *testing.T) {
+	t.Parallel()
 	retention := func(body string) string {
 		return "resource \"octopusdeploy_machine_policy\" \"test\" {\n  name = \"ok\"\n\n  machine_package_cache_retention_policy {\n" + body + "\n  }\n}"
 	}
@@ -200,6 +202,7 @@ func TestAccMachinePolicyQuantitiesRetentionRefusals(t *testing.T) {
 // A valid Quantities retention policy applies, stores every value Octopus
 // answers back, and converges.
 func TestAccMachinePolicyQuantitiesRetentionApplies(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_policy." + localName
 	space := NewTestSpace(t)
@@ -260,6 +263,7 @@ func TestAccMachinePolicyQuantitiesRetentionApplies(t *testing.T) {
 // wire. A padded description is trimmed by Octopus, and the configured spelling
 // is kept when only white space differs.
 func TestAccMachinePolicyDescriptionConverges(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_policy." + localName
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -331,6 +335,7 @@ func TestAccMachinePolicyDescriptionConverges(t *testing.T) {
 // naming the month and the day of the week in another case, or padding the
 // expression, keeps the configured spelling in the state and plans empty.
 func TestAccMachinePolicyCronSpellingIsKeptAsConfigured(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_policy." + localName
 	space := NewTestSpace(t)
@@ -391,6 +396,7 @@ func TestAccMachinePolicyCronSpellingIsKeptAsConfigured(t *testing.T) {
 // the interval back to its 24 hour default converges instead of planning a
 // change forever.
 func TestAccMachinePolicyCronAndIntervalBothStored(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_policy." + localName
 	space := NewTestSpace(t)
@@ -478,6 +484,7 @@ func TestAccMachinePolicyCronAndIntervalBothStored(t *testing.T) {
 // A policy deleted out of band between the plan and the apply must not block
 // `terraform destroy` with a 404.
 func TestAccMachinePolicyDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_policy." + localName
 	space := NewTestSpace(t)
@@ -521,6 +528,7 @@ func TestAccMachinePolicyDeletedBeforeTheDestroy(t *testing.T) {
 // case-insensitively, so naming the same space in another case must not replace
 // the policy.
 func TestAccMachinePolicySpaceIDCaseIsNotSignificant(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_policy." + localName
 	space := NewTestSpace(t)
@@ -559,6 +567,7 @@ func TestAccMachinePolicySpaceIDCaseIsNotSignificant(t *testing.T) {
 // the value Octopus uses for a policy it creates, instead of the zero value the
 // attribute planned before it had a default.
 func TestAccMachinePolicyCleanupPolicyIntervalDefaults(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_machine_policy." + localName
 	space := NewTestSpace(t)

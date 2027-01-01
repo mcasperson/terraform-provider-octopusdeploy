@@ -13,6 +13,7 @@ import (
 // A fresh space reports the settings Octopus gives every new space: repository
 // sync off. The retention period depends on the license, so it is not asserted.
 func TestAccDataSourceBuiltInFeedDefaults(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	dataSourceName := "data.octopusdeploy_built_in_feed." + resourceID
 	space := NewTestSpace(t)
@@ -41,6 +42,7 @@ data "octopusdeploy_built_in_feed" "%[1]s" {
 
 // The data source reports the settings the resource of the same test wrote.
 func TestAccDataSourceBuiltInFeed(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_built_in_feed." + resourceID
 	dataSourceName := "data.octopusdeploy_built_in_feed." + resourceID

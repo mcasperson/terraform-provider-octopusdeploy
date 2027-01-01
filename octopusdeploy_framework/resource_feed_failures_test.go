@@ -185,6 +185,7 @@ func TestEveryFeedResourceReportsAnotherFeedType(t *testing.T) {
 
 // Issue #282: importing the ID of a feed of another type crashed the provider.
 func TestAccImportRefusesAnotherFeedType(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	helm, err := feeds.NewHelmFeed(name + "-helm")
 	require.NoError(t, err)
@@ -222,6 +223,7 @@ func TestAccImportRefusesAnotherFeedType(t *testing.T) {
 // Issue #282: the client answers a nil feed for a blank name. A create then ended without an error or a state, and an
 // update crashed the provider.
 func TestAccFeedRefusesABlankName(t *testing.T) {
+	t.Parallel()
 	forEachFeed(t, func(t *testing.T, resourceType, name string) {
 		refused := regexp.MustCompile(`name\s+is\s+(nil\s+or\s+)?empty`)
 		feedTest(t, name,
@@ -235,6 +237,7 @@ func TestAccFeedRefusesABlankName(t *testing.T) {
 
 // A value that was removed in Octopus never appeared in a plan.
 func TestAccFeedRemovedValueIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	forEachFeed(t, func(t *testing.T, resourceType, name string) {
 		fixture := feedFixtures[resourceType]
 		if fixture.drift == "" {
@@ -268,6 +271,7 @@ func TestAccFeedRemovedValueIsPlannedAgain(t *testing.T) {
 
 // Updating an npm or PyPI feed removed its username and password from Octopus.
 func TestAccFeedUpdateKeepsTheCredentials(t *testing.T) {
+	t.Parallel()
 	forEachFeed(t, func(t *testing.T, resourceType, name string) {
 		if resourceType == "octopusdeploy_s3_feed" {
 			t.Skip("Octopus has no username for an S3 feed")
@@ -302,6 +306,7 @@ func TestAccFeedUpdateKeepsTheCredentials(t *testing.T) {
 
 // A feed in another space could not be imported, an import left space_id empty, and changing the space failed.
 func TestAccFeedInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	forEachFeed(t, func(t *testing.T, resourceType, name string) {
 		inSpace := func(id string) string { return feedFixtureConfig(resourceType, name, fmt.Sprintf("space_id = %q", id)) }
@@ -340,6 +345,7 @@ func TestAccFeedInAnotherSpace(t *testing.T) {
 
 // An update of a registry that no longer exists crashed the provider, and destroying one failed.
 func TestAccFeedDeletedOutsideTerraform(t *testing.T) {
+	t.Parallel()
 	forEachFeed(t, func(t *testing.T, resourceType, name string) {
 		var id string
 		remove := func() { require.NoError(t, feeds.DeleteByID(octoClient, octoClient.GetSpaceID(), id)) }
@@ -355,6 +361,7 @@ func TestAccFeedDeletedOutsideTerraform(t *testing.T) {
 
 // Each of these ended the first apply in "Provider produced inconsistent result after apply".
 func TestAccFeedKeepsTheConfiguredValue(t *testing.T) {
+	t.Parallel()
 	credentials := func(username string) string { return fmt.Sprintf("username = %q\npassword = \"b\"", username) }
 	registries := []string{"octopusdeploy_docker_container_registry", "octopusdeploy_azure_container_registry", "octopusdeploy_google_container_registry"}
 	configs := map[string]string{
@@ -385,6 +392,7 @@ func TestAccFeedKeepsTheConfiguredValue(t *testing.T) {
 
 // The first of these left a feed in Octopus that Terraform did not know about, and the second never applied.
 func TestAccFeedRefusesCredentialsThatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feedTest(t, name,
 		resource.TestStep{
@@ -401,6 +409,7 @@ func TestAccFeedRefusesCredentialsThatCannotWork(t *testing.T) {
 
 // Octopus clears the API version when the URI changes, and stores the one it detects when none is configured.
 func TestAccContainerRegistryAPIVersion(t *testing.T) {
+	t.Parallel()
 	for _, resourceType := range []string{"octopusdeploy_docker_container_registry", "octopusdeploy_azure_container_registry", "octopusdeploy_google_container_registry"} {
 		t.Run(strings.TrimPrefix(resourceType, "octopusdeploy_"), func(t *testing.T) {
 			name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

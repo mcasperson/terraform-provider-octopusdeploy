@@ -59,6 +59,7 @@ func mavenFeedHoldsPassword(t *testing.T, id string, expected bool) resource.Tes
 // Octopus clears the password of a Maven feed on any update that names no new one, so an update of an imported
 // feed - whose password Terraform cannot read - removed the credentials the feed authenticates with.
 func TestAccMavenFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addMavenFeed(t, name, "imported-user", "imported-secret")
 	body := "username = \"imported-user\""
@@ -76,6 +77,7 @@ func TestAccMavenFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 // A password removed in Octopus was invisible: the state kept the configured one, so no plan showed the feed
 // reaching the repository anonymously.
 func TestAccMavenFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	body := "username = \"a\"\npassword = \"b\""
@@ -97,6 +99,7 @@ func TestAccMavenFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 
 // Each of these was stored although the feed can never work, or ended the apply with an inconsistent result.
 func TestAccMavenFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(resourceName, body string) string {
 		return fmt.Sprintf("resource %q \"test\" {\n name = %q\n %s\n}\n", mavenFeedType, resourceName, body)
@@ -131,15 +134,16 @@ func TestAccMavenFeedRefusesWhatCannotWork(t *testing.T) {
 // warnings themselves are checked in TestMavenFeedCredentialDiagnostics and TestMavenFeedURIValidator; here the
 // configurations at least converge.
 func TestAccMavenFeedWarnsAboutWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for label, config := range map[string]string{
-		"file uri":            fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"file:///srv/repo\"\n}\n", mavenFeedType, name),
-		"ftp uri":             fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"ftp://repo.example.org/maven2\"\n}\n", mavenFeedType, name),
-		"javascript uri":      fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"javascript:alert(1)\"\n}\n", mavenFeedType, name),
-		"userinfo uri":        fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"https://user:pass@repo.example.org/maven2\"\n}\n", mavenFeedType, name),
-		"user no password":    mavenFeedConfig(name, "username = \"a\"\n"),
-		"non-ascii password":  mavenFeedConfig(name, "username = \"a\"\npassword = \"pässwörd\"\n"),
-		"password no user":    mavenFeedConfig(name, "password = \"b\"\n"),
+		"file uri":           fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"file:///srv/repo\"\n}\n", mavenFeedType, name),
+		"ftp uri":            fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"ftp://repo.example.org/maven2\"\n}\n", mavenFeedType, name),
+		"javascript uri":     fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"javascript:alert(1)\"\n}\n", mavenFeedType, name),
+		"userinfo uri":       fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \"https://user:pass@repo.example.org/maven2\"\n}\n", mavenFeedType, name),
+		"user no password":   mavenFeedConfig(name, "username = \"a\"\n"),
+		"non-ascii password": mavenFeedConfig(name, "username = \"a\"\npassword = \"pässwörd\"\n"),
+		"password no user":   mavenFeedConfig(name, "password = \"b\"\n"),
 	} {
 		t.Run(label, func(t *testing.T) {
 			feedTest(t, name, resource.TestStep{Config: config}, resource.TestStep{Config: config, ConfigPlanChecks: feedAction(mavenFeedType, plancheck.ResourceActionNoop)})
@@ -150,6 +154,7 @@ func TestAccMavenFeedWarnsAboutWhatCannotWork(t *testing.T) {
 // The address and the username are stored as Octopus trims or keeps them, the configured spelling is kept, and a
 // change made in Octopus is planned.
 func TestAccMavenFeedKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	padded := fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \" https://repo.example.org/maven2 \"\n username = \"  user  \"\n download_retry_backoff_seconds = 0\n download_attempts = 1\n}\n", mavenFeedType, name)

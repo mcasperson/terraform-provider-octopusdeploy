@@ -69,6 +69,7 @@ func ociRegistryFeedHoldsPassword(t *testing.T, id *string, expected bool) resou
 // FeedResourceMapper maps that to null. The first update of an imported feed - whose password Terraform cannot read -
 // therefore removed the credential the feed authenticates with.
 func TestAccOCIRegistryFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addOCIRegistryFeed(t, name, "imported-user", "imported-secret")
 	body := "username = \"imported-user\""
@@ -86,6 +87,7 @@ func TestAccOCIRegistryFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 // A password removed in Octopus was invisible: the state kept the configured one, so the feed authenticated with a
 // password Octopus no longer held and no plan showed it.
 func TestAccOCIRegistryFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	body := "username = \"a\"\n  password = \"b\""
@@ -105,6 +107,7 @@ func TestAccOCIRegistryFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 // An update keeps a password neither the configuration nor the state names. Sending it to another registry would hand
 // one registry's credential to another, so the plan warns and the update refuses it.
 func TestAccOCIRegistryFeedRefusesToMoveAnUnknownPassword(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addOCIRegistryFeed(t, name, "imported-user", "imported-secret")
 	body := "username = \"imported-user\"\n  lifecycle { ignore_changes = [password] }"
@@ -123,6 +126,7 @@ func TestAccOCIRegistryFeedRefusesToMoveAnUnknownPassword(t *testing.T) {
 
 // Octopus stores an address it can never request, or one that names a different endpoint than the one written.
 func TestAccOCIRegistryFeedRefusesAnUnusableAddress(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for label, testCase := range map[string]struct {
@@ -158,6 +162,7 @@ func TestAccOCIRegistryFeedRefusesAnUnusableAddress(t *testing.T) {
 // The name limit counts UTF-16 code units, so 𠮷 - one rune but two code units - reaches it sooner than its rune
 // count suggests. A random base keeps the names unique between runs and lets CheckDestroy find the feed by it.
 func TestAccOCIRegistryFeedRefusesAnOverlongName(t *testing.T) {
+	t.Parallel()
 	base := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	feedTest(t, base,
 		resource.TestStep{Config: ociRegistryFeedHCL(base+strings.Repeat("a", 34), "")},                                                              // 44 code units, the limit
@@ -169,6 +174,7 @@ func TestAccOCIRegistryFeedRefusesAnOverlongName(t *testing.T) {
 
 // An address Octopus trims, and one whose scheme it rewrites, still have to converge on the configured spelling.
 func TestAccOCIRegistryFeedKeepsTheConfiguredAddress(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for _, uri := range []string{
 		ociRegistryFeedURI, "  " + ociRegistryFeedURI + "  ", "OCI://registry.example.org",
@@ -280,6 +286,7 @@ func TestOCIRegistryFeedSchemaCarriesTheMeasuredLimits(t *testing.T) {
 
 // Octopus reads a credential that is a date and time in another form, which only a deployment shows.
 func TestOCIRegistryFeedRefusesADateLikeCredential(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feedTest(t, name,
 		resource.TestStep{Config: ociRegistryFeedHCL(name, "username = \"2024-01-01T00:00:00Z\"\n  password = \"b\""), ExpectError: regexp.MustCompile(`looks like a date`)},

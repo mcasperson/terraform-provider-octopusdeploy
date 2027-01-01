@@ -19,6 +19,7 @@ import (
 )
 
 func TestAccChannelBasic(t *testing.T) {
+	t.Parallel()
 	options := test.NewChannelTestOptions()
 
 	// Create test dependencies
@@ -219,6 +220,7 @@ func TestChannelGitDependencyNameEmptyStringPreserved(t *testing.T) {
 }
 
 func TestAccChannelRuleRemoval(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := fmt.Sprintf("octopusdeploy_channel.%s", localName)
 
@@ -248,6 +250,7 @@ func TestAccChannelRuleRemoval(t *testing.T) {
 }
 
 func TestAccChannelTenantTagRemoval(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := fmt.Sprintf("octopusdeploy_channel.%s", localName)
 
@@ -277,6 +280,7 @@ func TestAccChannelTenantTagRemoval(t *testing.T) {
 }
 
 func TestAccChannelGitReferenceRules(t *testing.T) {
+	t.Parallel()
 	gitURL, gitUsername, gitPassword := requireGitSettings(t, test.ServiceGit)
 
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -320,6 +324,7 @@ func TestAccChannelGitReferenceRules(t *testing.T) {
 }
 
 func TestAccChannelGitResourceRules(t *testing.T) {
+	t.Parallel()
 	gitURL, gitUsername, gitPassword := requireGitSettings(t, test.ServiceGit)
 	basePath, actionSlug, dependencyName, guidedFailureMode, ok := testAccGitResourceRuleSettings()
 	test.SkipWithout(t, test.ServiceGit, ok, "GIT_RESOURCE_RULE_BASE_PATH, GIT_RESOURCE_RULE_ACTION_SLUG, and GIT_RESOURCE_RULE_DEPENDENCY_NAME must be set")

@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccOctopusDeployTeamBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -40,6 +41,7 @@ func TestAccOctopusDeployTeamBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployTeamUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -73,6 +75,7 @@ func TestAccOctopusDeployTeamUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployTeamWithUserRoleBlocks(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	userRoleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team." + localName
@@ -99,6 +102,7 @@ func TestAccOctopusDeployTeamWithUserRoleBlocks(t *testing.T) {
 }
 
 func TestAccOctopusDeployTeamWithExternalSecurityGroupBlocks(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -125,6 +129,7 @@ func TestAccOctopusDeployTeamWithExternalSecurityGroupBlocks(t *testing.T) {
 }
 
 func TestAccOctopusDeployTeamImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_team." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -214,6 +219,7 @@ func testAccTeamCheckDestroy(s *terraform.State) error {
 }
 
 func TestAccOctopusDeployTeamScopedUserRoleNoConflict(t *testing.T) {
+	t.Parallel()
 	teamName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	userRoleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
@@ -290,6 +296,7 @@ resource "octopusdeploy_scoped_user_role" "test_role" {
 
 // Regression test for #180: a team update must not delete a standalone scoped user role.
 func TestAccOctopusDeployTeamUpdateKeepsStandaloneScopedUserRole(t *testing.T) {
+	t.Parallel()
 	teamName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	userRoleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
@@ -348,6 +355,7 @@ resource "octopusdeploy_scoped_user_role" "test_role" {
 // The scoped-user-role count is asserted against the server API rather than Terraform state, because the
 // read path filters roles out of state and would otherwise hide a role that leaked server-side.
 func TestAccOctopusDeployTeamUpdateRemovesDroppedInlineUserRole(t *testing.T) {
+	t.Parallel()
 	teamName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 
@@ -476,6 +484,7 @@ func testAccTeamValidateProperties(expectedName string, expectedDescription stri
 
 // Regression test for #319: users = [] failed with "inconsistent result after apply" on create and on update.
 func TestAccOctopusDeployTeamUsersCanBeEmptied(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team.team"
 	me := testAccTeamCurrentUserID(t)
@@ -527,6 +536,7 @@ func TestAccOctopusDeployTeamUsersCanBeEmptied(t *testing.T) {
 
 // The scenario reported in #319: the last member goes away in Octopus, and only then does the configuration say [].
 func TestAccOctopusDeployTeamUsersEmptiedOutsideTerraform(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team.team"
 	me := testAccTeamCurrentUserID(t)
@@ -559,6 +569,7 @@ func TestAccOctopusDeployTeamUsersEmptiedOutsideTerraform(t *testing.T) {
 // Leaving users out means the membership is unmanaged, so changing another attribute must not remove the members.
 // Octopus is asked for them, because the member is added after the state was last written.
 func TestAccOctopusDeployTeamOmittedUsersAreKept(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_team.team"
 	me := testAccTeamCurrentUserID(t)
@@ -591,6 +602,7 @@ func TestAccOctopusDeployTeamOmittedUsersAreKept(t *testing.T) {
 
 // A null element used to be sent as no members at all, which emptied the team.
 func TestAccOctopusDeployTeamRejectsNullUser(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

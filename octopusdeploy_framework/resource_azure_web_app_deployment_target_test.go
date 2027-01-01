@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployAzureWebAppDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_web_app_deployment_target." + localName
 
@@ -45,6 +46,7 @@ func TestAccOctopusDeployAzureWebAppDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureWebAppDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_web_app_deployment_target." + localName
 
@@ -87,6 +89,7 @@ func TestAccOctopusDeployAzureWebAppDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureWebAppDeploymentTargetWithSlot(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_web_app_deployment_target." + localName
 
@@ -119,6 +122,7 @@ func TestAccOctopusDeployAzureWebAppDeploymentTargetWithSlot(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureWebAppDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_azure_web_app_deployment_target." + localName
 

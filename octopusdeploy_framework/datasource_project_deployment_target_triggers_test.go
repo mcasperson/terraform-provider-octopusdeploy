@@ -49,6 +49,7 @@ func TestFlattenProjectDeploymentTargetTriggerForDataSourceReportsAbsentFiltersA
 }
 
 func TestAccDataSourceProjectDeploymentTargetTriggers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	dataSource := fmt.Sprintf("data.octopusdeploy_project_deployment_target_triggers.%s_all", resourceID)
 	firstTrigger := "octopusdeploy_project_deployment_target_trigger." + resourceID + "_first"

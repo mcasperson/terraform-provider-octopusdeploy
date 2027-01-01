@@ -11,12 +11,13 @@ import (
 )
 
 func TestAccOctopusDeployKubernetesClusterDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_cluster_deployment_target." + localName
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	clusterUrl := "https://k8s-cluster.example.com"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
@@ -42,6 +43,7 @@ func TestAccOctopusDeployKubernetesClusterDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployKubernetesClusterDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_cluster_deployment_target." + localName
 
@@ -82,12 +84,13 @@ func TestAccOctopusDeployKubernetesClusterDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployKubernetesClusterDeploymentTargetWithCertAuth(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_kubernetes_cluster_deployment_target." + localName
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	clusterUrl := "https://k8s-cluster.example.com"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	certificateLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -111,12 +114,13 @@ func TestAccOctopusDeployKubernetesClusterDeploymentTargetWithCertAuth(t *testin
 }
 
 func TestAccOctopusDeployKubernetesClusterDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_kubernetes_cluster_deployment_target." + localName
 
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	clusterUrl := "https://k8s-cluster.example.com"
-	
+
 	environmentLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environmentName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 

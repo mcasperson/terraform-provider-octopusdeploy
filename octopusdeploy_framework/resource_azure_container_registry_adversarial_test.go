@@ -66,6 +66,7 @@ func acrImport(name, body, id string) resource.TestStep {
 
 // The refresh failed when the password was removed in Octopus, so nothing could be planned, applied, destroyed or imported.
 func TestAccAcrFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := acrFeedHCL(name, acrURI+acrUser)
@@ -89,6 +90,7 @@ func TestAccAcrFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 
 // The plan of an imported feed has no password when the configuration ignores changes to it, and no update worked.
 func TestAccAcrFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addAcrFeed(t, name, "u", core.NewSensitiveValue("p"))
 	ignore := "lifecycle {\n ignore_changes = [password]\n}\n"
@@ -110,6 +112,7 @@ func TestAccAcrFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 
 // A destroy starts with a normal plan, so refusing the change while planning would block it.
 func TestAccAcrFeedCanBeDestroyedWithARefusedChange(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addAcrFeed(t, name, "u", core.NewSensitiveValue("p"))
 	config := acrFeedHCL(name, "feed_uri = \"https://other.example.org\"\n"+acrUser+"lifecycle {\n ignore_changes = [password]\n}\n")
@@ -120,6 +123,7 @@ func TestAccAcrFeedCanBeDestroyedWithARefusedChange(t *testing.T) {
 
 // A create stored the white space, and the registry refuses that username. Feeds the old version created are corrected.
 func TestAccAcrFeedTrimsTheUsername(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := acrFeedHCL(name, acrURI+strings.Replace(acrUser, `"u"`, `" u "`, 1))
@@ -136,6 +140,7 @@ func TestAccAcrFeedTrimsTheUsername(t *testing.T) {
 
 // Octopus stored a password that it never uses.
 func TestAccAcrFeedDoesNotStoreAnUnusedPassword(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	feedTest(t, name, resource.TestStep{
@@ -146,6 +151,7 @@ func TestAccAcrFeedDoesNotStoreAnUnusedPassword(t *testing.T) {
 
 // None of these changes appeared in a plan.
 func TestAccAcrFeedShowsWhatChangedInOctopus(t *testing.T) {
+	t.Parallel()
 	oidc := func(key, value string) func(map[string]any) {
 		return func(document map[string]any) { document["OidcAuthentication"].(map[string]any)[key] = value }
 	}
@@ -176,6 +182,7 @@ func TestAccAcrFeedShowsWhatChangedInOctopus(t *testing.T) {
 
 // Each of these was stored although it can't work, failed after the feed was created, or was only refused by the apply.
 func TestAccAcrFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for body, message := range map[string]string{

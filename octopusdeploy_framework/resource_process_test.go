@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployProcessReplace(t *testing.T) {
+	t.Parallel()
 	scenario := newProcessTestDependenciesConfiguration("replace")
 	processName := fmt.Sprintf("replace_%s", acctest.RandStringFromCharSet(8, acctest.CharSetAlpha))
 

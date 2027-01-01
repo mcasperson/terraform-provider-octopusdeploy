@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccPlatformHubVersionControlAnonymousSettingsBasic(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	resourceName := "octopusdeploy_platform_hub_version_control_anonymous_settings.test"
 	dataSourceName := "data.octopusdeploy_platform_hub_version_control_settings.test"
 	url := "https://github.com/acme/hello-world.git"

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccPlatformHubGcpAccountCreate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_gcp_account." + localName
 
@@ -38,6 +39,7 @@ func TestAccPlatformHubGcpAccountCreate(t *testing.T) {
 }
 
 func TestAccPlatformHubGcpAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_gcp_account." + localName
 
@@ -77,6 +79,7 @@ func TestAccPlatformHubGcpAccountUpdate(t *testing.T) {
 }
 
 func TestAccPlatformHubGcpAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_gcp_account." + localName
 

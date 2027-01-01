@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployCloudRegionDeploymentTargetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_cloud_region_deployment_target." + localName
 
@@ -39,6 +40,7 @@ func TestAccOctopusDeployCloudRegionDeploymentTargetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployCloudRegionDeploymentTargetUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_cloud_region_deployment_target." + localName
 
@@ -71,6 +73,7 @@ func TestAccOctopusDeployCloudRegionDeploymentTargetUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployCloudRegionDeploymentTargetMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_cloud_region_deployment_target." + localName
 
@@ -96,6 +99,7 @@ func TestAccOctopusDeployCloudRegionDeploymentTargetMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployCloudRegionDeploymentTargetImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_cloud_region_deployment_target." + localName
 

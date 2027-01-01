@@ -13,6 +13,7 @@ import (
 // references (padded, lower-case, wrong prefix), then confirms a branch-only update keeps
 // branch protection on the server.
 func TestAccPlatformHubVersionControlLibrarySettingsAdversarial(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	url := "https://github.com/acme/hello-world.git"
 	adv := func(id, u, branch, basePath, extra string) string {
 		return fmt.Sprintf(`

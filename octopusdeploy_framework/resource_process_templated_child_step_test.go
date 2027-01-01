@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccOctopusDeployProcessTemplatedChildStep(t *testing.T) {
+	t.Parallel()
 	paramDefaultValue := acctest.RandStringFromCharSet(4, acctest.CharSetAlpha)
 	scenario := newProcessTemplatedChildStepTestDependenciesConfiguration("template_child", paramDefaultValue)
 	step := fmt.Sprintf("template_child_%s", acctest.RandStringFromCharSet(8, acctest.CharSetAlpha))

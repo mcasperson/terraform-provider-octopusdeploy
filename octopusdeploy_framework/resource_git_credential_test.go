@@ -13,6 +13,7 @@ import (
 
 // TestGitCredentialBasic creates a credential, changes it in place, imports it and destroys it.
 func TestGitCredentialBasic(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	description := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	address := gitCredentialAddress("basic")

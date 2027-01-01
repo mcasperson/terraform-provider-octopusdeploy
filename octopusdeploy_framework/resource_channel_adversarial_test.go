@@ -125,6 +125,7 @@ func firstChannelRule(channel map[string]any) map[string]any {
 
 // A plan did not show a version filter that was added in Octopus, and every update removed it.
 func TestAccChannelShowsTheVersionFilter(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	config := func(channel, conditions string) string {
 		return channelHCL(name, channelBlock("test", fmt.Sprintf("name = %q", channel), channelRuleBlock("package", "", conditions)))
@@ -160,6 +161,7 @@ version_tag_regex = "^1\\.5"`),
 
 // Octopus stores these rules without an error and never applies them, so that every version was allowed.
 func TestAccChannelRefusesRulesThatNeverApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	refused := func(step, reference, expected string) resource.TestStep {
 		return resource.TestStep{
@@ -181,6 +183,7 @@ func TestAccChannelRefusesRulesThatNeverApply(t *testing.T) {
 
 // An update removed everything that was set in Octopus and that the configuration leaves out, without showing it in the plan.
 func TestAccChannelUpdateKeepsWhatWasAddedAfterThePlan(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	isLimited := func(expected bool) resource.TestCheckFunc {
 		return holdsChannel(t, &id, func(channel map[string]any) error {
@@ -224,6 +227,7 @@ func TestAccChannelUpdateKeepsWhatWasAddedAfterThePlan(t *testing.T) {
 
 // Both applies succeeded and took the default channel away from the other one, for ever.
 func TestAccChannelRefusesTwoDefaults(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	const project = `project_id = "Projects-1"`
 	channelTest(t, resource.TestStep{
@@ -235,6 +239,7 @@ func TestAccChannelRefusesTwoDefaults(t *testing.T) {
 
 // Octopus refuses to delete a default channel, which also stopped the destroy of its project.
 func TestAccChannelDestroysTheDefaultChannel(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	isDefault := func(expected string) resource.TestCheckFunc {
 		return func(s *terraform.State) error {
@@ -260,6 +265,7 @@ func TestAccChannelDestroysTheDefaultChannel(t *testing.T) {
 
 // Octopus answers these values in another form, which failed the apply after the channel was created.
 func TestAccChannelKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	attributes := []string{
 		`project_id = lower(octopusdeploy_project.test.id)`, `lifecycle_id = lower(octopusdeploy_lifecycle.test.id)`, `type = "lifecycle"`,
@@ -275,6 +281,7 @@ func TestAccChannelKeepsTheConfiguredSpelling(t *testing.T) {
 
 // Changing the project was sent as an update. Octopus kept the channel where it was and removed its lifecycle.
 func TestAccChannelMovesToAnotherProject(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	other := `
 resource "octopusdeploy_project" "other" {
@@ -293,6 +300,7 @@ resource "octopusdeploy_project" "other" {
 }
 
 func TestAccChannelRefusesValuesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	refused := func(expected string, attributes ...string) resource.TestStep {
 		return resource.TestStep{
 			Config:      fmt.Sprintf("resource \"octopusdeploy_channel\" \"test\" {\n project_id = \"Projects-1\"\n %s\n}", strings.Join(attributes, "\n")),
@@ -322,6 +330,7 @@ func TestAccChannelRefusesValuesWhilePlanning(t *testing.T) {
 
 // Removing the template failed, because Octopus needs it while it creates the environments by itself.
 func TestAccChannelEphemeralEnvironmentTemplate(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	TestAccPreCheck(t)
 	parent := fmt.Sprintf("parent_environment_id = %q", newParentEnvironment(t, name+" parent"))
@@ -357,6 +366,7 @@ func newParentEnvironment(t *testing.T, name string) string {
 
 // The rules of a version controlled project cannot be compared with its process, which can differ between the branches.
 func TestAccChannelOfAVersionControlledProject(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name, id := projectSettingsName(), ""
 	server.createRepository(name)
@@ -381,6 +391,7 @@ func TestAccChannelOfAVersionControlledProject(t *testing.T) {
 }
 
 func TestAccChannelDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	channelTest(t,
 		resource.TestStep{Config: channelHCL(name, channelBlock("test", `name = "one"`)), Check: saveChannelID(&id)},

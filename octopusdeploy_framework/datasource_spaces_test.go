@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccDataSourceSpaces(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	spaceID := space.ID
 	resourceName := "data.octopusdeploy_spaces.test"

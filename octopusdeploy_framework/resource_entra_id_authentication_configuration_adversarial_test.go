@@ -60,6 +60,7 @@ func entraIDError(message string) *regexp.Regexp {
 // Automatic user creation is on by default, so SCIM alone is refused. Octopus had then already stored the secret of the
 // refused configuration in its cache, and the provider made it permanent when it put the other settings back.
 func TestAccEntraIDRefusedWriteIsNeverSent(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := resetEntraID(t, map[string]any{"Issuer": entraIDTestTenant, "ClientId": entraIDTestClient})
 	unchanged := testConfigurationSectionAPI(section, map[string]string{
 		"Issuer": entraIDTestTenant, "ClientSecret.HasValue": "false", "AllowAutoUserCreation": "true", "ScimEnabled": "false",
@@ -89,6 +90,7 @@ func TestAccEntraIDRefusedWriteIsNeverSent(t *testing.T) {
 
 // Octopus keeps the stored secret, and sent it to the server of the new issuer.
 func TestAccEntraIDSecretStaysWithItsServer(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := resetEntraID(t, nil)
 	issuer := func(value string) string { return fmt.Sprintf("issuer = %q", value) }
 	holds := func(issuer string, secret string) resource.TestCheckFunc {
@@ -114,6 +116,7 @@ func TestAccEntraIDSecretStaysWithItsServer(t *testing.T) {
 }
 
 func TestAccEntraIDShowsWhatChangedInOctopus(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := resetEntraID(t, nil)
 	lines := []string{fmt.Sprintf("issuer = %q", entraIDTestTenant), `client_secret = "secret"`}
 	expected := map[string]string{"Issuer": entraIDTestTenant, "ClientSecret.HasValue": "true"}
@@ -164,6 +167,7 @@ func TestEntraIDRefusesASettingThatOctopusDoesNotHave(t *testing.T) {
 }
 
 func TestAccEntraIDRefusesUnusableValuesWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	refused := func(line string, message string) resource.TestStep {
 		return resource.TestStep{Config: entraIDConfig("test", line), PlanOnly: true, ExpectError: entraIDError(message)}
 	}
@@ -293,6 +297,7 @@ func TestEntraIDReview(t *testing.T) {
 
 // Octopus never returns the old secret, so the provider can only say that it is gone.
 func TestAccConfigurationSectionReportsASecretItCannotPutBack(t *testing.T) {
+	t.Parallel()
 	section := resetEntraID(t, nil)
 	r := &configurationSectionResource{Config: &Config{Client: octoClient}, section: section}
 	before, err := readConfigurationSection(octoClient, section)

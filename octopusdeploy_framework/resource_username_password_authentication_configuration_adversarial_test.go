@@ -27,6 +27,7 @@ func testUsernamePassword(t *testing.T, steps ...resource.TestStep) {
 }
 
 func TestAccUsernamePasswordAuthenticationConfigurationLifecycle(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "username_password_authentication_configuration")
 	testUsernamePassword(t,
 		resource.TestStep{
@@ -48,6 +49,7 @@ func TestAccUsernamePasswordAuthenticationConfigurationLifecycle(t *testing.T) {
 }
 
 func TestAccUsernamePasswordAuthenticationConfigurationEmptyConfig(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "username_password_authentication_configuration")
 	testUsernamePassword(t,
 		resource.TestStep{
@@ -61,6 +63,7 @@ func TestAccUsernamePasswordAuthenticationConfigurationEmptyConfig(t *testing.T)
 }
 
 func TestAccUsernamePasswordAuthenticationConfigurationOmittedAfterDisable(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "username_password_authentication_configuration")
 	testUsernamePassword(t,
 		resource.TestStep{Config: usernamePasswordConfig("test", "is_enabled = false")},
@@ -75,6 +78,7 @@ func TestAccUsernamePasswordAuthenticationConfigurationOmittedAfterDisable(t *te
 }
 
 func TestAccUsernamePasswordAuthenticationConfigurationTwoResourcesDisagree(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	testUsernamePassword(t,
 		resource.TestStep{
 			Config:      usernamePasswordConfig("a", "is_enabled = true") + usernamePasswordConfig("b", "is_enabled = false"),
@@ -85,6 +89,7 @@ func TestAccUsernamePasswordAuthenticationConfigurationTwoResourcesDisagree(t *t
 }
 
 func TestAccUsernamePasswordAuthenticationConfigurationImportWrongIDs(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	for _, id := range []string{"authentication-usernamepassword ", "Authentication-UsernamePassword", "authentication", "authentication-guest"} {
 		t.Run(fmt.Sprintf("id=%q", id), func(t *testing.T) {
 			testUsernamePassword(t,
@@ -104,6 +109,7 @@ func TestAccUsernamePasswordAuthenticationConfigurationImportWrongIDs(t *testing
 // An out-of-band flip must show as a plan, not be silently adopted: the
 // refresh reads what Octopus holds and the next apply restores the config.
 func TestAccUsernamePasswordAuthenticationConfigurationOutOfBandChange(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "username_password_authentication_configuration")
 	testUsernamePassword(t,
 		resource.TestStep{Config: usernamePasswordConfig("test", "is_enabled = false")},

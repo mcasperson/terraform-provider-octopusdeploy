@@ -43,6 +43,7 @@ func s3FeedHoldsSecret(t *testing.T, id string, expected bool) resource.TestChec
 // its own credentials. An update of an imported feed - whose secret key Terraform cannot
 // read - used to clear it and fail with "AccessKey and SecretKey are required".
 func TestAccS3FeedKeepsASecretItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addS3Feed(t, name, "imported-access-key", "imported-secret-key")
 	body := "use_machine_credentials = false\naccess_key = \"imported-access-key\""
@@ -58,6 +59,7 @@ func TestAccS3FeedKeepsASecretItDoesNotKnow(t *testing.T) {
 // A feed that uses its own credentials without both of them was only refused at apply,
 // after the client accepted a missing secret key and Octopus answered 400.
 func TestAccS3FeedWithoutCredentialsIsRefused(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feedTest(t, name,
 		resource.TestStep{Config: s3FeedHCL(name, "use_machine_credentials = false\nsecret_key = \"secret\""), PlanOnly: true, ExpectError: regexp.MustCompile(`access_key.*required|has no access key`)},
@@ -70,6 +72,7 @@ func TestAccS3FeedWithoutCredentialsIsRefused(t *testing.T) {
 
 // Removing the access key of a feed that uses its own credentials was only refused at apply.
 func TestAccS3FeedRemovingAccessKeyIsRefused(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feedTest(t, name,
 		resource.TestStep{Config: s3FeedHCL(name, "use_machine_credentials = false\naccess_key = \"key\"\nsecret_key = \"secret\"")},

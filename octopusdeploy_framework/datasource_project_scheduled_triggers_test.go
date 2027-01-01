@@ -138,6 +138,7 @@ func TestFlattenProjectScheduledTriggerForDataSourceReportsBothMonthlyShapes(t *
 }
 
 func TestAccDataSourceProjectScheduledTriggers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	dataSource := fmt.Sprintf("data.octopusdeploy_project_scheduled_triggers.%s_all", resourceID)
 	firstTrigger := "octopusdeploy_project_scheduled_trigger." + resourceID + "_first"

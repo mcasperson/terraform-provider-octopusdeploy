@@ -232,6 +232,7 @@ func answeredWebhookTriggerNames(dataSource *terraform.ResourceState) []string {
 // server adding an action or filter type would do the same. The read now decodes
 // the documents as they are and keeps the webhook ones by their filter.
 func TestAccDataSourceWebhookTriggersReadsPastAnUnmodelledActionType(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggersFixture(t)
 	first := f.addWebhookTrigger(t, "AdvWhAlpha")
 	second := f.addApiKeyWebhookTrigger(t, "AdvWhBeta")
@@ -287,6 +288,7 @@ func requireWebhookTriggerID(id string) resource.TestCheckFunc {
 // at all while the plan reported success. Both values are now held to the shape
 // Octopus gives them, while planning.
 func TestAccDataSourceWebhookTriggersRefusesPathInjection(t *testing.T) {
+	t.Parallel()
 	for testName, test := range map[string]struct{ attributes, expect string }{
 		"project id with a dot segment":  {`project_id = "Projects-1/../../../Spaces-2/projects/Projects-3"`, `must be of the shape`},
 		"project id with a query":        {`project_id = "Projects-1?take=1"`, `must be of the shape`},
@@ -320,6 +322,7 @@ data "octopusdeploy_webhook_triggers" "test" {
 // every number, report the whole collection for a negative one, and report
 // everything for take = 0.
 func TestAccDataSourceWebhookTriggersRefusesInvalidPaging(t *testing.T) {
+	t.Parallel()
 	for testName, attribute := range map[string]string{
 		"negative skip":                "skip = -1",
 		"negative take":                "take = -1",
@@ -349,6 +352,7 @@ data "octopusdeploy_webhook_triggers" "test" {
 // skip and take out asks for the whole collection. The data source used to
 // answer everything for take = 0.
 func TestAccDataSourceWebhookTriggersPagesAsTheServerPages(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggersFixture(t)
 	f.addWebhookTrigger(t, "AdvWhPageA")
 	f.addWebhookTrigger(t, "AdvWhPageB")
@@ -390,6 +394,7 @@ func TestAccDataSourceWebhookTriggersPagesAsTheServerPages(t *testing.T) {
 // used to compare exactly, so a configuration spelling the id differently got
 // nothing back for an id the server would have found.
 func TestAccDataSourceWebhookTriggersMatchesIdsWithoutRegardToCase(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggersFixture(t)
 	id := f.addWebhookTrigger(t, "AdvWhCase")
 
@@ -414,6 +419,7 @@ func TestAccDataSourceWebhookTriggersMatchesIdsWithoutRegardToCase(t *testing.T)
 // used to report an empty runbook_id with nothing to say why. The read now
 // reports the tags too.
 func TestAccDataSourceWebhookTriggersReportsTagScopedRunbooks(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggersFixture(t)
 	canonicalTag := f.createTagSet(t)
 	named := f.addWebhookTrigger(t, "AdvWhNamed")
@@ -504,6 +510,7 @@ func requireWebhookTriggerActionTags(id string, expected ...string) resource.Tes
 // The read asks for the whole collection in one answer, so a project holding
 // more triggers than the server's default first page reports all of them.
 func TestAccDataSourceWebhookTriggersReturnsEveryTriggerPastTheDefaultPage(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggersFixture(t)
 	const count = 32
 	names := make([]string, 0, count)

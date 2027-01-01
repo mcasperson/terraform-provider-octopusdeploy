@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployDataSourceTeams(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_teams.%s", localName)
 	take := 10
@@ -31,6 +32,7 @@ func TestAccOctopusDeployDataSourceTeams(t *testing.T) {
 }
 
 func TestAccOctopusDeployDataSourceTeamsWithFilters(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_teams.%s", localName)
 	partialName := "test"
@@ -52,6 +54,7 @@ func TestAccOctopusDeployDataSourceTeamsWithFilters(t *testing.T) {
 }
 
 func TestAccOctopusDeployDataSourceTeamsIncludeSystem(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_teams.%s", localName)
 

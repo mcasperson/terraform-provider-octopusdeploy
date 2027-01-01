@@ -12,6 +12,7 @@ import (
 // The fixture holds two SSH key credentials and one username/password
 // credential sharing a name prefix, so the type filter is what separates them.
 func TestAccDataSourceSshKeyGitCredentials(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	prefix := strings.ToLower(acctest.RandStringFromCharSet(12, acctest.CharSetAlpha))
 	dataSourceName := "data.octopusdeploy_ssh_key_git_credentials." + localName
@@ -54,6 +55,7 @@ func TestAccDataSourceSshKeyGitCredentials(t *testing.T) {
 }
 
 func TestAccDataSourcePlatformHubSshKeyGitCredentials(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	prefix := strings.ToLower(acctest.RandStringFromCharSet(12, acctest.CharSetAlpha))
 	dataSourceName := "data.octopusdeploy_platform_hub_ssh_key_git_credentials." + localName

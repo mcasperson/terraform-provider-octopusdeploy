@@ -16,6 +16,7 @@ import (
 // ID, so the valid steps use the placeholder GitHubAppConnections-999, as the Basic test's
 // documentation validation did; existence cannot be checked at plan.
 func TestAccPlatformHubVersionControlGitHubSettingsAdversarial(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	url := "https://github.com/acme/hello-world.git"
 	adv := func(id, u, branch, basePath, extra string) string {
 		return fmt.Sprintf(`

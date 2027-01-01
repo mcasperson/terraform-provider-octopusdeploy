@@ -24,6 +24,7 @@ const (
 // The instance holds one SMTP configuration, so these tests write it, change it
 // and let the harness empty it again at the end of each test.
 func TestAccSmtpConfigurationUsernamePassword(t *testing.T) {
+	parallelExclusive(t, "smtp_configuration")
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := "octopusdeploy_smtp_configuration.acceptance"
 
@@ -66,6 +67,7 @@ func TestAccSmtpConfigurationUsernamePassword(t *testing.T) {
 // attribute rewrites all of them, and the password that Octopus never reports is
 // re-applied from the state.
 func TestAccSmtpConfigurationUpdate(t *testing.T) {
+	parallelExclusive(t, "smtp_configuration")
 	firstHost := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	secondHost := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := "octopusdeploy_smtp_configuration.acceptance"
@@ -108,6 +110,7 @@ func TestAccSmtpConfigurationUpdate(t *testing.T) {
 // that names neither, and an Azure credential needs its audience, application and
 // tenant.
 func TestAccSmtpConfigurationOAuthCredentials(t *testing.T) {
+	parallelExclusive(t, "smtp_configuration")
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := "octopusdeploy_smtp_configuration.acceptance"
 
@@ -147,6 +150,7 @@ func TestAccSmtpConfigurationOAuthCredentials(t *testing.T) {
 // A configuration without credentials is one Octopus connects to anonymously, and
 // going from credentials to none clears the credentials Octopus holds.
 func TestAccSmtpConfigurationWithoutCredentials(t *testing.T) {
+	parallelExclusive(t, "smtp_configuration")
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := "octopusdeploy_smtp_configuration.acceptance"
 
@@ -174,6 +178,7 @@ func TestAccSmtpConfigurationWithoutCredentials(t *testing.T) {
 }
 
 func TestAccSmtpConfigurationValidatesAttributes(t *testing.T) {
+	parallelExclusive(t, "smtp_configuration")
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 
 	resource.Test(t, resource.TestCase{

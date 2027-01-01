@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccOctopusDeployAzureServicePrincipalAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_principal." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -50,6 +51,7 @@ func TestAccOctopusDeployAzureServicePrincipalAccountBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureServicePrincipalAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_principal." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -90,6 +92,7 @@ func TestAccOctopusDeployAzureServicePrincipalAccountUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureServicePrincipalAccountMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_principal." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -120,6 +123,7 @@ func TestAccOctopusDeployAzureServicePrincipalAccountMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureServicePrincipalAccountTenanted(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_principal." + localName
 	tenantLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -151,6 +155,7 @@ func TestAccOctopusDeployAzureServicePrincipalAccountTenanted(t *testing.T) {
 }
 
 func TestAccOctopusDeployAzureServicePrincipalAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_azure_service_principal." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -170,11 +175,11 @@ func TestAccOctopusDeployAzureServicePrincipalAccountImport(t *testing.T) {
 				Config: testAccAzureServicePrincipalAccountBasic(localName, name, description, applicationID, tenantID, subscriptionID, password, tenantedDeploymentParticipation),
 			},
 			{
-				ResourceName:      resourceName,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"password"}, // sensitive field
-				ImportStateIdFunc: testAccAzureServicePrincipalAccountImportStateIdFunc(resourceName),
+				ImportStateIdFunc:       testAccAzureServicePrincipalAccountImportStateIdFunc(resourceName),
 			},
 		},
 	})
@@ -184,6 +189,7 @@ func TestAccOctopusDeployAzureServicePrincipalAccountImport(t *testing.T) {
 // to drop azure_environment on the way to the server, so the attribute never reached
 // state and every plan asked for it again.
 func TestAccOctopusDeployAzureServicePrincipalAccountAzureEnvironment(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_azure_service_principal." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -223,6 +229,7 @@ func TestAccOctopusDeployAzureServicePrincipalAccountAzureEnvironment(t *testing
 // Octopus requires both endpoints whenever an environment is named; naming one of them
 // here is refused while planning rather than on the way to the server.
 func TestAccOctopusDeployAzureServicePrincipalAccountEnvironmentNeedsBothEndpoints(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	applicationID := uuid.New()

@@ -20,6 +20,7 @@ import (
 )
 
 func TestAccApprovalRuleScopedById(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	ruleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	rulePrefix := "octopusdeploy_approval_rule." + resourceID
@@ -73,6 +74,7 @@ func TestAccApprovalRuleScopedById(t *testing.T) {
 }
 
 func TestAccApprovalRuleScopedByTag(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	rulePrefix := "octopusdeploy_approval_rule." + resourceID
 
@@ -105,6 +107,7 @@ func TestAccApprovalRuleScopedByTag(t *testing.T) {
 }
 
 func TestAccApprovalRuleSwitchesScopingStrategy(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	rulePrefix := "octopusdeploy_approval_rule." + resourceID
 
@@ -136,6 +139,7 @@ func TestAccApprovalRuleSwitchesScopingStrategy(t *testing.T) {
 }
 
 func TestAccApprovalRuleDisabledWithoutScopes(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	rulePrefix := "octopusdeploy_approval_rule." + resourceID
 
@@ -163,6 +167,7 @@ func TestAccApprovalRuleDisabledWithoutScopes(t *testing.T) {
 // order must not plan a change, and the order Octopus answers them in must not
 // leak into the next plan.
 func TestAccApprovalRuleScopeOrderIsNotSignificant(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	rulePrefix := "octopusdeploy_approval_rule." + resourceID
 
@@ -220,6 +225,7 @@ func TestAccApprovalRuleScopeOrderIsNotSignificant(t *testing.T) {
 }
 
 func TestAccApprovalRuleRejectsMissingApprovers(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -237,6 +243,7 @@ func TestAccApprovalRuleRejectsMissingApprovers(t *testing.T) {
 }
 
 func TestAccApprovalRuleRejectsEnabledRuleWithoutScopes(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -252,6 +259,7 @@ func TestAccApprovalRuleRejectsEnabledRuleWithoutScopes(t *testing.T) {
 }
 
 func TestAccApprovalRuleRejectsContradictingScopingStrategy(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -267,6 +275,7 @@ func TestAccApprovalRuleRejectsContradictingScopingStrategy(t *testing.T) {
 }
 
 func TestAccApprovalRuleRejectsBothScopeTypes(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -282,6 +291,7 @@ func TestAccApprovalRuleRejectsBothScopeTypes(t *testing.T) {
 }
 
 func TestAccApprovalRuleValidatesScopingStrategy(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

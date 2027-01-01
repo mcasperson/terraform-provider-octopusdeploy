@@ -24,6 +24,7 @@ import (
 )
 
 func TestAccProjectBasic(t *testing.T) {
+	t.Parallel()
 	lifecycleTestOptions := internaltest.NewLifecycleTestOptions()
 	projectGroupTestOptions := internaltest.NewProjectGroupTestOptions()
 	projectTestOptions := internaltest.NewProjectTestOptions(lifecycleTestOptions, projectGroupTestOptions)
@@ -86,6 +87,7 @@ func testProjectGroupExists(resourceName string) resource.TestCheckFunc {
 }
 
 func TestAccProjectWithUpdate(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -188,6 +190,7 @@ func testAccProjectCheckExists() resource.TestCheckFunc {
 }
 
 func TestAccProjectWithTags(t *testing.T) {
+	t.Parallel()
 	t.Skip("Skipping - canonical tag name handling needs investigation")
 
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -522,6 +525,7 @@ The DELETE statement conflicted with the REFERENCE constraint "FK_FeatureFlagPub
 // foreign key below, and the same delete succeeds once that writer has committed,
 // because a delete does cascade publish attempts that were written before it ran.
 func TestDeleteProjectRetriesAPublishAttemptConflict(t *testing.T) {
+	t.Parallel()
 	deletions := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodDelete, r.Method)
@@ -546,6 +550,7 @@ func TestDeleteProjectRetriesAPublishAttemptConflict(t *testing.T) {
 // Deleting a project rewrites the deployment freezes that name it. Octopus refuses that while a
 // parallel delete removes an environment of the same freeze.
 func TestDeleteProjectRetriesWhileAnEnvironmentOfItsFreezeIsDeleted(t *testing.T) {
+	t.Parallel()
 	deletions := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		deletions++

@@ -13,6 +13,7 @@ import (
 // however it came by it, so what it reports of a configuration this resource
 // wrote is what the instance now holds for it.
 func TestAccServerConfigurationDataSource(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	dataSourceName := "data.octopusdeploy_server_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -37,6 +38,7 @@ func TestAccServerConfigurationDataSource(t *testing.T) {
 // it stands, URI or no URI, which is what an instance no configuration of this
 // type has ever been written for answers with.
 func TestAccServerConfigurationDataSourceAlone(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	dataSourceName := "data.octopusdeploy_server_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{

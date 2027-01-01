@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeploySpaceBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_space." + localName
 
@@ -18,9 +19,9 @@ func TestAccOctopusDeploySpaceBasic(t *testing.T) {
 	slug := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:                 testSpaceCheckDestroy,
-		ProtoV6ProviderFactories:     ProtoV6ProviderFactories(),
-		PreCheck:                     func() { TestAccPreCheck(t) },
+		CheckDestroy:             testSpaceCheckDestroy,
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		PreCheck:                 func() { TestAccPreCheck(t) },
 		Steps: []resource.TestStep{
 			{
 				Check: resource.ComposeTestCheckFunc(
@@ -38,6 +39,7 @@ func TestAccOctopusDeploySpaceBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeploySpaceUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_space." + localName
 
@@ -48,9 +50,9 @@ func TestAccOctopusDeploySpaceUpdate(t *testing.T) {
 	newDescription := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:                 testSpaceCheckDestroy,
-		ProtoV6ProviderFactories:     ProtoV6ProviderFactories(),
-		PreCheck:                     func() { TestAccPreCheck(t) },
+		CheckDestroy:             testSpaceCheckDestroy,
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		PreCheck:                 func() { TestAccPreCheck(t) },
 		Steps: []resource.TestStep{
 			{
 				Check: resource.ComposeTestCheckFunc(
@@ -75,6 +77,7 @@ func TestAccOctopusDeploySpaceUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeploySpaceWithTaskQueueStopped(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_space." + localName
 
@@ -82,9 +85,9 @@ func TestAccOctopusDeploySpaceWithTaskQueueStopped(t *testing.T) {
 	slug := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:                 testSpaceCheckDestroy,
-		ProtoV6ProviderFactories:     ProtoV6ProviderFactories(),
-		PreCheck:                     func() { TestAccPreCheck(t) },
+		CheckDestroy:             testSpaceCheckDestroy,
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		PreCheck:                 func() { TestAccPreCheck(t) },
 		Steps: []resource.TestStep{
 			{
 				Check: resource.ComposeTestCheckFunc(
@@ -100,6 +103,7 @@ func TestAccOctopusDeploySpaceWithTaskQueueStopped(t *testing.T) {
 }
 
 func TestAccOctopusDeploySpaceImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space." + localName
 
@@ -107,9 +111,9 @@ func TestAccOctopusDeploySpaceImport(t *testing.T) {
 	slug := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy:                 testSpaceCheckDestroy,
-		ProtoV6ProviderFactories:     ProtoV6ProviderFactories(),
-		PreCheck:                     func() { TestAccPreCheck(t) },
+		CheckDestroy:             testSpaceCheckDestroy,
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
+		PreCheck:                 func() { TestAccPreCheck(t) },
 		Steps: []resource.TestStep{
 			{
 				Config: testSpaceBasic(localName, name, slug),
@@ -160,7 +164,6 @@ func testSpaceWithTaskQueueStopped(localName string, name string, slug string) s
 		}
 	}`, localName, name, slug)
 }
-
 
 func testSpaceExists(resourceName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {

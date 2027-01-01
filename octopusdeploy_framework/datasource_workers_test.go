@@ -11,28 +11,31 @@ import (
 )
 
 func TestAccDataSourceWorkers(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(50, acctest.CharSetAlpha)
 	prefix := fmt.Sprintf("data.octopusdeploy_workers.%s", localName)
 	sshFilter := `communication_styles = ["Ssh"]`
 	listeningFilter := `communication_styles = ["TentaclePassive"]`
+	// The data source counts all workers of a space.
+	space := NewTestSpace(t)
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		Steps: []resource.TestStep{
 			{
-				Config: configTestAccDataSourceWorkerResources(localName, ""),
+				Config: space.ProviderConfig() + configTestAccDataSourceWorkerResources(localName, ""),
 			},
 			{
-				Config: configTestAccDataSourceWorkerResources(localName, ""),
+				Config: space.ProviderConfig() + configTestAccDataSourceWorkerResources(localName, ""),
 				Check:  testAssertDataSourceWorkersEmpty(prefix),
 			},
 			{
-				Config: configTestAccDataSourceWorkerResources(localName, sshFilter),
+				Config: space.ProviderConfig() + configTestAccDataSourceWorkerResources(localName, sshFilter),
 				Check:  testAssertDataSourceSSHWorkers(prefix),
 			},
 			{
-				Config: configTestAccDataSourceWorkerResources(localName, listeningFilter),
+				Config: space.ProviderConfig() + configTestAccDataSourceWorkerResources(localName, listeningFilter),
 				Check:  testAssertDataSourceListeningWorkers(prefix),
 			},
 		},

@@ -12,6 +12,7 @@ import (
 // the resource of the same test wrote, and leaves out the password Octopus never
 // returns.
 func TestAccDataSourceSmtpConfiguration(t *testing.T) {
+	parallelExclusive(t, "smtp_configuration")
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := "octopusdeploy_smtp_configuration.acceptance"
 	dataSourceName := "data.octopusdeploy_smtp_configuration.acceptance"

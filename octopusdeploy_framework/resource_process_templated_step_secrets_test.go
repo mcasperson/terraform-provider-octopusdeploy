@@ -67,6 +67,7 @@ func TestUnmanagedParameterValueHidesSecrets(t *testing.T) {
 
 // See https://github.com/OctopusDeploy/terraform-provider-octopusdeploy/issues/273
 func TestAccProcessTemplatedStepsEncryptSecrets(t *testing.T) {
+	t.Parallel()
 	config := templatedSecretsConfig{name: "sec" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha), controlType: "Sensitive"}
 	with := func(parameters string) templatedSecretsConfig {
 		changed := config
@@ -169,6 +170,7 @@ func TestAccProcessTemplatedStepsEncryptSecrets(t *testing.T) {
 
 // A parameter that becomes sensitive in a new version of the template is encrypted by the update to that version.
 func TestAccProcessTemplatedStepsFollowControlType(t *testing.T) {
+	t.Parallel()
 	text := templatedSecretsConfig{name: "sec" + acctest.RandStringFromCharSet(8, acctest.CharSetAlpha), controlType: "SingleLineText", parameters: `{ "Token" = "one" }`}
 	secret := text
 	secret.controlType = "Sensitive"

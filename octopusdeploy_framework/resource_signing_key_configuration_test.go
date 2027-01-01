@@ -21,6 +21,7 @@ var signingKeyConfigurationHeld *signingKeyConfiguration
 // The instance holds one signing key configuration, so these tests write it,
 // change it and put it back at the end of each one.
 func TestAccSigningKeyConfiguration(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resourceName := "octopusdeploy_signing_key_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -70,6 +71,7 @@ func TestAccSigningKeyConfiguration(t *testing.T) {
 // request and reads a request naming no hosting location as the internal one, so
 // what such a configuration holds is what the instance already held.
 func TestAccSigningKeyConfigurationKeepsWhatTheInstanceHolds(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resourceName := "octopusdeploy_signing_key_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -125,6 +127,7 @@ func TestAccSigningKeyConfigurationKeepsWhatTheInstanceHolds(t *testing.T) {
 // five, and the provider refuses one outside that span before asking, which
 // leaves the configuration of the instance alone.
 func TestAccSigningKeyConfigurationRefusesADayCountOutOfItsSpan(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -146,6 +149,7 @@ func TestAccSigningKeyConfigurationRefusesADayCountOutOfItsSpan(t *testing.T) {
 // Octopus knows two hosting locations and refuses any other, so the provider
 // names the two it accepts rather than sending one it would answer with.
 func TestAccSigningKeyConfigurationRefusesAnUnknownHostingLocation(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

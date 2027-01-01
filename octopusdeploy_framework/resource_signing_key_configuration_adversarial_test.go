@@ -32,6 +32,7 @@ resource "octopusdeploy_signing_key_configuration" %q {
 // fetches the singleton, so importing "bogus" adopted the instance's
 // configuration and rewrote the ID in state.
 func TestAccSigningKeyConfigurationAdversarialImportRefusesWrongID(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	for _, id := range []string{"bogus", "Signing-Key", "signing-key/extra", "Spaces-1"} {
 		resource.Test(t, resource.TestCase{
 			PreCheck:                 func() { TestAccPreCheck(t) },
@@ -57,6 +58,7 @@ func TestAccSigningKeyConfigurationAdversarialImportRefusesWrongID(t *testing.T)
 // Two resources for the one singleton undid each other in every apply,
 // without an error, because Octopus replaces the whole configuration.
 func TestAccSigningKeyConfigurationAdversarialConflictingResourcesRefused(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -85,6 +87,7 @@ func TestAccSigningKeyConfigurationAdversarialConflictingResourcesRefused(t *tes
 // An update naming only one attribute keeps the others the instance
 // already holds, rather than writing 0 or settling on Internal.
 func TestAccSigningKeyConfigurationAdversarialPartialUpdateKeepsOthers(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -115,6 +118,7 @@ func TestAccSigningKeyConfigurationAdversarialPartialUpdateKeepsOthers(t *testin
 // Octopus canonicalises the hosting location, so a non-canonical spelling
 // can never match the state it answers; refuse it at plan time.
 func TestAccSigningKeyConfigurationAdversarialNonCanonicalHostingLocationRefused(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	for _, location := range []string{"internal", "INTERNAL", "external", " Internal ", "Everywhere"} {
 		resource.Test(t, resource.TestCase{
 			PreCheck:                 func() { TestAccPreCheck(t) },
@@ -135,6 +139,7 @@ func TestAccSigningKeyConfigurationAdversarialNonCanonicalHostingLocationRefused
 // A change made in Octopus after the resource was written must show in
 // the next plan, not be silently kept: Read reports what the instance holds.
 func TestAccSigningKeyConfigurationAdversarialOutOfBandChangeShown(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -161,6 +166,7 @@ func TestAccSigningKeyConfigurationAdversarialOutOfBandChangeShown(t *testing.T)
 // Destroy leaves the singleton in Octopus: there is no DELETE, and the
 // configuration survives the resource.
 func TestAccSigningKeyConfigurationAdversarialDestroyLeavesConfiguration(t *testing.T) {
+	parallelExclusive(t, "signing_key_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

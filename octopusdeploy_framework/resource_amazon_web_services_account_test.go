@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployAmazonWebServicesAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_account." + localName
 
@@ -42,6 +43,7 @@ func TestAccOctopusDeployAmazonWebServicesAccountBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployAmazonWebServicesAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_account." + localName
 
@@ -82,6 +84,7 @@ func TestAccOctopusDeployAmazonWebServicesAccountUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployAmazonWebServicesAccountMinimal(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_account." + localName
 
@@ -108,6 +111,7 @@ func TestAccOctopusDeployAmazonWebServicesAccountMinimal(t *testing.T) {
 }
 
 func TestAccOctopusDeployAmazonWebServicesAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_aws_account." + localName
 

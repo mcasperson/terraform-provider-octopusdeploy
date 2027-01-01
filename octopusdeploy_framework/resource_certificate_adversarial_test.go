@@ -119,6 +119,7 @@ func holdsCertificateLimits(t *testing.T, id *string, environments, tenants int,
 // Renaming a certificate removed the environments and tenants that the configuration does not name, so that deployments to
 // every environment could use it.
 func TestAccCertificateUpdateKeepsTheLimits(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	data := generateTestCertificatePEM(t, name)
 	certificateTest(t,
@@ -148,6 +149,7 @@ func TestAccCertificateUpdateKeepsTheLimits(t *testing.T) {
 
 // A destroy put the certificate that was replaced back under the same ID, with its private key, and deployments used it.
 func TestAccCertificateDestroyDeletesTheCopies(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	copies := func(expected int) error {
 		held, err := certificateCopies(octoClient, octoClient.GetSpaceID(), id)
@@ -173,6 +175,7 @@ func TestAccCertificateDestroyDeletesTheCopies(t *testing.T) {
 
 // Octopus never returns the certificate, so one that was replaced there was not shown.
 func TestAccCertificateRestoresTheCertificate(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	first, second := generateTestCertificatePEM(t, name), generateTestCertificatePEM(t, name)
 	config := certificateHCL(name, first, `name = "restored"`)
@@ -204,6 +207,7 @@ func TestAccCertificateRestoresTheCertificate(t *testing.T) {
 
 // The certificate was replaced before the rest was refused, and the next plan was empty with the wrong certificate in use.
 func TestAccCertificateRefusedUpdateKeepsTheCertificate(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	first, second := generateTestCertificatePEM(t, name), generateTestCertificatePEM(t, name)
 	config := func(data, name string, more ...string) string {
@@ -229,6 +233,7 @@ func TestAccCertificateRefusedUpdateKeepsTheCertificate(t *testing.T) {
 
 // Each of these ended in an inconsistent result, with the certificate left in Octopus.
 func TestAccCertificateKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	data := generateTestCertificatePEM(t, name)
 	thumbprint, _ := inspectPEM(data)
@@ -246,6 +251,7 @@ func TestAccCertificateKeepsTheConfiguredSpelling(t *testing.T) {
 }
 
 func TestAccCertificateRefusesValuesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	data := generateTestCertificatePEM(t, name)
 	named := `name = "refused"`
@@ -270,6 +276,7 @@ func TestAccCertificateRefusesValuesWhilePlanning(t *testing.T) {
 
 // A changed space_id was sent as an update, which Octopus refuses each time. A certificate in another space could not be imported.
 func TestAccCertificateMovesToAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	data, named := generateTestCertificatePEM(t, name), `name = "moved"`
@@ -296,6 +303,7 @@ func TestAccCertificateMovesToAnotherSpace(t *testing.T) {
 }
 
 func TestAccCertificateRefusesToImportACopy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	config := func(data string) string { return certificateHCL(name, data, `name = "copied"`) }
 	last := config(generateTestCertificatePEM(t, name))
@@ -319,6 +327,7 @@ func TestAccCertificateRefusesToImportACopy(t *testing.T) {
 }
 
 func TestAccCertificateDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	certificateTest(t,
 		resource.TestStep{Config: certificateHCL(name, generateTestCertificatePEM(t, name), `name = "gone"`), Check: saveCertificateID(&id)},

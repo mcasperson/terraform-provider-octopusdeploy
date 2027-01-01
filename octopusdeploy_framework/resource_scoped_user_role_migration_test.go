@@ -11,6 +11,7 @@ import (
 )
 
 func TestScopedUserRoleResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
+	t.Parallel()
 	internaltest.RequireRegistry(t)
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
@@ -47,6 +48,7 @@ func TestScopedUserRoleResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 }
 
 func TestScopedUserRoleResource_UpgradeFromSDK_ToPluginFramework_WithScopes(t *testing.T) {
+	t.Parallel()
 	internaltest.RequireRegistry(t)
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 

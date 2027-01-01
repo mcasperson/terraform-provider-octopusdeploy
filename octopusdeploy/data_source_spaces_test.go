@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceSpaces(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_spaces.%s", localName)
 	take := 10

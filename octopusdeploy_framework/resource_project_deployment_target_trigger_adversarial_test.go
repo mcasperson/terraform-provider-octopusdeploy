@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployProjectDeploymentTargetTriggerRefusesAtPlan(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		config string
@@ -63,6 +64,7 @@ resource "octopusdeploy_project_deployment_target_trigger" "adv" {
 
 // The events can come from a resource that does not exist yet, so the plan does not know them.
 func TestAccOctopusDeployProjectDeploymentTargetTriggerAcceptsUnknownEvents(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

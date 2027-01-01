@@ -18,6 +18,7 @@ import (
 // Every Platform Hub version control test writes the same server singleton, so none of them may
 // call t.Parallel().
 func TestAccPlatformHubVersionControlLibrarySettingsBasic(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	credentialName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_version_control_library_settings.test"
 	credentialResourceName := "octopusdeploy_platform_hub_git_credential.test"

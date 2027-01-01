@@ -13,6 +13,7 @@ import (
 )
 
 func TestAccResourceBuiltInTrigger(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(50, acctest.CharSetAlpha)
 	prefix := fmt.Sprintf("octopusdeploy_built_in_trigger.%s", localName)
 

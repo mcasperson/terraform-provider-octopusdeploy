@@ -93,6 +93,7 @@ func savePlatformHubAwsAccountID(id *string) resource.TestCheckFunc {
 // in another form. Every one of those ended the apply with an error that named neither the attribute nor the reason, or
 // left a change on every later plan. The plan now refuses them.
 func TestAccPlatformHubAwsAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	steps := []resource.TestStep{
 		{
@@ -188,6 +189,7 @@ func TestPlatformHubAwsAccountSecretWarningDoesNotShowTheSecret(t *testing.T) {
 // stores with an AWS account, so every provider update used to clear it. The update now reads the account and sends the
 // stored Region back.
 func TestAccPlatformHubAwsAccountUpdateKeepsTheRegionItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	config := func(description string) string {
@@ -252,6 +254,7 @@ func TestAccPlatformHubAwsAccountUpdateKeepsTheRegionItDoesNotName(t *testing.T)
 // The account was deleted in Octopus after the plan was made, and destroying it then failed with a 404. An account that
 // is already gone is a successful delete.
 func TestAccPlatformHubAwsAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 

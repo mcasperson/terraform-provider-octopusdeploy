@@ -97,6 +97,7 @@ resource "octopusdeploy_gitlab_connection" "test" {
 // act on, such as a SQL Server truncation or an inconsistent result after apply. Each is refused while
 // planning instead.
 func TestAccGitLabConnectionRefusesWhatOctopusCannotStore(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	const (
 		name  = "gh-refusal"
@@ -146,6 +147,7 @@ func TestAccGitLabConnectionRefusesWhatOctopusCannotStore(t *testing.T) {
 // an inconsistent result or leave a permanent diff; the apply now keeps the configured spelling, and
 // the next plan is empty.
 func TestAccGitLabConnectionKeepsConfiguredSpellings(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("TF_ACC_LOCAL") == "" {
 		t.Skip("Octopus has to reach a server on this machine")
 	}
@@ -175,7 +177,7 @@ resource "octopusdeploy_gitlab_connection" "test" {
   available_to_platform_hub = false
 }
 `, displayName, padded, name)
-}
+	}
 
 	resource.Test(t, resource.TestCase{
 		CheckDestroy:             testAccGitLabConnectionCheckDestroy,
@@ -246,6 +248,7 @@ func testAccGitLabConnectionStoredInOctopus(resourceName, name, baseURL string) 
 // Octopus makes a disabled connection available to no space, so the data source's space filter must not
 // report one as usable by a space. It used to keep disabled connections.
 func TestAccGitLabConnectionsDataSourceHidesDisabledConnections(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("TF_ACC_LOCAL") == "" {
 		t.Skip("Octopus has to reach a server on this machine")
 	}
@@ -300,6 +303,7 @@ data "octopusdeploy_gitlab_connections" "test" {
 // nothing ever removes it. This mirrors the shared crash test for the resources whose create is a
 // single request; the GitLab connection needs a GitLab instance Octopus can reach, so it lives here.
 func TestAccGitLabConnectionStaysInTheStateWhenTheCreateReadFails(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("TF_ACC_LOCAL") == "" {
 		t.Skip("Octopus has to reach a server on this machine")
 	}
@@ -360,6 +364,7 @@ resource "octopusdeploy_gitlab_connection" "test" {
 // behind: the next apply can use the same name. The refusal reaches the caller with the reason GitLab
 // gave.
 func TestAccGitLabConnectionRefusedTokenLeavesNothingBehind(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("TF_ACC_LOCAL") == "" {
 		t.Skip("Octopus has to reach a server on this machine")
 	}

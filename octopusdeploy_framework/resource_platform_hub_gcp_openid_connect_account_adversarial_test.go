@@ -55,6 +55,7 @@ func savePlatformHubGcpOpenIDConnectAccountID(id *string) resource.TestCheckFunc
 // than a validation message. Every one of those ended the apply with an error that named neither the
 // attribute nor the reason, or left a change on every later plan. The plan now refuses them.
 func TestAccPlatformHubGcpOpenIDConnectAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	steps := []resource.TestStep{
 		{
@@ -132,6 +133,7 @@ func TestAccPlatformHubGcpOpenIDConnectAccountRefusesWhatOctopusTrimsRefusesOrRe
 // The account was deleted in Octopus after the plan was made, and destroying it then failed with a 404. An account that
 // is already gone is a successful delete.
 func TestAccPlatformHubGcpOpenIDConnectAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 
@@ -161,6 +163,7 @@ func TestAccPlatformHubGcpOpenIDConnectAccountDeletedBetweenPlanAndApply(t *test
 // always holds what Octopus holds and the next plan is empty. The checks below also cover the audience, which
 // Octopus trims as it maps the request.
 func TestAccPlatformHubGcpOpenIDConnectAccountUpdateStoresWhatOctopusHolds(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	config := func(description string) string {

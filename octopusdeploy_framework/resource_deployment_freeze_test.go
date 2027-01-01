@@ -16,6 +16,7 @@ import (
 // offset is stored but every read reports 0 for it, and end_on_date comes back in
 // UTC. Both are therefore kept as the author wrote them.
 func TestAccDeploymentFreezeRecurringSchedule(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_deployment_freeze." + resourceID
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

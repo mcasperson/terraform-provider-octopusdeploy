@@ -337,6 +337,7 @@ func lvsConfig(name, blocks string) string {
 // The plan must refuse a template name that is blank or that collides with another once the white space is removed,
 // before Octopus stores a set that can never be modified again.
 func TestAccLibraryVariableSetRefusesBadTemplateNames(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	for _, test := range []struct {
 		name    string
@@ -387,6 +388,7 @@ func lvsHeldTemplateID(t *testing.T, lvsID, templateName string) string {
 // Removing the first of two template blocks must not hand the remaining block the removed one's identity. The
 // remaining parameter keeps its own ID, so the tenant variable values stored against it stay attached to it.
 func TestAccLibraryVariableSetTemplateIdentityFollowsName(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	address := "octopusdeploy_library_variable_set.test"
 	lvsID := ""
@@ -431,6 +433,7 @@ func TestAccLibraryVariableSetTemplateIdentityFollowsName(t *testing.T) {
 // plan shows a difference that can never converge. A padded name, description or template name is refused at plan
 // instead, which TestAccLibraryVariableSetAdversarialRefusals covers.
 func TestAccLibraryVariableSetKeepsConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	address := "octopusdeploy_library_variable_set.test"
 	config := fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "test" {
@@ -471,6 +474,7 @@ func TestAccLibraryVariableSetKeepsConfiguredSpelling(t *testing.T) {
 // Importing a script module by its ID must refuse it: the two share one collection, and adopting a module here would
 // let every later apply rename it and merge the configured templates into it.
 func TestAccLibraryVariableSetRefusesToImportAScriptModule(t *testing.T) {
+	t.Parallel()
 	moduleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	body := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	moduleID := ""
@@ -510,6 +514,7 @@ func TestAccLibraryVariableSetRefusesToImportAScriptModule(t *testing.T) {
 // A secret stored in Octopus for a Sensitive parameter must survive an update that changes something else. The update
 // sends the keep signal ({"HasValue": false}) rather than a plain empty default, which would wipe the secret.
 func TestAccLibraryVariableSetSensitiveSecretSurvivesUpdate(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	address := "octopusdeploy_library_variable_set.test"
 	lvsID := ""
@@ -699,6 +704,7 @@ func TestLibraryVariableSetReadRefusesAScriptModule(t *testing.T) {
 // value would never converge, and it refuses duplicate template names only at apply time. The plan refuses all of
 // them, before Octopus can store a set that cannot be modified or never matches its configuration.
 func TestAccLibraryVariableSetAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	good := fmt.Sprintf(`resource "octopusdeploy_library_variable_set" "%s" {
@@ -744,6 +750,7 @@ func TestAccLibraryVariableSetAdversarialRefusals(t *testing.T) {
 // A set in another space is read through the space recorded in the import ID, not through the provider's default
 // space, whose URI for the set's ID answers a 404.
 func TestAccLibraryVariableSetAdversarialImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_library_variable_set." + localName

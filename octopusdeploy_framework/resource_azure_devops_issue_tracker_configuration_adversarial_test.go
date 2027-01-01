@@ -190,6 +190,7 @@ func TestAzureDevOpsWarnsAboutConnectionsThatDisappear(t *testing.T) {
 }
 
 func TestAccAzureDevOpsIssueTrackerConfigurationAdversarial(t *testing.T) {
+	parallelExclusive(t, "azure_devops_issue_tracker_configuration")
 	TestAccPreCheck(t)
 	section := configurationSectionByName(t, "azure_devops_issue_tracker_configuration")
 	before, err := readConfigurationSection(octoClient, section)

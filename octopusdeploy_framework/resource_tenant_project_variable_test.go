@@ -15,6 +15,7 @@ import (
 
 // TestAccTenantProjectVariableBasic tests V1 API
 func TestAccTenantProjectVariableBasic(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -274,6 +275,7 @@ func testAccTenantProjectVariableCheckDestroy(s *terraform.State) error {
 
 // TestAccTenantProjectVariableMigration tests migration from V1 to V2 API
 func TestAccTenantProjectVariableMigration(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -466,6 +468,7 @@ func testAccTenantProjectVariableMigrationV2(lifecycleLocalName, lifecycleName, 
 
 // TestAccTenantProjectVariableWithScope tests V2 API with scoping
 func TestAccTenantProjectVariableWithScope(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -627,6 +630,7 @@ func testAccTenantProjectVariableCheckDestroyV2(s *terraform.State) error {
 // TestAccTenantProjectVariableImportV1
 // Covers the existing v1 import not having a space id, failing v2 updates after the import.
 func TestAccTenantProjectVariableImportV1(t *testing.T) {
+	t.Parallel()
 	lifecycleLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	projectGroupLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

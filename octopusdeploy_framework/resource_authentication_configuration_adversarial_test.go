@@ -43,6 +43,7 @@ func resetAuthentication(t *testing.T) schemas.ConfigurationSection {
 }
 
 func TestAccAuthenticationConfigurationRefusesUnsafeValuesWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	refused := func(body string, message string) resource.TestStep {
 		return resource.TestStep{
 			Config: authenticationConfig("test", body), PlanOnly: true,
@@ -66,6 +67,7 @@ func TestAccAuthenticationConfigurationRefusesUnsafeValuesWhilePlanning(t *testi
 
 // Octopus applied the other settings of a write that it refused, so they took effect although the apply failed.
 func TestAccAuthenticationConfigurationRefusedValuesTakeNoEffect(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "authentication_configuration")
 	unchanged := map[string]string{"TrustedRedirectUrls": "[]", "UserApiKeysEnabled": "true", "ApiKeyDefaultExpiryDays": "180", "ApiKeyMaxExpiryDays": "366"}
 	testAuthentication(t,
@@ -83,6 +85,7 @@ func TestAccAuthenticationConfigurationRefusedValuesTakeNoEffect(t *testing.T) {
 
 // The provider cannot foresee every refusal, so it also puts the settings back after one.
 func TestAccConfigurationSectionPutsBackWhatARefusedWriteChanged(t *testing.T) {
+	t.Parallel()
 	section := resetAuthentication(t)
 	section.Ordered = nil
 	configured := &configurationSectionResource{Config: &Config{Client: octoClient}, section: section}
@@ -106,6 +109,7 @@ func TestAccConfigurationSectionPutsBackWhatARefusedWriteChanged(t *testing.T) {
 
 // Both resources applied, and undid each other in every apply.
 func TestAccAuthenticationConfigurationInTwoResources(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "authentication_configuration")
 	testAuthentication(t,
 		resource.TestStep{
@@ -126,6 +130,7 @@ func TestAccAuthenticationConfigurationInTwoResources(t *testing.T) {
 
 // Removing a setting plans nothing, so the plan has to say that it stays in effect.
 func TestAccAuthenticationConfigurationRemembersWhatItManaged(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := configurationSectionByName(t, "authentication_configuration")
 	testAuthentication(t,
 		resource.TestStep{Config: authenticationConfig("test", `trusted_redirect_urls = ["https://a.example.com/"]`)},

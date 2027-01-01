@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccDataSourceGcpOpenIDConnectAccounts(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	accountResourceName := fmt.Sprintf("octopusdeploy_gcp_openid_connect_account.%s", localName)

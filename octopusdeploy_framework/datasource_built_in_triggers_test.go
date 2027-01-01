@@ -8,6 +8,7 @@ import (
 )
 
 func TestAccDataSourceBuiltInTriggers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	dataSource := fmt.Sprintf("data.octopusdeploy_built_in_triggers.%s_all", resourceID)
 

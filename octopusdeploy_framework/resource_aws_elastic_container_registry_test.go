@@ -17,6 +17,7 @@ type awsEcrFeedTestData struct {
 }
 
 func TestAccOctopusDeployAwsEcrFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_elastic_container_registry." + localName
 	createData := awsEcrFeedTestData{
@@ -90,6 +91,7 @@ func testAwsEcrFeedCheckDestroy(s *terraform.State) error {
 }
 
 func TestAccOctopusDeployAwsEcrFeedWithOIDCDefaultedSubjectKeys(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_elastic_container_registry." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -137,6 +139,7 @@ resource "octopusdeploy_aws_elastic_container_registry" "%s" {
 }
 
 func TestAccOctopusDeployAwsEcrFeedWithOIDC(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_elastic_container_registry." + localName
 

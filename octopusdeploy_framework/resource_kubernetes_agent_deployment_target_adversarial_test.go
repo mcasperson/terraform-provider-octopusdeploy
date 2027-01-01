@@ -76,6 +76,7 @@ func kubernetesAgentAction(action plancheck.ResourceActionType, checks ...planch
 // stores the URI with a lower-case host, a trailing slash and no white space. Every
 // step fails when the next plan is not empty.
 func TestAccKubernetesAgentTargetReachesAnEmptyPlan(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesAgentFixture()
 	base := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	f.test(t,
@@ -105,6 +106,7 @@ func TestAccKubernetesAgentTargetReachesAnEmptyPlan(t *testing.T) {
 // terminal, and the expand function cannot send a padded URI at all, so the plan
 // refuses them first.
 func TestAccKubernetesAgentTargetRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesAgentFixture()
 	refused := func(message string, attributes ...string) resource.TestStep {
 		return resource.TestStep{Config: f.config(attributes...), PlanOnly: true, ExpectError: regexp.MustCompile(message)}
@@ -124,6 +126,7 @@ func TestAccKubernetesAgentTargetRefusesWhilePlanning(t *testing.T) {
 // not name, so a target that was disabled, locked and namespace-bound between the plan
 // and the apply was opened again by an unrelated change.
 func TestAccKubernetesAgentTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesAgentFixture()
 	f.test(t,
 		resource.TestStep{
@@ -162,6 +165,7 @@ func TestAccKubernetesAgentTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 
 // A target that is gone from Octopus is deleted, not a failure of the destroy.
 func TestAccKubernetesAgentTargetAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	f := newKubernetesAgentFixture()
 	f.test(t,
 		resource.TestStep{Config: f.config(), Check: f.saveID()},
@@ -178,6 +182,7 @@ func TestAccKubernetesAgentTargetAlreadyDeleted(t *testing.T) {
 // A new space_id replaces the target, and the new one would be enabled when only
 // Octopus holds that it is disabled.
 func TestAccKubernetesAgentTargetInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	f := newKubernetesAgentFixture()
 	config := func(spaceID string, attributes ...string) string {

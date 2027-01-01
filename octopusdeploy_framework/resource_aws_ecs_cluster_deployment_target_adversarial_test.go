@@ -63,6 +63,7 @@ func saveEcsTargetID(id *string) resource.TestCheckFunc {
 // A write replaces the whole target. It used the values of the plan for what the configuration does not name, and so
 // enabled a target that was disabled after the plan, and opened one that was limited to a tenant.
 func TestAccAwsEcsTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	ecsTargetTest(t,
 		resource.TestStep{
@@ -101,6 +102,7 @@ func TestAccAwsEcsTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 // Octopus sorts the lists, ignores case, and trims texts. Each of these was planned as a change forever, and a space ID
 // in another case replaced the target on every apply. Every step of the test fails when the next plan is not empty.
 func TestAccAwsEcsTargetReachesAnEmptyPlan(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	target := ecsTargetHCL(name,
 		fmt.Sprintf(`name = "  %s "`, name), `cluster_name = " c "`, `region = "us-east-1 "`, `use_instance_role = true`,
@@ -117,6 +119,7 @@ func TestAccAwsEcsTargetReachesAnEmptyPlan(t *testing.T) {
 }
 
 func TestAccAwsEcsTargetRefusesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	refused := func(message string, attributes ...string) resource.TestStep {
 		return resource.TestStep{Config: ecsTargetHCL(name, append([]string{ecsTargetOneEnvironment}, attributes...)...), PlanOnly: true, ExpectError: regexp.MustCompile(message)}
@@ -136,6 +139,7 @@ func TestAccAwsEcsTargetRefusesWhilePlanning(t *testing.T) {
 
 // Tenants that are only known during the apply decide the mode, so the plan must not promise one.
 func TestAccAwsEcsTargetWithTenantsKnownDuringTheApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	extra := func(tenant int) string {
 		return fmt.Sprintf("\nresource \"terraform_data\" \"tenants\" {\n  input = [octopusdeploy_tenant.test[%d].id]\n}\n", tenant)
@@ -153,6 +157,7 @@ func TestAccAwsEcsTargetWithTenantsKnownDuringTheApply(t *testing.T) {
 }
 
 func TestAccAwsEcsTargetAlreadyDeleted(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	config := ecsTargetHCL(name, ecsTargetBase(name), ecsTargetOneEnvironment, `roles = ["web"]`)
 	ecsTargetTest(t,
@@ -169,6 +174,7 @@ func TestAccAwsEcsTargetAlreadyDeleted(t *testing.T) {
 
 // The space of the provider was the only one that an import could read, and a new space_id lost a limit without a word.
 func TestAccAwsEcsTargetInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(spaceID string, attributes string) string {

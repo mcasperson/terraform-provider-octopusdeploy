@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccGcpAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_gcp_account." + localName
 
@@ -19,8 +20,8 @@ func TestAccGcpAccountBasic(t *testing.T) {
 	tenantedDeploymentParticipation := core.TenantedDeploymentModeTenantedOrUntenanted
 
 	resource.Test(t, resource.TestCase{
-		CheckDestroy: testAccountCheckDestroy,
-		PreCheck:     func() { testAccPreCheck(t) },
+		CheckDestroy:             testAccountCheckDestroy,
+		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
 		Steps: []resource.TestStep{
 			{

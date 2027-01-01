@@ -79,6 +79,7 @@ func TestGitCommitSigningConfigurationImportRefusesOtherIDs(t *testing.T) {
 // instance off with every key write that left the flag out, and nothing in the
 // plan said so. The flag the instance holds is the one such a write carries.
 func TestAccGitCommitSigningConfigurationKeepsAFlagAnUpdateLeavesOut(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resourceName := "octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -125,6 +126,7 @@ func TestAccGitCommitSigningConfigurationKeepsAFlagAnUpdateLeavesOut(t *testing.
 // The destroy runs after the steps and this check runs before the configuration
 // is restored, so a key still held here is one the destroy left behind.
 func TestAccGitCommitSigningConfigurationDestroyDropsTheKeyItWrote(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -158,6 +160,7 @@ func TestAccGitCommitSigningConfigurationDestroyDropsTheKeyItWrote(t *testing.T)
 // nothing about, so destroying the resource leaves it exactly where it is,
 // while the key a configuration of this type wrote goes with the resource.
 func TestAccGitCommitSigningConfigurationDestroyLeavesAnUnwrittenKeyAlone(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resourceName := "octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -201,6 +204,7 @@ func TestAccGitCommitSigningConfigurationDestroyLeavesAnUnwrittenKeyAlone(t *tes
 // secret store or an editor regularly carries one or both. The provider removes
 // both before the key is sent, so a padded key is written as it is.
 func TestAccGitCommitSigningConfigurationAcceptsAKeyWithAByteOrderMarkAndWhiteSpace(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resourceName := "octopusdeploy_git_commit_signing_configuration.acceptance"
 	// The path is known before the test case is built, because the Config
 	// string is built with it and PreConfig runs after that.
@@ -246,6 +250,7 @@ resource "octopusdeploy_git_commit_signing_configuration" "acceptance" {
 // of the character that caused it. A key carrying a character outside ASCII is
 // refused while planning, naming the character, instead.
 func TestAccGitCommitSigningConfigurationRefusesANonASCIIKeyWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

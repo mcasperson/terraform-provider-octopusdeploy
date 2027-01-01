@@ -13,6 +13,7 @@ import (
 // "referenced environments do not exist" error. They are refused at plan
 // now, before any tenant is loaded.
 func TestAccTenantProjectAdversarialValidatesPlan(t *testing.T) {
+	t.Parallel()
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

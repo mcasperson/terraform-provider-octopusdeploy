@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccDataSourceDeploymentTargetTags(t *testing.T) {
+	parallelExclusive(t, "deployment_target_tag")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tag := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tagResourceName := fmt.Sprintf("octopusdeploy_deployment_target_tag.%s", localName)

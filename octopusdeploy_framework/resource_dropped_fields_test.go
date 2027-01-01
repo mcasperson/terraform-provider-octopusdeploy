@@ -44,6 +44,7 @@ func expectAction(address string, action plancheck.ResourceActionType) resource.
 }
 
 func TestAccEnvironmentSendsTheConfiguredSlug(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	slug := strings.ToLower(name)
 	address := "octopusdeploy_environment.test"
@@ -70,6 +71,7 @@ func TestAccEnvironmentSendsTheConfiguredSlug(t *testing.T) {
 // An attribute the configuration leaves out is unknown in an update plan. It was sent as
 // nothing, which removed what Octopus held.
 func TestAccUpdateKeepsWhatTheConfigurationLeavesOut(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	slug := strings.ToLower(name)
 	config := func(text string) string {
@@ -192,6 +194,7 @@ resource "octopusdeploy_generic_oidc_account" "test" {
 }
 
 func TestAccProjectDeprecatedNamesReachOctopus(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(body string) string { return projectSettingsConfig(name, body) }
 	policy := func(allow, excludeUnhealthy bool) resource.TestCheckFunc {
@@ -243,6 +246,7 @@ func TestAccProjectDeprecatedNamesReachOctopus(t *testing.T) {
 }
 
 func TestAccStepTemplateStepPackageIDHasNoEffect(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	address := "octopusdeploy_step_template.test"
 	config := func(extra, script string) string {
@@ -275,6 +279,7 @@ resource "octopusdeploy_step_template" "test" {
 }
 
 func TestAccDeploymentTargetIgnoresReportedValues(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(cloudRegion, polling string) string {
 		return fmt.Sprintf(`
@@ -324,6 +329,7 @@ resource "octopusdeploy_polling_tentacle_deployment_target" "test" {
 }
 
 func TestAccDataSourcesReadTheNamedSpace(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	fixtures := fmt.Sprintf(`
 resource "octopusdeploy_space" "other" {
@@ -382,6 +388,7 @@ data "octopusdeploy_kubernetes_agent_workers" "other" {
 }
 
 func TestAccNullElementIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, config := range map[string]string{
 		"account scope": `resource "octopusdeploy_username_password_account" "test" {
   name         = "null"
@@ -403,6 +410,7 @@ func TestAccNullElementIsRefused(t *testing.T) {
 
 // The create used to answer with a warning and a state that Terraform refused.
 func TestAccRunbookInAVersionControlledProject(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	repository := strings.ToLower(name)

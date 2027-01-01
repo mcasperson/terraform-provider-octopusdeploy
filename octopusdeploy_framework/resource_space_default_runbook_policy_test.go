@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateForever(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_runbook_retention_policy.policy_" + localName
 
@@ -31,6 +32,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateForever(t *tes
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_ModifiesBetweenStrategies(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_runbook_retention_policy.policy_" + localName
 
@@ -71,6 +73,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_ModifiesBetweenStrat
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateCountWithMissingFields_HasException(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -90,6 +93,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateCountWithMissi
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateForeverWithCountAttributes_ThrowsException(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -109,6 +113,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateForeverWithCou
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateCountWithInvalidQuantities_ThrowsException(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -128,6 +133,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateCountWithInval
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateCountWithInvalidUnits_ThrowsException(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -143,6 +149,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateCountWithInval
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateWithInvalidStrategy_ThrowsException(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -158,6 +165,7 @@ func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_CreateWithInvalidStr
 }
 
 func TestAccOctopusDeploySpaceDefaultRunbookRetentionPolicy_Delete(t *testing.T) {
+	parallelExclusive(t, "space_default_retention")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_space_default_runbook_retention_policy.policy_" + localName
 

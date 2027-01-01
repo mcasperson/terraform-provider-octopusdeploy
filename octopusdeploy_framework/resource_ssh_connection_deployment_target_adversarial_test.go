@@ -32,6 +32,7 @@ import (
 //     here; the apply behaviour is the same guarded code the other
 //     deployment-target resources use.
 func TestAccSSHConnectionDeploymentTargetAdversarialRefusals(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	target := func(attributes string) string {
 		return fmt.Sprintf(`

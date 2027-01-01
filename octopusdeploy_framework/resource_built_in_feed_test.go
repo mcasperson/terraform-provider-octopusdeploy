@@ -19,6 +19,7 @@ import (
 // Every test gets its own space, so the settings written here are discarded with
 // the space and never leak into the default space other tests use.
 func TestAccBuiltInFeedSettings(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_built_in_feed." + resourceID
 	space := NewTestSpace(t)
@@ -116,6 +117,7 @@ func TestAccBuiltInFeedSettings(t *testing.T) {
 // Octopus refuses a retention period shorter than a day; the provider refuses it
 // at plan time so the request never reaches Octopus.
 func TestAccBuiltInFeedRejectsZeroDays(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 
@@ -137,6 +139,7 @@ func TestAccBuiltInFeedRejectsZeroDays(t *testing.T) {
 // every settings change - which made feed_id unknown to the rest of the
 // configuration each time.
 func TestAccBuiltInFeedWithoutSpaceIdIsUpdatedInPlace(t *testing.T) {
+	t.Parallel()
 	resourceID := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_built_in_feed." + resourceID
 	space := NewTestSpace(t)

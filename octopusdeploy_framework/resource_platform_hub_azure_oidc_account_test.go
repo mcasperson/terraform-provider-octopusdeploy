@@ -70,6 +70,7 @@ func testPlatformHubAzureOidcAccountCheckDestroy(s *terraform.State) error {
 }
 
 func TestAccPlatformHubAzureOidcAccountCreate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_oidc_account." + localName
 
@@ -102,6 +103,7 @@ func TestAccPlatformHubAzureOidcAccountCreate(t *testing.T) {
 }
 
 func TestAccPlatformHubAzureOidcAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_oidc_account." + localName
 
@@ -137,6 +139,7 @@ func TestAccPlatformHubAzureOidcAccountUpdate(t *testing.T) {
 }
 
 func TestAccPlatformHubAzureOidcAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_platform_hub_azure_oidc_account." + localName
 

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceAwsEcsClusterDeploymentTargets(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	targetResourceName := fmt.Sprintf("octopusdeploy_aws_ecs_cluster_deployment_target.%s", localName)

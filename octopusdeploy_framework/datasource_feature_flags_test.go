@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccDataSourceFeatureFlagsByName(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 	flagName := resourceID + " flag"
 	flagResourceName := "octopusdeploy_feature_flag." + resourceID
@@ -84,6 +85,7 @@ func TestAccDataSourceFeatureFlagsByName(t *testing.T) {
 }
 
 func TestAccDataSourceFeatureFlagsPaging(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccFeatureFlagResourceID()
 
 	resource.Test(t, resource.TestCase{

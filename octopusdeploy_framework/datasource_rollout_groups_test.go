@@ -12,6 +12,7 @@ import (
 // the exact name and the id filters are applied by the provider; the partial
 // name is the only filter Octopus applies itself.
 func TestAccDataSourceRolloutGroupsByFilter(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 	firstGroup := "octopusdeploy_rollout_group." + resourceID + "_first"
 	secondGroup := "octopusdeploy_rollout_group." + resourceID + "_second"
@@ -75,6 +76,7 @@ func TestAccDataSourceRolloutGroupsByFilter(t *testing.T) {
 }
 
 func TestAccDataSourceRolloutGroupsPaging(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -102,6 +104,7 @@ func TestAccDataSourceRolloutGroupsPaging(t *testing.T) {
 // source - which reads Octopus directly rather than Terraform state - reports
 // it even when the flag was created after the group in the same apply.
 func TestAccDataSourceRolloutGroupsReportsFeatureFlagUsage(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID
 	dataSourceName := fmt.Sprintf("data.octopusdeploy_rollout_groups.%s_usage", resourceID)

@@ -222,6 +222,7 @@ func TestDeprecationsConfigurationPlanWarnings(t *testing.T) {
 
 // Every write of true sets LastEnabledAt again, and the portal counts seven days from it.
 func TestAccDeprecationsConfigurationKeepsTheDateOfOtherSettings(t *testing.T) {
+	parallelExclusive(t, "deprecations_configuration")
 	TestAccPreCheck(t)
 	section := configurationSectionByName(t, "deprecations_configuration")
 	configuration := Config{Client: octoClient}

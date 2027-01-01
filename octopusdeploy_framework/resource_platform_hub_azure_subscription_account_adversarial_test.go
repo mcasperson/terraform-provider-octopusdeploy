@@ -110,6 +110,7 @@ func savePlatformHubAzureSubscriptionAccountID(id *string) resource.TestCheckFun
 // Every one of those ended the apply with an error that named neither the attribute nor the reason,
 // left a change on every later plan, or crashed the create. The plan now refuses them.
 func TestAccPlatformHubAzureSubscriptionAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	keyless := platformHubAzureSubscriptionCertificateFixture(t, "", false)
 	passwordProtected := platformHubAzureSubscriptionCertificateFixture(t, "octopus-test", true)
@@ -164,6 +165,7 @@ func TestAccPlatformHubAzureSubscriptionAccountRefusesWhatOctopusTrimsRefusesOrR
 // The account was deleted in Octopus after the plan was made, and destroying it then failed with a
 // 404. An account that is already gone is a successful delete.
 func TestAccPlatformHubAzureSubscriptionAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 
@@ -193,6 +195,7 @@ func TestAccPlatformHubAzureSubscriptionAccountDeletedBetweenPlanAndApply(t *tes
 // the plan is empty afterwards. Removing them from the configuration plans the empty-string default,
 // which clears what Octopus holds, and the plan is empty again once the account matches.
 func TestAccPlatformHubAzureSubscriptionAccountRoundTrips(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	full := func(description string) string {
@@ -279,6 +282,7 @@ func TestAccPlatformHubAzureSubscriptionAccountRoundTrips(t *testing.T) {
 // and the same certificate written with a line break inside its base64 answers the same thumbprint,
 // because Octopus ignores white space when it decodes the archive.
 func TestAccPlatformHubAzureSubscriptionAccountCertificateThumbprint(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	withBreaks := platformHubAzureSubscriptionWithLineBreaks(platformHubAzureSubscriptionSecondTestCertificate)
 

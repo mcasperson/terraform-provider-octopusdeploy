@@ -41,11 +41,13 @@ func gitHubConnectionTestSettings(t *testing.T) (string, []string) {
 }
 
 func TestAccGitHubConnection(t *testing.T) {
+	t.Parallel()
 	installationID, repositoryIDs := gitHubConnectionTestSettings(t)
 	testAccGitHubConnection(t, "octopusdeploy_github_connection", installationID, repositoryIDs)
 }
 
 func TestAccPlatformHubGitHubConnection(t *testing.T) {
+	t.Parallel()
 	installationID, repositoryIDs := gitHubConnectionTestSettings(t)
 	testAccGitHubConnection(t, "octopusdeploy_platform_hub_github_connection", installationID, repositoryIDs)
 }
@@ -125,6 +127,7 @@ func testAccGitHubConnection(t *testing.T, resourceType string, installationID s
 // while planning; an apply that got that far would end in an inconsistent
 // result, or a 400 that leaves the configuration unreplayable.
 func TestAccGitHubConnectionRefusesIDsOctopusNormalizesOrRejects(t *testing.T) {
+	t.Parallel()
 	_, repositoryIDs := gitHubConnectionTestSettings(t)
 
 	for name, test := range map[string]struct {
@@ -190,6 +193,7 @@ func testAccGitHubConnectionCheckDestroy(resourceType string) resource.TestCheck
 // connections. Filtering by an ID that cannot exist keeps the result
 // independent of any connections the server does have.
 func TestAccDataSourceGitHubConnectionsEmpty(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

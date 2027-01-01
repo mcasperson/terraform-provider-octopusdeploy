@@ -9,6 +9,7 @@ import (
 )
 
 func TestAccOctopusDeployArtifactoryGenericFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_artifactory_generic_feed." + localName
 

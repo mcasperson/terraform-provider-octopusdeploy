@@ -125,6 +125,7 @@ func answeredWorkerPoolNames(dataSource *terraform.ResourceState) []string {
 // every pool past the first page without a word. partial_name has the same defect:
 // the server narrows the collection but still answers only its first page.
 func TestAccDataSourceWorkerPoolsReturnsEveryPoolPastTheDefaultPage(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolsFixture(t)
 	added := f.addPools(t, 12, "AdvProbePool")
 	names := append([]string{"Default Worker Pool"}, added...)
@@ -160,6 +161,7 @@ func TestAccDataSourceWorkerPoolsReturnsEveryPoolPastTheDefaultPage(t *testing.T
 // past the server's first page of 10 could never be found, and neither could a
 // name in another case, although Octopus itself answers a case-insensitive name.
 func TestAccDataSourceWorkerPoolsNameFilterFindsPoolsPastTheDefaultPage(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolsFixture(t)
 	f.addPools(t, 12, "AdvNamePool")
 
@@ -201,6 +203,7 @@ func TestAccDataSourceWorkerPoolsNameFilterFindsPoolsPastTheDefaultPage(t *testi
 // Octopus matches an ID without regard to case and answers a repeated ID once.
 // These steps lock that behaviour around the query rewrite.
 func TestAccDataSourceWorkerPoolsIdsFilter(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolsFixture(t)
 	id := f.addPool(t, "AdvIdsPool")
 
@@ -232,6 +235,7 @@ func TestAccDataSourceWorkerPoolsIdsFilter(t *testing.T) {
 // only once the query reaches it. The data source used to fail the plan with a
 // server error instead of refusing it with a message naming the attribute.
 func TestAccDataSourceWorkerPoolsRefusesInvalidPaging(t *testing.T) {
+	t.Parallel()
 	for testName, attribute := range map[string]string{
 		"negative skip":                "skip = -1",
 		"negative take":                "take = -1",
@@ -263,6 +267,7 @@ data "octopusdeploy_worker_pools" "test" {
 // A null element never reaches the provider: the SDK refuses it first, with
 // "Null values are not allowed for this attribute value", measured on the old code.
 func TestAccDataSourceWorkerPoolsRefusesBlankIdElements(t *testing.T) {
+	t.Parallel()
 	for testName, test := range map[string]struct{ attribute, expect string }{
 		"empty id element": {`ids = [""]`, `must\s+not\s+be\s+blank`},
 		"blank id element": {`ids = [" "]`, `must\s+not\s+be\s+blank`},
@@ -292,6 +297,7 @@ data "octopusdeploy_worker_pools" "test" {
 // the one the configuration asked for. A space_id in lower case is a space ID
 // like any other and keeps working.
 func TestAccDataSourceWorkerPoolsRefusesSpaceIdsThatChangeThePath(t *testing.T) {
+	t.Parallel()
 	for testName, spaceID := range map[string]string{
 		"path":        "Spaces-1/workerpools",
 		"dot segment": "Spaces-1/../Spaces-1",
@@ -344,6 +350,7 @@ data "octopusdeploy_worker_pools" "test" {
 // offers the rest behind a Page.Next link, must not lose the pools past the cap.
 // The data source follows the link instead of trusting the first answer.
 func TestAccDataSourceWorkerPoolsFollowsAPageCappingServer(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolsFixture(t)
 	const pageCap = 5
 	added := f.addPools(t, 12, "AdvCappedPool")
@@ -429,6 +436,7 @@ func newWorkerPoolsPageCappingProxy(t *testing.T, spaceID string, pageCap int) s
 // regressed exactly there: a wrapper client without the provider's space could
 // not resolve the empty space_id, and the read answered "SpaceID is not found".
 func TestAccDataSourceWorkerPoolsWithoutSpaceIdReadsTheProviderSpace(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolsFixture(t)
 	f.addPool(t, "AdvNoSpacePool")
 
@@ -454,6 +462,7 @@ data "octopusdeploy_worker_pools" "test" {
 // The attributes of a pool reach the state as the server answers them, for a pool
 // the configuration created and for the default pool of the space.
 func TestAccDataSourceWorkerPoolsAnswersPoolAttributes(t *testing.T) {
+	t.Parallel()
 	f := newWorkerPoolsFixture(t)
 	poolID := f.addPoolWithDescription(t, "AdvAttrPool", "A pool created by the adversarial test")
 

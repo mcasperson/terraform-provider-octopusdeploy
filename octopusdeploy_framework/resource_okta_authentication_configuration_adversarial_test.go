@@ -9,9 +9,9 @@ import (
 
 	"github.com/OctopusDeploy/terraform-provider-octopusdeploy/octopusdeploy_framework/schemas"
 	"github.com/hashicorp/terraform-plugin-framework/path"
-	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/stretchr/testify/require"
@@ -68,6 +68,7 @@ func oktaError(message string) *regexp.Regexp {
 // identity providers: after the move the sign-in posted client_secret to the mock on the new host. The secret
 // belongs to the server it was issued for, so the move needs the secret named.
 func TestAccOktaSecretStaysWithItsServer(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	section := resetOkta(t, nil)
 	holds := func(issuer string, secret string) resource.TestCheckFunc {
 		return testConfigurationSectionAPI(section, map[string]string{"Issuer": issuer, "ClientSecret.HasValue": secret})
@@ -96,6 +97,7 @@ func TestAccOktaSecretStaysWithItsServer(t *testing.T) {
 // appends the client ID to the address of the sign-in page without escaping it, and posts the secret to the token
 // endpoint of the issuer. A padded claim name never matches a token. All are refused while planning instead.
 func TestAccOktaRefusesUnusableValuesWhilePlanning(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	refused := func(line string, message string) resource.TestStep {
 		return resource.TestStep{Config: oktaConfig("test", line), PlanOnly: true, ExpectError: oktaError(message)}
 	}
@@ -130,6 +132,7 @@ func TestAccOktaRefusesUnusableValuesWhilePlanning(t *testing.T) {
 // is refused (TestAccOktaSecretStaysWithItsServer). The warning itself comes from the shared engine, so the shapes of
 // the write it decides on are measured in TestOktaSecretAddressRefusesAMove.
 func TestAccOktaPlanOfASecretMoveIsNotEmpty(t *testing.T) {
+	parallelExclusive(t, "authentication")
 	resetOkta(t, map[string]any{
 		"Issuer": oktaTestIssuer, "ClientId": oktaTestClient,
 		"ClientSecret": map[string]any{"HasValue": true, "NewValue": oktaTestSecret1},

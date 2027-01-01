@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccAWSOIDCAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_aws_openid_connect_account." + localName
 

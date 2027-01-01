@@ -17,6 +17,7 @@ type ociRegistryFeedTestData struct {
 }
 
 func TestAccOctopusDeployOCIRegistryFeed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_oci_registry_feed." + localName
 	createData := ociRegistryFeedTestData{

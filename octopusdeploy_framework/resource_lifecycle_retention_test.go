@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccLifecycleRetentionUpdates(t *testing.T) {
+	t.Parallel()
 
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleResource := "octopusdeploy_lifecycle." + lifecycleName
@@ -118,6 +119,7 @@ func TestAccLifecycleRetentionUpdates(t *testing.T) {
 }
 
 func TestAccRetentionAttributeValidation(t *testing.T) {
+	t.Parallel()
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{
@@ -175,6 +177,7 @@ func TestAccRetentionAttributeValidation(t *testing.T) {
 }
 
 func TestAccLifecycleWithPhaseInheritingRetentions(t *testing.T) {
+	t.Parallel()
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	phaseName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleResource := "octopusdeploy_lifecycle." + lifecycleName
@@ -286,6 +289,7 @@ func lifecycle_newReleaseRetention(lifecycleName string, strategy string, quanti
 }
 
 func TestAccLifecycleRetentionUnit_caseInsensitive(t *testing.T) {
+	t.Parallel()
 	lifecycleName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	lifecycleResource := "octopusdeploy_lifecycle." + lifecycleName
 

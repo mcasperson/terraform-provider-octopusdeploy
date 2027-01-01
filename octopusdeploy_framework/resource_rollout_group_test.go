@@ -17,6 +17,7 @@ import (
 )
 
 func TestAccRolloutGroupBasic(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 	groupPrefix := "octopusdeploy_rollout_group." + resourceID
 
@@ -51,6 +52,7 @@ func TestAccRolloutGroupBasic(t *testing.T) {
 // the only attribute that can change without replacing the group; the identity
 // Octopus gave it, and therefore the flags assigned to it, survive.
 func TestAccRolloutGroupRenameKeepsItsIdentity(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 	groupPrefix := "octopusdeploy_rollout_group." + resourceID
 
@@ -88,6 +90,7 @@ func TestAccRolloutGroupRenameKeepsItsIdentity(t *testing.T) {
 // case-insensitively, so the provider surfaces the server's message rather than
 // letting two resources claim the same group.
 func TestAccRolloutGroupRejectsDuplicateName(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -105,6 +108,7 @@ func TestAccRolloutGroupRejectsDuplicateName(t *testing.T) {
 // The uniqueness Octopus enforces is scoped to one project, so two projects may
 // each hold a group of the same name.
 func TestAccRolloutGroupAllowsTheSameNameInAnotherProject(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 	firstPrefix := "octopusdeploy_rollout_group." + resourceID
 	secondPrefix := "octopusdeploy_rollout_group." + resourceID + "_other"
@@ -131,6 +135,7 @@ func TestAccRolloutGroupAllowsTheSameNameInAnotherProject(t *testing.T) {
 // A rollout group cannot move between projects, so the project it belongs to is
 // part of its identity and changing it replaces the group.
 func TestAccRolloutGroupRequiresReplacementWhenTheProjectChanges(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 	groupPrefix := "octopusdeploy_rollout_group." + resourceID
 
@@ -164,6 +169,7 @@ func TestAccRolloutGroupRequiresReplacementWhenTheProjectChanges(t *testing.T) {
 }
 
 func TestAccRolloutGroupValidatesName(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -186,6 +192,7 @@ func TestAccRolloutGroupValidatesName(t *testing.T) {
 // match the state, and it refuses names with `/`, `{` or `}` or made only of
 // dots; all of these are refused while planning rather than at apply.
 func TestAccRolloutGroupRefusesPaddedAndInvalidNames(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -215,6 +222,7 @@ func TestAccRolloutGroupRefusesPaddedAndInvalidNames(t *testing.T) {
 // A blank or padded identifier fails every request it is used in, so it is
 // refused while planning rather than at apply.
 func TestAccRolloutGroupRefusesBlankIdentifiers(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -237,6 +245,7 @@ func TestAccRolloutGroupRefusesBlankIdentifiers(t *testing.T) {
 // group reports the flags that use it; that is also what makes an in-use group
 // undeletable, which is why the flag is destroyed before the group.
 func TestAccRolloutGroupReportsTheFlagsThatUseIt(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccRolloutGroupResourceID()
 	groupPrefix := "octopusdeploy_rollout_group." + resourceID
 	flagPrefix := "octopusdeploy_feature_flag." + resourceID

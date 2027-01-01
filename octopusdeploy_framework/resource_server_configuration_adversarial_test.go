@@ -12,6 +12,7 @@ import (
 // case leaves the instance holding what it held before, which the
 // CheckDestroy asserts.
 func TestAccServerConfigurationRefusesDangerousURIsAtPlan(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	for name, uri := range map[string]string{
 		"credentials in userinfo": "https://user:pass@octopus.example.com",
 		"javascript scheme":       "javascript:alert(1)",
@@ -43,6 +44,7 @@ func TestAccServerConfigurationRefusesDangerousURIsAtPlan(t *testing.T) {
 // Import accepts only the fixed ID of the singleton; any other ID would
 // silently adopt the instance's configuration.
 func TestAccServerConfigurationRefusesBogusImportID(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -65,6 +67,7 @@ func TestAccServerConfigurationRefusesBogusImportID(t *testing.T) {
 // Two resources giving different URIs undo each other on every apply; the
 // plan must refuse the conflict before anything is written.
 func TestAccServerConfigurationRefusesConflictingResources(t *testing.T) {
+	parallelExclusive(t, "server_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

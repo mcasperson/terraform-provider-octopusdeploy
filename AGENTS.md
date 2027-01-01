@@ -33,6 +33,9 @@ LICENSE=<base64-license> OCTOTESTIMAGEURL='docker.packages.octopushq.com/octopus
   go test -run "^(?:TestName)$" -timeout 0 ./... -createSharedContainer=true
 ```
 
+Acceptance tests run in parallel. Start a new one with `t.Parallel()`, `parallelExclusive(t, "<setting>")`, or neither, as
+described under "Parallel tests" in [running-integration-tests-locally.md](running-integration-tests-locally.md).
+
 ## Architecture
 
 This is a Terraform provider for Octopus Deploy that uses a **muxed provider architecture** combining:

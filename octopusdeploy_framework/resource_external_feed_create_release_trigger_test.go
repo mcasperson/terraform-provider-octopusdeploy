@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccOctopusDeployExternalFeedCreateReleaseTriggerBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_external_feed_create_release_trigger." + localName
 
@@ -50,6 +51,7 @@ func TestAccOctopusDeployExternalFeedCreateReleaseTriggerBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployExternalFeedCreateReleaseTriggerUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_external_feed_create_release_trigger." + localName
 
@@ -133,6 +135,7 @@ func testAccOctopusDeployExternalFeedCreateReleaseTriggerWithPrimaryPackage(t *t
 }
 
 func TestAccOctopusDeployExternalFeedCreateReleaseTriggerImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_external_feed_create_release_trigger." + localName
 

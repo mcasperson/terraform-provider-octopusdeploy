@@ -63,16 +63,17 @@ func (f *webhookTriggerAdvFixture) providerConfig() string {
 }
 
 // newWebhookTriggerAdvFixture returns a project the trigger tests can attach to.
-// It prefers a project the provider's space already holds, because the local
-// server's license forbids creating one; it falls back to an isolated space and
-// project, which works on a licensed server. It skips when neither is possible.
+// It creates one in an isolated space, because a project in the default space can
+// belong to a test that runs at the same time. Without a license that allows it,
+// it falls back to a project the space already holds. It skips when neither is
+// possible.
 func newWebhookTriggerAdvFixture(t *testing.T) *webhookTriggerAdvFixture {
 	t.Helper()
 
-	if f := reuseWebhookTriggerProject(t); f != nil {
+	if f := createWebhookTriggerProject(t); f != nil {
 		return ensureWebhookTriggerRunbookAndEnvironments(t, f)
 	}
-	if f := createWebhookTriggerProject(t); f != nil {
+	if f := reuseWebhookTriggerProject(t); f != nil {
 		return ensureWebhookTriggerRunbookAndEnvironments(t, f)
 	}
 
@@ -346,6 +347,7 @@ func TestWebhookTriggerAuthProblemRefusesAMissingSecretAtApply(t *testing.T) {
 // secret, switch the authentication mode and back, and import. The secret is the
 // one attribute an import cannot read, because Octopus never returns it.
 func TestAccResourceWebhookTriggerAdversarialLifecycle(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggerAdvFixture(t)
 	address := "octopusdeploy_webhook_trigger.test"
 	suffix := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
@@ -428,6 +430,7 @@ func TestAccResourceWebhookTriggerAdversarialLifecycle(t *testing.T) {
 // request is refused while planning, with the reason it can never fire. These
 // pass on the fixed code and fail on the old one, which stored them.
 func TestAccResourceWebhookTriggerAdversarialRefusesDeadSecrets(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggerAdvFixture(t)
 	suffix := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
@@ -462,6 +465,7 @@ func TestAccResourceWebhookTriggerAdversarialRefusesDeadSecrets(t *testing.T) {
 // carries a query is refused rather than sent. A trigger of another kind in the
 // same collection is refused with a message that names it.
 func TestAccResourceWebhookTriggerAdversarialImportRefusals(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggerAdvFixture(t)
 	suffix := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	address := "octopusdeploy_webhook_trigger.test"
@@ -508,6 +512,7 @@ func TestAccResourceWebhookTriggerAdversarialImportRefusals(t *testing.T) {
 // no longer breaks the read. The old code decoded every item and failed the
 // whole read on the scheduled trigger's zero dates.
 func TestAccDataSourceWebhookTriggersAdversarialReadsPastUnparseableSiblings(t *testing.T) {
+	t.Parallel()
 	f := newWebhookTriggerAdvFixture(t)
 	suffix := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	name := "adv-ds-" + suffix

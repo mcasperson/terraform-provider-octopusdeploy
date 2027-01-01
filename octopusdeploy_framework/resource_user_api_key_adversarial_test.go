@@ -19,6 +19,7 @@ import (
 // now, before any key is generated. A user_id carrying whitespace is refused
 // at plan too, instead of being sent to Octopus as a different identifier.
 func TestAccUserApiKeyAdversarialValidatesPlan(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	expires := testAccUserApiKeyExpiry(60)
 
@@ -50,6 +51,7 @@ func TestAccUserApiKeyAdversarialValidatesPlan(t *testing.T) {
 // service accounts are forced to AiAgent. The resource must not refuse the
 // combination Octopus accepts.
 func TestAccUserApiKeyAdversarialAiAgentOnStandardServiceAccount(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user_api_key." + name
 
@@ -73,6 +75,7 @@ func TestAccUserApiKeyAdversarialAiAgentOnStandardServiceAccount(t *testing.T) {
 // recreated, rather than leaving a plan that reports no changes for a key
 // that no longer exists.
 func TestAccUserApiKeyAdversarialDeletedOutOfBand(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user_api_key." + name
 	config := testAccUserApiKeyConfig(name, "deleted out of band", testAccUserApiKeyExpiry(60), schemas.UserApiKeyActorTypeUser)
@@ -116,6 +119,7 @@ func TestAccUserApiKeyAdversarialDeletedOutOfBand(t *testing.T) {
 // with a 400, and treating it as a missing key would recreate the key and
 // orphan the original.
 func TestAccUserApiKeyAdversarialImportWrongUser(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_user_api_key." + name
 

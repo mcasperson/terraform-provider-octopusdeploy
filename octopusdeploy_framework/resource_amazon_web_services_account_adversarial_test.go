@@ -70,6 +70,7 @@ func saveAwsAccountID(id *string) resource.TestCheckFunc {
 // An update of something else removed the tenants the configuration does not name. That also turned a Tenanted account
 // into one for deployments without a tenant.
 func TestAccAwsAccountUpdateKeepsTheTenantsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	account := fmt.Sprintf("name = %q\n secret_key = \"s\"", name)
 	var tenants []any
@@ -121,6 +122,7 @@ func TestAccAwsAccountUpdateKeepsTheTenantsItDoesNotName(t *testing.T) {
 // Octopus trims the texts, ignores the case of IDs, and drops repeated ones. Each of these ended in an inconsistent
 // result, with the account left in Octopus.
 func TestAccAwsAccountKeepsTheConfiguredSpelling(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := awsAccountHCL(name,
 		fmt.Sprintf("name = \"  %s \"\n secret_key = \"s\"", name),
@@ -141,6 +143,7 @@ func TestAccAwsAccountKeepsTheConfiguredSpelling(t *testing.T) {
 }
 
 func TestAccAwsAccountRefusesValuesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	named := fmt.Sprintf("name = %q", name)
 	var steps []resource.TestStep
@@ -162,6 +165,7 @@ func TestAccAwsAccountRefusesValuesWhilePlanning(t *testing.T) {
 
 // A changed space_id was sent as an update, which Octopus refuses each time. An account in another space could not be imported.
 func TestAccAwsAccountMovesToAnotherSpace(t *testing.T) {
+	t.Parallel()
 	space := NewTestSpace(t)
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	account := fmt.Sprintf("name = %q\n secret_key = \"s\"", name)
@@ -192,6 +196,7 @@ func TestAccAwsAccountMovesToAnotherSpace(t *testing.T) {
 
 // The state has no secret after an import. With ignore_changes, each update then asked Octopus to remove it, which it refuses.
 func TestAccAwsAccountImportedWithoutItsSecretCanBeUpdated(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	config := func(description string) string {
 		return fmt.Sprintf(`
@@ -227,6 +232,7 @@ resource "octopusdeploy_aws_account" "test" {
 }
 
 func TestAccAwsAccountDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	awsAccountTest(t,
 		resource.TestStep{

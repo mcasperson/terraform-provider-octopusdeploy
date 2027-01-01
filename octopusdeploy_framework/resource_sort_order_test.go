@@ -51,14 +51,17 @@ var (
 )
 
 func TestAccEnvironmentSortOrder(t *testing.T) {
+	t.Parallel()
 	testAccSortOrder(t, environmentSortOrderTest)
 }
 
 func TestAccTagSetSortOrder(t *testing.T) {
+	t.Parallel()
 	testAccSortOrder(t, tagSetSortOrderTest)
 }
 
 func TestAccWorkerPoolSortOrder(t *testing.T) {
+	t.Parallel()
 	testAccSortOrder(t, workerPoolSortOrderTest)
 }
 

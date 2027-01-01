@@ -24,6 +24,7 @@ func sshKeyAccountAdversarialHCL(name string, extra ...string) string {
 }
 
 func TestAccSSHKeyAccountAdversarialPlanRefusals(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	refusals := []struct{ extra, message string }{
 		{`tenanted_deployment_participation = "Tenanted"`, `Tenanted, which Octopus refuses without tenants`},
@@ -53,6 +54,7 @@ func TestAccSSHKeyAccountAdversarialPlanRefusals(t *testing.T) {
 }
 
 func TestAccSSHKeyAccountAdversarialKeepsUnnamedEnvironments(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	env := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	withEnv := fmt.Sprintf(`
@@ -77,6 +79,7 @@ resource "octopusdeploy_environment" "%s" { name = "%s" }
 }
 
 func TestAccSSHKeyAccountAdversarialCompositeImport(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	resource.Test(t, resource.TestCase{
 		CheckDestroy:             testAccSSHKeyAccountCheckDestroy,

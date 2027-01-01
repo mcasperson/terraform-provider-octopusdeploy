@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccOctopusDeployTokenAccountBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_token_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -42,6 +43,7 @@ func TestAccOctopusDeployTokenAccountBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployTokenAccountUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_token_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -79,6 +81,7 @@ func TestAccOctopusDeployTokenAccountUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployTokenAccountTenanted(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_token_account." + localName
 	tenantLocalName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -108,6 +111,7 @@ func TestAccOctopusDeployTokenAccountTenanted(t *testing.T) {
 }
 
 func TestAccOctopusDeployTokenAccountImport(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_token_account." + localName
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -124,11 +128,11 @@ func TestAccOctopusDeployTokenAccountImport(t *testing.T) {
 				Config: testAccTokenAccountBasic(localName, name, description, token, tenantedDeploymentParticipation),
 			},
 			{
-				ResourceName:      resourceName,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"token"}, // token is sensitive and won't match
-				ImportStateIdFunc: testAccTokenAccountImportStateIdFunc(resourceName),
+				ImportStateIdFunc:       testAccTokenAccountImportStateIdFunc(resourceName),
 			},
 		},
 	})

@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccProjectIncludedLibraryVariableSets(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(8, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

@@ -155,6 +155,7 @@ func TestAccLifecycleDeprecatedRetentionConflicts(t *testing.T) {
 }
 
 func TestAccLifecyclePhaseRetentionAddedInOctopus(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := lifecycleTestConfig(name, "  phase {\n name = \"A\"\n }\n")
 	var stored *lifecycles.Lifecycle
@@ -186,6 +187,7 @@ func TestAccLifecyclePhaseRetentionAddedInOctopus(t *testing.T) {
 }
 
 func TestAccLifecyclePhaseAttributesCanBeRemoved(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	environments := fmt.Sprintf(`
 resource "octopusdeploy_environment" "a" {
@@ -240,6 +242,7 @@ resource "octopusdeploy_environment" "b" {
 }
 
 func TestAccLifecycleMovesToAnotherSpace(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	space := NewTestSpace(t)
 
@@ -254,6 +257,7 @@ func TestAccLifecycleMovesToAnotherSpace(t *testing.T) {
 }
 
 func TestAccLifecycleKeepsSurroundingWhiteSpace(t *testing.T) {
+	t.Parallel()
 	name := " " + acctest.RandStringFromCharSet(20, acctest.CharSetAlpha) + " "
 
 	runLifecycleTest(t,
@@ -270,6 +274,7 @@ func TestAccLifecycleKeepsSurroundingWhiteSpace(t *testing.T) {
 
 // The strategy is known here, and the other two are only found to be null during the apply.
 func TestAccLifecycleRetentionWithUnknownNullValues(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	runLifecycleTest(t, resource.TestStep{

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceTagSets(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	tagSetName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	localTagName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

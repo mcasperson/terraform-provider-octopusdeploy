@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployLibraryVariableSetBasic(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_library_variable_set." + localName
 
@@ -33,6 +34,7 @@ func TestAccOctopusDeployLibraryVariableSetBasic(t *testing.T) {
 }
 
 func TestAccOctopusDeployLibraryVariableSetComplex(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_library_variable_set." + localName
 
@@ -74,6 +76,7 @@ func TestAccOctopusDeployLibraryVariableSetComplex(t *testing.T) {
 }
 
 func TestAccOctopusDeployLibraryVariableSetWithUpdate(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_library_variable_set." + localName
 
@@ -125,6 +128,7 @@ func TestAccOctopusDeployLibraryVariableSetWithUpdate(t *testing.T) {
 }
 
 func TestAccOctopusDeployLibraryVariableSetWithVariable(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_library_variable_set." + localName
 

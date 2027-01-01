@@ -60,6 +60,7 @@ func ecrFeedMode(t *testing.T, id *string, expected string) resource.TestCheckFu
 
 // Each of these edits in Octopus made the refresh fail, so nothing could be planned, applied or destroyed.
 func TestAccEcrFeedChangedCredentialsArePlannedAgain(t *testing.T) {
+	t.Parallel()
 	for label, test := range map[string]struct {
 		body, mode string
 		change     func(map[string]any)
@@ -87,6 +88,7 @@ func TestAccEcrFeedChangedCredentialsArePlannedAgain(t *testing.T) {
 
 // A feed that uses the credentials of the worker could not be imported.
 func TestAccEcrFeedImportsWorkerCredentials(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feed := feeds.NewFeedResource(name, feeds.FeedTypeAwsElasticContainerRegistry)
 	feed.Region, feed.UseMachineCredentials = "us-east-1", true
@@ -107,6 +109,7 @@ func addEcrFeed(t *testing.T, feed *feeds.FeedResource) string {
 
 // The plan of an imported feed has no secret when the configuration ignores changes to it, and no update worked.
 func TestAccEcrFeedKeepsASecretItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	feed := feeds.NewFeedResource(name, feeds.FeedTypeAwsElasticContainerRegistry)
 	feed.Region, feed.AccessKey, feed.SecretKey = "us-east-1", "AKIA", core.NewSensitiveValue("s")
@@ -129,6 +132,7 @@ func TestAccEcrFeedKeepsASecretItDoesNotKnow(t *testing.T) {
 
 // Octopus stored a secret that it never uses.
 func TestAccEcrFeedDoesNotStoreAnUnusedSecret(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	feedTest(t, name, resource.TestStep{
@@ -139,6 +143,7 @@ func TestAccEcrFeedDoesNotStoreAnUnusedSecret(t *testing.T) {
 
 // A session duration that the configuration leaves out was reset by an unrelated update, without appearing in a plan.
 func TestAccEcrFeedShowsAChangedSessionDuration(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := ecrFeedHCL(name, ecrOidc)
@@ -157,6 +162,7 @@ func TestAccEcrFeedShowsAChangedSessionDuration(t *testing.T) {
 
 // Each of these was stored although it can't work, failed after the feed was created, or was only refused by the apply.
 func TestAccEcrFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	oidc := func(attributes string) string {
 		return "region = \"us-east-1\"\noidc_authentication = {\n" + attributes + "\n}\n"

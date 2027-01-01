@@ -151,6 +151,7 @@ func TestPerformanceConfigurationImportStateRefusesWrongID(t *testing.T) {
 }
 
 func TestAccPerformanceConfigurationAdversarialImport(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	testPerformanceConfiguration(t,
 		resource.TestStep{
 			Config: performanceConfigurationConfig("test", "  default_dashboard_render_mode = \"VirtualizeRowsAndColumns\""),
@@ -181,6 +182,7 @@ func TestAccPerformanceConfigurationAdversarialImport(t *testing.T) {
 // every apply: Octopus overwrites the document and holds no version of it to
 // refuse a stale write. The plan refuses the pair.
 func TestAccPerformanceConfigurationAdversarialConflictingResourcesRefused(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	testPerformanceConfiguration(t,
 		resource.TestStep{
 			Config: performanceConfigurationConfig("a", "  default_dashboard_render_mode = \"VirtualizeColumns\"") +
@@ -201,6 +203,7 @@ func TestAccPerformanceConfigurationAdversarialConflictingResourcesRefused(t *te
 // rather than the exponent form fmt gives a float64, and applying a legal value
 // has to put it back.
 func TestAccPerformanceConfigurationAdversarialOutOfBandNumberIsReported(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	config := performanceConfigurationConfig("test", "  default_dashboard_render_mode = \"VirtualizeColumns\"")
 	testPerformanceConfiguration(t,
 		resource.TestStep{
@@ -237,6 +240,7 @@ func TestAccPerformanceConfigurationAdversarialOutOfBandNumberIsReported(t *test
 // A number Octopus holds is kept when the configuration leaves the attribute
 // out: the write sends back what the server holds, and the plan stays empty.
 func TestAccPerformanceConfigurationAdversarialOutOfBandNumberLeftOut(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	testPerformanceConfiguration(t,
 		resource.TestStep{
 			PreConfig: func() { writePerformanceConfiguration(t, "99") },
@@ -256,6 +260,7 @@ func TestAccPerformanceConfigurationAdversarialOutOfBandNumberLeftOut(t *testing
 // around it, and answers its own spelling, so a value another client wrote in
 // another spelling leaves no permanent diff.
 func TestAccPerformanceConfigurationAdversarialOutOfBandSpellingConverges(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	config := performanceConfigurationConfig("test", "  default_dashboard_render_mode = \"VirtualizeColumns\"")
 	testPerformanceConfiguration(t,
 		resource.TestStep{
@@ -276,6 +281,7 @@ func TestAccPerformanceConfigurationAdversarialOutOfBandSpellingConverges(t *tes
 // A setting the configuration leaves out keeps the value Octopus holds, also when
 // that value changes outside Terraform.
 func TestAccPerformanceConfigurationLeftOutKeepsTheValueInOctopus(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	testPerformanceConfiguration(t,
 		resource.TestStep{
 			Config: performanceConfigurationConfig("test", ""),
@@ -301,6 +307,7 @@ func TestAccPerformanceConfigurationLeftOutKeepsTheValueInOctopus(t *testing.T) 
 // source still report it. The plan warning is the only thing that says the value
 // does nothing.
 func TestAccPerformanceConfigurationAdversarialInertSettingIsStillWritten(t *testing.T) {
+	parallelExclusive(t, "performance_configuration")
 	config := func(mode string) string {
 		return performanceConfigurationConfig("test", fmt.Sprintf("  default_dashboard_render_mode = %q", mode)) +
 			"data \"octopusdeploy_performance_configuration\" \"test\" {\n" +

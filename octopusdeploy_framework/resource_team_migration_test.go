@@ -15,6 +15,7 @@ import (
 )
 
 func TestTeamResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
+	t.Parallel()
 	internaltest.RequireRegistry(t)
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
@@ -53,6 +54,7 @@ func TestTeamResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 }
 
 func TestTeamResource_UpgradeFromSDK_ToPluginFramework_WithUserRole(t *testing.T) {
+	t.Parallel()
 	internaltest.RequireRegistry(t)
 	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 

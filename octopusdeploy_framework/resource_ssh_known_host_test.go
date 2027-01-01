@@ -25,6 +25,7 @@ const (
 )
 
 func TestAccSSHKnownHostBasic(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := "octopusdeploy_ssh_known_host." + name
@@ -55,6 +56,7 @@ func TestAccSSHKnownHostBasic(t *testing.T) {
 // A known host that is addressed on a non-default host and port is stored
 // exactly as it is written, which is how Octopus matches it when it connects.
 func TestAccSSHKnownHostBracketedHostAndPort(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	resourceName := "octopusdeploy_ssh_known_host." + name
 
@@ -77,6 +79,7 @@ func TestAccSSHKnownHostBracketedHostAndPort(t *testing.T) {
 // A known host carries nothing but its host, its key type and its key, all of
 // which require replacement, so Octopus has no modify endpoint to change one.
 func TestAccSSHKnownHostReplacement(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	resourceName := "octopusdeploy_ssh_known_host." + name
@@ -103,6 +106,7 @@ func TestAccSSHKnownHostReplacement(t *testing.T) {
 // Octopus adds known hosts as a set, so a second entry for a key it already
 // holds answers with the known host it already has rather than a duplicate.
 func TestAccSSHKnownHostAdoptsKnownHostOctopusAlreadyHolds(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".example.com"
 	firstResourceName := "octopusdeploy_ssh_known_host." + name + "_first"
@@ -128,6 +132,7 @@ func TestAccSSHKnownHostAdoptsKnownHostOctopusAlreadyHolds(t *testing.T) {
 // so a mixed-case entry must stay in state exactly as configured rather
 // than flipping to the stored casing on every refresh.
 func TestAccSSHKnownHostPreservesConfiguredCase(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 	host := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha) + ".Example.COM"
 	resourceName := "octopusdeploy_ssh_known_host." + name
@@ -153,6 +158,7 @@ func TestAccSSHKnownHostPreservesConfiguredCase(t *testing.T) {
 }
 
 func TestAccSSHKnownHostValidatesAttributes(t *testing.T) {
+	parallelExclusive(t, "ssh_known_host")
 	name := acctest.RandStringFromCharSet(10, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

@@ -66,6 +66,7 @@ func dockerFeedImport(name, body, id string) resource.TestStep {
 
 // The plan had no changes, so the feed stayed without a password.
 func TestAccDockerFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := dockerFeedHCL(name, dockerFeedURI+dockerFeedUser)
@@ -84,6 +85,7 @@ func TestAccDockerFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 
 // The first change after an import removed the password in Octopus, and the plan did not show that.
 func TestAccDockerFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	refused := regexp.MustCompile(`password\s+that\s+the\s+plan\s+does\s+not\s+name`)
 	moved := "resource \"terraform_data\" \"uri\" {\n input = \"https://other.example.org\"\n}\n"
 	for label, credentials := range map[string]string{
@@ -113,6 +115,7 @@ func TestAccDockerFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 
 // There is no password to protect, so the feed can move.
 func TestAccDockerFeedWithoutAPasswordCanMove(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	feedTest(t, name,
@@ -123,6 +126,7 @@ func TestAccDockerFeedWithoutAPasswordCanMove(t *testing.T) {
 
 // A destroy starts with a normal plan, so refusing the change while planning would block it.
 func TestAccDockerFeedCanBeDestroyedWithARefusedChange(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addDockerFeed(t, name, "u", core.NewSensitiveValue("p"))
 	step := dockerFeedImport(name, "feed_uri = \"https://other.example.org\"\n"+dockerFeedUser+dockerFeedIgnore, id)
@@ -131,6 +135,7 @@ func TestAccDockerFeedCanBeDestroyedWithARefusedChange(t *testing.T) {
 
 // Octopus stores the white space, and the registry refuses that username. Feeds the old version created are corrected.
 func TestAccDockerFeedTrimsTheUsername(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := dockerFeedHCL(name, dockerFeedURI+strings.Replace(dockerFeedUser, `"u"`, `" u "`, 1))
@@ -151,6 +156,7 @@ func TestAccDockerFeedTrimsTheUsername(t *testing.T) {
 
 // Octopus uses the white space, and the plan did not show it.
 func TestAccDockerFeedShowsWhiteSpaceAddedInOctopus(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	config := dockerFeedHCL(name, dockerFeedURI+`registry_path = "example.org"`)
@@ -167,6 +173,7 @@ func TestAccDockerFeedShowsWhiteSpaceAddedInOctopus(t *testing.T) {
 
 // Each of these was stored although it can't work, or failed after the feed was created.
 func TestAccDockerFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var steps []resource.TestStep
 	for body, message := range map[string]string{

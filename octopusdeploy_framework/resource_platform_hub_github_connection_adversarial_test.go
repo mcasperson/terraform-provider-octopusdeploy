@@ -16,6 +16,7 @@ import (
 // final step confirms a canonical shape still plans (it fails at apply on the
 // missing GitHub token, not on a validator).
 func TestAccPlatformHubGitHubConnectionAdversarial(t *testing.T) {
+	t.Parallel()
 	config := func(installationID string, repositoryIDs string) string {
 		return fmt.Sprintf(`
 resource "octopusdeploy_platform_hub_github_connection" "test" {

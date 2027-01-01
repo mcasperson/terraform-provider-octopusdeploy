@@ -44,6 +44,7 @@ func TestSSHConnectionWorkerSpaceIDRequiresReplace(t *testing.T) {
 }
 
 func TestAccSSHConnectionWorkerAdversarialRefusals(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	worker := func(name, host, fingerprint, platform, pools string) string {
 		return fmt.Sprintf(`resource "octopusdeploy_ssh_connection_worker" "test" {
@@ -93,6 +94,7 @@ func TestAccSSHConnectionWorkerAdversarialRefusals(t *testing.T) {
 }
 
 func TestAccSSHConnectionWorkerSpaceIDConvergesAndReplaces(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	space := NewTestSpace(t)
 	second := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)

@@ -12,6 +12,7 @@ import (
 // values Octopus refuses at apply (blank fields, unparseable URL, whitespace in the branch,
 // blank pattern) and confirms a branch-only update keeps branch protection on the server.
 func TestAccPlatformHubVersionControlUsernamePasswordSettingsAdversarial(t *testing.T) {
+	parallelExclusive(t, "platform_hub_version_control")
 	url := "https://github.com/acme/hello-world.git"
 	refusals := []struct {
 		name    string

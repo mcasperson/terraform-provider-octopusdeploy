@@ -21,6 +21,7 @@ var upgradeConfigurationHeld *upgradeConfiguration
 // The instance holds one upgrade configuration, so these tests write it, change
 // it and put it back at the end of each one.
 func TestAccUpgradeConfiguration(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	resourceName := "octopusdeploy_upgrade_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -68,6 +69,7 @@ func TestAccUpgradeConfiguration(t *testing.T) {
 // request it accepts, so what such a configuration holds is what the instance
 // already held.
 func TestAccUpgradeConfigurationKeepsWhatTheInstanceHolds(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	resourceName := "octopusdeploy_upgrade_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -109,6 +111,7 @@ func TestAccUpgradeConfigurationKeepsWhatTheInstanceHolds(t *testing.T) {
 // even for a configuration naming one setting, which is what lets a lone change
 // to that setting land without the other two being reset.
 func TestAccUpgradeConfigurationNamesOneSettingOfMany(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	resourceName := "octopusdeploy_upgrade_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -138,6 +141,7 @@ func TestAccUpgradeConfigurationNamesOneSettingOfMany(t *testing.T) {
 // Octopus refuses a mode it does not know, and the provider refuses one before
 // asking, which leaves the configuration of the instance alone.
 func TestAccUpgradeConfigurationRefusesAnUnknownNotificationMode(t *testing.T) {
+	parallelExclusive(t, "upgrade_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),

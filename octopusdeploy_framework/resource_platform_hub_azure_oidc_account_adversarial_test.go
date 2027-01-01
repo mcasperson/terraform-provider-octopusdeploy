@@ -60,6 +60,7 @@ func savePlatformHubAzureOidcAccountID(id *string) resource.TestCheckFunc {
 // attribute nor the reason, left a change on every later plan, or stored a value a deployment
 // could not use. The plan now refuses them.
 func TestAccPlatformHubAzureOidcAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	steps := []resource.TestStep{
 		{
@@ -172,6 +173,7 @@ func TestAccPlatformHubAzureOidcAccountRefusesWhatOctopusTrimsRefusesOrRewrites(
 // the account and sends the stored claims back, and reads the account back afterwards so the
 // state holds what Octopus stored.
 func TestAccPlatformHubAzureOidcAccountUpdateKeepsTheCustomClaimsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	config := func(description string) string {
@@ -243,6 +245,7 @@ func TestAccPlatformHubAzureOidcAccountUpdateKeepsTheCustomClaimsItDoesNotName(t
 // The account was deleted in Octopus after the plan was made, and destroying it then failed
 // with a 404. An account that is already gone is a successful delete.
 func TestAccPlatformHubAzureOidcAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 
@@ -274,6 +277,7 @@ func TestAccPlatformHubAzureOidcAccountDeletedBetweenPlanAndApply(t *testing.T) 
 // not computed: the old Optional+Computed schema kept the state value in every plan, so an
 // environment written once could never be removed from Terraform.
 func TestAccPlatformHubAzureOidcAccountRoundTrips(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	full := func(description string) string {

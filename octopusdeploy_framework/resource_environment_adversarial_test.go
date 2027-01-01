@@ -58,11 +58,12 @@ func holdsEnvironment(t *testing.T, id *string, check func(document map[string]a
 // sort order of 0 on create with the number of environments, and answers a blank tag with a server
 // error that has no message. None of those configurations could ever reach an empty plan.
 func TestAccEnvironmentRefusesValuesWhilePlanning(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	refused := func(expected, config string) resource.TestStep {
 		return resource.TestStep{
-			Config:      config,
-			PlanOnly:    true,
+			Config:   config,
+			PlanOnly: true,
 			// (?s): Terraform wraps the diagnostic across lines, and "." does not cross them.
 			ExpectError: regexp.MustCompile("(?s)" + expected),
 		}
@@ -108,6 +109,7 @@ func TestEnvironmentNameAndDescriptionValidatorsCountUTF16Units(t *testing.T) {
 // Octopus answers a tag by its IDs as its canonical name, and answers a tag name in the tag set's own
 // case. A configuration holding either of those forms never matched the state.
 func TestEnvironmentTags(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	config := func(tags string) string {
 		return fmt.Sprintf(`
@@ -197,6 +199,7 @@ resource "octopusdeploy_environment" "test" {
 // an inconsistent result. The provider keeps the configured case, and only a move beyond the case
 // replaces the environment.
 func TestAccEnvironmentKeepsTheConfiguredSpaceIDCase(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	lowerSpace := strings.ToLower(octoClient.GetSpaceID())
 	require.NotEqual(t, octoClient.GetSpaceID(), lowerSpace, "the space ID has upper-case letters to keep")
@@ -224,6 +227,7 @@ func TestAccEnvironmentKeepsTheConfiguredSpaceIDCase(t *testing.T) {
 }
 
 func TestAccEnvironmentImport(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	incorrect := regexp.MustCompile(`Incorrect\s+Import\s+Identifier`)
 	environmentTest(t,
@@ -254,6 +258,7 @@ func TestAccEnvironmentImport(t *testing.T) {
 
 // The environment was deleted behind Terraform's back, and the destroy failed on the 404.
 func TestAccEnvironmentDeletedBeforeTheDestroy(t *testing.T) {
+	t.Parallel()
 	name, id := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha), ""
 	environmentTest(t,
 		resource.TestStep{Config: environmentResourceConfig(name), Check: saveEnvironmentID(&id)},

@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccDataSourceAccounts(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	name := fmt.Sprintf("data.octopusdeploy_accounts.%s", localName)
 	take := 10

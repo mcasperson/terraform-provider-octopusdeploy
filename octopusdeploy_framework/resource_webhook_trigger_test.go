@@ -12,6 +12,7 @@ import (
 )
 
 func TestAccResourceWebhookTrigger(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := fmt.Sprintf("octopusdeploy_webhook_trigger.%s", localName)
 
@@ -77,6 +78,7 @@ func TestAccResourceWebhookTrigger(t *testing.T) {
 }
 
 func TestAccResourceWebhookTriggerAuthenticationValidation(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

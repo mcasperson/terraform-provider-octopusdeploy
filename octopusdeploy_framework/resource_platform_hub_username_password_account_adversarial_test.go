@@ -59,6 +59,7 @@ func savePlatformHubUsernamePasswordAccountID(id *string) resource.TestCheckFunc
 // It also stores a blank password. Every one of those reached apply as an opaque error, an
 // inconsistent result, or a permanent plan diff; the plan now refuses them.
 func TestAccPlatformHubUsernamePasswordAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	steps := []resource.TestStep{
 		{Config: platformHubUsernamePasswordAccountHCL(" " + name + " "), ExpectError: regexp.MustCompile(`Padded\s+Platform\s+Hub\s+Username-Password\s+Account\s+Name`)},
@@ -110,6 +111,7 @@ func TestPlatformHubUsernamePasswordAccountPasswordWarningDoesNotShowThePassword
 // The account was deleted in Octopus after the plan was made, and destroying it then failed
 // with a 404. An account that is already gone is a successful delete.
 func TestAccPlatformHubUsernamePasswordAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	resource.Test(t, resource.TestCase{
@@ -134,6 +136,7 @@ func TestAccPlatformHubUsernamePasswordAccountDeletedBetweenPlanAndApply(t *test
 // one. Names are unique across the whole instance ignoring case, so a second account with the
 // same name in another case is refused by Octopus.
 func TestAccPlatformHubUsernamePasswordAccountRoundTrips(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	resource.Test(t, resource.TestCase{

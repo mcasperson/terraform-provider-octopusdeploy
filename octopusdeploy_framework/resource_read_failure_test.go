@@ -82,6 +82,7 @@ func readMissingResource(t *testing.T, r resource.Resource, config *Config, spac
 // A read that fails says nothing about the entity, so every resource has to report it and leave the state alone. This
 // covers every resource of the provider, so a new one that drops the error fails here.
 func TestEveryResourceReportsAFailedRead(t *testing.T) {
+	t.Parallel()
 	failures := map[string]struct {
 		status      int
 		contentType string
@@ -147,6 +148,7 @@ func TestEveryResourceReportsAFailedRead(t *testing.T) {
 // The counterpart of the test above, against a real Octopus: an entity that is gone must be removed from the state and
 // must not be an error, or a plan could never create it again.
 func TestAccEveryResourceRemovesAMissingEntity(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("OCTOPUS_URL") == "" {
 		t.Skip("needs an Octopus instance")
 	}

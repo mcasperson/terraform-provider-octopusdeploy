@@ -125,6 +125,7 @@ func expectProjectAction(action plancheck.ResourceActionType, more ...plancheck.
 
 // Issue #117: the icon of a project could only be set in the portal.
 func TestAccProjectIcon(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	name := projectSettingsName()
 	config := func(body string) string { return projectSettingsConfig(name, body) }
@@ -171,6 +172,7 @@ func TestAccProjectIcon(t *testing.T) {
 // Without an icon in the configuration, whatever logo the project has in Octopus must survive. This includes
 // one that was chosen after the plan was made, when the plan still names the previous icon.
 func TestAccProjectLogoThatIsNotConfiguredIsKept(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	name := projectSettingsName()
 	config := func(description string) string {
@@ -200,6 +202,7 @@ func TestAccProjectLogoThatIsNotConfiguredIsKept(t *testing.T) {
 }
 
 func TestAccProjectIconThatIsRefused(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	name := projectSettingsName()
 	config := func(body string) string { return projectSettingsConfig(name, body) }
@@ -235,6 +238,7 @@ func TestAccProjectIconThatIsRefused(t *testing.T) {
 }
 
 func TestAccProjectIconThatIsKnownAfterApply(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	name := projectSettingsName()
 	config := func(input string) string {
@@ -251,6 +255,7 @@ func TestAccProjectIconThatIsKnownAfterApply(t *testing.T) {
 
 // The icon of a version controlled project stays in the database, so changing it must not write to the repository.
 func TestAccProjectCaCIcon(t *testing.T) {
+	t.Parallel()
 	server := newLocalGitServer(t)
 	TestAccPreCheck(t)
 	name := projectSettingsName()
@@ -284,6 +289,7 @@ func TestAccProjectCaCIcon(t *testing.T) {
 }
 
 func TestAccProjectIconInAnotherSpace(t *testing.T) {
+	t.Parallel()
 	TestAccPreCheck(t)
 	space := NewTestSpace(t)
 	config := func(icon string) string {

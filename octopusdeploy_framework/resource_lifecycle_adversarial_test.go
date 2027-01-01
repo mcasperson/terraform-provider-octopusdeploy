@@ -26,6 +26,7 @@ import (
 //     quantity greater than 0.';
 //   - a description of more than 10240 characters is refused by Octopus with a clear message, now caught at plan.
 func TestAccLifecycleRefusesUnstorableNamesAndRanges(t *testing.T) {
+	t.Parallel()
 	refusal := func(body string, expected string) resource.TestStep {
 		return resource.TestStep{
 			Config: fmt.Sprintf(`

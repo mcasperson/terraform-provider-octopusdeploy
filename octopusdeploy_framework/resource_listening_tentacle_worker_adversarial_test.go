@@ -52,6 +52,7 @@ func TestListeningTentacleWorkerSpaceIDRequiresReplace(t *testing.T) {
 }
 
 func TestAccListeningTentacleWorkerAdversarialRefusals(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	name := acctest.RandStringFromCharSet(16, acctest.CharSetAlpha)
 	worker := func(name, thumbprint, uri string) string {
 		return fmt.Sprintf(`resource "octopusdeploy_listening_tentacle_worker" "test" {
@@ -98,6 +99,7 @@ func TestAccListeningTentacleWorkerAdversarialRefusals(t *testing.T) {
 // that space explicitly later does not plan a replacement; naming another space
 // replaces the worker instead of failing every apply with a 404.
 func TestAccListeningTentacleWorkerSpaceIDConvergesAndReplaces(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	space := NewTestSpace(t)
 	second := NewTestSpace(t)
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
@@ -219,6 +221,7 @@ resource "octopusdeploy_static_worker_pool" "%[1]s_second" {
 // A worker deleted out of band between the plan and the apply must not block
 // `terraform destroy` with a 404.
 func TestAccListeningTentacleWorkerDeletedBeforeTheDestroy(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_listening_tentacle_worker." + localName
 	id := ""
@@ -274,6 +277,7 @@ func TestAccListeningTentacleWorkerDeletedBeforeTheDestroy(t *testing.T) {
 // trimmed in the state, so a padded configuration is refused rather than
 // silently renamed.
 func TestAccListeningTentacleWorkerReadKeepsTheOctopusSpelling(t *testing.T) {
+	parallelExclusive(t, "worker_fixtures")
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	addr := "octopusdeploy_listening_tentacle_worker." + localName
 

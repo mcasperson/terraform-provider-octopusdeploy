@@ -60,6 +60,7 @@ func pyPiFeedHoldsPassword(t *testing.T, id string, expected bool) resource.Test
 // Octopus clears the password of a PyPI feed on any update that names no new one, so an update of an imported
 // feed - whose password Terraform cannot read - removed the credentials the feed authenticates with.
 func TestAccPyPiFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addPyPiFeed(t, name, "imported-user", "imported-secret")
 	body := "username = \"imported-user\""
@@ -77,6 +78,7 @@ func TestAccPyPiFeedKeepsAPasswordItDoesNotKnow(t *testing.T) {
 // A password removed in Octopus was invisible: the state kept the configured one, so the feed authenticated with a
 // password Octopus no longer held and no plan showed it.
 func TestAccPyPiFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	body := "username = \"a\"\npassword = \"b\""
@@ -97,6 +99,7 @@ func TestAccPyPiFeedRemovedPasswordIsPlannedAgain(t *testing.T) {
 // Moving an imported feed to another server, or another username, would send the password Octopus holds
 // somewhere Terraform does not know it belongs.
 func TestAccPyPiFeedRefusesMovingAnUnknownPassword(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := addPyPiFeed(t, name, "imported-user", "imported-secret")
 	feedTest(t, name,
@@ -110,6 +113,7 @@ func TestAccPyPiFeedRefusesMovingAnUnknownPassword(t *testing.T) {
 
 // Each of these was stored although the feed can never work, or ended the apply with an error a client cannot act on.
 func TestAccPyPiFeedRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	config := func(resourceName, body string) string {
 		return fmt.Sprintf("resource %q \"test\" {\n name = %q\n %s\n}\n", pyPiFeedType, resourceName, body)
@@ -132,6 +136,7 @@ func TestAccPyPiFeedRefusesWhatCannotWork(t *testing.T) {
 
 // The address is trimmed by Octopus and the configured spelling is kept, and a change made in Octopus is planned.
 func TestAccPyPiFeedFeedURIConverges(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	var id string
 	padded := fmt.Sprintf("resource %q \"test\" {\n name = %q\n feed_uri = \" https://pypi.example.org/simple \"\n}\n", pyPiFeedType, name)

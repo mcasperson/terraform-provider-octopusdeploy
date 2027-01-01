@@ -51,6 +51,7 @@ func savePlatformHubAwsOIDCAccountID(id *string) resource.TestCheckFunc {
 // change on every later plan, or stored a value a deployment could not use. The plan now refuses
 // them.
 func TestAccPlatformHubAwsOpenIDConnectAccountRefusesWhatOctopusTrimsRefusesOrRewrites(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	steps := []resource.TestStep{
 		{
@@ -131,6 +132,7 @@ func TestAccPlatformHubAwsOpenIDConnectAccountRefusesWhatOctopusTrimsRefusesOrRe
 // the account and sends the stored region and custom claims back, and reads the account back
 // afterwards so the state holds what Octopus stored.
 func TestAccPlatformHubAwsOpenIDConnectAccountUpdateKeepsTheRegionAndCustomClaimsItDoesNotName(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 	config := func(description string) string {
@@ -211,6 +213,7 @@ func TestAccPlatformHubAwsOpenIDConnectAccountUpdateKeepsTheRegionAndCustomClaim
 // The account was deleted in Octopus after the plan was made, and destroying it then failed with a
 // 404. An account that is already gone is a successful delete.
 func TestAccPlatformHubAwsOpenIDConnectAccountDeletedBetweenPlanAndApply(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	id := ""
 
@@ -241,6 +244,7 @@ func TestAccPlatformHubAwsOpenIDConnectAccountDeletedBetweenPlanAndApply(t *test
 // and only parsed when it assumes the role, so the provider must send back what the configuration
 // names rather than let Octopus substitute its own default.
 func TestAccPlatformHubAwsOpenIDConnectAccountSessionDurationAndSubjectKeysRoundTrip(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 
 	resource.Test(t, resource.TestCase{

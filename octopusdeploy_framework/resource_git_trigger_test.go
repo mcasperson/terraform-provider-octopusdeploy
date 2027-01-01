@@ -29,6 +29,7 @@ func TestGitTriggerSourcesSendEmptyFilePathListsAsEmptyArrays(t *testing.T) {
 }
 
 func TestAccGitTriggerImport(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccTriggerResourceID()
 	resourceName := "octopusdeploy_git_trigger." + resourceID + "_first"
 

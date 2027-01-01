@@ -14,6 +14,7 @@ import (
 )
 
 func TestAccArgoCDGatewayBasic(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	clientID := uuid.NewString()
 	gatewayPrefix := "octopusdeploy_argocd_gateway." + resourceID
@@ -64,6 +65,7 @@ func TestAccArgoCDGatewayBasic(t *testing.T) {
 // endpoint accepts, so changing them updates the gateway in place and keeps the
 // identity - and therefore the credentials - the registration gave it.
 func TestAccArgoCDGatewayUpdateKeepsItsIdentity(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	clientID := uuid.NewString()
 	gatewayPrefix := "octopusdeploy_argocd_gateway." + resourceID
@@ -109,6 +111,7 @@ func TestAccArgoCDGatewayUpdateKeepsItsIdentity(t *testing.T) {
 // with its own plan, and one that stored Octopus's order would report a change on
 // every plan after that.
 func TestAccArgoCDGatewayEnvironmentOrderIsNotSignificant(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	clientID := uuid.NewString()
 	gatewayPrefix := "octopusdeploy_argocd_gateway." + resourceID
@@ -167,6 +170,7 @@ func TestAccArgoCDGatewayEnvironmentOrderIsNotSignificant(t *testing.T) {
 // it replaces the gateway, which invalidates the installation that connected with
 // the old one.
 func TestAccArgoCDGatewayClientIDChangeReplacesIt(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	firstClientID := uuid.NewString()
 	secondClientID := uuid.NewString()
@@ -205,6 +209,7 @@ func TestAccArgoCDGatewayClientIDChangeReplacesIt(t *testing.T) {
 // replaces the gateway; the replacement is what the tenant scope of the new
 // gateway is checked against.
 func TestAccArgoCDGatewayTenantChangeReplacesIt(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	clientID := uuid.NewString()
 	gatewayPrefix := "octopusdeploy_argocd_gateway." + resourceID
@@ -244,6 +249,7 @@ func TestAccArgoCDGatewayTenantChangeReplacesIt(t *testing.T) {
 // Octopus to keep the credential the installation already has, so it answers
 // without one.
 func TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	clientID := uuid.NewString()
 	firstPrefix := "octopusdeploy_argocd_gateway." + resourceID + "_first"
@@ -275,6 +281,7 @@ func TestAccArgoCDGatewayRegisteredInTwoSpacesKeepsOneToken(t *testing.T) {
 // resource pointing at a gateway that no longer exists. The gateway has to be
 // registered by an earlier step for the search that protects it to find it.
 func TestAccArgoCDGatewayRejectsClientIDInUse(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 	clientID := uuid.NewString()
 
@@ -298,6 +305,7 @@ func TestAccArgoCDGatewayRejectsClientIDInUse(t *testing.T) {
 
 // A space holds one gateway per name, and Octopus reports that itself.
 func TestAccArgoCDGatewayRejectsDuplicateName(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 
 	resource.Test(t, resource.TestCase{
@@ -315,6 +323,7 @@ func TestAccArgoCDGatewayRejectsDuplicateName(t *testing.T) {
 // Octopus stores the client ID as a GUID, and answers a value that is not one
 // with a message about .NET types, so the schema rejects it first.
 func TestAccArgoCDGatewayRejectsClientIDThatIsNotAGUID(t *testing.T) {
+	t.Parallel()
 	resourceID := testAccArgoCDGatewayResourceID()
 
 	resource.Test(t, resource.TestCase{

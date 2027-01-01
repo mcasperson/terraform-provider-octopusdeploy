@@ -69,6 +69,7 @@ VHDwNdHrePSbxkT6ys2s1ZknfIwXiDvVM3Q94w==
 // The instance holds one git commit signing configuration, so these tests write
 // it and put it back at the end of each one.
 func TestAccGitCommitSigningConfiguration(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resourceName := "octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -123,6 +124,7 @@ func TestAccGitCommitSigningConfiguration(t *testing.T) {
 // A key written to Octopus becomes the committer of its commits, and everything
 // this resource reports of that key is what Octopus read out of it.
 func TestAccGitCommitSigningConfigurationSigningKey(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resourceName := "octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -199,6 +201,7 @@ func TestAccGitCommitSigningConfigurationSigningKey(t *testing.T) {
 // reported through the details Octopus read from it and left alone by every
 // change of a configuration that names no key.
 func TestAccGitCommitSigningConfigurationLeavesAnUnwrittenKeyAlone(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resourceName := "octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{
@@ -250,6 +253,7 @@ func TestAccGitCommitSigningConfigurationLeavesAnUnwrittenKeyAlone(t *testing.T)
 // it before it stores it, so a value it cannot use is refused by Octopus and
 // leaves the configuration of the instance as it was.
 func TestAccGitCommitSigningConfigurationRefusesAnUnusableKey(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories(),
@@ -268,6 +272,7 @@ func TestAccGitCommitSigningConfigurationRefusesAnUnusableKey(t *testing.T) {
 // configuration naming no flag at all is written the flag the instance already
 // holds, which is what an instance imported with a flag of its own is left with.
 func TestAccGitCommitSigningConfigurationKeepsAnUnnamedFlag(t *testing.T) {
+	parallelExclusive(t, "git_commit_signing_configuration")
 	resourceName := "octopusdeploy_git_commit_signing_configuration.acceptance"
 
 	resource.Test(t, resource.TestCase{

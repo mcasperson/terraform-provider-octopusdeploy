@@ -11,6 +11,7 @@ import (
 )
 
 func TestAccOctopusDeployProcessStepRunScript(t *testing.T) {
+	t.Parallel()
 	scenario := newProcessStepTestDependenciesConfiguration("basic")
 	step := fmt.Sprintf("basic_%s", acctest.RandStringFromCharSet(8, acctest.CharSetAlpha))
 	createScript := fmt.Sprintf(`Write-Host 'create: %s'`, acctest.RandStringFromCharSet(20, acctest.CharSetAlpha))
@@ -47,6 +48,7 @@ func TestAccOctopusDeployProcessStepRunScript(t *testing.T) {
 // The acceptance test framework asserts a non-empty plan after apply fails the test,
 // so this passing confirms the fix.
 func TestAccOctopusDeployProcessStepContainerBundledTooling(t *testing.T) {
+	t.Parallel()
 	scenario := newProcessStepTestDependenciesConfiguration("container")
 	step := fmt.Sprintf("container_%s", acctest.RandStringFromCharSet(8, acctest.CharSetAlpha))
 	createScript := fmt.Sprintf(`Write-Host 'create: %s'`, acctest.RandStringFromCharSet(20, acctest.CharSetAlpha))

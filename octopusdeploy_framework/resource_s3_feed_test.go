@@ -18,6 +18,7 @@ type s3FeedTestData struct {
 }
 
 func TestAccOctopusDeployS3Feed(t *testing.T) {
+	t.Parallel()
 	localName := acctest.RandStringFromCharSet(20, acctest.CharSetAlpha)
 	prefix := "octopusdeploy_s3_feed." + localName
 	createData := s3FeedTestData{

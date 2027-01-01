@@ -19,6 +19,7 @@ func pollingSubscriptionIDConfig(name string, deps string) string {
 }
 
 func TestAccPollingSubscriptionIdAdversarialImport(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	address := "octopusdeploy_polling_subscription_id." + name
 
@@ -72,6 +73,7 @@ func TestAccPollingSubscriptionIdAdversarialImport(t *testing.T) {
 }
 
 func TestAccPollingSubscriptionIdAdversarialImportRejects(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	address := "octopusdeploy_polling_subscription_id." + name
 	invalid := regexp.MustCompile(`invalid polling subscription ID`)
@@ -106,6 +108,7 @@ func TestAccPollingSubscriptionIdAdversarialImportRejects(t *testing.T) {
 }
 
 func TestAccPollingSubscriptionIdAdversarialComputedOnly(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 
 	// id and polling_uri are computed: setting them must be refused.
@@ -124,6 +127,7 @@ func TestAccPollingSubscriptionIdAdversarialComputedOnly(t *testing.T) {
 }
 
 func TestAccPollingSubscriptionIdAdversarialDependenciesAddRemove(t *testing.T) {
+	t.Parallel()
 	name := acctest.RandStringFromCharSet(12, acctest.CharSetAlpha)
 	address := "octopusdeploy_polling_subscription_id." + name
 	var firstID string
