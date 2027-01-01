@@ -68,3 +68,19 @@ func TestProbe(t *testing.T) {
 	server.Close()
 	require.Error(t, probe(server.URL))
 }
+
+func TestWithoutDevOverrides(t *testing.T) {
+	override := "dev_overrides {\n    \"octopusdeploylabs/octopusdeploy\" = \"/src\"\n  }"
+
+	require.NotContains(t, withoutDevOverrides("provider_installation {\n  "+override+"\n}\n"), "provider_installation")
+
+	mirror := withoutDevOverrides("provider_installation {\n  " + override + "\n  filesystem_mirror {\n    path = \"/mirror\"\n  }\n  direct {}\n}\n")
+	require.NotContains(t, mirror, "dev_overrides")
+	require.NotContains(t, mirror, "/src")
+	require.Contains(t, mirror, "provider_installation")
+	require.Contains(t, mirror, "path = \"/mirror\"")
+	require.Contains(t, mirror, "direct {}")
+
+	unchanged := "plugin_cache_dir = \"/cache\"\nprovider_installation {\n  direct {}\n}\n"
+	require.Equal(t, unchanged, withoutDevOverrides(unchanged))
+}

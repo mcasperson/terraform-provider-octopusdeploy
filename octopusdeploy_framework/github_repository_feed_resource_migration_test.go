@@ -2,7 +2,6 @@ package octopusdeploy_framework
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/OctopusDeploy/go-octopusdeploy/v2/pkg/feeds"
@@ -16,8 +15,6 @@ import (
 func TestGitHubFeed_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 	t.Parallel()
 	internaltest.RequireRegistry(t)
-	// override the path to check for terraformrc file and test against the real 0.21.1 version
-	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
 	resource.Test(t, resource.TestCase{
 		CheckDestroy: testGitHubFeedDestroy,

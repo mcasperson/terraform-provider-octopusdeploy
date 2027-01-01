@@ -8,7 +8,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/assert"
-	"os"
 	"regexp"
 	"testing"
 )
@@ -16,8 +15,6 @@ import (
 func TestGoogleContainerRegistryResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 	t.Parallel()
 	internaltest.RequireRegistry(t)
-	// override the path to check for terraformrc file and test against the real 0.39.0 version
-	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
 	// 0.39.0 created a Docker feed, and the first update changes its type.
 	updated := []resource.TestStep{{

@@ -107,6 +107,8 @@ Remove it with `docker rm -f octopus-test-git`.
 
 With `registry` in the list, the tests run without checking `registry.terraform.io`, so Terraform can use a provider mirror.
 
+Upgrade tests ignore `dev_overrides` in the Terraform CLI configuration, because Terraform would then run your build instead of the old release.
+
 A new test calls `RequireRegistry` or `SkipWithout` from `internal/test`.
 
 ### Configure IDE (GoLand)

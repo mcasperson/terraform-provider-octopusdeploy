@@ -8,14 +8,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/stretchr/testify/assert"
-	"os"
 	"testing"
 )
 
 func TestAmazonWebServicesAccountResource_UpgradeFromSDK_ToPluginFramework(t *testing.T) {
 	t.Parallel()
 	internaltest.RequireRegistry(t)
-	os.Setenv("TF_CLI_CONFIG_FILE=", "")
 
 	resource.Test(t, resource.TestCase{
 		CheckDestroy: testAmazonWebServicesAccountDestroy,

@@ -3082,3 +3082,12 @@ tried. `schemas/entra_id_authentication_validators.go` holds what is special abo
 * While `RequireEmailDomainVerifiedClaim` is off, Octopus matches a token without `xms_edov` to the user with the same email address. `Script0845` turns it off for servers that already used Entra ID.
 * The names of the role claim and the client ID are case-sensitive. SCIM does not depend on `IsEnabled`.
 * The sign-in starts with a `POST` to `/users/authenticate/AzureAD`, without `/api`. Octopus only offers the sign-in when the issuer is an absolute URL.
+
+## Upgrade tests: an override replaces the old release without an error
+
+Measured on `2027.0.13671`.
+
+* `build.yml` writes `dev_overrides` for `octopusdeploylabs/octopusdeploy`. Terraform then ignores `VersionConstraint` and runs the current build, so an upgrade test upgrades nothing. Most of them
+  pass anyway. Call `RequireRegistry` in every test with `ExternalProviders`, because it takes the override out of the configuration (`ignoreDevOverrides`).
+* Octopus refuses to change a Docker feed into an Azure or Google one, whatever its URI or credentials. When a container registry upgrade test gets no error, its first step did not run 0.39.0.
+* Without the registry, build the old releases from their tags into a `filesystem_mirror`, and set `TEST_REQUIRED_SERVICES=registry`.

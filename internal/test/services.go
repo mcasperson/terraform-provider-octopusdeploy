@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -49,14 +52,76 @@ func SkipWithout(t *testing.T, service string, available bool, reason string) {
 }
 
 // RequireRegistry skips the test when the Terraform registry can't be reached. An environment that requires the registry
-// is not probed: Terraform may use a mirror there, and reports a missing provider itself.
+// is not probed: Terraform may use a mirror there, and reports a missing provider itself. It also makes Terraform ignore
+// dev_overrides, so that the test gets the release it names.
 func RequireRegistry(t *testing.T) {
 	t.Helper()
-	if isRequired(t, ServiceRegistry) {
-		return
+	if !isRequired(t, ServiceRegistry) {
+		err := registryError()
+		SkipWithout(t, ServiceRegistry, err == nil, fmt.Sprintf("the Terraform registry did not answer: %v", err))
 	}
-	err := registryError()
-	SkipWithout(t, ServiceRegistry, err == nil, fmt.Sprintf("the Terraform registry did not answer: %v", err))
+	if err := ignoreDevOverrides(); err != nil {
+		t.Fatalf("could not remove dev_overrides from the Terraform CLI configuration: %v", err)
+	}
+}
+
+const cliConfigVariable = "TF_CLI_CONFIG_FILE"
+
+// ignoreDevOverrides makes the Terraform commands of this process ignore dev_overrides. With an override for this
+// provider, such as the one in build.yml, Terraform runs the current build instead of the release that a test names,
+// and an upgrade test then upgrades nothing. The rest of the configuration, such as a mirror, still applies.
+var ignoreDevOverrides = sync.OnceValue(func() error {
+	path := cliConfigPath()
+	content, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	stripped := withoutDevOverrides(string(content))
+	if stripped == string(content) {
+		return nil
+	}
+
+	// The tests run in parallel and share the environment, so the file has to outlive the test that creates it.
+	file, err := os.CreateTemp("", "terraformrc-without-dev-overrides-")
+	if err != nil {
+		return err
+	}
+	if _, err := file.WriteString(stripped); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return os.Setenv(cliConfigVariable, file.Name())
+})
+
+// cliConfigPath is the file that Terraform reads its CLI configuration from.
+func cliConfigPath() string {
+	if path := os.Getenv(cliConfigVariable); path != "" {
+		return path
+	}
+	if runtime.GOOS == "windows" {
+		return filepath.Join(os.Getenv("APPDATA"), "terraform.rc")
+	}
+	return filepath.Join(os.Getenv("HOME"), ".terraformrc")
+}
+
+var (
+	devOverridesBlock = regexp.MustCompile(`\bdev_overrides\s*\{[^}]*\}`)
+	// Terraform finds no providers at all with an empty provider_installation block.
+	emptyInstallationBlock = regexp.MustCompile(`\bprovider_installation\s*\{\s*\}`)
+)
+
+func withoutDevOverrides(config string) string {
+	stripped := devOverridesBlock.ReplaceAllString(config, "")
+	if stripped == config {
+		return config
+	}
+	return emptyInstallationBlock.ReplaceAllString(stripped, "")
 }
 
 func isRequired(t *testing.T, service string) bool {
