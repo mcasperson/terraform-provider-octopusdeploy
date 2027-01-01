@@ -83,7 +83,7 @@ func (f *serviceFabricFixture) saveID() resource.TestCheckFunc {
 
 // change edits the endpoint in Octopus.
 func (f *serviceFabricFixture) change(t *testing.T, values map[string]any) {
-	octopusDocument(t, "machines/"+f.id, func(document map[string]any) {
+	editDeploymentTarget(t, f.id, func(document map[string]any) {
 		for name, value := range values {
 			document["Endpoint"].(map[string]any)[name] = value
 		}

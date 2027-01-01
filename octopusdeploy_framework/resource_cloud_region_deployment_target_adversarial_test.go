@@ -104,7 +104,7 @@ func TestAccCloudRegionTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 		resource.TestStep{
 			Config: f.config(`roles = ["api", "web"]`),
 			ConfigPlanChecks: cloudRegionAction(plancheck.ResourceActionUpdate, betweenPlanAndApply(func() error {
-				octopusDocument(t, "machines/"+f.id, func(document map[string]any) {
+				editDeploymentTarget(t, f.id, func(document map[string]any) {
 					document["IsDisabled"] = true
 					document["TenantIds"] = []string{tenantID}
 					document["TenantedDeploymentParticipation"] = "Tenanted"
@@ -176,7 +176,7 @@ func TestAccCloudRegionTargetWorkerPool(t *testing.T) {
 		resource.TestStep{
 			// This is what an older version of the provider stored. No step could find this pool.
 			PreConfig: func() {
-				octopusDocument(t, "machines/"+f.id, func(document map[string]any) {
+				editDeploymentTarget(t, f.id, func(document map[string]any) {
 					endpoint := document["Endpoint"].(map[string]any)
 					endpoint["DefaultWorkerPoolId"] = " " + endpoint["DefaultWorkerPoolId"].(string) + " "
 				})

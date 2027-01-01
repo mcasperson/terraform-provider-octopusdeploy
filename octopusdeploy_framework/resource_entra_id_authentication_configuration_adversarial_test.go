@@ -297,7 +297,7 @@ func TestEntraIDReview(t *testing.T) {
 
 // Octopus never returns the old secret, so the provider can only say that it is gone.
 func TestAccConfigurationSectionReportsASecretItCannotPutBack(t *testing.T) {
-	t.Parallel()
+	parallelExclusive(t, "authentication")
 	section := resetEntraID(t, nil)
 	r := &configurationSectionResource{Config: &Config{Client: octoClient}, section: section}
 	before, err := readConfigurationSection(octoClient, section)

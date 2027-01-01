@@ -114,7 +114,7 @@ func TestAccWebAppTargetUpdateKeepsWhatItDoesNotName(t *testing.T) {
 		resource.TestStep{
 			Config: f.config(`roles = ["web", "api"]`),
 			ConfigPlanChecks: webAppAction(plancheck.ResourceActionUpdate, betweenPlanAndApply(func() error {
-				octopusDocument(t, "machines/"+f.id, func(document map[string]any) {
+				editDeploymentTarget(t, f.id, func(document map[string]any) {
 					document["IsDisabled"] = true
 					document["TenantIds"] = []string{tenantID}
 					document["TenantedDeploymentParticipation"] = "Tenanted"
@@ -184,7 +184,7 @@ func TestAccWebAppTargetCorrectsTheAccountID(t *testing.T) {
 		resource.TestStep{
 			// This is what an older version of the provider stored.
 			PreConfig: func() {
-				octopusDocument(t, "machines/"+f.id, func(document map[string]any) {
+				editDeploymentTarget(t, f.id, func(document map[string]any) {
 					endpoint := document["Endpoint"].(map[string]any)
 					endpoint["AccountId"] = strings.ToLower(endpoint["AccountId"].(string))
 				})
